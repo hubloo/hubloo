@@ -26,8 +26,8 @@ extension CardRows {
             })
         return ConversationLayouts.card(
             header: header(entry, default: .recording, tag: ConversationLayouts.recordingTag(content, locale: locale)),
-            state: displayState(entry, locale: locale), isOpen: state.isOpen, footer: actionsFooter(entry),
-            width: width, locale: locale
+            state: displayState(entry, locale: locale), isOpen: state.isOpen, isSending: false, buttons: [],
+            actions: actionButtons(entry), width: width, locale: locale
         ) { ConversationLayouts.recordingBody(content, width: $0, locale: locale) }
     }
 
@@ -39,15 +39,17 @@ extension CardRows {
     }
 
     /// Where the video of a card stands: missing when the chat could not fetch it or it is no movie
-    /// the Mac reads, its first frame once read, and coming meanwhile, its frame read as soon as its
-    /// file is there, which lays the card out again.
+    /// the Mac reads, its first frame once read, and coming meanwhile, its frame read from its file
+    /// as soon as the chat holds it, which lays the card out again.
     static func recordingVideo(_ asset: Hubloo_V1_CardAsset, context: CardContext) -> RecordingCardContent.Video {
         let key = recordingKey(asset.assetID, context: context)
         let posters = RecordingPosters.shared
         if context.assets.failed.contains(asset.assetID) || posters.hasFailed(key) { return .missing }
         if let poster = posters.poster(for: key) { return .ready(poster) }
-        if let url = recordingFile(asset.assetID, context: context) {
-            posters.read(url, key: key) { await recordingLayOutAgain(context) }
+        if context.assets.ready.contains(asset.assetID) {
+            let assetID = asset.assetID
+            posters.read(
+                key, file: { await context.file(assetID) }, then: { await context.perform(recordingPosterRead) })
         }
         let aspect = asset.width > 0 && asset.height > 0 ? CGFloat(asset.width) / CGFloat(asset.height) : nil
         return .loading(aspect: aspect)
@@ -57,16 +59,6 @@ extension CardRows {
     static func recordingKey(_ assetID: String, context: CardContext) -> String {
         "card-recording/\(context.machineID)/\(context.sessionID)/\(assetID)"
     }
-
-    /// The file of the video of an asset, which the player and the first frame read, nil until the
-    /// chat holds it. The context gives no file of an asset yet: the card waits on its video.
-    static func recordingFile(_ assetID: String, context: CardContext) -> URL? {
-        nil
-    }
-
-    /// Has the chat lay the card of context out again, as the first frame of its video is read. The
-    /// context lays no card out again yet.
-    static func recordingLayOutAgain(_ context: CardContext) async {}
 
     /// The chapter the reader chose last, and how many they chose, nil before the first.
     static func recordingSeek(_ entry: CardEntry, state: CardRowState) -> RecordingPlayer.Seek? {
@@ -78,15 +70,19 @@ extension CardRows {
             start: chapters[index].at.timeInterval, count: state.element["seeks"].flatMap(Int.init) ?? 0)
     }
 
-    /// The player the recording card hosts in its slot once the reader played it, nil until its
-    /// video is there.
+    /// The player the recording card hosts in its slot once the reader played it, playing the file
+    /// of its video; nil until its first frame is read, as the card has no slot before. It is kept
+    /// by its video, so a card replaced under its key does not keep playing the old one.
     @MainActor
     static func recordingView(_ entry: CardEntry, state: CardRowState, context: CardContext) -> AnyView? {
-        guard state.isActive, let asset = recordingAsset(entry.card),
-            let url = recordingFile(asset.assetID, context: context)
-        else { return nil }
-        let poster = RecordingPosters.shared.poster(for: recordingKey(asset.assetID, context: context))
-        return AnyView(RecordingPlayer(url: url, poster: poster?.image, seek: recordingSeek(entry, state: state)))
+        guard state.isActive, let asset = recordingAsset(entry.card) else { return nil }
+        let key = recordingKey(asset.assetID, context: context)
+        guard let poster = RecordingPosters.shared.poster(for: key) else { return nil }
+        let assetID = asset.assetID
+        return AnyView(
+            RecordingPlayer(
+                file: { await context.file(assetID) }, poster: poster.image, seek: recordingSeek(entry, state: state)
+            ).id(key))
     }
 
     /// The answer the recording card sends: none.
@@ -97,14 +93,14 @@ extension CardRows {
     }
 
     /// Runs a command of the recording card: a chapter hosts the player and plays the video from
-    /// its start, counted so the same chapter chosen again plays from there again; the first frame
-    /// read lays the card out again.
+    /// its start, counted so the same chapter chosen again plays from there again; a first frame
+    /// read, counted too, lays the card out again. It takes no key.
     @MainActor
     static func performRecording(
         _ command: String, entry: CardEntry, state: inout CardRowState, context: CardContext
     ) async -> Bool {
         if command == recordingPosterRead {
-            state.element["poster"] = "read"
+            state.element["posters"] = String((state.element["posters"].flatMap(Int.init) ?? 0) + 1)
             return true
         }
         guard let index = ConversationLayouts.recordingChapter(of: command),
