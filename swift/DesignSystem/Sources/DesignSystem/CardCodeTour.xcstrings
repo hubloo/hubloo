@@ -1,7 +1,105 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-
+    "current step" : {
+      "comment" : "What VoiceOver says after the line of the step the reader is on, in the list of the steps of a code tour card.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "étape en cours"
+          }
+        }
+      }
+    },
+    "Hide the steps" : {
+      "comment" : "The button of the header of a code tour card that hides the list of its steps and shows the current step again.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Masquer les étapes"
+          }
+        }
+      }
+    },
+    "line %lld" : {
+      "comment" : "Under the title of a step of a code tour card, after the path of its file: the one line the step points at.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ligne %lld"
+          }
+        }
+      }
+    },
+    "lines %lld to %lld" : {
+      "comment" : "What VoiceOver says of the lines a step of a code tour card points at: the first and the last.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "lignes %1$lld à %2$lld"
+          }
+        }
+      }
+    },
+    "lines %lld–%lld" : {
+      "comment" : "Under the title of a step of a code tour card, after the path of its file: the first and the last line the step points at.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "lignes %1$lld–%2$lld"
+          }
+        }
+      }
+    },
+    "Next step" : {
+      "comment" : "The button of the header of a code tour card that goes to the next step, or back to the first from the last.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Étape suivante"
+          }
+        }
+      }
+    },
+    "Previous step" : {
+      "comment" : "The button of the header of a code tour card that goes to the step before, or to the last from the first.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Étape précédente"
+          }
+        }
+      }
+    },
+    "Show the steps" : {
+      "comment" : "The button of the header of a code tour card that shows the list of its steps in place of the current step.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher les étapes"
+          }
+        }
+      }
+    },
+    "Step %lld of %lld" : {
+      "comment" : "The grey tag after the title of a code tour card: the step the reader is on, and how many the tour holds.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Étape %1$lld sur %2$lld"
+          }
+        }
+      }
+    }
   },
   "version" : "1.0"
 }
