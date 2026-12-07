@@ -168,3 +168,139 @@ struct GalleryComposer: View {
         }
     }
 }
+
+#if os(macOS)
+    /// The cards the agent shows: the chrome in each of its states, then the card of each element.
+    struct GalleryCards: View {
+        var body: some View {
+            GalleryCardEntry("Card: shown, a tag and a header button") { width in
+                GallerySample.card(.shown, header: GallerySample.timelineHeader, width: width)
+            }
+            GalleryCardEntry("Card: waiting, its footer the decline then the answer") { width in
+                GallerySample.card(.waiting, footer: GallerySample.approvalFooter, width: width)
+            }
+            GalleryCardEntry("Card: waiting, an answer that cannot be undone") { width in
+                GallerySample.card(.waiting, footer: GallerySample.dangerFooter, width: width)
+            }
+            GalleryCardEntry("Card: answered, declined, cancelled and lost, folded") { width in
+                GallerySample.settledCards(width: width)
+            }
+            GalleryCardEntry("Card: answered, opened") { width in
+                GallerySample.card(.answered(summary: "Approved", time: "14:32"), isOpen: true, width: width)
+            }
+            GalleryCardEntry("Card: a body SwiftUI draws, its poster until activated") { width in
+                GallerySample.slotCard(width: width)
+            }
+            GalleryCardImage()
+            GalleryCardCompare()
+            GalleryCardRecording()
+            GalleryCardFilePreview()
+            GalleryCardView()
+            GalleryCardMetrics()
+            GalleryCardChart()
+            GalleryCardTable()
+            GalleryCardDiagram()
+            GalleryCardCodeTour()
+            GalleryCardDiff()
+            GalleryCardTimeline()
+            GalleryCardApproval()
+            GalleryCardChoice()
+            GalleryCardForm()
+            GalleryCardAnnotation()
+            GalleryCardDeck()
+            GalleryCardSummary()
+            GalleryCardOpen()
+        }
+    }
+
+    /// GalleryCardEntry is a card of the gallery: its title, then the card drawn as the conversation
+    /// draws it, at the width of the conversation of a chat.
+    struct GalleryCardEntry: View {
+        /// The width of the conversation of a chat of the default width.
+        static var width: CGFloat { Size.chat - Spacing.chatSide * 2 }
+        /// The width of the previews of a card, its padding around it.
+        static var previewWidth: CGFloat { width + Spacing.l * 2 }
+
+        let title: String
+        let layout: (CGFloat) -> RowLayout
+
+        init(_ title: String, layout: @escaping (CGFloat) -> RowLayout) {
+            self.title = title
+            self.layout = layout
+        }
+
+        var body: some View {
+            GalleryItem(title) {
+                DrawnPreview(width: Self.width, layout: layout)
+            }
+        }
+    }
+
+    extension GallerySample {
+        static let approvalHeader = CardHeader(symbol: .shield, title: "Push the branch and open the pull request?")
+
+        static let timelineHeader = CardHeader(
+            symbol: .clock, title: "Incident of December 3", tag: "18 min",
+            trailing: [CardHeaderButton(symbol: .copy, command: "card/copy", label: "Copy")])
+
+        static let approvalFooter = CardFooter(
+            decline: CardFooterButton(title: "Refuse", command: CardCommand.decline, style: .secondary),
+            buttons: [CardFooterButton(title: "Approve", command: CardCommand.answer, style: .primary)])
+
+        static let dangerFooter = CardFooter(
+            decline: CardFooterButton(title: "Cancel", command: CardCommand.decline, style: .secondary),
+            buttons: [CardFooterButton(title: "Delete 3 branches", command: CardCommand.answer, style: .danger)])
+
+        /// A card of the gallery in a state, its body the details of a push in a well.
+        static func card(
+            _ state: CardDisplayState, header: CardHeader = approvalHeader, isOpen: Bool = false,
+            footer: CardFooter? = nil, width: CGFloat
+        ) -> RowLayout {
+            ConversationLayouts.card(
+                header: header, state: state, isOpen: isOpen, footer: footer, width: width, locale: .current
+            ) { inner in
+                CardBody.well(
+                    CardBody.keyValues(
+                        [
+                            ("Branch", "feat/idle-compaction", mono: true), ("Commits", "4", mono: false),
+                            ("Into", "main", mono: true),
+                        ], width: ConversationLayouts.wellBodyWidth(inner)), width: inner)
+            }
+        }
+
+        /// The lines the settled cards fold into, one under the other.
+        static func settledCards(width: CGFloat) -> RowLayout {
+            let states: [CardDisplayState] = [
+                .answered(summary: "Approved", time: "14:32"),
+                .declined(comment: "keep chore/deps, I am not done with it", time: "14:35"),
+                .cancelled(time: "14:40"), .lost(time: "14:41"),
+            ]
+            var result = RowLayout(width: width, height: 0)
+            for state in states {
+                if result.height > 0 { result.height += Spacing.s }
+                let line = card(state, footer: approvalFooter, width: width)
+                result.append(line.offset(down: result.height))
+                result.height += line.height
+            }
+            return result
+        }
+
+        /// A card whose body SwiftUI draws, as a form, showing its drawn poster.
+        static func slotCard(width: CGFloat) -> RowLayout {
+            let footer = CardFooter(
+                decline: CardFooterButton(title: "Cancel", command: CardCommand.decline, style: .secondary),
+                buttons: [CardFooterButton(title: "Save", command: CardCommand.answer, style: .primary)])
+            return ConversationLayouts.card(
+                header: CardHeader(symbol: .card, title: "Settings of the new connector"), state: .waiting,
+                isOpen: false, footer: footer, width: width, locale: .current
+            ) { inner in
+                let poster = CardBody.well(
+                    CardBody.keyValues(
+                        [("Name", "Linear", mono: false), ("Poll every", "5 min", mono: false)],
+                        width: ConversationLayouts.wellBodyWidth(inner)), width: inner)
+                return CardBody.slot(
+                    entryID: "gallery", height: poster.height, poster: poster, isActive: false, width: inner)
+            }
+        }
+    }
+#endif
