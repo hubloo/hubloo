@@ -188,6 +188,10 @@ public struct CardAssets: Hashable, Sendable {
     /// The ids of the assets the chat could not fetch: the element draws them missing rather than
     /// to come.
     public let failed: Set<String>
+    /// The ids of the assets fetched whose bytes decode to no image: a type `RowImage` refuses, more
+    /// pixels than it takes, or a truncated file. The element draws them as it draws an asset it
+    /// could not fetch, never to come.
+    public let undecodable: Set<String>
     private let machineID: String
     private let sessionID: String
     /// How many images of these assets the chat decoded after a layout on the main thread missed
@@ -198,19 +202,23 @@ public struct CardAssets: Hashable, Sendable {
     /// The assets of a card of the session sessionID on the machine machineID, those given ready,
     /// as the gallery, the screenshots and the tests hold them.
     public init(
-        ready: [String: Data] = [:], failed: Set<String> = [], machineID: String = "", sessionID: String = ""
+        ready: [String: Data] = [:], failed: Set<String> = [], undecodable: Set<String> = [], machineID: String = "",
+        sessionID: String = ""
     ) {
         let bytes = CardAssetBytes()
         for (assetID, data) in ready { bytes.keep(data, for: assetID) }
-        self.init(ready: Set(ready.keys), failed: failed, machineID: machineID, sessionID: sessionID, bytes: bytes)
+        self.init(
+            ready: Set(ready.keys), failed: failed, undecodable: undecodable, machineID: machineID,
+            sessionID: sessionID, bytes: bytes)
     }
 
     init(
-        ready: Set<String>, failed: Set<String>, machineID: String, sessionID: String, decodes: Int = 0,
-        bytes: CardAssetBytes
+        ready: Set<String>, failed: Set<String>, undecodable: Set<String> = [], machineID: String, sessionID: String,
+        decodes: Int = 0, bytes: CardAssetBytes
     ) {
         self.ready = ready
         self.failed = failed
+        self.undecodable = undecodable
         self.machineID = machineID
         self.sessionID = sessionID
         self.decodes = decodes
@@ -228,7 +236,8 @@ public struct CardAssets: Hashable, Sendable {
     /// the main thread, until it is decoded: the layout draws its placeholder, the image decodes off
     /// the main thread, and the chat lays the row out again. Ask for it at the size you draw it before
     /// it is ready too: the chat decodes it at that size as it arrives, before the row is laid out
-    /// again, so it shows at once.
+    /// again, so it shows at once. Bytes that decode to no image are tried once: the row is laid out
+    /// again with the asset in `undecodable`.
     public func image(_ assetID: String, maxPixelSize: Int) -> RowImage? {
         let pixels = max(maxPixelSize, 1)
         guard let data = data(assetID) else {
@@ -236,12 +245,13 @@ public struct CardAssets: Hashable, Sendable {
             return nil
         }
         if let image = bytes.decoded(assetID, pixels: pixels) { return image }
+        guard !undecodable.contains(assetID), !bytes.isUndecodable(assetID) else { return nil }
         let key = Self.imageKey(machineID: machineID, sessionID: sessionID, assetID: assetID)
         guard !Thread.isMainThread else {
             bytes.decodeLater(assetID, key: key, data: data, pixels: pixels)
             return nil
         }
-        return bytes.decode(assetID, key: key, data: data, pixels: pixels)
+        return bytes.decodeNow(assetID, key: key, data: data, pixels: pixels)
     }
 
     /// The key `RowImages` keeps the images of an asset by: its machine, its session and its id.
@@ -250,13 +260,14 @@ public struct CardAssets: Hashable, Sendable {
     }
 
     public static func == (lhs: CardAssets, rhs: CardAssets) -> Bool {
-        lhs.ready == rhs.ready && lhs.failed == rhs.failed && lhs.machineID == rhs.machineID
-            && lhs.sessionID == rhs.sessionID && lhs.decodes == rhs.decodes
+        lhs.ready == rhs.ready && lhs.failed == rhs.failed && lhs.undecodable == rhs.undecodable
+            && lhs.machineID == rhs.machineID && lhs.sessionID == rhs.sessionID && lhs.decodes == rhs.decodes
     }
 
     public func hash(into hasher: inout Hasher) {
         hasher.combine(ready)
         hasher.combine(failed)
+        hasher.combine(undecodable)
         hasher.combine(machineID)
         hasher.combine(sessionID)
         hasher.combine(decodes)
@@ -265,14 +276,16 @@ public struct CardAssets: Hashable, Sendable {
 
 /// CardAssetBytes holds the bytes of the assets a chat fetched, by their ids, for the layouts of
 /// every thread and the views it hosts, as long as the chat is open, and what their images need to
-/// decode off the main thread: the sizes the layouts asked for an asset before it was ready, and the
-/// images decoded, held weakly, as `RowImages` keeps them.
+/// decode off the main thread: the sizes the layouts asked for an asset before it was ready, the
+/// images decoded, held weakly, as `RowImages` keeps them, and the assets whose bytes decode to no
+/// image, which are never tried again.
 final class CardAssetBytes: Sendable {
     private struct Held {
         var data: [String: Data] = [:]
         var wanted: [String: Set<Int>] = [:]
         var decoded: [String: WeakImage] = [:]
         var decoding: Set<String> = []
+        var undecodable: Set<String> = []
         var onDecoded: (@MainActor @Sendable (_ assetID: String) -> Void)?
     }
 
@@ -302,36 +315,53 @@ final class CardAssetBytes: Sendable {
         held.withLock { $0.decoded[Self.name(assetID, pixels)]?.image }
     }
 
+    /// Whether the bytes of assetID decoded to no image.
+    func isUndecodable(_ assetID: String) -> Bool {
+        held.withLock { $0.undecodable.contains(assetID) }
+    }
+
     /// Runs action on the main thread, by the id of its asset, as an image a layout there missed is
-    /// decoded.
+    /// decoded, or as the bytes of an asset turn out to decode to no image.
     func onDecoded(_ action: @escaping @MainActor @Sendable (_ assetID: String) -> Void) {
         held.withLock { $0.onDecoded = action }
     }
 
-    /// Decodes the image of assetID at pixels on the spot, off the main thread.
+    /// Decodes the image of assetID at pixels on the spot, off the main thread; bytes that decode to
+    /// no image mark it undecodable.
     func decode(_ assetID: String, key: String, data: Data, pixels: Int) -> RowImage? {
-        guard let image = RowImages.shared.image(for: key, data: data, maxPixelSize: pixels) else { return nil }
+        guard let image = RowImages.shared.image(for: key, data: data, maxPixelSize: pixels) else {
+            held.withLock { _ = $0.undecodable.insert(assetID) }
+            return nil
+        }
         held.withLock { $0.decoded[Self.name(assetID, pixels)] = WeakImage(image: image) }
         return image
     }
 
+    /// Decodes the image of assetID at pixels on the spot, for a layout off the main thread: when it
+    /// decodes to no image, the chat lays the row out again, which then knows the asset undecodable.
+    func decodeNow(_ assetID: String, key: String, data: Data, pixels: Int) -> RowImage? {
+        if let image = decode(assetID, key: key, data: data, pixels: pixels) { return image }
+        if let action = held.withLock({ $0.onDecoded }) { Task { await action(assetID) } }
+        return nil
+    }
+
     /// Decodes the image of assetID at pixels away from the main thread, which a layout there missed,
-    /// once however many layouts ask, then tells the chat.
+    /// once however many layouts ask, then tells the chat, whether it decoded or not.
     func decodeLater(_ assetID: String, key: String, data: Data, pixels: Int) {
         let name = Self.name(assetID, pixels)
         guard held.withLock({ $0.decoding.insert(name).inserted }) else { return }
         Task.detached(priority: .userInitiated) { [self] in
-            let image = decode(assetID, key: key, data: data, pixels: pixels)
+            _ = decode(assetID, key: key, data: data, pixels: pixels)
             let action = held.withLock { held in
                 held.decoding.remove(name)
                 return held.onDecoded
             }
-            if image != nil, let action { await action(assetID) }
+            if let action { await action(assetID) }
         }
     }
 
     /// Decodes the image of assetID, which just arrived, at every size a layout asked for it, off the
-    /// main thread: the rows laid out again then find it.
+    /// main thread: the rows laid out again then find it, or find it undecodable.
     func predecode(_ assetID: String, key: String, data: Data) async {
         let sizes = held.withLock { $0.wanted[assetID] ?? [] }
         guard !sizes.isEmpty else { return }

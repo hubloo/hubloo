@@ -79,7 +79,8 @@ extension ChatModel {
         let ids = entry.card.assets.map(\.assetID)
         let assets = CardAssets(
             ready: Set(ids.filter { assetFetches[$0] == .ready }),
-            failed: Set(ids.filter { assetFetches[$0] == .failed }), machineID: machineID,
+            failed: Set(ids.filter { assetFetches[$0] == .failed }),
+            undecodable: Set(ids.filter(assetBytes.isUndecodable)), machineID: machineID,
             sessionID: entry.sessionID, decodes: ids.reduce(0) { $0 + assetDecodes[$1, default: 0] },
             bytes: assetBytes)
         return CardContext(
@@ -334,7 +335,7 @@ extension ChatModel {
     }
 
     /// Has the cards that show an asset lay out again once an image of it a layout on the main
-    /// thread missed is decoded.
+    /// thread missed is decoded, or once its bytes turn out to decode to no image.
     func assetDecoded(_ assetID: String) {
         assetDecodes[assetID, default: 0] += 1
         layOutCards(showing: assetID)

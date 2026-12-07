@@ -408,7 +408,9 @@ never reaches into the chat nor edits it.
 - `context.assets`: the assets fetched so far. `assets.image(id, maxPixelSize:)` is nil on the main
   thread until the image is decoded: draw the placeholder; the chat decodes it off the main thread
   and lays the row out again. Ask for it at the size you draw it even before it is ready, so it is
-  decoded as it arrives. A hosted view reads `assets.data(id)`.
+  decoded as it arrives. An asset of `assets.failed` could not be fetched, and one of
+  `assets.undecodable` came but its bytes decode to no image (above the limits of `RowImages`, or
+  truncated): draw both as failed, never as to come. A hosted view reads `assets.data(id)`.
 - `await context.file(id)`: the one copy of an asset in clear, for a viewer that reads only files,
   as a player. Never write a copy of your own. It goes as the chat closes.
 - `await context.quickLook(ids, selected:)`: Quick Look over assets of the card; the chat holds the
