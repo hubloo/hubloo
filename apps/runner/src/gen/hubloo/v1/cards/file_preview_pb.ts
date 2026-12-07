@@ -10,14 +10,38 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file hubloo/v1/cards/file_preview.proto.
  */
 export const file_hubloo_v1_cards_file_preview: GenFile = /*@__PURE__*/
-  fileDesc("CiJodWJsb28vdjEvY2FyZHMvZmlsZV9wcmV2aWV3LnByb3RvEglodWJsb28udjEiEQoPRmlsZVByZXZpZXdDYXJkQqABCg1jb20uaHVibG9vLnYxQhBGaWxlUHJldmlld1Byb3RvUAFaOGdpdGh1Yi5jb20vaHVibG9vL2h1Ymxvby9pbnRlcm5hbC9nZW4vaHVibG9vL3YxO2h1Ymxvb3YxogIDSFhYqgIJSHVibG9vLlYxygIJSHVibG9vXFYx4gIVSHVibG9vXFYxXEdQQk1ldGFkYXRh6gIKSHVibG9vOjpWMWIGcHJvdG8z");
+  fileDesc("CiJodWJsb28vdjEvY2FyZHMvZmlsZV9wcmV2aWV3LnByb3RvEglodWJsb28udjEiPwoPRmlsZVByZXZpZXdDYXJkEgwKBHBhdGgYASABKAkSEAoIYXNzZXRfaWQYAiABKAkSDAoEcGFnZRgDIAEoBUKgAQoNY29tLmh1Ymxvby52MUIQRmlsZVByZXZpZXdQcm90b1ABWjhnaXRodWIuY29tL2h1Ymxvby9odWJsb28vaW50ZXJuYWwvZ2VuL2h1Ymxvby92MTtodWJsb292MaICA0hYWKoCCUh1Ymxvby5WMcoCCUh1Ymxvb1xWMeICFUh1Ymxvb1xWMVxHUEJNZXRhZGF0YeoCCkh1Ymxvbzo6VjFiBnByb3RvMw");
 
 /**
- * FilePreviewCard is the card the tool preview_file shows.
+ * FilePreviewCard is the card the tool preview_file shows: a file the user does not read as text,
+ * a PDF or a font, drawn as a thumbnail the app makes from the copy of the file, which a click
+ * opens in Quick Look.
  *
  * @generated from message hubloo.v1.FilePreviewCard
  */
 export type FilePreviewCard = Message<"hubloo.v1.FilePreviewCard"> & {
+  /**
+   * The path of the file, relative to the worksite, as the agent named it.
+   *
+   * @generated from field: string path = 1;
+   */
+  path: string;
+
+  /**
+   * The asset of the card that holds the copy of the file, made as the card was shown: the app
+   * draws the file as it was then. Its media type tells a PDF and a font apart.
+   *
+   * @generated from field: string asset_id = 2;
+   */
+  assetId: string;
+
+  /**
+   * The page of a PDF the thumbnail shows, from 1; 0 for the first page, and for a file that is
+   * not a PDF.
+   *
+   * @generated from field: int32 page = 3;
+   */
+  page: number;
 };
 
 /**
