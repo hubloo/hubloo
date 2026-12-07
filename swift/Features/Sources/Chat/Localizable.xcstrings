@@ -503,13 +503,13 @@
         }
       }
     },
-    "Reason (optional)" : {
-      "comment" : "The field of the sheet that declines the question of a card, where the user may say why.",
+    "Reason for the agent (optional)" : {
+      "comment" : "The field of the sheet that declines the question of a card, where the user may tell the agent why.",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Raison (facultatif)"
+            "value" : "Raison pour l’agent (facultatif)"
           }
         }
       }
@@ -521,6 +521,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Refuser"
+          }
+        }
+      }
+    },
+    "Refuse this request?" : {
+      "comment" : "The title of the sheet that declines the question of a card, whose title it quotes under it.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refuser cette demande ?"
           }
         }
       }
@@ -854,6 +865,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "nouveau"
+          }
+        }
+      }
+    },
+    "“%@”" : {
+      "comment" : "The question of a card, written by the agent, quoted under the title of the sheet that declines it.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« %@ »"
           }
         }
       }

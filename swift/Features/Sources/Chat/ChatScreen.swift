@@ -110,12 +110,15 @@ struct ChatContent: View {
                 .confirmation(model.pendingCardAction?.confirmation, subject: pendingCardAction) { action in
                     Task { await model.confirmCardAction(action) }
                 }
-                // A decline that asks why: a sheet of the Mac, its reason optional.
+                // A decline that asks why: a sheet of the Mac, whose title and field are the app's
+                // words, the question of the agent quoted under the title, its reason optional. An
+                // alert rather than a confirmation, for its field.
                 .alert(
-                    Text(verbatim: model.pendingDecline?.title ?? ""), isPresented: isDeclining,
+                    Text("Refuse this request?", bundle: #bundle), isPresented: isDeclining,
                     presenting: model.pendingDecline
                 ) { decline in
-                    TextField(String(localized: "Reason (optional)", bundle: #bundle), text: $declineReason)
+                    TextField(
+                        String(localized: "Reason for the agent (optional)", bundle: #bundle), text: $declineReason)
                     Button(String(localized: "Refuse", bundle: #bundle)) {
                         let reason = declineReason
                         declineReason = ""
@@ -125,6 +128,8 @@ struct ChatContent: View {
                         declineReason = ""
                         model.cancelDecline()
                     }
+                } message: { decline in
+                    Text("“\(decline.title)”", bundle: #bundle)
                 }
         }
         // The title bar overlaps the top of the card: a surface spread over it would paint the card
