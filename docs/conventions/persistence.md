@@ -130,7 +130,14 @@ truth: what the services say replaces it.
   folder of the Caches directory, one folder per machine, not records of the database. Each is
   sealed with the same key, bound to its machine, session and asset, so a file copied onto another
   asset does not open, and none is named after an identifier. A file that does not open is erased
-  and fetched again, and emptying the cache, or forgetting a machine, erases them.
+  and fetched again, and emptying the cache, or forgetting a machine, erases them. A viewer that
+  reads only files, Quick Look or a player, gets the one copy of an asset in clear,
+  `AssetStore.openableFile` (`CardContext.file` in the chat), and no other code writes one: in
+  `card-assets/open/<launch>/`, a folder of this launch alone, under folders named by keyed hashes
+  of its machine, its session and its asset, the file named after the base name of its source with
+  an extension of its media type. Its folders are 0700 and the file 0600. The copies are erased as
+  the chat that asked for them closes, as the app quits, as the next launch starts (what a crash
+  left), and with the sealed assets as a machine is forgotten or the cache emptied.
 - The version of the schema is the `user_version` of the file. A cache rebuilds faster than it
   migrates: another version, a damaged file or a record that does not decode is erased, never
   repaired or migrated. A file another process holds is waited for, never deleted.

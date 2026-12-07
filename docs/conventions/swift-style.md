@@ -315,7 +315,9 @@
   `alert`, whose alert of AppKit takes Return away from a destructive button. Return presses the
   button of the action, a filled capsule that shows it, red when the action cannot be undone and
   the accent otherwise, and Escape presses Cancel. An alert that only tells something is a
-  `Confirmation.alert`, whose one button Return and Escape both press.
+  `Confirmation.alert`, whose one button Return and Escape both press. The one exception is the
+  sheet that asks why the user declines a card: an `.alert`, for its text field, titled in the
+  app's words, the card's title quoted under it.
 - The text of a composer takes the focus as it shows, so the user types at once: the one of the new
   session each time that screen shows and each time ⌘N or the "+" asks for it again, the one of the
   chat each time a session opens, by a click in the sidebar, a hit of the search or a link, also
