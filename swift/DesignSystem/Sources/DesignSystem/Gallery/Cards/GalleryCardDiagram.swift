@@ -12,7 +12,7 @@
         static func layout(width: CGFloat) -> RowLayout {
             ConversationLayouts.card(
                 header: CardHeader(symbol: .diagram, title: "From a message to the agent"), state: .shown,
-                isOpen: false, footer: nil, width: width, locale: .current
+                isOpen: false, isSending: false, buttons: [], actions: [], width: width, locale: .current
             ) { ConversationLayouts.diagramBody(content, width: $0, locale: .current) }
         }
 

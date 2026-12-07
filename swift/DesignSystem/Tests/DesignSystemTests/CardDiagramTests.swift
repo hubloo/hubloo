@@ -316,8 +316,8 @@ extension CardDiagramTests {
 
         // The card reads it after its heading.
         let card = ConversationLayouts.card(
-            header: CardHeader(symbol: .diagram, title: "Flow"), state: .shown, isOpen: false, footer: nil,
-            width: width, locale: self.english
+            header: CardHeader(symbol: .diagram, title: "Flow"), state: .shown, isOpen: false, isSending: false,
+            buttons: [], actions: [], width: width, locale: self.english
         ) { ConversationLayouts.diagramBody(content, width: $0, locale: self.english) }
         #expect(card.spokenText.hasPrefix("Flow\n") && card.spokenText.hasSuffix("\n" + inEnglish))
     }
