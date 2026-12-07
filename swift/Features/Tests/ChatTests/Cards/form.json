@@ -1,9 +1,54 @@
 {
   "cardId": "crd_15form",
   "toolName": "ask_form",
-  "title": "Settings of the new worksite",
-  "fallbackText": "Name: hubloo. Branch: main. Setup command: pnpm install. Run the tests after each change: yes.",
-  "state": "CARD_STATE_SHOWN",
+  "title": "Settings of the release",
+  "fallbackText": "Version (patch, minor, major): minor\nBranch: main\nPublish as a draft: on\nReviewers: 2\nRelease notes:",
+  "symbol": "list.bullet.rectangle",
+  "state": "CARD_STATE_WAITING",
   "componentVersion": 1,
-  "form": {}
+  "answer": {
+    "form": {
+      "values": [
+        { "fieldId": "bump", "choice": "minor" },
+        { "fieldId": "branch", "text": "main" },
+        { "fieldId": "draft", "toggle": true },
+        { "fieldId": "reviewers", "number": 2 },
+        { "fieldId": "notes", "text": "Fixes the crash on launch." }
+      ]
+    }
+  },
+  "answerTime": "2026-12-03T14:12:00Z",
+  "form": {
+    "fields": [
+      {
+        "fieldId": "bump",
+        "label": "Version",
+        "required": true,
+        "choice": { "options": ["patch", "minor", "major"], "defaultValue": "minor" }
+      },
+      {
+        "fieldId": "branch",
+        "label": "Branch",
+        "hint": "The branch the release is cut from.",
+        "required": true,
+        "text": { "defaultValue": "main", "placeholder": "main" }
+      },
+      {
+        "fieldId": "draft",
+        "label": "Publish as a draft",
+        "toggle": { "defaultValue": true }
+      },
+      {
+        "fieldId": "reviewers",
+        "label": "Reviewers",
+        "hint": "Between 1 and 5.",
+        "number": { "defaultValue": 2, "min": 1, "max": 5, "integer": true }
+      },
+      {
+        "fieldId": "notes",
+        "label": "Release notes",
+        "text": { "placeholder": "What changed, in a few lines", "multiline": true }
+      }
+    ]
+  }
 }
