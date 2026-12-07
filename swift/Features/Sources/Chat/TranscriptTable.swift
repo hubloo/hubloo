@@ -135,8 +135,8 @@ final class TranscriptTableController: NSObject {
     var lastRendered: [String: RenderedMarkdown] = [:]
     var hosted: [String: NSHostingController<AnyView>] = [:]
     var hostedHeights: [String: HostedHeight] = [:]
-    /// The card each view a card hosts was made for, by the key of its slot.
-    var hostedCards: [String: CardEntry] = [:]
+    /// What each view a card hosts was made from, by the key of its slot.
+    var hostedCards: [String: HostedCard] = [:]
 
     /// RowInfo is what a row was laid out from: its content and state, the width, the reading size
     /// and the zoom, and the height the layout took.
@@ -148,6 +148,16 @@ final class TranscriptTableController: NSObject {
         let zoom: Zoom
         let height: CGFloat
         let version: Int
+    }
+
+    /// HostedCard is what the view a card hosts was made from: the card, what the reader did with
+    /// it, its context, and the reading size and the zoom it draws at.
+    struct HostedCard: Equatable {
+        let entry: CardEntry
+        let state: CardRowState
+        let context: CardContext
+        let readingSize: ReadingSize
+        let zoom: Zoom
     }
 
     /// HostedHeight is the height a view of its own took, with what it was measured for.

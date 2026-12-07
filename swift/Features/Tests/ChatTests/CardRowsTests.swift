@@ -9,14 +9,17 @@ import Testing
 @testable import Chat
 @testable import Kit
 
-/// The cards the agent shows in the conversation: their rows, what draws them, the commands of the
-/// chrome sent to the service, the hidden calls of their tools, and the messages their buttons send.
+/// The cards the agent shows in the conversation: their rows, what draws them, the hidden calls of
+/// their tools, and the messages their buttons send. The commands of the chrome and the context of
+/// a card are in `CardRowsTests+Commands.swift`, the helpers every element shares in
+/// `CardRowsHelpersTests.swift`.
 @MainActor
 @Suite struct CardRowsTests {
-    private let commands = NoCommands()
+    let commands = NoCommands()
+    static let english = Locale(identifier: "en")
 
     /// A card of the reference element that asks, waiting for the user.
-    private static let approval = Hubloo_V1_Card.with {
+    static let approval = Hubloo_V1_Card.with {
         $0.cardID = "crd_1"
         $0.toolName = "request_approval"
         $0.title = "Push the branch?"
@@ -26,7 +29,7 @@ import Testing
     }
 
     /// A card that shows a migration, with a button that pauses it.
-    private static let migration = Hubloo_V1_Card.with {
+    static let migration = Hubloo_V1_Card.with {
         $0.cardID = "crd_2"
         $0.title = "PostgreSQL migration"
         $0.fallbackText = "Tables: 28%"
@@ -39,24 +42,43 @@ import Testing
         $0.view = .init()
     }
 
-    private static func entry(_ card: Hubloo_V1_Card, id: String = "itm_1") -> CardEntry {
+    static func entry(_ card: Hubloo_V1_Card, id: String = "itm_1") -> CardEntry {
         CardEntry(id: id, sessionID: ChatPreviewData.sessionID, card: card)
     }
 
-    private func model(_ items: [Hubloo_V1_Item] = []) -> (ChatModel, Store) {
-        let session = PreviewFixtures.session(ChatPreviewData.sessionID, "Cards", cwd: "/repo", state: .waiting)
+    func model(
+        _ items: [Hubloo_V1_Item] = [], state: Hubloo_V1_SessionState = .waiting
+    ) -> (ChatModel, Store) {
+        let session = PreviewFixtures.session(ChatPreviewData.sessionID, "Cards", cwd: "/repo", state: state)
         let machine = StoreSnapshot.MachineSnapshot(
             sessions: [session], items: [session.id: items], itemScopes: [session.id: .main])
         let store = Store(snapshot: StoreSnapshot(machines: ["m": machine]), flushInterval: .zero)
         return (ChatModel(sessionID: session.id, store: store, commands: commands), store)
     }
 
-    private func layout(_ row: TranscriptRow, state: RowState = RowState()) -> RowLayout {
+    /// The conversation of a model, laid out in a view tall enough for every row.
+    func controller(of model: ChatModel) -> TranscriptTableController {
+        let controller = TranscriptTableController(model: model)
+        controller.scrollView.frame = CGRect(x: 0, y: 0, width: 900, height: 900)
+        controller.frameDidChange()
+        controller.document.tile()
+        return controller
+    }
+
+    func layout(_ row: TranscriptRow, state: RowState = RowState()) -> RowLayout {
         NativeRows.layout(row, state: state, in: .background(width: 500, readingSize: .medium, zoom: .actualSize))
     }
 
-    private func texts(_ layout: RowLayout) -> [String] {
+    func cardLayout(_ card: Hubloo_V1_Card, state: CardRowState = CardRowState()) -> RowLayout {
+        CardRows.layout(Self.entry(card), state: state, context: CardContext(), width: 500, locale: Self.english)
+    }
+
+    func texts(_ layout: RowLayout) -> [String] {
         layout.texts.map(\.block.text.string)
+    }
+
+    func hit(_ command: String, in layout: RowLayout) -> RowHit? {
+        layout.hits.first { $0.action == .command(command) }
     }
 
     private func call(_ name: String) -> Hubloo_V1_ToolCall {
@@ -107,13 +129,33 @@ import Testing
         later.componentVersion = CardRows.componentVersion + 1
 
         for card in [unknown, later] {
-            let laid = CardRows.layout(
-                Self.entry(card), state: CardRowState(), width: 500, locale: Locale(identifier: "en"))
-            let fallback = ConversationLayouts.fallbackCard(
-                header: CardHeader(symbol: .card, title: card.title), text: card.fallbackText, width: 500)
-            #expect(texts(laid) == ["Push the branch?", "Push feat/cards to origin."])
-            #expect(laid.height == fallback.height)
+            let laid = cardLayout(card)
+
+            #expect(texts(laid) == ["Push the branch?", "Push feat/cards to origin.", "Refuse…"])
+            #expect(hit(CardCommand.declineWithReason, in: laid) != nil, "a card waiting on the user is declined")
         }
+    }
+
+    @Test func theFallbackKeepsTheButtonsAndTheStateOfItsCard() {
+        var shown = Self.migration
+        shown.body = nil
+        let laid = cardLayout(shown)
+        #expect(texts(laid) == ["PostgreSQL migration", "Tables: 28%", "Pause", "Drop the table"])
+        #expect(hit(CardCommand.act("drop"), in: laid) != nil)
+        #expect(
+            hit(CardCommand.decline, in: laid) == nil && hit(CardCommand.declineWithReason, in: laid) == nil,
+            "a card that asks nothing declines nothing")
+
+        var declined = Self.approval
+        declined.body = nil
+        declined.state = .declined
+        declined.answer.comment = "not now"
+        let folded = cardLayout(declined)
+        #expect(folded.height == ConversationLayouts.cardHeaderHeight, "a settled card folds into its line")
+        #expect(texts(folded).contains { $0.contains("not now") }, "its line says why")
+        let opened = cardLayout(declined, state: CardRowState(isOpen: true))
+        #expect(texts(opened).contains("Push feat/cards to origin."))
+        #expect(hit(CardCommand.declineWithReason, in: opened) == nil, "its question is settled")
     }
 
     @Test func theSymbolOfACardIsTheOneItNamesOrTheGenericOne() {
@@ -121,48 +163,6 @@ import Testing
         #expect(CardRows.symbol(of: .with { $0.symbol = "no.such.symbol" }) == .card)
         #expect(CardRows.symbol(of: Hubloo_V1_Card()) == .card)
         #expect(CardRows.symbol(of: Hubloo_V1_Card(), default: .shield) == .shield, "an element may pick its own")
-    }
-
-    @Test func answeringAnApprovalSendsTheApprovalAnswer() async {
-        let (model, _) = model()
-
-        await model.perform(card: CardCommand.answer, on: Self.entry(Self.approval))
-
-        #expect(commands.cards == [.answer(cardID: "crd_1", answer: .with { $0.approval = .init() })])
-    }
-
-    @Test func declineSendsTheDecline() async {
-        let (model, _) = model()
-
-        await model.perform(card: CardCommand.decline, on: Self.entry(Self.approval))
-
-        #expect(commands.cards == [.decline(cardID: "crd_1", comment: "")])
-    }
-
-    @Test func anActionSendsItsMessageOnceTheUserConfirmsIt() async throws {
-        let (model, _) = model()
-        let entry = Self.entry(Self.migration)
-
-        await model.perform(card: CardCommand.act("pause"), on: entry)
-        await model.perform(card: CardCommand.act("drop"), on: entry)
-
-        #expect(commands.cards == [.act(cardID: "crd_2", actionID: "pause")], "a confirm waits for the user")
-        let asked = try #require(model.pendingCardAction)
-        let confirmation = Confirmation("Drop the table users?", action: "Drop the table", isDestructive: true)
-        #expect(asked.confirmation == confirmation)
-        await model.confirmCardAction(asked)
-        #expect(commands.cards.last == .act(cardID: "crd_2", actionID: "drop"))
-        #expect(model.pendingCardAction == nil)
-    }
-
-    @Test func aCommandTheChromeDoesNotKnowChangesNothing() async {
-        let (model, _) = model()
-
-        await model.perform(card: "card/header/0", on: Self.entry(Self.approval))
-        await model.perform(card: CardCommand.act("unknown"), on: Self.entry(Self.migration))
-
-        #expect(commands.cards.isEmpty)
-        #expect(model.cardState("itm_1") == CardRowState())
     }
 
     @Test func aCardActionMessageIsAGreyLineNotABubble() throws {
@@ -215,21 +215,27 @@ import Testing
         builder.user("Push it when you are done")
         builder.card(answered)
         let (model, store) = model(builder.items)
-        let controller = TranscriptTableController(model: model)
-        controller.scrollView.frame = CGRect(x: 0, y: 0, width: 900, height: 900)
-        controller.frameDidChange()
-        controller.document.tile()
+        let controller = controller(of: model)
         #expect(controller.infos["itm_2"]?.state.card.isOpen == false)
+        let folded = try #require(controller.infos["itm_2"]?.height)
 
         controller.perform(.command(CardCommand.open), on: "itm_2")
         await eventually("the card opened in its row") { controller.infos["itm_2"]?.state.card.isOpen == true }
         #expect(model.cardState("itm_2").isOpen)
+        #expect((controller.infos["itm_2"]?.height ?? 0) > folded, "the whole card shows")
 
         var changed = builder.items[1]
         changed.card.title = "Push the branch now?"
         store.apply(changed)
         controller.apply()
-        #expect(controller.infos["itm_2"]?.state.card.isOpen == true, "the card changed, its row is laid out again")
+        let relaid = try #require(controller.infos["itm_2"])
+        guard case .card(let entry) = relaid.row else {
+            Issue.record("the row is no card: \(relaid.row)")
+            return
+        }
+        #expect(entry.card.title == "Push the branch now?", "the card changed, its row is laid out again")
+        #expect(relaid.state.card.isOpen, "and stays open")
+        #expect(controller.layout(of: "itm_2").map(texts)?.contains("Push the branch now?") == true)
         controller.reset()
         controller.apply()
         #expect(controller.infos["itm_2"]?.state.card.isOpen == true, "the conversation shown again")

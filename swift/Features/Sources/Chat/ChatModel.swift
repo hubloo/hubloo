@@ -76,6 +76,17 @@ public final class ChatModel {
     @ObservationIgnored var cardStates: [String: CardRowState] = [:]
     /// The button of a card whose message waits for the user to confirm it.
     public internal(set) var pendingCardAction: PendingCardAction?
+    /// The card whose question the user declines, while the chat asks them why.
+    public internal(set) var pendingDecline: PendingCardDecline?
+    /// The cards an answer, a decline or an action is being sent for, by their ids: one at a time.
+    @ObservationIgnored var cardsSending: Set<String> = []
+    /// The assets of the cards: their bytes once fetched, where each fetch stands, by the id of the
+    /// asset, and the entries that show each, which are laid out again as it arrives.
+    @ObservationIgnored let assetBytes = CardAssetBytes()
+    @ObservationIgnored var assetFetches: [String: AssetFetch] = [:]
+    @ObservationIgnored var assetEntries: [String: Set<String>] = [:]
+    /// Fetches the bytes of an asset of a card of a session: through the store, which keeps them.
+    @ObservationIgnored var fetchAsset: @MainActor (_ sessionID: String, _ assetID: String) async throws -> Data
     @ObservationIgnored let logger = Logger(subsystem: "com.hubloo.app", category: "chat")
 
     /// The chat of the session sessionID. The commands and the history commands default to the
@@ -92,6 +103,7 @@ public final class ChatModel {
         self.commands = commands ?? store
         self.history = history ?? store
         self.copy = copy
+        fetchAsset = { [store] sessionID, assetID in try await store.asset(sessionID, assetID: assetID) }
         composer = ComposerModel(sessionID: sessionID, store: store, commands: commands, settings: settings)
         composer.onRewind = { [weak self] in self?.startRewind() }
         composer.relaunch = relaunch
