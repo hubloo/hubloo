@@ -22,6 +22,8 @@ import (
 
 	"github.com/hubloo/hubloo/internal/api"
 	"github.com/hubloo/hubloo/internal/attachment"
+	"github.com/hubloo/hubloo/internal/card"
+	cardmocks "github.com/hubloo/hubloo/internal/card/mocks"
 	directorymocks "github.com/hubloo/hubloo/internal/directory/mocks"
 	"github.com/hubloo/hubloo/internal/executor"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
@@ -48,6 +50,7 @@ var demo = &hubloov1.Session{Id: "ses_1", Title: "Fix"}
 // sessionAPI is the API over a mocked session service, whose user is owner.
 type sessionAPI struct {
 	sessions  *sessionmocks.SessionService
+	cards     *cardmocks.Repository
 	imports   *importermocks.Service
 	modules   *modulemocks.Runner
 	inspector *inspectormocks.Inspector
@@ -59,6 +62,7 @@ func newSessionAPI(t *testing.T) *sessionAPI {
 	t.Helper()
 	a := &sessionAPI{
 		sessions:  sessionmocks.NewSessionService(t),
+		cards:     cardmocks.NewRepository(t),
 		modules:   modulemocks.NewRunner(t),
 		inspector: inspectormocks.NewInspector(t),
 		identity:  identitymocks.NewIdentity(t),
@@ -67,7 +71,7 @@ func newSessionAPI(t *testing.T) *sessionAPI {
 	a.identity.EXPECT().UserID(mock.Anything).Return(owner, nil).Maybe()
 	a.imports.EXPECT().MarkLive(mock.Anything, owner, mock.Anything).Return(nil).Maybe()
 	a.handler = api.NewHandler(mocks.NewMachineService(t), toolmocks.NewTools(t), streammocks.NewStream(t), searchmocks.NewSearchIndex(t),
-		a.identity, projectmocks.NewProjectRepository(t), projectmocks.NewFolderInspector(t), a.sessions, a.modules, a.inspector, a.imports, directorymocks.NewDisk(t), usermocks.NewKeyRepository(t), zerolog.Nop())
+		a.identity, projectmocks.NewProjectRepository(t), projectmocks.NewFolderInspector(t), a.sessions, a.modules, a.inspector, a.imports, directorymocks.NewDisk(t), usermocks.NewKeyRepository(t), a.cards, zerolog.Nop())
 	return a
 }
 
@@ -223,7 +227,7 @@ func TestTheSessionsAnsweredSayWhetherTheirConversationIsLive(t *testing.T) {
 	a := newSessionAPI(t)
 	a.imports = importermocks.NewService(t)
 	a.handler = api.NewHandler(mocks.NewMachineService(t), toolmocks.NewTools(t), streammocks.NewStream(t), searchmocks.NewSearchIndex(t),
-		a.identity, projectmocks.NewProjectRepository(t), projectmocks.NewFolderInspector(t), a.sessions, a.modules, a.inspector, a.imports, directorymocks.NewDisk(t), usermocks.NewKeyRepository(t), zerolog.Nop())
+		a.identity, projectmocks.NewProjectRepository(t), projectmocks.NewFolderInspector(t), a.sessions, a.modules, a.inspector, a.imports, directorymocks.NewDisk(t), usermocks.NewKeyRepository(t), cardmocks.NewRepository(t), zerolog.Nop())
 	listed := &hubloov1.Session{Id: "ses_1", Imported: true}
 	single := &hubloov1.Session{Id: "ses_2", Imported: true}
 	a.sessions.EXPECT().List(mock.Anything, owner, mock.Anything).
@@ -250,7 +254,7 @@ func TestASessionWhoseLivenessCannotBeReadAnswersInternal(t *testing.T) {
 	a := newSessionAPI(t)
 	a.imports = importermocks.NewService(t)
 	a.handler = api.NewHandler(mocks.NewMachineService(t), toolmocks.NewTools(t), streammocks.NewStream(t), searchmocks.NewSearchIndex(t),
-		a.identity, projectmocks.NewProjectRepository(t), projectmocks.NewFolderInspector(t), a.sessions, a.modules, a.inspector, a.imports, directorymocks.NewDisk(t), usermocks.NewKeyRepository(t), zerolog.Nop())
+		a.identity, projectmocks.NewProjectRepository(t), projectmocks.NewFolderInspector(t), a.sessions, a.modules, a.inspector, a.imports, directorymocks.NewDisk(t), usermocks.NewKeyRepository(t), cardmocks.NewRepository(t), zerolog.Nop())
 	a.sessions.EXPECT().List(mock.Anything, owner, mock.Anything).Return(&hubloov1.ListSessionsResponse{}, nil)
 	a.sessions.EXPECT().Get(mock.Anything, owner, "ses_1").Return(demo, nil)
 	a.sessions.EXPECT().Get(mock.Anything, owner, "gone").Return(nil, session.ErrNotFound)
@@ -523,7 +527,7 @@ func TestARequestOfNoUserIsRefused(t *testing.T) {
 	ids.EXPECT().UserID(mock.Anything).Return("", identity.ErrUnauthenticated)
 	handler := api.NewHandler(mocks.NewMachineService(t), toolmocks.NewTools(t), streammocks.NewStream(t), searchmocks.NewSearchIndex(t), ids,
 		projectmocks.NewProjectRepository(t), projectmocks.NewFolderInspector(t), sessionmocks.NewSessionService(t), modulemocks.NewRunner(t), inspectormocks.NewInspector(t),
-		importermocks.NewService(t), directorymocks.NewDisk(t), usermocks.NewKeyRepository(t), zerolog.Nop())
+		importermocks.NewService(t), directorymocks.NewDisk(t), usermocks.NewKeyRepository(t), cardmocks.NewRepository(t), zerolog.Nop())
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/sessions", nil)
 	rec := httptest.NewRecorder()
 
@@ -538,7 +542,7 @@ func TestARefusalOfTheAgentSaysWhyAndIsLogged(t *testing.T) {
 	a := newSessionAPI(t)
 	a.handler = api.NewHandler(mocks.NewMachineService(t), toolmocks.NewTools(t), streammocks.NewStream(t), searchmocks.NewSearchIndex(t),
 		a.identity, projectmocks.NewProjectRepository(t), projectmocks.NewFolderInspector(t), a.sessions, a.modules, a.inspector, a.imports,
-		directorymocks.NewDisk(t), usermocks.NewKeyRepository(t), zerolog.New(&logs))
+		directorymocks.NewDisk(t), usermocks.NewKeyRepository(t), cardmocks.NewRepository(t), zerolog.New(&logs))
 	refused := fmt.Errorf("fork the session: %w", &executor.RefusalError{Reason: "no message m9 of the user in the session"})
 	long := &executor.RefusalError{Reason: strings.Repeat("é", 400)}
 	a.sessions.EXPECT().Fork(mock.Anything, owner, mock.Anything).Return(nil, refused).Once()
@@ -558,4 +562,90 @@ func TestARefusalOfTheAgentSaysWhyAndIsLogged(t *testing.T) {
 	assert.Less(t, len(got.GetMessage()), 550)
 	assert.True(t, utf8.ValidString(got.GetMessage()))
 	assert.True(t, strings.HasSuffix(got.GetMessage(), "é…"))
+}
+
+func TestAnswerCardRoute(t *testing.T) {
+	a := newSessionAPI(t)
+	a.sessions.EXPECT().AnswerCard(mock.Anything, owner, mock.MatchedBy(func(r *hubloov1.AnswerCardRequest) bool {
+		return r.GetSessionId() == "ses_1" && r.GetCardId() == "crd_1" && r.GetCommandId() == "cmd_1" &&
+			r.GetAnswer().GetApproval() != nil && r.GetAnswer().GetComment() == "go" && !r.GetDecline()
+	})).Return(nil)
+
+	rec := a.do(t, http.MethodPost, "/v1/sessions/ses_1/cards/crd_1/answer", `{"answer":{"approval":{},"comment":"go"},"command_id":"cmd_1"}`)
+
+	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+}
+
+func TestAnswerCardNotWaitingIs409(t *testing.T) {
+	a := newSessionAPI(t)
+	a.sessions.EXPECT().AnswerCard(mock.Anything, owner, mock.Anything).Return(card.ErrCardNotWaiting)
+
+	rec := a.do(t, http.MethodPost, "/v1/sessions/ses_1/cards/crd_1/answer", `{"answer":{"approval":{}}}`)
+
+	assert.Equal(t, http.StatusConflict, rec.Code)
+	assert.Contains(t, rec.Body.String(), "CARD_NOT_WAITING")
+}
+
+func TestTheFailuresOfACardAreTold(t *testing.T) {
+	for err, want := range map[error]int{
+		card.ErrCardNotFound:   http.StatusNotFound,
+		card.ErrCardNotWaiting: http.StatusConflict,
+		card.ErrInvalidAnswer:  http.StatusBadRequest,
+	} {
+		a := newSessionAPI(t)
+		a.sessions.EXPECT().AnswerCard(mock.Anything, owner, mock.Anything).Return(fmt.Errorf("step: %w", err))
+
+		rec := a.do(t, http.MethodPost, "/v1/sessions/ses_1/cards/crd_1/answer", `{"decline":true}`)
+
+		assert.Equal(t, want, rec.Code, err.Error())
+		assert.Contains(t, rec.Body.String(), err.Error())
+	}
+}
+
+func TestActOnCardRoute(t *testing.T) {
+	a := newSessionAPI(t)
+	a.sessions.EXPECT().ActOnCard(mock.Anything, owner, mock.MatchedBy(func(r *hubloov1.ActOnCardRequest) bool {
+		return r.GetSessionId() == "ses_1" && r.GetCardId() == "crd_1" && r.GetActionId() == "act_1" && r.GetCommandId() == "cmd_1"
+	})).Return(nil)
+
+	rec := a.do(t, http.MethodPost, "/v1/sessions/ses_1/cards/crd_1/actions/act_1", `{"command_id":"cmd_1"}`)
+
+	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+}
+
+func TestAssetRouteServesTheBytesWithTheirType(t *testing.T) {
+	a := newSessionAPI(t)
+	a.cards.EXPECT().Asset(mock.Anything, owner, "ses_1", "ast_1").
+		Return(card.Asset{ID: "ast_1", MediaType: "image/png", Size: 3}, []byte{1, 2, 3}, nil)
+
+	rec := a.do(t, http.MethodGet, "/v1/sessions/ses_1/assets/ast_1", "")
+
+	assert.Equal(t, http.StatusOK, rec.Code)
+	assert.Equal(t, []byte{1, 2, 3}, rec.Body.Bytes())
+	assert.Equal(t, "image/png", rec.Header().Get("Content-Type"))
+	assert.Equal(t, "private, max-age=31536000, immutable", rec.Header().Get("Cache-Control"))
+	assert.Equal(t, "nosniff", rec.Header().Get("X-Content-Type-Options"))
+}
+
+func TestAssetRouteOfAnotherUserIs404(t *testing.T) {
+	a := newSessionAPI(t)
+	a.cards.EXPECT().Asset(mock.Anything, owner, "ses_1", "ast_1").Return(card.Asset{}, nil, card.ErrCardNotFound)
+
+	rec := a.do(t, http.MethodGet, "/v1/sessions/ses_1/assets/ast_1", "")
+
+	assert.Equal(t, http.StatusNotFound, rec.Code)
+	assert.Contains(t, rec.Body.String(), "CARD_NOT_FOUND")
+}
+
+func TestAssetRouteWithoutIdentityIs401(t *testing.T) {
+	ids := identitymocks.NewIdentity(t)
+	ids.EXPECT().UserID(mock.Anything).Return("", identity.ErrUnauthenticated)
+	handler := api.NewHandler(mocks.NewMachineService(t), toolmocks.NewTools(t), streammocks.NewStream(t), searchmocks.NewSearchIndex(t), ids,
+		projectmocks.NewProjectRepository(t), projectmocks.NewFolderInspector(t), sessionmocks.NewSessionService(t), modulemocks.NewRunner(t),
+		inspectormocks.NewInspector(t), importermocks.NewService(t), directorymocks.NewDisk(t), usermocks.NewKeyRepository(t),
+		cardmocks.NewRepository(t), zerolog.Nop())
+
+	rec := serve(t, handler, "/v1/sessions/ses_1/assets/ast_1", "")
+
+	assert.Equal(t, http.StatusUnauthorized, rec.Code)
 }

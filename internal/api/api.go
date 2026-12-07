@@ -10,6 +10,7 @@ import (
 	"github.com/rs/zerolog"
 	"go.uber.org/fx"
 
+	"github.com/hubloo/hubloo/internal/card"
 	"github.com/hubloo/hubloo/internal/directory"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/identity"
@@ -137,7 +138,7 @@ func NewHandler(
 	machines machine.MachineService, tools tool.Tools, events stream.Stream, index search.SearchIndex, users identity.Identity,
 	projects project.ProjectRepository, folders project.FolderInspector, sessions sessionservice.SessionService,
 	modules module.Runner,
-	insp inspector.Inspector, imports importer.Service, disk directory.Disk, keys user.KeyRepository, log zerolog.Logger,
+	insp inspector.Inspector, imports importer.Service, disk directory.Disk, keys user.KeyRepository, cards card.Repository, log zerolog.Logger,
 ) http.Handler {
 	enc := encoder{log: log}
 	mux := http.NewServeMux()
@@ -166,6 +167,8 @@ func NewHandler(
 	mux.Handle("GET /v1/directories", authenticated(users, enc, handleListDirectories(disk, enc)))
 	mux.Handle("GET /v1/machine/tools", authenticated(users, enc, handleListTools(tools, enc)))
 	mux.Handle("POST /v1/machine/tools/{name}/join", authenticated(users, enc, handleJoinTool(tools, enc)))
+	// The assets of the cards are bytes, served outside the proto services.
+	mux.Handle("GET /v1/sessions/{session_id}/assets/{asset_id}", authenticated(users, enc, handleAsset(cards, enc)))
 	served := map[string]bool{
 		"GET /v1/machine": true, "GET /v1/stream": true, "GET /v1/search": true,
 		"GET /v1/projects": true, "GET /v1/projects/{project_id}": true, "GET /v1/folders/inspect": true,

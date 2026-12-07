@@ -14,6 +14,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/hubloo/hubloo/internal/attachment"
+	"github.com/hubloo/hubloo/internal/card"
 	"github.com/hubloo/hubloo/internal/executor"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/identity"
@@ -130,6 +131,22 @@ func (s sessionRoutes) handlers() map[string]http.HandlerFunc {
 			}
 			req.SessionId, req.RequestId = r.PathValue("session_id"), r.PathValue("request_id")
 			return &hubloov1.AnswerPermissionResponse{}, s.sessions.Answer(r.Context(), userID, req)
+		}),
+		"POST /v1/sessions/{session_id}/cards/{card_id}/answer": s.serve(func(r *http.Request, userID string) (proto.Message, error) {
+			req := &hubloov1.AnswerCardRequest{}
+			if err := s.decode(r, req); err != nil {
+				return nil, err
+			}
+			req.SessionId, req.CardId = r.PathValue("session_id"), r.PathValue("card_id")
+			return &hubloov1.AnswerCardResponse{}, s.sessions.AnswerCard(r.Context(), userID, req)
+		}),
+		"POST /v1/sessions/{session_id}/cards/{card_id}/actions/{action_id}": s.serve(func(r *http.Request, userID string) (proto.Message, error) {
+			req := &hubloov1.ActOnCardRequest{}
+			if err := s.decode(r, req); err != nil {
+				return nil, err
+			}
+			req.SessionId, req.CardId, req.ActionId = r.PathValue("session_id"), r.PathValue("card_id"), r.PathValue("action_id")
+			return &hubloov1.ActOnCardResponse{}, s.sessions.ActOnCard(r.Context(), userID, req)
 		}),
 		"POST /v1/sessions/{session_id}/read": s.serve(func(r *http.Request, userID string) (proto.Message, error) {
 			req := &hubloov1.MarkReadRequest{}
@@ -338,6 +355,9 @@ var failures = []failure{
 	{session.ErrNotFound, http.StatusNotFound, "the session does not exist"},
 	{item.ErrNotFound, http.StatusNotFound, "the item does not exist"},
 	{user.ErrNotFound, http.StatusNotFound, "the user does not exist"},
+	{card.ErrCardNotFound, http.StatusNotFound, "the session has no such card or asset"},
+	{card.ErrCardNotWaiting, http.StatusConflict, "the card waits for no answer"},
+	{card.ErrInvalidAnswer, http.StatusBadRequest, ""},
 	{sessionservice.ErrPermissionNotFound, http.StatusNotFound, "the agent waits for no such answer"},
 	{module.ErrModuleNotFound, http.StatusNotFound, "the session has no such module"},
 	{module.ErrActionNotFound, http.StatusNotFound, "the module offers no such action"},

@@ -14,6 +14,7 @@ import (
 	"go.uber.org/fx/fxtest"
 
 	"github.com/hubloo/hubloo/internal/api"
+	cardmocks "github.com/hubloo/hubloo/internal/card/mocks"
 	directorymocks "github.com/hubloo/hubloo/internal/directory/mocks"
 	"github.com/hubloo/hubloo/internal/identity"
 	"github.com/hubloo/hubloo/internal/identity/signed"
@@ -56,7 +57,7 @@ func signedNetwork(t *testing.T, pending bool, registered *signedtest.Signer) ht
 	routes := api.NewHandler(mocks.NewMachineService(t), toolmocks.NewTools(t), streammocks.NewStream(t), searchmocks.NewSearchIndex(t),
 		identity.Resolved(), projectmocks.NewProjectRepository(t), projectmocks.NewFolderInspector(t),
 		sessionmocks.NewSessionService(t), modulemocks.NewRunner(t), inspectormocks.NewInspector(t),
-		importermocks.NewService(t), directorymocks.NewDisk(t), usermocks.NewKeyRepository(t), zerolog.Nop())
+		importermocks.NewService(t), directorymocks.NewDisk(t), usermocks.NewKeyRepository(t), cardmocks.NewRepository(t), zerolog.Nop())
 	return api.NewNetworkHandler(network, pairings, generations(t), routes, zerolog.Nop())
 }
 
@@ -83,6 +84,7 @@ func TestTheSignedNetworkRefusesEveryRouteToARequestNotValidlySigned(t *testing.
 	}
 	extra := []api.Route{
 		{Method: http.MethodGet, Path: "/v1/health"},
+		{Method: http.MethodGet, Path: "/v1/sessions/{session_id}/assets/{asset_id}"},
 		{Method: http.MethodGet, Path: "/v1/nothing"},
 		{Method: http.MethodGet, Path: "/v1/admin/nothing"},
 	}
