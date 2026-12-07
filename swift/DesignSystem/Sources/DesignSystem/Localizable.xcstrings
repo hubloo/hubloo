@@ -691,6 +691,17 @@
         }
       }
     },
+    "Activate" : {
+      "comment" : "The label of the drawn poster of a card whose body is a view, which a click brings to life.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activer"
+          }
+        }
+      }
+    },
     "Attached image" : {
       "comment" : "VoiceOver: an image attached to the message being written.",
       "localizations" : {
@@ -1139,6 +1150,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Service pas à jour"
+          }
+        }
+      }
+    },
+    "answered" : {
+      "comment" : "The state of a card the user answered, in the sentence VoiceOver reads of its line.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "répondu"
+          }
+        }
+      }
+    },
+    "cancelled" : {
+      "comment" : "The state of a card the agent stopped waiting on, in the sentence VoiceOver reads of its line.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "annulé"
+          }
+        }
+      }
+    },
+    "declined" : {
+      "comment" : "The state of a card the user declined, in the sentence VoiceOver reads of its line.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "refusé"
           }
         }
       }
@@ -1927,6 +1971,17 @@
         }
       }
     },
+    "lost" : {
+      "comment" : "The state of a card whose question a restart or a fork dropped, in the sentence VoiceOver reads of its line.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "perdu"
+          }
+        }
+      }
+    },
     "merged pull request" : {
       "localizations" : {
         "fr" : {
@@ -1953,6 +2008,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "pull request ouverte"
+          }
+        }
+      }
+    },
+    "waiting for your answer" : {
+      "comment" : "What VoiceOver says of a card the agent waits on.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "attend ta réponse"
           }
         }
       }
