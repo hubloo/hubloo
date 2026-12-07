@@ -120,4 +120,79 @@ import Testing
         #expect(texts[2].origin.y == texts[0].origin.y + texts[0].block.size.height + Spacing.xxxs, "tight rows")
         #expect(layout.height >= texts[3].origin.y + texts[3].block.size.height)
     }
+
+    @Test func aFoldSaysHowManyItCutsAsTheTranscriptDoes() throws {
+        let french = Locale(identifier: "fr")
+        let fold = CardBody.fold(
+            shown: 8, total: 24, unit: .rows, isOpen: false, command: "card/table/fold", width: 400, locale: english)
+
+        #expect(fold.texts.map(\.block.text.string) == ["Show all 24 rows"])
+        let hit = try #require(fold.hits.first)
+        #expect(fold.hits.count == 1)
+        #expect(hit.action == .command("card/table/fold"))
+        #expect(hit.label == "Show all 24 rows" && hit.isExpanded == false)
+        #expect(hit.frame.minX == 0 && hit.frame.minY == Spacing.xxxs, "a hairline under the content it cuts")
+        #expect(fold.height == hit.frame.maxY)
+        // The line of a block of code of the transcript, drawn the same: a chevron, then its text.
+        let transcript = FoldFooterLayout(title: "Show all 24 rows", isExpanded: false)
+            .layout(at: CGPoint(x: 0, y: Spacing.xxxs))
+        #expect(fold.items.map(\.frame) == transcript.items.map(\.frame))
+        #expect(hit.frame == transcript.frame)
+
+        let open = CardBody.fold(
+            shown: 8, total: 24, unit: .lines, isOpen: true, command: "c", width: 400, locale: english)
+        #expect(open.texts.map(\.block.text.string) == ["Show less"])
+        #expect(open.hits.first?.isExpanded == true)
+        let counts: [(Int, CardFoldUnit)] = [(24, .lines), (24, .rows), (1, .lines), (1, .rows)]
+        let words = counts.map { CardBody.foldTitle(total: $0, unit: $1, isOpen: false, locale: english) }
+        #expect(words == ["Show all 24 lines", "Show all 24 rows", "Show 1 line", "Show 1 row"])
+        let mots = counts.map { CardBody.foldTitle(total: $0, unit: $1, isOpen: false, locale: french) }
+        #expect(mots == ["Voir les 24 lignes", "Voir les 24 lignes", "Voir 1 ligne", "Voir 1 ligne"])
+        #expect(CardBody.foldTitle(total: 3, unit: .rows, isOpen: true, locale: french) == "Réduire")
+        // Nothing to unfold, nothing drawn.
+        let whole = CardBody.fold(
+            shown: 8, total: 8, unit: .rows, isOpen: false, command: "c", width: 400, locale: english)
+        #expect(whole.height == 0 && whole.items.isEmpty && whole.hits.isEmpty)
+    }
+
+    @Test func aRowOfButtonsIsDrawnAsTheFooterAndWraps() throws {
+        let options = ["A sidebar of sections", "Tabs at the top", "One long page"].enumerated().map {
+            CardFooterButton(title: $1, command: "card/choice/\($0)", style: $0 == 0 ? .primary : .secondary)
+        }
+
+        let wide = CardBody.buttons(options, width: 600)
+        #expect(wide.hits.map(\.action) == (0..<3).map { RowAction.command("card/choice/\($0)") })
+        #expect(wide.hits.map(\.label) == options.map(\.title))
+        let frames = wide.hits.map(\.frame)
+        #expect(frames.first?.minX == 0, "from the left of the body")
+        #expect(Set(frames.map(\.minY)) == [0], "one row while they fit")
+        #expect(zip(frames, frames.dropFirst()).allSatisfy { $1.minX - $0.maxX == Spacing.s })
+        #expect(wide.height == frames.first?.height)
+        // The buttons of the footer of a card: the same fills, radius and height.
+        let drawn = fills(wide)
+        #expect(drawn.map(\.frame) == frames)
+        #expect(drawn.map(\.color) == [.accentFill, .fill, .fill])
+        #expect(drawn.allSatisfy { $0.radius == Radius.tight })
+        let card = ConversationLayouts.card(
+            header: CardHeader(symbol: .card, title: "Which layout?"),
+            state: .waiting(decline: .dismiss(locale: english)), isOpen: false, isSending: false, buttons: [],
+            actions: [], width: 600, locale: english
+        ) { RowLayout(width: $0, height: 0) }
+        #expect(card.hits.first?.frame.height == frames.first?.height)
+
+        // Too narrow for all three, they go on to a row under.
+        let narrow = CardBody.buttons(options, width: (frames[1].maxX + frames[2].minX) / 2)
+        let rows = narrow.hits.map(\.frame.minY)
+        #expect(rows[0] == rows[1] && rows[2] > rows[1], "the last one goes under")
+        #expect(narrow.hits[2].frame.minX == 0)
+        #expect(narrow.height == narrow.hits[2].frame.maxY)
+
+        // A button not ready yet is grey and takes no click.
+        var disabled = options
+        disabled[0].isEnabled = false
+        let row = CardBody.buttons(disabled, width: 600)
+        #expect(row.hits.count == 2)
+        #expect(fills(row).first?.color == .fill)
+        #expect(CardBody.buttons([], width: 600).height == 0)
+    }
 }

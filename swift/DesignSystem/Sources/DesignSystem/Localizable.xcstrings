@@ -1710,6 +1710,47 @@
         }
       }
     },
+    "Show all %lld rows" : {
+      "comment" : "Unfolds the rows of a table a card cut to its first ones.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Show %lld row"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Show all %lld rows"
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Voir %lld ligne"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Voir les %lld lignes"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "Show less" : {
       "comment" : "Folds a list.",
       "localizations" : {

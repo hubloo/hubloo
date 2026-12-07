@@ -74,9 +74,11 @@ import Testing
             ConversationLayouts.card(
                 header: header, state: waiting, isOpen: false, isSending: false, buttons: approve, actions: [pause],
                 width: width, locale: english
-            ) { RowLayout(width: $0, height: 40) },
+            ) { CardBody.buttons([pause], width: $0) },
             CardBody.slot(
                 entryID: "itm_1", height: 80, poster: poster, isActive: false, activateLabel: "Play", width: width),
+            CardBody.fold(
+                shown: 8, total: 20, unit: .rows, isOpen: false, command: "card/fold", width: width, locale: english),
         ]
         for state in CardChromeTests.settled {
             layouts += [card(state), card(state, isOpen: true)]
