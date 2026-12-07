@@ -44,7 +44,11 @@ implementations behind it.
 | Connector   | an outside service and its capabilities           | GitHub                    | GitLab, Linear, … |
 | Tool        | a program of the machine the service relies on    | Colony, Remember          | others            |
 | Module      | a block of information about a session            | built in                  | installable       |
-| AgentTools  | the tools the agent may call                      | complete, set title       | views in the chat |
+| Card        | a block of native content the agent shows         | the 19 kinds of cards     | installable kinds |
+| AgentTools  | the tools the agent may call                      | complete, title, cards    | installable tools |
+
+A card is declared once in proto, built once in Go and drawn once in Swift; docs/cards.md says how
+an element is added.
 
 Every query is scoped to a user, even while there is only one (persistence.md names the one query
 made for a user that reads across users).

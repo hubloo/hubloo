@@ -45,6 +45,13 @@ A PostgreSQL implementation brings its own SQL and migrations, and passes the sa
   flattened onto a mid grey in a JPEG. The import of the history makes them too from the images
   its conversations carry. A message given again to the agent that takes over from a lost one
   carries those previews in place of its images.
+- The assets of the cards (docs/cards.md) are the opposite: the service copies the file a card
+  shows when the card is shown, and stores it once per distinct content of a user (`card_blobs`,
+  keyed by its SHA-256), with one row per use in a session (`card_assets`), so the same image shown
+  in two sessions weighs once. A fork copies the rows, never the bytes. The purge removes the rows
+  of a deleted session, then the contents no row refers to any more, and `secure_delete`
+  overwrites them: a deleted session leaves behind only a content another session of the user still
+  shows. An asset is read through its user and its session, never by its identifier alone.
 - The events of a user are numbered 1, 2, 3… without a gap, which the clients rely on to notice a
   missed event. `MAX(seq) + 1` stays gap-free only because the appends of a user are serialised:
   on SQLite by the write lock every transaction takes when it begins (`_txlock=immediate`). An
@@ -117,6 +124,11 @@ truth: what the services say replaces it.
   left, when it was last opened). A key lost, or a record that does not decrypt, erases the cache. The
   keychain needs the app to hold the keychain entitlement.
 - It never holds the settings of a session: they carry keys and tokens.
+- The assets of the cards (`AssetStore` in `swift/Kit`) are files of their own in a `card-assets`
+  folder of the Caches directory, one folder per machine, not records of the database. Each is
+  sealed with the same key, bound to its machine, session and asset, so a file copied onto another
+  asset does not open, and none is named after an identifier. A file that does not open is erased
+  and fetched again, and emptying the cache, or forgetting a machine, erases them.
 - The version of the schema is the `user_version` of the file. A cache rebuilds faster than it
   migrates: another version, a damaged file or a record that does not decode is erased, never
   repaired or migrated. A file another process holds is waited for, never deleted.

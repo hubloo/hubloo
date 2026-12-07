@@ -141,6 +141,18 @@
   runner. The clone and the captures hold the conversations of the user: they stay in the temporary
   folder of the user, and a capture is never committed.
 
+## Cards
+
+- A kind of card passes `internal/card/kindtest` (`kindtest.Show`, or `kindtest.Ask` for a kind that
+  asks) before its own cases: the contract of a tool the agent can find and call, with a draft the
+  app can draw and inputs refused in words the agent reads. It counts toward the coverage like any
+  helper. The storage of the cards runs the contract suite `cardtest`.
+- `CardShots` (`swift/Features/Tests/ChatTests`) renders the fixtures of the cards to PNGs in light
+  and dark. It runs only when `HUBLOO_CARD_SHOTS_DIR` names a folder, since a test never writes a
+  path of its own, and is skipped in `make test`. `colony run card-shots -- <element>` (or `all`)
+  sets the variable to `.build/card-shots`. It is a check of looks the owner reads, not a test that
+  fails on pixels.
+
 ## Performance of the chat
 
 ## Performance of the chat
