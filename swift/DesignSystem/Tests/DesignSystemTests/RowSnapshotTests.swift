@@ -38,6 +38,33 @@ import Testing
         #expect(pixels.alpha(x: 10, y: 15) == 0)
     }
 
+    @Test func aSnapshotDrawsItsSpinnersStillAndABandLeavesThemToTheirRing() throws {
+        let aqua = try #require(NSAppearance(named: .aqua))
+        let frame = CGRect(x: 0, y: 0, width: 20, height: 20)
+        let running = RowLayout(width: 20, height: 20, items: [.spinner(frame, color: .textSecondary)])
+        // The pixels of an image that are not clear.
+        func inked(_ image: CGImage) throws -> Int {
+            let pixels = try #require(Pixels(image))
+            return (0..<pixels.height).reduce(0) { count, row in
+                count + (0..<pixels.width).filter { pixels.alpha(x: $0, y: row) > 0 }.count
+            }
+        }
+
+        let snapshot = try #require(RowSnapshot.image(of: running, appearance: aqua, scale: 2, background: nil))
+        let paint = RowPaint(
+            layout: running, origin: .zero, hovered: nil, isHovered: false, selectedRanges: [:], appearance: aqua,
+            scale: 2, colorSpace: try #require(CGColorSpace(name: CGColorSpace.sRGB)))
+        let band = try #require(RowPainter.image(of: paint, in: frame))
+
+        let pixels = try #require(Pixels(snapshot))
+        // The ring: on its line at the right, where it starts, and open in its middle.
+        let radius = (10 - SpinnerRing.lineWidth(side: 20)) * 2
+        #expect(pixels.alpha(x: Int(20 + radius), y: 20) > 0, "the ring is drawn")
+        #expect(pixels.alpha(x: 20, y: 20) == 0, "open in its middle")
+        #expect(try inked(snapshot) > 0)
+        #expect(try inked(band) == 0, "the conversation turns it on a layer of its own")
+    }
+
     @MainActor
     @Test func aDrawnPreviewTakesTheColorSchemeOfItsEnvironment() throws {
         func render(_ scheme: ColorScheme) throws -> Pixels {
