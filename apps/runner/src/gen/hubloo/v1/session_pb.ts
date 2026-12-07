@@ -1165,7 +1165,8 @@ export type AnswerCardRequest = Message<"hubloo.v1.AnswerCardRequest"> & {
 
   /**
    * The answer, required unless the card is declined; a decline may carry its reason in
-   * answer.comment.
+   * answer.comment. An answer in words (text) is refused with INVALID_ANSWER: only a message
+   * answers a card in words (SendMessage).
    *
    * @generated from field: hubloo.v1.CardAnswer answer = 3;
    */
@@ -2107,7 +2108,8 @@ export const SessionService: GenService<{
   /**
    * SendMessage gives the agent of a session a message of the user; while the agent works, the
    * message waits in the queue until the agent takes it, in between two steps of its turn or once
-   * the turn ends.
+   * the turn ends. While cards of the session wait, a message without images answers every one of
+   * them instead, in the words of the user: the conversation keeps it, and no agent is given it.
    *
    * @generated from rpc hubloo.v1.SessionService.SendMessage
    */

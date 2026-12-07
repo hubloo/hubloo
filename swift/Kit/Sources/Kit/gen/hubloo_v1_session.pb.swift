@@ -1022,7 +1022,8 @@ public nonisolated struct Hubloo_V1_AnswerCardRequest: Sendable {
   public var cardID: String = String()
 
   /// The answer, required unless the card is declined; a decline may carry its reason in
-  /// answer.comment.
+  /// answer.comment. An answer in words (text) is refused with INVALID_ANSWER: only a message
+  /// answers a card in words (SendMessage).
   public var answer: Hubloo_V1_CardAnswer {
     get {_answer ?? Hubloo_V1_CardAnswer()}
     set {_answer = newValue}
