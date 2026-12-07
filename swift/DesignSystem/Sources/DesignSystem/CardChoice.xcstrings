@@ -1,7 +1,83 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-
+    "checked" : {
+      "comment" : "What VoiceOver says of an option of a choice card of several options that the user checked.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "cochée"
+          }
+        }
+      }
+    },
+    "chosen" : {
+      "comment" : "What VoiceOver says of an option of an answered choice card that the user picked.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "choisie"
+          }
+        }
+      }
+    },
+    "Other answer" : {
+      "comment" : "The placeholder of the field of a choice card the user writes an answer of their own in, and what VoiceOver says before that answer.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autre réponse"
+          }
+        }
+      }
+    },
+    "Other answer…" : {
+      "comment" : "The line of a choice card the user clicks to write an answer of their own instead of an option.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autre réponse…"
+          }
+        }
+      }
+    },
+    "Recommended" : {
+      "comment" : "The grey word after the option of a choice card the agent recommends.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recommandée"
+          }
+        }
+      }
+    },
+    "Send" : {
+      "comment" : "The button of a choice card that sends the options checked and the answer written.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Envoyer"
+          }
+        }
+      }
+    },
+    "unchecked" : {
+      "comment" : "What VoiceOver says of an option of a choice card of several options that the user did not check.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "non cochée"
+          }
+        }
+      }
+    }
   },
   "version" : "1.0"
 }
