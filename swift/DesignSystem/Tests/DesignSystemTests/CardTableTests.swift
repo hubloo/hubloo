@@ -43,9 +43,10 @@ import Testing
         text.block.text.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor
     }
 
-    private func symbols(_ layout: RowLayout) -> [(symbol: Symbol, frame: CGRect, color: NativeColor)] {
+    /// The symbols a layout draws, in grey or not, and where.
+    private func symbols(_ layout: RowLayout) -> [(symbol: Symbol, frame: CGRect)] {
         layout.items.compactMap { item in
-            if case .symbol(let symbol, let frame, _, let color, _) = item { (symbol, frame, color) } else { nil }
+            if case .symbol(let symbol, let frame, _, .textSecondary, _) = item { (symbol, frame) } else { nil }
         }
     }
 
@@ -115,7 +116,8 @@ import Testing
         let header = try text("p95 (ms)", in: layout)
         #expect(hits[3].frame.contains(CGPoint(x: header.origin.x + 1, y: header.origin.y + 1)))
         let chevron = try #require(symbols(layout).first)
-        #expect(symbols(layout).count == 1 && chevron.symbol == .chevronDown && chevron.color == .textSecondary)
+        #expect(layout.items.count { if case .symbol = $0 { true } else { false } } == 1)
+        #expect(chevron.symbol == .chevronDown, "in grey")
         #expect(chevron.frame.maxX <= header.origin.x, "before the header of a number column")
         #expect(abs(chevron.frame.midY - (header.origin.y + header.block.size.height / 2)) < 1)
 
@@ -126,9 +128,10 @@ import Testing
 
         let ascending = TableCardContent(columns: columns, rows: routes, sort: .init(column: 0, descending: false))
         let byRoute = ConversationLayouts.tableBody(ascending, width: width, locale: english)
-        let up = try #require(symbols(byRoute).first)
+        let upward = try #require(symbols(byRoute).first)
         let routeHeader = try text("Route", in: byRoute)
-        #expect(up.symbol == .chevronUp && up.frame.minX >= routeHeader.origin.x + routeHeader.block.size.width)
+        #expect(
+            upward.symbol == .chevronUp && upward.frame.minX >= routeHeader.origin.x + routeHeader.block.size.width)
     }
 
     @Test func aSortPutsTheEmptyCellsLastAndKeepsTheOrderOfEqualCells() {
@@ -245,8 +248,8 @@ import Testing
         #expect(frenchLines.last == "Route : GET /v1/history, p95 (ms) : 402")
         #expect(frenchLines.count == 4 && frenchLines[2].hasSuffix("p95 (ms) : 640,5"))
         let ascending = TableCardContent(columns: columns, rows: routes, sort: .init(column: 0, descending: false))
-        let up = ConversationLayouts.tableBody(ascending, width: width, locale: french).spokenText
-        #expect(up.hasPrefix("Trié par Route, croissant\n"))
+        let upward = ConversationLayouts.tableBody(ascending, width: width, locale: french).spokenText
+        #expect(upward.hasPrefix("Trié par Route, croissant\n"))
         let quiet = ConversationLayouts.tableBody(
             TableCardContent(columns: columns, rows: routes), width: width, locale: english)
         #expect(quiet.spokenText.hasPrefix("Route: GET /v1/sessions"), "nothing said of an order it came in")
@@ -261,7 +264,10 @@ import Testing
         ) { ConversationLayouts.tableBody(content, width: $0, locale: english) }
         #expect(card.spokenText.hasPrefix("Routes") && card.spokenText.hasSuffix("\n" + inEnglish))
     }
+}
 
+/// The copies of the table card, and the rows it completes.
+extension CardTableTests {
     @Test func aTableCopiesAsCSVAndMarkdownInTheOrderItShows() {
         let rows: [[TableCardContent.Cell]] = [
             route("GET /a, b", "say \"hi\"", 1_234.5, nil),
