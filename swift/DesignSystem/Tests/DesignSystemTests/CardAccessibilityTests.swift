@@ -124,6 +124,42 @@ import Testing
         #expect(children.compactMap { $0 as? RowAccessibilityButton }.count == canvas.rowLayout.hits.count)
         #expect(!children.contains { $0 is RowBand }, "the bands are drawings, not elements")
     }
+
+    @MainActor @Test func aButtonThatCannotActIsReadDimmedInItsPlaceAndPressesNothing() throws {
+        let arrows = CardHeader(
+            symbol: .clock, title: "Tour", tag: "",
+            trailing: [
+                CardHeaderButton(symbol: .chevronLeft, command: "tour/previous", label: "Previous", isEnabled: false),
+                CardHeaderButton(symbol: .chevronRight, command: "tour/next", label: "Next"),
+            ])
+        let send = CardFooterButton(title: "Send", command: CardCommand.answer, style: .primary, isEnabled: false)
+        let canvas = RowCanvas(frame: CGRect(x: 0, y: 0, width: width, height: 200))
+        var pressed: [RowAction] = []
+        canvas.onAction = { pressed.append($0) }
+        canvas.rowLayout = ConversationLayouts.card(
+            header: arrows, state: waiting, isOpen: false, isSending: false, buttons: [send], actions: [],
+            width: width, locale: english
+        ) { RowLayout(width: $0, height: 40) }
+
+        let buttons = try #require(canvas.accessibilityChildren()).compactMap { $0 as? RowAccessibilityButton }
+
+        #expect(buttons.map { $0.accessibilityLabel() ?? "" } == ["Previous", "Next", "Refuse…", "Send"])
+        #expect(buttons.map { $0.isAccessibilityEnabled() } == [false, true, true, false])
+        #expect(canvas.rowLayout.hits.map(\.label) == ["Next", "Refuse…"], "no click reaches what cannot act")
+        #expect(!buttons[0].accessibilityPerformPress() && !buttons[3].accessibilityPerformPress())
+        #expect(pressed.isEmpty)
+        #expect(buttons[1].accessibilityPerformPress())
+        #expect(pressed == [.command("tour/next")])
+
+        // While the answer goes, every button of the footer is read dimmed.
+        canvas.rowLayout = ConversationLayouts.card(
+            header: header, state: waiting, isOpen: false, isSending: true, buttons: approve, actions: [],
+            width: width, locale: english
+        ) { RowLayout(width: $0, height: 40) }
+        let sending = try #require(canvas.accessibilityChildren()).compactMap { $0 as? RowAccessibilityButton }
+        #expect(sending.map { $0.accessibilityLabel() ?? "" } == ["Copy", "Refuse…", "Approve"])
+        #expect(sending.map { $0.isAccessibilityEnabled() } == [true, false, false])
+    }
 }
 
 /// HostedForm stands for a view a card hosts, an element of VoiceOver of its own.
