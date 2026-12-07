@@ -2,5 +2,17 @@ syntax = "proto3";
 
 package hubloo.v1;
 
-// ImageCard is the card the tool show_image shows.
-message ImageCard {}
+// ImageCard is the card the tool show_image shows: one image, or a gallery of a few. A click on an
+// image opens it large in the app.
+message ImageCard {
+  // The images, in the order they are shown.
+  repeated ImageCardImage images = 1;
+}
+
+// ImageCardImage is one image of an ImageCard.
+message ImageCardImage {
+  // The asset of the card that holds the image, by its asset_id.
+  string asset_id = 1;
+  // What the image shows, in a few words; empty for none.
+  string caption = 2;
+}
