@@ -143,17 +143,22 @@ type cli struct {
 	log         zerolog.Logger
 	options     Options
 
-	// mu guards defaultID.
+	// shell runs remember for the user of the shell alone, the default user, as hubloo doctor does.
+	shell bool
+
+	// mu guards defaultID and joins.
 	mu sync.Mutex
 	// defaultID is the default user once found: it never changes.
 	defaultID string
+	// joins hold one join at a time per user, by user: two joins in one home would race for its
+	// pairing.
+	joins map[string]chan struct{}
 }
 
 // New returns the remember found in the PATH of env, or where go install puts it, run for the
 // users of the machine: the default user, defaultUser, in the home of a shell, any other in a home
-// of its own in the data directory of cfg. A join names the machine as machines does. A nil
-// defaultUser takes every user for the default one, and nil machines lets remember name the
-// machine, as hubloo doctor does from its shell.
+// of its own in the data directory of cfg. A join names the machine as machines does; nil lets
+// remember name it.
 func New(
 	sys system.System, env userenv.Environment, cfg config.Config, defaultUser identity.DefaultUserID,
 	machines machine.MachineService, log zerolog.Logger,
@@ -174,8 +179,18 @@ func NewWithOptions(
 	}
 	return &cli{
 		sys: sys, env: env, home: cfg.HomeDir, dataDir: cfg.DataDir, defaultUser: defaultUser, machines: machines,
-		log: log.With().Str("component", "remember").Logger(), options: opts,
+		log: log.With().Str("component", "remember").Logger(), options: opts, joins: map[string]chan struct{}{},
 	}
+}
+
+// NewForShell returns the remember of the user of the shell it runs in, the default user of the
+// Mac, in the home a shell gives it, whoever it is asked for, as hubloo doctor looks at it; it lets
+// remember name the machine. A remember of the service answers a request that names no user with
+// none of its homes.
+func NewForShell(sys system.System, env userenv.Environment, cfg config.Config, log zerolog.Logger) CLI {
+	c, _ := New(sys, env, cfg, nil, nil, log).(*cli)
+	c.shell = true
+	return c
 }
 
 // Name names Remember among the tools.

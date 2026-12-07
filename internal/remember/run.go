@@ -60,11 +60,27 @@ func (e *RunError) Unwrap() error { return e.err }
 // Has tells whether remember printed code.
 func (e *RunError) Has(code string) bool { return slices.Contains(e.Codes, code) }
 
+// machineCodes are the codes of remember for a problem of the machine itself, which neither a new
+// code nor a server that answers mends: its home, its key, its pairing.
+var machineCodes = []string{
+	"INVALID_HOME", "INVALID_KEY", "KEY_EXPOSED", "INVALID_PAIRING", "PAIRING_EXPOSED", "FOREIGN_SERVER",
+}
+
 // knownCodes are the stable codes of the errors of remember this package acts on, as remember
-// prints them: a code refused, a server out of reach.
-var knownCodes = []string{
+// prints them: a code refused, a server out of reach, a problem of the machine.
+var knownCodes = append([]string{
 	"INVALID_PAIRING_CODE", "PAIRING_REFUSED", "RATE_LIMITED", "INVALID_ARGUMENT", "UNSUPPORTED_MODE",
 	"UNAUTHENTICATED", "UNREACHABLE", "INCOMPATIBLE_API", "UNAVAILABLE",
+}, machineCodes...)
+
+// machineCode returns the first code of a problem of the machine runErr holds; empty for none.
+func (e *RunError) machineCode() string {
+	for _, code := range machineCodes {
+		if e.Has(code) {
+			return code
+		}
+	}
+	return ""
 }
 
 // Find returns the first remember of the PATH of the agents, then of where go install puts it.
@@ -99,11 +115,17 @@ func (c *cli) Home(ctx context.Context, userID string) (Home, error) {
 	return Home{Dir: dir}, nil
 }
 
-// isDefault tells whether userID is the default user: always without a way to know it, as from
-// the shell of hubloo doctor.
+// errNoDefaultUser is returned by a remember of the service that is not told the default user: it
+// runs for nobody rather than take someone for them.
+var errNoDefaultUser = errors.New("the default user is unknown")
+
+// isDefault tells whether userID is the default user: always for the remember of a shell.
 func (c *cli) isDefault(ctx context.Context, userID string) (bool, error) {
-	if c.defaultUser == nil {
+	if c.shell {
 		return true, nil
+	}
+	if c.defaultUser == nil {
+		return false, errNoDefaultUser
 	}
 	known, err := c.defaultUserID(ctx)
 	if err != nil {
@@ -112,12 +134,8 @@ func (c *cli) isDefault(ctx context.Context, userID string) (bool, error) {
 	return userID == known, nil
 }
 
-// defaultUserID returns the default user, found once: it never changes. Empty when the CLI takes
-// every user for the default one.
+// defaultUserID returns the default user, found once: it never changes.
 func (c *cli) defaultUserID(ctx context.Context) (string, error) {
-	if c.defaultUser == nil {
-		return "", nil
-	}
 	c.mu.Lock()
 	known := c.defaultID
 	c.mu.Unlock()
