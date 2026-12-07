@@ -2,5 +2,34 @@ syntax = "proto3";
 
 package hubloo.v1;
 
-// ChartCard is the card the tool show_chart shows.
-message ChartCard {}
+// ChartCard is the card the tool show_chart shows: up to four series of numbers over the same
+// points, drawn as lines or as bars against one vertical axis.
+message ChartCard {
+  // How the series are drawn.
+  ChartKind kind = 1;
+  // The points along the horizontal axis, in the order they are drawn: a commit, a day, a package.
+  repeated string labels = 2;
+  // The series, in the order of their colours, each with one value per label.
+  repeated ChartSeries series = 3;
+  // The unit of every value, such as ms or MB, which the one axis reads; empty for none.
+  string unit = 4;
+}
+
+// ChartKind is how a ChartCard draws its series.
+enum ChartKind {
+  // Drawn as lines.
+  CHART_KIND_UNSPECIFIED = 0;
+  // Each series is a line through its values.
+  CHART_KIND_LINE = 1;
+  // Each label is a group of bars rising from zero, one bar per series.
+  CHART_KIND_BAR = 2;
+}
+
+// ChartSeries is one series of a ChartCard.
+message ChartSeries {
+  // What the series measures, as its legend and the values of a point name it; empty only for the
+  // one series of a chart, which its title names.
+  string name = 1;
+  // The values, one per label of the chart, in the order of the labels.
+  repeated double values = 2;
+}
