@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io/fs"
 	"strings"
 	"testing"
 
@@ -203,7 +202,7 @@ func TestAMissingImageNamesItsSlide(t *testing.T) {
 
 	_, err := kind{}.Build(t.Context(), site(), in)
 
-	require.ErrorIs(t, err, fs.ErrNotExist)
+	require.ErrorIs(t, err, agenttools.ErrInvalidInput)
 	assert.Contains(t, err.Error(), "slide 2")
 }
 
