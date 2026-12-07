@@ -57,12 +57,10 @@ extension CardRowsTests {
     /// What a click on target does in the worksite root, as a case and the path it opens.
     func plan(_ target: Hubloo_V1_OpenTarget, in root: URL, isLocal: Bool = true) -> String {
         let context = CardContext(folder: root.path, isLocal: isLocal)
-        let base = root.standardizedFileURL.path
         switch CardRows.openPlan(target, context: context) {
         case .file(let path): return "file \(path)"
-        case .terminal(let url):
-            let path = url.standardizedFileURL.path
-            return "terminal " + (path == base ? "." : String(path.dropFirst(base.count + 1)))
+        case .reveal(let path): return "reveal \(path)"
+        case .terminal(let path): return "terminal \(path)"
         case .page(let url): return "page \(url.absoluteString)"
         case .confirmPage(let url): return "confirm \(url.absoluteString)"
         case .nothing: return "nothing"
@@ -137,12 +135,34 @@ extension CardRowsTests {
         #expect(plan(Self.target(.file, path: "Tool.app"), in: root) == "file Tool.app", "shown in the Finder")
         #expect(plan(Self.target(.finder, path: "out"), in: root) == "file out")
         #expect(plan(Self.target(.finder), in: root) == "file .", "the worksite itself")
-        #expect(plan(Self.target(.finder, path: "project.yml"), in: root) == "file .", "the folder of a file")
+        #expect(plan(Self.target(.finder, path: "project.yml"), in: root) == "reveal project.yml", "a file, selected")
         #expect(plan(Self.target(.finder, path: "inside"), in: root) == "file inside", "a link to a folder")
         #expect(plan(Self.target(.terminal), in: root) == "terminal .")
         #expect(plan(Self.target(.terminal, path: "out/build"), in: root) == "terminal out/build")
         #expect(plan(Self.target(.terminal, path: "project.yml"), in: root) == "terminal .", "the folder of a file")
-        #expect(plan(Self.target(.terminal, path: "inside"), in: root) == "terminal inside", "a link to a folder")
+        #expect(plan(Self.target(.terminal, path: "inside"), in: root) == "terminal inside", "the context refuses it")
+    }
+
+    @Test func aClickGoesThroughTheSeamsOfTheContextAlone() async throws {
+        let root = try worksite()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let opened = Opened()
+        var card = Self.opening
+        card.open.targets = [
+            Self.target(.file, path: "project.yml"), Self.target(.finder, path: "project.yml"),
+            Self.target(.finder, path: "out"), Self.target(.terminal, path: "out/build"),
+            Self.target(.terminal, path: "inside"),
+        ]
+        var state = CardRowState()
+
+        for index in card.open.targets.indices {
+            _ = await CardRows.perform(
+                CardRows.openCommand(index), entry: Self.entry(card), state: &state,
+                context: opened.context(root))
+        }
+
+        #expect(opened.handed == ["open project.yml", "reveal project.yml", "open out", "terminal build"])
+        #expect(state == CardRowState())
     }
 
     @Test func aClickOpensNothingOutOfTheWorksiteNorFromAnotherMachine() throws {

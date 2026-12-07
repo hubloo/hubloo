@@ -229,13 +229,15 @@ What each element must know:
   WebP and HEIC, and refuses an SVG, which the agent renders to a PNG first.
 - **metrics**: 2 to 6 tiles. The tone of a delta comes from `better: higher` or `lower`, and a delta
   always carries an arrow and a sign.
-- **open**: chips that open a file, a URL or an app on the Mac (NSWorkspace). Paths are relative to
+- **open**: chips that open a file, a folder, a terminal or a page on the Mac. Paths are relative to
   `context.folder`, the folder the agent works in: its worksite while the session holds one it has
   not let go, else the folder the user chose, as the service resolves them.
   `context.worksiteFile(path)` resolves a path and refuses one that leaves the folder;
   `context.openFile(path)` opens it through `SafeFile`, which shows a program, a script or an
-  installer in the Finder instead, and the chip then says "Show in Finder". It is off for a remote
-  machine (`isLocal`), and asks `context.confirm(_:)` before it opens a URL that is not local.
+  installer in the Finder instead, and the chip then says "Show in Finder". A Finder target on a
+  file selects it in its folder (`context.revealFile(path)`), and a terminal opens through
+  `context.openTerminal(path)`, which refuses a link. It is off for a remote machine (`isLocal`),
+  and asks `context.confirm(_:)` before it opens a URL that is not local.
 - **choice**: 2 to 4 options, `recommended`, `multiple` and `allow_other`; the keys 1 to 4 and
   Return reach `performChoice` as `CardKey.digit(n)` and `CardKey.return` while the card holds the
   keys (Writing the Swift side). Dismissing it declines. Its options are answers, never approvals.
