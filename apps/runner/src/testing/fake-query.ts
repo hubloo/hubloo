@@ -29,7 +29,10 @@ export interface FakeAgent {
   permissions: PermissionResult[];
   /** The signals of the permission requests, to abort them as the agent would. */
   aborts: AbortController[];
+  /** What each call of a tool of the service returned, or 'aborted' for a call aborted first. */
   toolResults: unknown[];
+  /** The signals of the calls of tools of the service, to abort them as the agent would. */
+  toolAborts: AbortController[];
   closes: number;
   /** The options of every agent started, in order; options is the last of them. */
   starts: Options[];
@@ -227,6 +230,7 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
     permissions: [],
     aborts: [],
     toolResults: [],
+    toolAborts: [],
     closes: 0,
     starts: [],
     transcripts: new Map(),
@@ -611,7 +615,9 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
           }
         }
         if (text.startsWith('call:')) {
-          agent.toolResults.push(await callTool(options, text.slice('call:'.length)));
+          const abort = new AbortController();
+          agent.toolAborts.push(abort);
+          agent.toolResults.push(await callTool(options, text.slice('call:'.length), abort.signal));
         }
         if (text === 'limits') {
           // As Claude Code sends it: the use of each window in unifiedWindows, which the typings
@@ -1078,8 +1084,11 @@ async function control(behaviour: FakeBehaviour): Promise<void> {
 /** The clients connected to the servers of the tests: a server connects only once. */
 const clients = new WeakMap<object, Client>();
 
-/** Calls a tool of the hubloo server of options, through an MCP client as the agent would. */
-async function callTool(options: Options, call: string): Promise<unknown> {
+/**
+ * Calls a tool of the hubloo server of options, through an MCP client as the agent would: aborting
+ * signal cancels the request, as the agent does when its turn is interrupted.
+ */
+async function callTool(options: Options, call: string, signal: AbortSignal): Promise<unknown> {
   // The session gives the server whenever Start has tools, the only case a test calls one.
   const server = options.mcpServers?.['hubloo'] as McpSdkServerConfigWithInstance;
   let client = clients.get(server.instance);
@@ -1091,8 +1100,16 @@ async function callTool(options: Options, call: string): Promise<unknown> {
     await client.connect(clientTransport);
   }
   const [name = '', ...input] = call.split(' ');
-  return client.callTool({
-    name,
-    arguments: JSON.parse(input.join(' ') || '{}') as Record<string, unknown>,
-  });
+  try {
+    return await client.callTool(
+      { name, arguments: JSON.parse(input.join(' ') || '{}') as Record<string, unknown> },
+      undefined,
+      { signal },
+    );
+  } catch (error) {
+    if (signal.aborted) {
+      return 'aborted';
+    }
+    throw error;
+  }
 }

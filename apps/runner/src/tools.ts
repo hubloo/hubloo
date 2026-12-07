@@ -20,7 +20,15 @@ const serverName = 'hubloo';
 /** How long a call waits for the service by default, in milliseconds. */
 export const defaultToolTimeout = 60_000;
 
+/**
+ * How long the agent waits on a call of the server, in milliseconds: the longest its timer holds,
+ * about 24 days, so that it never cuts a call that waits for the user. The runner times the others.
+ */
+const serverTimeout = 2_147_483_647;
+
 const stoppedText = 'the session stopped';
+
+const abandonedText = 'the agent cancelled the call';
 
 type ToolOutput = Awaited<ReturnType<SdkMcpToolDefinition['handler']>>;
 
@@ -48,14 +56,18 @@ export class AgentTools {
     return createSdkMcpServer({
       name: serverName,
       tools: definitions.map((definition) =>
-        tool(definition.name, definition.description, inputShape(definition), async (input) =>
-          this.invoke(definition.name, input),
+        tool(
+          definition.name,
+          definition.description,
+          inputShape(definition),
+          async (input, extra) => this.invoke(definition, input, abortSignal(extra)),
         ),
       ),
+      timeout: serverTimeout,
     });
   }
 
-  /** Answers the invocation result names; ignored once answered or timed out. */
+  /** Answers the invocation result names; ignored once answered, timed out or abandoned. */
   answer(result: ToolResult): void {
     this.pending.get(result.invocationId)?.(output(result.outputText, result.isError));
   }
@@ -71,34 +83,58 @@ export class AgentTools {
     }
   }
 
-  private async invoke(name: string, input: Record<string, unknown>): Promise<ToolOutput> {
+  private async invoke(
+    definition: ToolDefinition,
+    input: Record<string, unknown>,
+    signal: AbortSignal | undefined,
+  ): Promise<ToolOutput> {
     if (this.stopped) {
       return output(stoppedText, true);
     }
     this.invocations += 1;
     const invocationId = `inv_${String(this.invocations)}`;
-    const answer = new Promise<ToolOutput>((resolve) => {
-      // The agent waits on the call: a service that never answers must not hang the session.
-      const timer = setTimeout(() => {
-        settle(output(`the service did not answer within ${String(this.timeout)} ms`, true));
-      }, this.timeout);
-      const settle = (result: ToolOutput): void => {
-        this.pending.delete(invocationId);
-        clearTimeout(timer);
-        resolve(result);
-      };
-      this.pending.set(invocationId, settle);
-    });
+    const { promise, resolve } = Promise.withResolvers<ToolOutput>();
+    // The agent waits on the call: a service that never answers must not hang the session. A call
+    // that waits for the user lasts as long as the user takes.
+    const timer = definition.waitsForUser
+      ? undefined
+      : setTimeout(() => {
+          settle(output(`the service did not answer within ${String(this.timeout)} ms`, true));
+        }, this.timeout);
+    // The agent no longer waits for the call, as when its turn is interrupted: the service is told,
+    // so that it stops waiting too, and the result it may still send is ignored.
+    const abandon = (): void => {
+      settle(output(abandonedText, true));
+      this.emit(create(EventSchema, { event: { case: 'toolCancelled', value: { invocationId } } }));
+    };
+    const settle = (result: ToolOutput): void => {
+      this.pending.delete(invocationId);
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', abandon);
+      resolve(result);
+    };
+    this.pending.set(invocationId, settle);
     this.emit(
       create(EventSchema, {
         event: {
           case: 'toolInvocation',
-          value: { invocationId, name, inputJson: JSON.stringify(input) },
+          value: { invocationId, name: definition.name, inputJson: JSON.stringify(input) },
         },
       }),
     );
-    return answer;
+    signal?.addEventListener('abort', abandon, { once: true });
+    return promise;
   }
+}
+
+/**
+ * The signal the MCP server gives the handler of a call, aborted once the agent cancels the call;
+ * the SDK types the argument that carries it as unknown.
+ */
+function abortSignal(extra: unknown): AbortSignal | undefined {
+  const signal =
+    typeof extra === 'object' && extra !== null && 'signal' in extra ? extra.signal : undefined;
+  return signal instanceof AbortSignal ? signal : undefined;
 }
 
 /** The zod shape the SDK expects, read from the JSON schema of the definition. */
