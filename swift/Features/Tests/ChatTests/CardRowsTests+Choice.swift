@@ -66,7 +66,12 @@ extension CardRowsTests {
             return
         }
         #expect(content.options[1].preview == .missing, "its fetch failed")
-        #expect(content.options[2].preview == .loading, "bytes that never decode keep their faint box")
+        #expect(content.options[2].preview == .loading, "bytes that do not decode, until the chat tells them so")
+        let told = CardContext(
+            machineID: "m", sessionID: "ses_1",
+            assets: CardAssets(ready: ["ast_3": Data("no image".utf8)], undecodable: ["ast_3"]))
+        let undecodable = CardRows.choiceContent(entry, state: CardRowState(), context: told, width: 500)
+        #expect(undecodable.options[2].preview == .missing, "bytes the chat tells undecodable draw as never fetched")
         let coming = CardRows.choiceContent(Self.entry(card), state: CardRowState(), context: CardContext(), width: 500)
         #expect(coming.options.map(\.preview) == [.loading, .loading, .loading])
         #expect(content.isWaiting && !content.multiple && content.picked.isEmpty)
