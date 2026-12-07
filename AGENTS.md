@@ -29,6 +29,7 @@ change.
 | Remote machines: network port, keys, pairing    | [docs/remote.md](docs/remote.md)                                       |
 | Colony: worksites, environments of sessions     | [docs/colony.md](docs/colony.md)                                       |
 | Tools of a machine: the doctor, the settings    | [docs/tools.md](docs/tools.md)                                         |
+| Remember: the memory of agents, per user        | [docs/remember.md](docs/remember.md)                                   |
 
 ## Layout
 
