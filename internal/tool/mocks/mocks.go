@@ -338,8 +338,8 @@ func (_m *Tools) EXPECT() *Tools_Expecter {
 }
 
 // Join provides a mock function for the type Tools
-func (_mock *Tools) Join(ctx context.Context, name string, userID string, code string) (tool.Status, error) {
-	ret := _mock.Called(ctx, name, userID, code)
+func (_mock *Tools) Join(ctx context.Context, req tool.JoinRequest) (tool.Status, error) {
+	ret := _mock.Called(ctx, req)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Join")
@@ -347,16 +347,16 @@ func (_mock *Tools) Join(ctx context.Context, name string, userID string, code s
 
 	var r0 tool.Status
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) (tool.Status, error)); ok {
-		return returnFunc(ctx, name, userID, code)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, tool.JoinRequest) (tool.Status, error)); ok {
+		return returnFunc(ctx, req)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) tool.Status); ok {
-		r0 = returnFunc(ctx, name, userID, code)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, tool.JoinRequest) tool.Status); ok {
+		r0 = returnFunc(ctx, req)
 	} else {
 		r0 = ret.Get(0).(tool.Status)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, string) error); ok {
-		r1 = returnFunc(ctx, name, userID, code)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, tool.JoinRequest) error); ok {
+		r1 = returnFunc(ctx, req)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -370,36 +370,24 @@ type Tools_Join_Call struct {
 
 // Join is a helper method to define mock.On call
 //   - ctx context.Context
-//   - name string
-//   - userID string
-//   - code string
-func (_e *Tools_Expecter) Join(ctx any, name any, userID any, code any) *Tools_Join_Call {
-	return &Tools_Join_Call{Call: _e.mock.On("Join", ctx, name, userID, code)}
+//   - req tool.JoinRequest
+func (_e *Tools_Expecter) Join(ctx any, req any) *Tools_Join_Call {
+	return &Tools_Join_Call{Call: _e.mock.On("Join", ctx, req)}
 }
 
-func (_c *Tools_Join_Call) Run(run func(ctx context.Context, name string, userID string, code string)) *Tools_Join_Call {
+func (_c *Tools_Join_Call) Run(run func(ctx context.Context, req tool.JoinRequest)) *Tools_Join_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
 			arg0 = args[0].(context.Context)
 		}
-		var arg1 string
+		var arg1 tool.JoinRequest
 		if args[1] != nil {
-			arg1 = args[1].(string)
-		}
-		var arg2 string
-		if args[2] != nil {
-			arg2 = args[2].(string)
-		}
-		var arg3 string
-		if args[3] != nil {
-			arg3 = args[3].(string)
+			arg1 = args[1].(tool.JoinRequest)
 		}
 		run(
 			arg0,
 			arg1,
-			arg2,
-			arg3,
 		)
 	})
 	return _c
@@ -410,7 +398,7 @@ func (_c *Tools_Join_Call) Return(status tool.Status, err error) *Tools_Join_Cal
 	return _c
 }
 
-func (_c *Tools_Join_Call) RunAndReturn(run func(ctx context.Context, name string, userID string, code string) (tool.Status, error)) *Tools_Join_Call {
+func (_c *Tools_Join_Call) RunAndReturn(run func(ctx context.Context, req tool.JoinRequest) (tool.Status, error)) *Tools_Join_Call {
 	_c.Call.Return(run)
 	return _c
 }
