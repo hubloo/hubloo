@@ -245,7 +245,8 @@ type fakeRun struct {
 	itemIDs     map[string]string
 	// onFork runs while the agent forks, before the fork is answered.
 	onFork func(forkID string)
-	// onStop runs as the run is told to stop its turn: by an interrupt, a send now or a rewind.
+	// onStop runs as the run is told to stop its turn: by an interrupt, a send now, a message sent
+	// now or a rewind.
 	onStop func()
 	// menuGate, when set, holds the menus until it is closed.
 	menuGate chan struct{}
@@ -259,6 +260,9 @@ type fakeRun struct {
 }
 
 func (r *fakeRun) Send(_ context.Context, id, text string, images []executor.Image, now bool) error {
+	if now {
+		r.stopping()
+	}
 	if r.gate != nil {
 		<-r.gate
 	}
