@@ -157,16 +157,19 @@
         }
 
         /// The buttons of the header of a deck card: the slide before and the slide after, for a deck
-        /// of more than one, then the one that presents it full screen.
+        /// of more than one, then the one that presents it full screen. The arrows stop at the ends
+        /// of the deck: the slide before is disabled on the first slide, the slide after on the last.
         public static func deckButtons(_ content: DeckCardContent, locale: Locale) -> [CardHeaderButton] {
             let present = CardHeaderButton(
                 symbol: .present, command: DeckCommand.present, label: DeckWords.present.string(in: locale))
             guard content.slides.count > 1 else { return [present] }
             return [
                 CardHeaderButton(
-                    symbol: .chevronLeft, command: DeckCommand.previous, label: DeckWords.previous.string(in: locale)),
+                    symbol: .chevronLeft, command: DeckCommand.previous, label: DeckWords.previous.string(in: locale),
+                    isEnabled: content.shown > 0),
                 CardHeaderButton(
-                    symbol: .chevronRight, command: DeckCommand.next, label: DeckWords.next.string(in: locale)),
+                    symbol: .chevronRight, command: DeckCommand.next, label: DeckWords.next.string(in: locale),
+                    isEnabled: content.shown < content.slides.count - 1),
                 present,
             ]
         }

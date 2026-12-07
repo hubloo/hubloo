@@ -181,6 +181,15 @@ import Testing
         #expect(buttons.map(\.command) == [DeckCommand.previous, DeckCommand.next, DeckCommand.present])
         #expect(buttons.map(\.label) == ["Previous slide", "Next slide", "Present"])
         #expect(buttons.map(\.symbol) == [.chevronLeft, .chevronRight, .present])
+        #expect(buttons.map(\.isEnabled) == [true, true, true])
+        let first = DeckCardContent(slides: slides, shown: 0)
+        let last = DeckCardContent(slides: slides, shown: 4)
+        #expect(
+            ConversationLayouts.deckButtons(first, locale: english).map(\.isEnabled) == [false, true, true],
+            "no slide before the first")
+        #expect(
+            ConversationLayouts.deckButtons(last, locale: english).map(\.isEnabled) == [true, false, true],
+            "no slide after the last")
         #expect(
             ConversationLayouts.deckButtons(deck, locale: french).map(\.label) == [
                 "Diapositive précédente", "Diapositive suivante", "Présenter",
@@ -207,7 +216,7 @@ import Testing
         let commands = card.hits.compactMap { hit in
             if case .command(let command) = hit.action { command } else { nil }
         }
-        #expect(commands == [DeckCommand.previous, DeckCommand.next, DeckCommand.present])
+        #expect(commands == [DeckCommand.next, DeckCommand.present], "no slide before the first to step to")
         #expect(card.spokenText.hasPrefix("Review, 1 of 2\nA"))
     }
 

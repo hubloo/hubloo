@@ -174,7 +174,9 @@ extension CardRowsTests {
         #expect(texts(second).contains("Second"))
         #expect(texts(second).contains { $0.contains("2 of 2") }, "the header counts the slide shown")
         #expect(!texts(first).contains("1. Compact idle sessions"), "the slides, not the fallback")
-        #expect(hit(DeckCommand.previous, in: first) != nil && hit(DeckCommand.next, in: first) != nil)
+        #expect(hit(DeckCommand.previous, in: first) == nil, "no slide before the first to step to")
+        #expect(hit(DeckCommand.next, in: first) != nil && hit(DeckCommand.previous, in: second) != nil)
+        #expect(hit(DeckCommand.next, in: second) == nil, "no slide after the last")
         #expect(hit(DeckCommand.present, in: first)?.label == "Present")
 
         let empty = cardLayout(Self.deck([]))
