@@ -11,7 +11,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file hubloo/v1/machine.proto.
  */
 export const file_hubloo_v1_machine: GenFile = /*@__PURE__*/
-  fileDesc("ChdodWJsb28vdjEvbWFjaGluZS5wcm90bxIJaHVibG9vLnYxIokBCgdNYWNoaW5lEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSCgoCb3MYAyABKAkSDAoEYXJjaBgEIAEoCRIPCgd2ZXJzaW9uGAUgASgJEhQKDGFwaV92ZXJzaW9ucxgGIAMoCRIjCgRrZXlzGAcgASgLMhUuaHVibG9vLnYxLlNlcnZlcktleXMiYwoKU2VydmVyS2V5cxIaChJzaWduaW5nX3B1YmxpY19rZXkYASABKAwSGgoSc2VhbGluZ19wdWJsaWNfa2V5GAIgASgMEh0KFXNlYWxpbmdfa2V5X3NpZ25hdHVyZRgDIAEoDCITChFHZXRNYWNoaW5lUmVxdWVzdCI5ChJHZXRNYWNoaW5lUmVzcG9uc2USIwoHbWFjaGluZRgBIAEoCzISLmh1Ymxvby52MS5NYWNoaW5lIg8KDVN0cmVhbVJlcXVlc3QiEAoOU3RyZWFtUmVzcG9uc2UiJgoWTGlzdERpcmVjdG9yaWVzUmVxdWVzdBIMCgRwYXRoGAEgASgJIicKCURpcmVjdG9yeRIMCgRuYW1lGAEgASgJEgwKBHBhdGgYAiABKAkiUgoXTGlzdERpcmVjdG9yaWVzUmVzcG9uc2USDAoEcGF0aBgBIAEoCRIpCgtkaXJlY3RvcmllcxgCIAMoCzIULmh1Ymxvby52MS5EaXJlY3RvcnkiRQoEVG9vbBIMCgRuYW1lGAEgASgJEg0KBXRpdGxlGAIgASgJEg8KB3ZlcnNpb24YAyABKAkSDwoHcHJvYmxlbRgEIAEoCSISChBMaXN0VG9vbHNSZXF1ZXN0IjMKEUxpc3RUb29sc1Jlc3BvbnNlEh4KBXRvb2xzGAEgAygLMg8uaHVibG9vLnYxLlRvb2wymQMKDk1hY2hpbmVTZXJ2aWNlEl4KCkdldE1hY2hpbmUSHC5odWJsb28udjEuR2V0TWFjaGluZVJlcXVlc3QaHS5odWJsb28udjEuR2V0TWFjaGluZVJlc3BvbnNlIhOC0+STAg0SCy92MS9tYWNoaW5lElEKBlN0cmVhbRIYLmh1Ymxvby52MS5TdHJlYW1SZXF1ZXN0GhkuaHVibG9vLnYxLlN0cmVhbVJlc3BvbnNlIhKC0+STAgwSCi92MS9zdHJlYW0ScQoPTGlzdERpcmVjdG9yaWVzEiEuaHVibG9vLnYxLkxpc3REaXJlY3Rvcmllc1JlcXVlc3QaIi5odWJsb28udjEuTGlzdERpcmVjdG9yaWVzUmVzcG9uc2UiF4LT5JMCERIPL3YxL2RpcmVjdG9yaWVzEmEKCUxpc3RUb29scxIbLmh1Ymxvby52MS5MaXN0VG9vbHNSZXF1ZXN0GhwuaHVibG9vLnYxLkxpc3RUb29sc1Jlc3BvbnNlIhmC0+STAhMSES92MS9tYWNoaW5lL3Rvb2xzQpwBCg1jb20uaHVibG9vLnYxQgxNYWNoaW5lUHJvdG9QAVo4Z2l0aHViLmNvbS9odWJsb28vaHVibG9vL2ludGVybmFsL2dlbi9odWJsb28vdjE7aHVibG9vdjGiAgNIWFiqAglIdWJsb28uVjHKAglIdWJsb29cVjHiAhVIdWJsb29cVjFcR1BCTWV0YWRhdGHqAgpIdWJsb286OlYxYgZwcm90bzM", [file_google_api_annotations]);
+  fileDesc("ChdodWJsb28vdjEvbWFjaGluZS5wcm90bxIJaHVibG9vLnYxIokBCgdNYWNoaW5lEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSCgoCb3MYAyABKAkSDAoEYXJjaBgEIAEoCRIPCgd2ZXJzaW9uGAUgASgJEhQKDGFwaV92ZXJzaW9ucxgGIAMoCRIjCgRrZXlzGAcgASgLMhUuaHVibG9vLnYxLlNlcnZlcktleXMiYwoKU2VydmVyS2V5cxIaChJzaWduaW5nX3B1YmxpY19rZXkYASABKAwSGgoSc2VhbGluZ19wdWJsaWNfa2V5GAIgASgMEh0KFXNlYWxpbmdfa2V5X3NpZ25hdHVyZRgDIAEoDCITChFHZXRNYWNoaW5lUmVxdWVzdCI5ChJHZXRNYWNoaW5lUmVzcG9uc2USIwoHbWFjaGluZRgBIAEoCzISLmh1Ymxvby52MS5NYWNoaW5lIg8KDVN0cmVhbVJlcXVlc3QiEAoOU3RyZWFtUmVzcG9uc2UiJgoWTGlzdERpcmVjdG9yaWVzUmVxdWVzdBIMCgRwYXRoGAEgASgJIicKCURpcmVjdG9yeRIMCgRuYW1lGAEgASgJEgwKBHBhdGgYAiABKAkiUgoXTGlzdERpcmVjdG9yaWVzUmVzcG9uc2USDAoEcGF0aBgBIAEoCRIpCgtkaXJlY3RvcmllcxgCIAMoCzIULmh1Ymxvby52MS5EaXJlY3RvcnkibgoEVG9vbBIMCgRuYW1lGAEgASgJEg0KBXRpdGxlGAIgASgJEg8KB3ZlcnNpb24YAyABKAkSDwoHcHJvYmxlbRgEIAEoCRInCgdhY2NvdW50GAUgASgLMhYuaHVibG9vLnYxLlRvb2xBY2NvdW50IisKC1Rvb2xBY2NvdW50Eg4KBnNlcnZlchgBIAEoCRIMCgRuYW1lGAIgASgJIhIKEExpc3RUb29sc1JlcXVlc3QiMwoRTGlzdFRvb2xzUmVzcG9uc2USHgoFdG9vbHMYASADKAsyDy5odWJsb28udjEuVG9vbCJCCg9Kb2luVG9vbFJlcXVlc3QSDAoEbmFtZRgBIAEoCRITCgtzZWFsZWRfY29kZRgCIAEoDBIMCgRjb2RlGAMgASgJIjEKEEpvaW5Ub29sUmVzcG9uc2USHQoEdG9vbBgBIAEoCzIPLmh1Ymxvby52MS5Ub29sMogECg5NYWNoaW5lU2VydmljZRJeCgpHZXRNYWNoaW5lEhwuaHVibG9vLnYxLkdldE1hY2hpbmVSZXF1ZXN0Gh0uaHVibG9vLnYxLkdldE1hY2hpbmVSZXNwb25zZSITgtPkkwINEgsvdjEvbWFjaGluZRJRCgZTdHJlYW0SGC5odWJsb28udjEuU3RyZWFtUmVxdWVzdBoZLmh1Ymxvby52MS5TdHJlYW1SZXNwb25zZSISgtPkkwIMEgovdjEvc3RyZWFtEnEKD0xpc3REaXJlY3RvcmllcxIhLmh1Ymxvby52MS5MaXN0RGlyZWN0b3JpZXNSZXF1ZXN0GiIuaHVibG9vLnYxLkxpc3REaXJlY3Rvcmllc1Jlc3BvbnNlIheC0+STAhESDy92MS9kaXJlY3RvcmllcxJhCglMaXN0VG9vbHMSGy5odWJsb28udjEuTGlzdFRvb2xzUmVxdWVzdBocLmh1Ymxvby52MS5MaXN0VG9vbHNSZXNwb25zZSIZgtPkkwITEhEvdjEvbWFjaGluZS90b29scxJtCghKb2luVG9vbBIaLmh1Ymxvby52MS5Kb2luVG9vbFJlcXVlc3QaGy5odWJsb28udjEuSm9pblRvb2xSZXNwb25zZSIogtPkkwIiOgEqIh0vdjEvbWFjaGluZS90b29scy97bmFtZX0vam9pbkKcAQoNY29tLmh1Ymxvby52MUIMTWFjaGluZVByb3RvUAFaOGdpdGh1Yi5jb20vaHVibG9vL2h1Ymxvby9pbnRlcm5hbC9nZW4vaHVibG9vL3YxO2h1Ymxvb3YxogIDSFhYqgIJSHVibG9vLlYxygIJSHVibG9vXFYx4gIVSHVibG9vXFYxXEdQQk1ldGFkYXRh6gIKSHVibG9vOjpWMWIGcHJvdG8z", [file_google_api_annotations]);
 
 /**
  * Machine is the identity of the service of a machine and what it can do.
@@ -281,11 +281,20 @@ export type Tool = Message<"hubloo.v1.Tool"> & {
   /**
    * The stable code of why the service cannot use it now: TOOL_UNREACHABLE (it does not answer),
    * TOOL_INCOMPATIBLE (it speaks no version of its API the service speaks), TOOL_OUTDATED (too old
-   * for what the service needs), or a later one; empty when the service uses it.
+   * for what the service needs), TOOL_NOT_JOINED (a tool that is per user the asking user has not
+   * joined on this machine, which JoinTool does), or a later one; empty when the service uses it.
    *
    * @generated from field: string problem = 4;
    */
   problem: string;
+
+  /**
+   * Where the tool keeps the work of the asking user, for a tool that is per user, such as
+   * remember: the address of its server and the name it knows the user by. Unset otherwise.
+   *
+   * @generated from field: hubloo.v1.ToolAccount account = 5;
+   */
+  account?: ToolAccount | undefined;
 };
 
 /**
@@ -294,6 +303,34 @@ export type Tool = Message<"hubloo.v1.Tool"> & {
  */
 export const ToolSchema: GenMessage<Tool> = /*@__PURE__*/
   messageDesc(file_hubloo_v1_machine, 9);
+
+/**
+ * ToolAccount is where a tool that is per user keeps the work of one user.
+ *
+ * @generated from message hubloo.v1.ToolAccount
+ */
+export type ToolAccount = Message<"hubloo.v1.ToolAccount"> & {
+  /**
+   * The address of the server, such as https://host:7444.
+   *
+   * @generated from field: string server = 1;
+   */
+  server: string;
+
+  /**
+   * The name the server knows the user by.
+   *
+   * @generated from field: string name = 2;
+   */
+  name: string;
+};
+
+/**
+ * Describes the message hubloo.v1.ToolAccount.
+ * Use `create(ToolAccountSchema)` to create a new message.
+ */
+export const ToolAccountSchema: GenMessage<ToolAccount> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_machine, 10);
 
 /**
  * ListToolsRequest asks for the tools of the machine.
@@ -308,7 +345,7 @@ export type ListToolsRequest = Message<"hubloo.v1.ListToolsRequest"> & {
  * Use `create(ListToolsRequestSchema)` to create a new message.
  */
 export const ListToolsRequestSchema: GenMessage<ListToolsRequest> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_machine, 10);
+  messageDesc(file_hubloo_v1_machine, 11);
 
 /**
  * ListToolsResponse carries the tools installed on the machine, by name; a tool that is not
@@ -328,7 +365,64 @@ export type ListToolsResponse = Message<"hubloo.v1.ListToolsResponse"> & {
  * Use `create(ListToolsResponseSchema)` to create a new message.
  */
 export const ListToolsResponseSchema: GenMessage<ListToolsResponse> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_machine, 11);
+  messageDesc(file_hubloo_v1_machine, 12);
+
+/**
+ * JoinToolRequest joins the asking user to the server of a tool that is per user.
+ *
+ * @generated from message hubloo.v1.JoinToolRequest
+ */
+export type JoinToolRequest = Message<"hubloo.v1.JoinToolRequest"> & {
+  /**
+   * The stable name of the tool: remember.
+   *
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * The HPKE seal of the code for the sealing key of the service (docs/remote.md), with the info
+   * "hubloo-tool-code-v1". Write-only. A request that carries it carries no code in clear.
+   *
+   * @generated from field: bytes sealed_code = 2;
+   */
+  sealedCode: Uint8Array;
+
+  /**
+   * The code in clear, accepted on the socket alone, for a service without keys. Write-only.
+   *
+   * @generated from field: string code = 3;
+   */
+  code: string;
+};
+
+/**
+ * Describes the message hubloo.v1.JoinToolRequest.
+ * Use `create(JoinToolRequestSchema)` to create a new message.
+ */
+export const JoinToolRequestSchema: GenMessage<JoinToolRequest> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_machine, 13);
+
+/**
+ * JoinToolResponse carries the tool once the asking user joined it.
+ *
+ * @generated from message hubloo.v1.JoinToolResponse
+ */
+export type JoinToolResponse = Message<"hubloo.v1.JoinToolResponse"> & {
+  /**
+   * The tool as the asking user now sees it.
+   *
+   * @generated from field: hubloo.v1.Tool tool = 1;
+   */
+  tool?: Tool | undefined;
+};
+
+/**
+ * Describes the message hubloo.v1.JoinToolResponse.
+ * Use `create(JoinToolResponseSchema)` to create a new message.
+ */
+export const JoinToolResponseSchema: GenMessage<JoinToolResponse> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_machine, 14);
 
 /**
  * MachineService describes the machine whose service answers.
@@ -378,6 +472,17 @@ export const MachineService: GenService<{
     methodKind: "unary";
     input: typeof ListToolsRequestSchema;
     output: typeof ListToolsResponseSchema;
+  },
+  /**
+   * JoinTool joins the asking user to the server of a tool that is per user, such as remember,
+   * with the pairing code its server printed. The code is sealed like the secrets of the settings.
+   *
+   * @generated from rpc hubloo.v1.MachineService.JoinTool
+   */
+  joinTool: {
+    methodKind: "unary";
+    input: typeof JoinToolRequestSchema;
+    output: typeof JoinToolResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_hubloo_v1_machine, 0);

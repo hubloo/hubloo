@@ -268,6 +268,34 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/hubloo.v1.ListToolsResponse'
+  /v1/machine/tools/{name}/join:
+    post:
+      tags:
+        - MachineService
+      description: |-
+        JoinTool joins the asking user to the server of a tool that is per user, such as remember,
+         with the pairing code its server printed. The code is sealed like the secrets of the settings.
+      operationId: MachineService_JoinTool
+      parameters:
+        - name: name
+          in: path
+          description: 'The stable name of the tool: remember.'
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/hubloo.v1.JoinToolRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.JoinToolResponse'
   /v1/pair:
     post:
       tags:
@@ -1690,6 +1718,30 @@ components:
       description: |-
         ItemHit is an item whose text matches, of the session's own agent: a hit leads to the
          conversation of the session, and the items of its sub-agents never match.
+    hubloo.v1.JoinToolRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          description: 'The stable name of the tool: remember.'
+        sealed_code:
+          type: string
+          description: |-
+            The HPKE seal of the code for the sealing key of the service (docs/remote.md), with the info
+             "hubloo-tool-code-v1". Write-only. A request that carries it carries no code in clear.
+          format: bytes
+        code:
+          type: string
+          description: The code in clear, accepted on the socket alone, for a service without keys. Write-only.
+      description: JoinToolRequest joins the asking user to the server of a tool that is per user.
+    hubloo.v1.JoinToolResponse:
+      type: object
+      properties:
+        tool:
+          allOf:
+            - $ref: '#/components/schemas/hubloo.v1.Tool'
+          description: The tool as the asking user now sees it.
+      description: JoinToolResponse carries the tool once the asking user joined it.
     hubloo.v1.ListCommandsResponse:
       type: object
       properties:
@@ -2637,8 +2689,25 @@ components:
           description: |-
             The stable code of why the service cannot use it now: TOOL_UNREACHABLE (it does not answer),
              TOOL_INCOMPATIBLE (it speaks no version of its API the service speaks), TOOL_OUTDATED (too old
-             for what the service needs), or a later one; empty when the service uses it.
+             for what the service needs), TOOL_NOT_JOINED (a tool that is per user the asking user has not
+             joined on this machine, which JoinTool does), or a later one; empty when the service uses it.
+        account:
+          allOf:
+            - $ref: '#/components/schemas/hubloo.v1.ToolAccount'
+          description: |-
+            Where the tool keeps the work of the asking user, for a tool that is per user, such as
+             remember: the address of its server and the name it knows the user by. Unset otherwise.
       description: Tool is a program installed on the machine that its service relies on, such as Colony.
+    hubloo.v1.ToolAccount:
+      type: object
+      properties:
+        server:
+          type: string
+          description: The address of the server, such as https://host:7444.
+        name:
+          type: string
+          description: The name the server knows the user by.
+      description: ToolAccount is where a tool that is per user keeps the work of one user.
     hubloo.v1.ToolCall:
       type: object
       properties:

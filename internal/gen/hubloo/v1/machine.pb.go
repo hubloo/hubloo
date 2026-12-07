@@ -509,8 +509,12 @@ type Tool struct {
 	Version string `protobuf:"bytes,3,opt,name=version,proto3" json:"version,omitempty"`
 	// The stable code of why the service cannot use it now: TOOL_UNREACHABLE (it does not answer),
 	// TOOL_INCOMPATIBLE (it speaks no version of its API the service speaks), TOOL_OUTDATED (too old
-	// for what the service needs), or a later one; empty when the service uses it.
-	Problem       string `protobuf:"bytes,4,opt,name=problem,proto3" json:"problem,omitempty"`
+	// for what the service needs), TOOL_NOT_JOINED (a tool that is per user the asking user has not
+	// joined on this machine, which JoinTool does), or a later one; empty when the service uses it.
+	Problem string `protobuf:"bytes,4,opt,name=problem,proto3" json:"problem,omitempty"`
+	// Where the tool keeps the work of the asking user, for a tool that is per user, such as
+	// remember: the address of its server and the name it knows the user by. Unset otherwise.
+	Account       *ToolAccount `protobuf:"bytes,5,opt,name=account,proto3" json:"account,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -573,6 +577,68 @@ func (x *Tool) GetProblem() string {
 	return ""
 }
 
+func (x *Tool) GetAccount() *ToolAccount {
+	if x != nil {
+		return x.Account
+	}
+	return nil
+}
+
+// ToolAccount is where a tool that is per user keeps the work of one user.
+type ToolAccount struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The address of the server, such as https://host:7444.
+	Server string `protobuf:"bytes,1,opt,name=server,proto3" json:"server,omitempty"`
+	// The name the server knows the user by.
+	Name          string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ToolAccount) Reset() {
+	*x = ToolAccount{}
+	mi := &file_hubloo_v1_machine_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ToolAccount) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ToolAccount) ProtoMessage() {}
+
+func (x *ToolAccount) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_machine_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ToolAccount.ProtoReflect.Descriptor instead.
+func (*ToolAccount) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_machine_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *ToolAccount) GetServer() string {
+	if x != nil {
+		return x.Server
+	}
+	return ""
+}
+
+func (x *ToolAccount) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
 // ListToolsRequest asks for the tools of the machine.
 type ListToolsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -582,7 +648,7 @@ type ListToolsRequest struct {
 
 func (x *ListToolsRequest) Reset() {
 	*x = ListToolsRequest{}
-	mi := &file_hubloo_v1_machine_proto_msgTypes[10]
+	mi := &file_hubloo_v1_machine_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -594,7 +660,7 @@ func (x *ListToolsRequest) String() string {
 func (*ListToolsRequest) ProtoMessage() {}
 
 func (x *ListToolsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_machine_proto_msgTypes[10]
+	mi := &file_hubloo_v1_machine_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -607,7 +673,7 @@ func (x *ListToolsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListToolsRequest.ProtoReflect.Descriptor instead.
 func (*ListToolsRequest) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_machine_proto_rawDescGZIP(), []int{10}
+	return file_hubloo_v1_machine_proto_rawDescGZIP(), []int{11}
 }
 
 // ListToolsResponse carries the tools installed on the machine, by name; a tool that is not
@@ -621,7 +687,7 @@ type ListToolsResponse struct {
 
 func (x *ListToolsResponse) Reset() {
 	*x = ListToolsResponse{}
-	mi := &file_hubloo_v1_machine_proto_msgTypes[11]
+	mi := &file_hubloo_v1_machine_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -633,7 +699,7 @@ func (x *ListToolsResponse) String() string {
 func (*ListToolsResponse) ProtoMessage() {}
 
 func (x *ListToolsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_machine_proto_msgTypes[11]
+	mi := &file_hubloo_v1_machine_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -646,12 +712,123 @@ func (x *ListToolsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListToolsResponse.ProtoReflect.Descriptor instead.
 func (*ListToolsResponse) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_machine_proto_rawDescGZIP(), []int{11}
+	return file_hubloo_v1_machine_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ListToolsResponse) GetTools() []*Tool {
 	if x != nil {
 		return x.Tools
+	}
+	return nil
+}
+
+// JoinToolRequest joins the asking user to the server of a tool that is per user.
+type JoinToolRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The stable name of the tool: remember.
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// The HPKE seal of the code for the sealing key of the service (docs/remote.md), with the info
+	// "hubloo-tool-code-v1". Write-only. A request that carries it carries no code in clear.
+	SealedCode []byte `protobuf:"bytes,2,opt,name=sealed_code,json=sealedCode,proto3" json:"sealed_code,omitempty"`
+	// The code in clear, accepted on the socket alone, for a service without keys. Write-only.
+	Code          string `protobuf:"bytes,3,opt,name=code,proto3" json:"code,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *JoinToolRequest) Reset() {
+	*x = JoinToolRequest{}
+	mi := &file_hubloo_v1_machine_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *JoinToolRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*JoinToolRequest) ProtoMessage() {}
+
+func (x *JoinToolRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_machine_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use JoinToolRequest.ProtoReflect.Descriptor instead.
+func (*JoinToolRequest) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_machine_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *JoinToolRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *JoinToolRequest) GetSealedCode() []byte {
+	if x != nil {
+		return x.SealedCode
+	}
+	return nil
+}
+
+func (x *JoinToolRequest) GetCode() string {
+	if x != nil {
+		return x.Code
+	}
+	return ""
+}
+
+// JoinToolResponse carries the tool once the asking user joined it.
+type JoinToolResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The tool as the asking user now sees it.
+	Tool          *Tool `protobuf:"bytes,1,opt,name=tool,proto3" json:"tool,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *JoinToolResponse) Reset() {
+	*x = JoinToolResponse{}
+	mi := &file_hubloo_v1_machine_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *JoinToolResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*JoinToolResponse) ProtoMessage() {}
+
+func (x *JoinToolResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_machine_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use JoinToolResponse.ProtoReflect.Descriptor instead.
+func (*JoinToolResponse) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_machine_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *JoinToolResponse) GetTool() *Tool {
+	if x != nil {
+		return x.Tool
 	}
 	return nil
 }
@@ -686,22 +863,34 @@ const file_hubloo_v1_machine_proto_rawDesc = "" +
 	"\x04path\x18\x02 \x01(\tR\x04path\"e\n" +
 	"\x17ListDirectoriesResponse\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x126\n" +
-	"\vdirectories\x18\x02 \x03(\v2\x14.hubloo.v1.DirectoryR\vdirectories\"d\n" +
+	"\vdirectories\x18\x02 \x03(\v2\x14.hubloo.v1.DirectoryR\vdirectories\"\x96\x01\n" +
 	"\x04Tool\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12\x18\n" +
 	"\aversion\x18\x03 \x01(\tR\aversion\x12\x18\n" +
-	"\aproblem\x18\x04 \x01(\tR\aproblem\"\x12\n" +
+	"\aproblem\x18\x04 \x01(\tR\aproblem\x120\n" +
+	"\aaccount\x18\x05 \x01(\v2\x16.hubloo.v1.ToolAccountR\aaccount\"9\n" +
+	"\vToolAccount\x12\x16\n" +
+	"\x06server\x18\x01 \x01(\tR\x06server\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\"\x12\n" +
 	"\x10ListToolsRequest\":\n" +
 	"\x11ListToolsResponse\x12%\n" +
-	"\x05tools\x18\x01 \x03(\v2\x0f.hubloo.v1.ToolR\x05tools2\x99\x03\n" +
+	"\x05tools\x18\x01 \x03(\v2\x0f.hubloo.v1.ToolR\x05tools\"Z\n" +
+	"\x0fJoinToolRequest\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1f\n" +
+	"\vsealed_code\x18\x02 \x01(\fR\n" +
+	"sealedCode\x12\x12\n" +
+	"\x04code\x18\x03 \x01(\tR\x04code\"7\n" +
+	"\x10JoinToolResponse\x12#\n" +
+	"\x04tool\x18\x01 \x01(\v2\x0f.hubloo.v1.ToolR\x04tool2\x88\x04\n" +
 	"\x0eMachineService\x12^\n" +
 	"\n" +
 	"GetMachine\x12\x1c.hubloo.v1.GetMachineRequest\x1a\x1d.hubloo.v1.GetMachineResponse\"\x13\x82\xd3\xe4\x93\x02\r\x12\v/v1/machine\x12Q\n" +
 	"\x06Stream\x12\x18.hubloo.v1.StreamRequest\x1a\x19.hubloo.v1.StreamResponse\"\x12\x82\xd3\xe4\x93\x02\f\x12\n" +
 	"/v1/stream\x12q\n" +
 	"\x0fListDirectories\x12!.hubloo.v1.ListDirectoriesRequest\x1a\".hubloo.v1.ListDirectoriesResponse\"\x17\x82\xd3\xe4\x93\x02\x11\x12\x0f/v1/directories\x12a\n" +
-	"\tListTools\x12\x1b.hubloo.v1.ListToolsRequest\x1a\x1c.hubloo.v1.ListToolsResponse\"\x19\x82\xd3\xe4\x93\x02\x13\x12\x11/v1/machine/toolsB\x9c\x01\n" +
+	"\tListTools\x12\x1b.hubloo.v1.ListToolsRequest\x1a\x1c.hubloo.v1.ListToolsResponse\"\x19\x82\xd3\xe4\x93\x02\x13\x12\x11/v1/machine/tools\x12m\n" +
+	"\bJoinTool\x12\x1a.hubloo.v1.JoinToolRequest\x1a\x1b.hubloo.v1.JoinToolResponse\"(\x82\xd3\xe4\x93\x02\":\x01*\"\x1d/v1/machine/tools/{name}/joinB\x9c\x01\n" +
 	"\rcom.hubloo.v1B\fMachineProtoP\x01Z8github.com/hubloo/hubloo/internal/gen/hubloo/v1;hubloov1\xa2\x02\x03HXX\xaa\x02\tHubloo.V1\xca\x02\tHubloo\\V1\xe2\x02\x15Hubloo\\V1\\GPBMetadata\xea\x02\n" +
 	"Hubloo::V1b\x06proto3"
 
@@ -717,7 +906,7 @@ func file_hubloo_v1_machine_proto_rawDescGZIP() []byte {
 	return file_hubloo_v1_machine_proto_rawDescData
 }
 
-var file_hubloo_v1_machine_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_hubloo_v1_machine_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
 var file_hubloo_v1_machine_proto_goTypes = []any{
 	(*Machine)(nil),                 // 0: hubloo.v1.Machine
 	(*ServerKeys)(nil),              // 1: hubloo.v1.ServerKeys
@@ -729,27 +918,34 @@ var file_hubloo_v1_machine_proto_goTypes = []any{
 	(*Directory)(nil),               // 7: hubloo.v1.Directory
 	(*ListDirectoriesResponse)(nil), // 8: hubloo.v1.ListDirectoriesResponse
 	(*Tool)(nil),                    // 9: hubloo.v1.Tool
-	(*ListToolsRequest)(nil),        // 10: hubloo.v1.ListToolsRequest
-	(*ListToolsResponse)(nil),       // 11: hubloo.v1.ListToolsResponse
+	(*ToolAccount)(nil),             // 10: hubloo.v1.ToolAccount
+	(*ListToolsRequest)(nil),        // 11: hubloo.v1.ListToolsRequest
+	(*ListToolsResponse)(nil),       // 12: hubloo.v1.ListToolsResponse
+	(*JoinToolRequest)(nil),         // 13: hubloo.v1.JoinToolRequest
+	(*JoinToolResponse)(nil),        // 14: hubloo.v1.JoinToolResponse
 }
 var file_hubloo_v1_machine_proto_depIdxs = []int32{
 	1,  // 0: hubloo.v1.Machine.keys:type_name -> hubloo.v1.ServerKeys
 	0,  // 1: hubloo.v1.GetMachineResponse.machine:type_name -> hubloo.v1.Machine
 	7,  // 2: hubloo.v1.ListDirectoriesResponse.directories:type_name -> hubloo.v1.Directory
-	9,  // 3: hubloo.v1.ListToolsResponse.tools:type_name -> hubloo.v1.Tool
-	2,  // 4: hubloo.v1.MachineService.GetMachine:input_type -> hubloo.v1.GetMachineRequest
-	4,  // 5: hubloo.v1.MachineService.Stream:input_type -> hubloo.v1.StreamRequest
-	6,  // 6: hubloo.v1.MachineService.ListDirectories:input_type -> hubloo.v1.ListDirectoriesRequest
-	10, // 7: hubloo.v1.MachineService.ListTools:input_type -> hubloo.v1.ListToolsRequest
-	3,  // 8: hubloo.v1.MachineService.GetMachine:output_type -> hubloo.v1.GetMachineResponse
-	5,  // 9: hubloo.v1.MachineService.Stream:output_type -> hubloo.v1.StreamResponse
-	8,  // 10: hubloo.v1.MachineService.ListDirectories:output_type -> hubloo.v1.ListDirectoriesResponse
-	11, // 11: hubloo.v1.MachineService.ListTools:output_type -> hubloo.v1.ListToolsResponse
-	8,  // [8:12] is the sub-list for method output_type
-	4,  // [4:8] is the sub-list for method input_type
-	4,  // [4:4] is the sub-list for extension type_name
-	4,  // [4:4] is the sub-list for extension extendee
-	0,  // [0:4] is the sub-list for field type_name
+	10, // 3: hubloo.v1.Tool.account:type_name -> hubloo.v1.ToolAccount
+	9,  // 4: hubloo.v1.ListToolsResponse.tools:type_name -> hubloo.v1.Tool
+	9,  // 5: hubloo.v1.JoinToolResponse.tool:type_name -> hubloo.v1.Tool
+	2,  // 6: hubloo.v1.MachineService.GetMachine:input_type -> hubloo.v1.GetMachineRequest
+	4,  // 7: hubloo.v1.MachineService.Stream:input_type -> hubloo.v1.StreamRequest
+	6,  // 8: hubloo.v1.MachineService.ListDirectories:input_type -> hubloo.v1.ListDirectoriesRequest
+	11, // 9: hubloo.v1.MachineService.ListTools:input_type -> hubloo.v1.ListToolsRequest
+	13, // 10: hubloo.v1.MachineService.JoinTool:input_type -> hubloo.v1.JoinToolRequest
+	3,  // 11: hubloo.v1.MachineService.GetMachine:output_type -> hubloo.v1.GetMachineResponse
+	5,  // 12: hubloo.v1.MachineService.Stream:output_type -> hubloo.v1.StreamResponse
+	8,  // 13: hubloo.v1.MachineService.ListDirectories:output_type -> hubloo.v1.ListDirectoriesResponse
+	12, // 14: hubloo.v1.MachineService.ListTools:output_type -> hubloo.v1.ListToolsResponse
+	14, // 15: hubloo.v1.MachineService.JoinTool:output_type -> hubloo.v1.JoinToolResponse
+	11, // [11:16] is the sub-list for method output_type
+	6,  // [6:11] is the sub-list for method input_type
+	6,  // [6:6] is the sub-list for extension type_name
+	6,  // [6:6] is the sub-list for extension extendee
+	0,  // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_hubloo_v1_machine_proto_init() }
@@ -763,7 +959,7 @@ func file_hubloo_v1_machine_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hubloo_v1_machine_proto_rawDesc), len(file_hubloo_v1_machine_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   12,
+			NumMessages:   15,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
