@@ -56,6 +56,8 @@ func TestLinkOpensOnlyOverHTTP(t *testing.T) {
 		"no scheme":  {"Run", "example.com"},
 		"no host":    {"Run", "https://"},
 		"empty":      {"Run", ""},
+		"userinfo":   {"Run", "https://evil@host.example/a"},
+		"password":   {"Run", "https://user:pass@host.example/a"},
 		"no label":   {"", "https://example.com"},
 		"long label": {strings.Repeat("a", card.MaxLinkLabelLength+1), "https://example.com"},
 		"long url":   {"Run", "https://example.com/" + strings.Repeat("a", card.MaxLinkURLLength)},
