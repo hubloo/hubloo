@@ -158,8 +158,6 @@
 
 ## Performance of the chat
 
-## Performance of the chat
-
 - `ChatPerformanceTests` (`swift/Features`) open a synthetic session of 2,000 items
   (`SyntheticSession`, in `FeatureTesting`) in a window, scroll it, stream an answer into it at the
   pace of a model (`LiveTextScript`, through `ScriptedStreamTransport`, so the text crosses the
