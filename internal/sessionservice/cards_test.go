@@ -782,6 +782,52 @@ func TestARestartMarksWaitingCardsLost(t *testing.T) {
 	}
 }
 
+func TestAClickQueuedBehindALostCardIsGivenAgain(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		// stopped tells that the service stopped, which ends the calls of the tools of its agents,
+		// rather than crashed, which leaves them as they were.
+		stopped bool
+	}{
+		{name: "after a crash"},
+		{name: "after a stop of the service", stopped: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db := sqlitetest.Open(t)
+			before := newEnvWith(t, db, fakeMachine{})
+			s, run := before.create(t)
+			run.emit(executor.ExecutorSessionKnown{ExecutorSessionID: "claude-1"}, executor.StateChanged{State: working})
+			before.session(t, s.GetId(), inState(working))
+			shown, err := before.cards.Show(t.Context(), before.invocation(s.GetId(), "show_timeline"), migrationDraft())
+			require.NoError(t, err)
+			ctx, cancel := context.WithCancel(t.Context())
+			cardID, ended := before.ask(ctx, t, s.GetId())
+			require.NoError(t, before.service.ActOnCard(t.Context(), before.owner, &hubloov1.ActOnCardRequest{
+				SessionId: s.GetId(), CardId: shown.GetCardId(), ActionId: "act_pause", CommandId: "cmd_pause",
+			}))
+			run.emit(executor.ItemUpserted{Item: queuedItem("exec_click", "cmd_pause", paused)})
+			before.waitItem(t, s.GetId(), func(it *hubloov1.Item) bool { return it.GetUserMessage().GetCardAction() != nil })
+			stopBefore(t, before)
+			if tc.stopped {
+				cancel()
+				assert.Equal(t, hubloov1.CardState_CARD_STATE_CANCELLED, end(t, ended).card.GetState())
+			}
+			after := newEnvWith(t, db, fakeMachine{})
+
+			require.NoError(t, after.service.Resume(t.Context()))
+
+			assert.Equal(t, hubloov1.CardState_CARD_STATE_LOST, after.cardItem(t, s.GetId(), cardID).GetCard().GetState())
+			assert.Equal(t, hubloov1.CardState_CARD_STATE_LOST, after.cardRecord(t, s.GetId(), cardID).State)
+			again := after.exec.next(t)
+			require.Eventually(t, func() bool {
+				return slices.ContainsFunc(again.messages(), func(m sent) bool {
+					return m.id == "cmd_pause" && m.text == paused && m.again
+				})
+			}, waitFor, time.Millisecond, "the click queued behind the card goes to the agent started again")
+		})
+	}
+}
+
 func TestARestartLeavesAWithdrawnWaitingCardWithdrawn(t *testing.T) {
 	db := sqlitetest.Open(t)
 	before := newEnvWith(t, db, fakeMachine{})
