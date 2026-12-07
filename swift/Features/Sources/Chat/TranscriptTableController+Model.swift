@@ -21,7 +21,21 @@ extension TranscriptTableController {
         if readingSize != self.readingSize {
             self.readingSize = readingSize
             memos = [:]
+            giveCardsTheReadingSize()
             relayoutForNewSize()
+        }
+    }
+
+    /// Hands every card its context at the reading size of the conversation, which its element lays
+    /// it out at: a row laid out again at a new size keeps the state it was given.
+    private func giveCardsTheReadingSize() {
+        for (id, info) in infos {
+            guard case .card(let entry) = info.row else { continue }
+            var state = info.state
+            state.cardContext = model.cardContext(for: entry, readingSize: readingSize)
+            infos[id] = RowInfo(
+                row: info.row, state: state, width: info.width, readingSize: info.readingSize, zoom: info.zoom,
+                height: info.height, version: info.version)
         }
     }
 
