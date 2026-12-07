@@ -204,6 +204,8 @@ func buildValues(in []*float64, points int) ([]float64, error) {
 		switch {
 		case v == nil:
 			return nil, card.Invalid("value %d is null: give one number per label", i+1)
+		case math.IsNaN(*v) || math.IsInf(*v, 0):
+			return nil, card.Invalid("value %d is not a finite number: give one number per label", i+1)
 		case math.Abs(*v) > MaxMagnitude:
 			return nil, card.Invalid("value %d is past %g, whatever its sign: change its unit", i+1, MaxMagnitude)
 		}
