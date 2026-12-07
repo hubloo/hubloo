@@ -349,8 +349,8 @@ func (a *fakeAgent) askTurn() {
 }
 
 // approveTurn asks the user to approve an action with request_approval, which returns once the user
-// answered, and says what it returned. A stop ends the wait as it ends the turn of an interrupted
-// agent.
+// answered, and says what it returned. A Stop, or the end of stdin, while it waits ends the session
+// as next does.
 func (a *fakeAgent) approveTurn(send *runnerv1.Send) {
 	a.assistant("", map[string]any{
 		"type": "tool_use", "id": "toolu_approve", "name": "mcp__hubloo__request_approval",

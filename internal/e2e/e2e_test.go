@@ -891,6 +891,7 @@ func TestAnApprovalWaitsForTheUserAndARestartLosesIt(t *testing.T) {
 	left := h.crashed()
 	h.stop()
 	live.closed()
+	assert.NotContains(t, string(h.logs.Bytes()), `"level":"error"`)
 	left.start()
 
 	lost := cardOf(t, left, sessionID)
