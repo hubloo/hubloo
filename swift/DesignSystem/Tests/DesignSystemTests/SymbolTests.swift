@@ -18,5 +18,16 @@
             #expect(Symbol(rawValue: "exclamationmark.triangle") == .warning)
             #expect(Symbol(rawValue: "text.rectangle") == .card)
         }
+
+        // Each element marks its card with one of these, which the service writes by its name.
+        @Test(arguments: [
+            "arrow.up.forward.app", "chart.xyaxis.line", "clock", "doc.richtext", "exclamationmark.triangle", "film",
+            "flag.checkered", "gauge.with.dots.needle.33percent", "list.bullet.rectangle", "map",
+            "pencil.tip.crop.circle", "photo", "play.rectangle", "plusminus", "point.3.connected.trianglepath.dotted",
+            "questionmark.circle", "rectangle.3.group", "shield", "square.split.2x1", "tablecells",
+        ])
+        func everyElementOfTheCardsHasItsSymbol(name: String) {
+            #expect(Symbol(rawValue: name) != nil)
+        }
     }
 #endif
