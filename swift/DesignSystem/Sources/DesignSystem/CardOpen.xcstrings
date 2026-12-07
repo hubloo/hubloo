@@ -1,7 +1,94 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-
+    "Open" : {
+      "comment" : "The button of the sheet that asks before a card opens a page another machine serves.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir"
+          }
+        }
+      }
+    },
+    "Open %@" : {
+      "comment" : "A line of an open card that opens a file of the worksite in its app, as VoiceOver and its tooltip say it: Open project.yml.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir %@"
+          }
+        }
+      }
+    },
+    "Open %@ in the browser" : {
+      "comment" : "A line of an open card that opens a web page, as VoiceOver and its tooltip say it: Open localhost:5173 in the browser.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir %@ dans le navigateur"
+          }
+        }
+      }
+    },
+    "Open %@ in your browser?" : {
+      "comment" : "The question asked before a card opens a page another machine serves, with its address: Open github.com/acme/api in your browser?",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir %@ dans ton navigateur ?"
+          }
+        }
+      }
+    },
+    "Open a terminal in %@" : {
+      "comment" : "A line of an open card that opens a terminal in a folder of the worksite, as VoiceOver and its tooltip say it: Open a terminal in out.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir un terminal dans %@"
+          }
+        }
+      }
+    },
+    "Open these from the machine the session runs on." : {
+      "comment" : "Under the lines of an open card whose session runs on another machine, which this Mac cannot open.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvre-les depuis la machine où tourne la session."
+          }
+        }
+      }
+    },
+    "Session folder" : {
+      "comment" : "The name of a line of an open card that opens the folder of the session itself, when the name of the folder is not known.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dossier de la session"
+          }
+        }
+      }
+    },
+    "Show %@ in the Finder" : {
+      "comment" : "A line of an open card that shows a file or a folder of the worksite in the Finder, as VoiceOver and its tooltip say it: Show out in the Finder.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher %@ dans le Finder"
+          }
+        }
+      }
+    }
   },
   "version" : "1.0"
 }
