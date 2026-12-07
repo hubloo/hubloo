@@ -795,6 +795,55 @@ func TestAMessageWithImagesAnswersNoCard(t *testing.T) {
 	}
 }
 
+func TestTheWaitingCardsAreCancelledBeforeTheTurnStops(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		stop func(t *testing.T, e *env, sessionID string)
+	}{
+		{name: "interrupt", stop: func(t *testing.T, e *env, sessionID string) {
+			t.Helper()
+			require.NoError(t, e.service.Interrupt(t.Context(), e.owner, &hubloov1.InterruptSessionRequest{SessionId: sessionID}))
+		}},
+		{name: "send now", stop: func(t *testing.T, e *env, sessionID string) {
+			t.Helper()
+			sent, err := e.service.SendNow(t.Context(), e.owner, &hubloov1.SendMessageNowRequest{
+				SessionId: sessionID, ClientMessageId: "msg_q1",
+			})
+			require.NoError(t, err)
+			assert.True(t, sent)
+		}},
+		{name: "rewind", stop: func(t *testing.T, e *env, sessionID string) {
+			t.Helper()
+			_, err := e.service.Rewind(t.Context(), e.owner, &hubloov1.RewindSessionRequest{
+				SessionId: sessionID, ClientMessageId: "msg_2", Mode: hubloov1.RewindMode_REWIND_MODE_CONVERSATION,
+			})
+			require.NoError(t, err)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t)
+			s, run := e.create(t)
+			converse(t, e, run)
+			run.emit(executor.ItemUpserted{Item: queuedItem("q1", "msg_q1", "and this")})
+			e.frame(t, isItem)
+			cardID, ended := e.ask(t.Context(), t, s.GetId())
+			stopped, waitingAtStop := false, []string{"not stopped"}
+			run.mu.Lock()
+			run.onStop = func() { stopped, waitingAtStop = true, e.waits.Waiting(s.GetId()) }
+			run.mu.Unlock()
+
+			tc.stop(t, e, s.GetId())
+
+			require.True(t, stopped, "the turn is stopped")
+			assert.Empty(t, waitingAtStop, "no card waits any more as the turn stops")
+			got := end(t, ended)
+			require.NoError(t, got.err)
+			assert.Equal(t, hubloov1.CardState_CARD_STATE_CANCELLED, got.card.GetState())
+			assert.Equal(t, hubloov1.CardState_CARD_STATE_CANCELLED, e.cardRecord(t, s.GetId(), cardID).State)
+		})
+	}
+}
+
 func TestAnInterruptCancelsTheWaitingCards(t *testing.T) {
 	e := newEnv(t)
 	s, run := e.create(t)

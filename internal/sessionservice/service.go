@@ -901,6 +901,8 @@ func (s *service) SendNow(ctx context.Context, userID string, req *hubloov1.Send
 		if lr == nil || !lr.waits(req.GetClientMessageId()) {
 			return nil
 		}
+		// The turn under way stops for the message, the cards that wait first, as for Interrupt.
+		s.cancelCards(req.GetSessionId())
 		var err error
 		if nower, ok := lr.run.(executor.NowSender); ok {
 			err = nower.SendNow(ctx, req.GetClientMessageId())

@@ -511,6 +511,9 @@ func (s *service) Rewind(ctx context.Context, userID string, req *hubloov1.Rewin
 		// after the tail of the turn the rewind interrupted.
 		withdrawn, forget := lr.awaitRewind(req.GetClientMessageId())
 		defer forget()
+		// The agent stops its turn to rewind, in every mode: the cards that wait stop first, as for
+		// Interrupt.
+		s.cancelCards(req.GetSessionId())
 		result, err := rewinder.Rewind(ctx, req.GetClientMessageId(), mode)
 		resp = &hubloov1.RewindSessionResponse{
 			FilesChanged: result.FilesChanged, Insertions: int32(result.Insertions), //nolint:gosec // counts of lines

@@ -99,6 +99,7 @@ type SessionService interface {
 	// SendNow has the agent take a message of the user waiting in its queue at once: the turn under
 	// way makes way for it, and the messages waiting go with it, in the order they were sent. It
 	// tells whether the message still waited: false when the agent took it first, or no agent runs.
+	// The cards that wait are cancelled first.
 	SendNow(ctx context.Context, userID string, req *hubloov1.SendMessageNowRequest) (bool, error)
 	// Interrupt stops what the agent does; the messages in the queue go to it afterwards. A turn
 	// that one of the messages the request names as queued opened since goes on: the user stopped
@@ -149,7 +150,7 @@ type SessionService interface {
 	// query.
 	SuggestFiles(ctx context.Context, userID string, req *hubloov1.SuggestFilesRequest) (*hubloov1.SuggestFilesResponse, error)
 	// Rewind takes a session back to just before a message of the user, and withdraws the items of
-	// the messages the conversation drops.
+	// the messages the conversation drops. The cards that wait are cancelled first.
 	Rewind(ctx context.Context, userID string, req *hubloov1.RewindSessionRequest) (*hubloov1.RewindSessionResponse, error)
 	// Fork starts a new session with the conversation of a session before a message of the user.
 	Fork(ctx context.Context, userID string, req *hubloov1.ForkSessionRequest) (*hubloov1.ForkSessionResponse, error)
