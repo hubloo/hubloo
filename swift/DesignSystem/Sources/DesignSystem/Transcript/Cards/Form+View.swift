@@ -5,20 +5,28 @@
     /// user edits, each standing on its piece of the poster `ConversationLayouts.formBody` draws,
     /// on the grey of the card, which hides the poster. It shows the values of content, and tells
     /// onChange each change, with the id of the field and its kind holding the new value; the chat
-    /// keeps them, and the card sends what it keeps.
+    /// keeps them, and the card sends what it keeps. Return in a field of one line tells onSubmit,
+    /// which sends the form as a sheet of the Mac sends on Return; a field of several lines keeps
+    /// Return for its lines.
     public struct FormCardView: View {
         let content: FormCardContent
         let onChange: @MainActor (String, FormFieldKind) -> Void
+        let onSubmit: @MainActor () -> Void
         /// The values the user gave, ahead of the content the chat makes of them.
         @State private var edits: [String: FormFieldKind] = [:]
         @Environment(\.readingSize) private var readingSize
         @Environment(\.locale) private var locale
         @Environment(\.theme) private var theme
 
-        /// FormCardView edits the fields of content, telling onChange each new value.
-        public init(_ content: FormCardContent, onChange: @escaping @MainActor (String, FormFieldKind) -> Void) {
+        /// FormCardView edits the fields of content, telling onChange each new value and onSubmit
+        /// each Return in a field of one line.
+        public init(
+            _ content: FormCardContent, onChange: @escaping @MainActor (String, FormFieldKind) -> Void,
+            onSubmit: @escaping @MainActor () -> Void = {}
+        ) {
             self.content = content
             self.onChange = onChange
+            self.onSubmit = onSubmit
         }
 
         public var body: some View {
@@ -26,7 +34,7 @@
                 let geometry = FormGeometry(content, width: proxy.size.width, readingSize: readingSize, locale: locale)
                 ZStack(alignment: .topLeading) {
                     ForEach(geometry.rows, id: \.field.id) { row in
-                        FormRowView(row: row, kind: kind(of: row.field))
+                        FormRowView(row: row, kind: kind(of: row.field), onSubmit: onSubmit)
                     }
                 }
                 .frame(width: proxy.size.width, height: geometry.height, alignment: .topLeading)
@@ -49,6 +57,7 @@
     private struct FormRowView: View {
         let row: FormRow
         @Binding var kind: FormFieldKind
+        let onSubmit: @MainActor () -> Void
 
         var body: some View {
             ZStack(alignment: .topLeading) {
@@ -58,7 +67,7 @@
                     .frame(width: row.labelWidth, alignment: .leading)
                     .offset(x: row.labelOrigin.x, y: row.labelOrigin.y)
                     .accessibilityHidden(true)
-                FormControlView(row: row, kind: $kind)
+                FormControlView(row: row, kind: $kind, onSubmit: onSubmit)
                     .frame(width: row.control.width, height: row.control.height, alignment: .leading)
                     .offset(x: row.control.minX, y: row.control.minY)
                 if let note = row.note {
@@ -77,6 +86,7 @@
     private struct FormControlView: View {
         let row: FormRow
         @Binding var kind: FormFieldKind
+        let onSubmit: @MainActor () -> Void
         @State private var isPresented = false
         @Environment(\.locale) private var locale
         @Environment(\.theme) private var theme
@@ -121,6 +131,7 @@
             .padding(.horizontal, Spacing.s)
             .frame(width: row.control.width, height: row.control.height, alignment: .topLeading)
             .background(theme.surface, in: .rect(cornerRadius: Radius.tight))
+            .onSubmit { if lines == 1 { onSubmit() } }
         }
 
         /// A segment per option on a track of card color, the chosen one raised, as the poster
