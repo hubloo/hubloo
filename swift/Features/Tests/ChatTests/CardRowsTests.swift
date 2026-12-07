@@ -194,6 +194,20 @@ import Testing
         #expect(!laid.items.contains { if case .bubble = $0 { true } else { false } })
     }
 
+    @Test func anActionMessageWhoseButtonIsGoneNamesItsCard() throws {
+        // The agent showed the card again under its key, without the button.
+        var replaced = Self.migration
+        replaced.actions = []
+        var builder = ItemBuilder()
+        builder.card(replaced)
+        builder.cardAction(
+            "The user clicked “Pause” on the card “PostgreSQL migration”.", cardID: "crd_2", actionID: "pause")
+
+        let row = try #require(TranscriptBuilder().rows(for: builder.items).dropFirst().first)
+
+        #expect(texts(layout(row)) == ["A button of “PostgreSQL migration”"], "never the sentence of the agent")
+    }
+
     @Test func theOpenStateOfACardSurvivesARelayout() async throws {
         var answered = Self.approval
         answered.state = .answered
