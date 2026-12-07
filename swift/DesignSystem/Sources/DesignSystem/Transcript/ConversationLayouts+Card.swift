@@ -25,7 +25,8 @@
         /// question is settled folds into one grey line of tools, out of any group, its state an
         /// icon after its answer, which the reader opens to the whole card with `CardCommand.open`:
         /// isOpen tells it opened, and means nothing to a card that shows or waits, which always
-        /// shows whole. Its footer goes with its question.
+        /// shows whole. Its footer goes with its question. VoiceOver reads the row as the title and
+        /// where the card stands, in the language of locale, then its tag and its body.
         public static func card(
             header: CardHeader, state: CardDisplayState, isOpen: Bool, footer: CardFooter?, width: CGFloat,
             locale: Locale, body: (CGFloat) -> RowLayout
@@ -40,6 +41,7 @@
                     RowHit(
                         frame, action: .command(CardCommand.open), label: label, hoverFill: .fill, isExpanded: false)
                 ]
+                result.accessibilityLabel = label
                 return result
             }
             let top = Spacing.xs
@@ -67,6 +69,9 @@
             let group = CGRect(x: 0, y: 0, width: width, height: bottom)
             result.items.insert(.fill(group, radius: Radius.card, color: .surfaceSecondary), at: 0)
             result.height = bottom
+            // Its buttons are read as buttons of their own.
+            let heading = AccessibilityText.sentence([label, state.isSettled ? nil : header.tag])
+            result.accessibilityLabel = [heading, laidBody.spokenText].filter { !$0.isEmpty }.joined(separator: "\n")
             return result
         }
         // swiftlint:enable function_parameter_count
@@ -75,13 +80,8 @@
         /// text the card falls back to under its title. It always shows its title, even without a
         /// text.
         public static func fallbackCard(header: CardHeader, text: String, width: CGFloat) -> RowLayout {
-            card(header: header, state: .shown, isOpen: false, footer: nil, width: width, locale: .current) { inner in
-                guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                    return .empty(width: inner)
-                }
-                let block = TextBlock(NativeText.label(text, style: .text), width: inner)
-                return RowLayout(
-                    width: inner, height: block.size.height, items: [.text(block, origin: .zero, clip: nil)])
+            card(header: header, state: .shown, isOpen: false, footer: nil, width: width, locale: .current) {
+                CardBody.text(text, width: $0)
             }
         }
 
@@ -252,11 +252,20 @@
         }
     }
 
-    /// CardBody holds the pieces many bodies of cards share: the well code or a command sits in, a
-    /// grid of labels and values, and the slot of a body SwiftUI draws.
+    /// CardBody holds the pieces many bodies of cards share: a text, the well code or a command
+    /// sits in, a grid of labels and values, and the slot of a body SwiftUI draws.
     public enum CardBody {
         /// The share of the width the labels of a grid take at most, before they wrap.
         private static let labelShare: CGFloat = 0.4
+
+        /// A text under the title of a card, as the text a card falls back to: the reader selects
+        /// and copies it. Nothing for a text of blanks alone, so a card shows its title and its
+        /// state without it.
+        public static func text(_ text: String, width: CGFloat) -> RowLayout {
+            guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return .empty(width: width) }
+            let block = TextBlock(NativeText.label(text, style: .text), width: width)
+            return RowLayout(width: width, height: block.size.height, items: [.text(block, origin: .zero, clip: nil)])
+        }
 
         /// The faint well code or a command sits in, as code in a message: the content laid out at
         /// `ConversationLayouts.wellBodyWidth(width)`, the well no wider than what it holds plus its
@@ -306,19 +315,20 @@
 
         /// A body SwiftUI draws, as a form or a player: its drawn poster until the reader activates
         /// it with `CardCommand.activate`, then the slot keyed `CardCommand.slot(entryID)`, height
-        /// high, over the poster, which shows until the view draws. The row never waits on SwiftUI
-        /// to know its height, so a scroll never measures a view. A click on the poster activates
-        /// it: the hits of the poster are left out.
+        /// high, over the poster, which shows until the view draws, cut to the slot. The row never
+        /// waits on SwiftUI to know its height, so a scroll never measures a view. A click on the
+        /// poster activates it: the hits of the poster are left out.
         public static func slot(
             entryID: String, height: CGFloat, poster: RowLayout, isActive: Bool, width: CGFloat,
             locale: Locale = .current
         ) -> RowLayout {
+            let frame = CGRect(x: 0, y: 0, width: width, height: isActive ? height : poster.height)
             var result = RowLayout(
-                width: width, height: isActive ? height : poster.height, items: poster.items,
-                hoverItems: poster.hoverItems)
+                width: width, height: frame.height, items: poster.items.compactMap { clipped($0, to: frame) },
+                hoverItems: poster.hoverItems.compactMap { clipped($0, to: frame) },
+                accessibilityLabel: poster.accessibilityLabel)
             if isActive {
-                result.slots.append(
-                    RowSlot(key: CardCommand.slot(entryID), frame: CGRect(x: 0, y: 0, width: width, height: height)))
+                result.slots.append(RowSlot(key: CardCommand.slot(entryID), frame: frame))
             } else {
                 result.hits.append(
                     RowHit(
@@ -327,6 +337,24 @@
                         label: LocalizedStringResource("Activate", bundle: #bundle).string(in: locale)))
             }
             return result
+        }
+
+        /// What a poster draws within frame: a text or a fill cut at its edge, what cannot be cut,
+        /// as a symbol or an image, left out unless it stands whole inside.
+        private static func clipped(_ item: DrawItem, to frame: CGRect) -> DrawItem? {
+            let bounds = item.frame
+            if frame.contains(bounds) { return item }
+            guard frame.intersects(bounds) else { return nil }
+            switch item {
+            case .text(let block, let origin, _):
+                return .text(block, origin: origin, clip: bounds.intersection(frame))
+            case .fill(let rect, let radius, let color):
+                return .fill(rect.intersection(frame), radius: radius, color: color)
+            case .fade(let rect, let color):
+                return .fade(rect.intersection(frame), color: color)
+            case .bubble, .symbol, .spinner, .clock, .image, .stroke:
+                return nil
+            }
         }
     }
 #endif
