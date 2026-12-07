@@ -52,8 +52,17 @@ import Testing
         #expect(images(still) == [video], "as wide as the body, at its shape")
         #expect(still.height == video.height)
         #expect(still.hits.map(\.action) == [.command(CardCommand.activate)], "a click plays it")
-        #expect(still.hits.first?.frame == video)
+        #expect(still.hits.first?.frame == video && still.hits.first?.label == "Play")
         #expect(still.slots.isEmpty)
+        let glyphs: [(CGRect, NativeColor)] = still.items.compactMap { item in
+            if case .symbol(.play, let frame, _, let color, _) = item { (frame, color) } else { nil }
+        }
+        #expect(glyphs.count == 1 && glyphs.first?.1 == .textSecondary, "a quiet grey play symbol")
+        #expect(
+            abs((glyphs.first?.0.midX ?? 0) - video.midX) < 1 && abs((glyphs.first?.0.midY ?? 0) - video.midY) < 1,
+            "in the middle of the frame")
+        let inFrench = ConversationLayouts.recordingBody(content, width: width, locale: french)
+        #expect(inFrench.hits.first?.label == "Lire")
 
         var playing = content
         playing.isPlaying = true
@@ -176,22 +185,25 @@ import Testing
 
         let posters = RecordingPosters(limit: 1)
         let read = AsyncStream.makeStream(of: Void.self)
-        posters.read(url, key: "a") { read.continuation.yield() }
+        posters.read("a", file: { url }, then: { read.continuation.yield() })
         var reads = read.stream.makeAsyncIterator()
         _ = await reads.next()
         let kept = try #require(posters.poster(for: "a"))
-        posters.read(url, key: "a") { Issue.record("a poster read is not read again") }
+        posters.read("a", file: { url }, then: { Issue.record("a poster read is not read again") })
         #expect(posters.poster(for: "a") == kept)
 
         let notAMovie = url.deletingPathExtension().appendingPathExtension("txt")
         try Data("not a movie".utf8).write(to: notAMovie)
         defer { try? FileManager.default.removeItem(at: notAMovie) }
-        posters.read(notAMovie, key: "b") { read.continuation.yield() }
+        posters.read("b", file: { notAMovie }, then: { read.continuation.yield() })
         _ = await reads.next()
         #expect(posters.hasFailed("b") && posters.poster(for: "b") == nil)
         #expect(posters.poster(for: "a") == kept, "a failure takes no room")
+        posters.read("d", file: { nil }, then: { read.continuation.yield() })
+        _ = await reads.next()
+        #expect(posters.hasFailed("d"), "a video whose file does not come")
 
-        posters.read(url, key: "c") { read.continuation.yield() }
+        posters.read("c", file: { url }, then: { read.continuation.yield() })
         _ = await reads.next()
         #expect(posters.poster(for: "c") != nil && posters.poster(for: "a") == nil, "the oldest let go first")
     }
