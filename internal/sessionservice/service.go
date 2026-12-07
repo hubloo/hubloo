@@ -657,9 +657,12 @@ func (s *service) Send(ctx context.Context, userID string, req *hubloov1.SendMes
 		m := &hubloov1.UserMessage{
 			ClientMessageId: req.GetClientMessageId(), Text: req.GetText(), Images: previews(images),
 		}
-		answered, err := s.answerCards(ctx, userID, req.GetSessionId(), m)
-		if err != nil || answered {
-			return err
+		// Images answer no card: the message goes to the agent, queued behind its cards.
+		if len(images) == 0 {
+			answered, err := s.answerCards(ctx, userID, req.GetSessionId(), m)
+			if err != nil || answered {
+				return err
+			}
 		}
 		return s.deliver(ctx, userID, req.GetSessionId(), m, images, settings, req.GetNow())
 	})

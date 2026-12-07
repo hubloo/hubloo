@@ -689,10 +689,7 @@ func TestAMessageWhileCardsWaitAnswersThemAll(t *testing.T) {
 		secondEnded <- asked{card: c, err: err}
 	}()
 	require.Eventually(t, func() bool { return len(e.waits.Waiting(s.GetId())) == 2 }, waitFor, time.Millisecond)
-	words := &hubloov1.SendMessageRequest{
-		SessionId: s.GetId(), ClientMessageId: "msg_words", Text: "Deploy it on Monday",
-		Images: []*hubloov1.ImageAttachment{screenshot(t, 4, 4)},
-	}
+	words := &hubloov1.SendMessageRequest{SessionId: s.GetId(), ClientMessageId: "msg_words", Text: "Deploy it on Monday"}
 
 	require.NoError(t, e.service.Send(t.Context(), e.owner, words))
 	require.NoError(t, e.service.Send(t.Context(), e.owner, words), "a repeat changes nothing")
@@ -717,7 +714,6 @@ func TestAMessageWhileCardsWaitAnswersThemAll(t *testing.T) {
 	assert.Equal(t, "Deploy it on Monday", kept[0].GetText())
 	assert.False(t, kept[0].GetQueued())
 	assert.False(t, kept[0].GetUnacknowledged(), "no agent is to be given it again")
-	assert.Len(t, kept[0].GetImages(), 1)
 	e.session(t, s.GetId(), inState(working))
 
 	require.NoError(t, e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{
@@ -725,6 +721,38 @@ func TestAMessageWhileCardsWaitAnswersThemAll(t *testing.T) {
 	}))
 	assert.Equal(t, []sent{{id: "msg_1", text: "hello"}, {id: "msg_after", text: "and then?"}}, run.messages(),
 		"a message while no card waits goes to the agent")
+}
+
+func TestAMessageWithImagesAnswersNoCard(t *testing.T) {
+	for _, tc := range []struct{ name, text string }{
+		{name: "with words", text: "Like this"},
+		{name: "images alone"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t)
+			s, run := e.create(t)
+			run.emit(executor.StateChanged{State: working})
+			e.session(t, s.GetId(), inState(working))
+			cardID, ended := e.ask(t.Context(), t, s.GetId())
+
+			require.NoError(t, e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{
+				SessionId: s.GetId(), ClientMessageId: "msg_shot", Text: tc.text,
+				Images: []*hubloov1.ImageAttachment{screenshot(t, 4, 4)},
+			}))
+
+			messages := run.messages()
+			require.Len(t, messages, 2, "the agent is given the message, queued behind its card")
+			assert.Equal(t, "msg_shot", messages[1].id)
+			assert.Equal(t, tc.text, messages[1].text)
+			assert.Len(t, messages[1].images, 1, "the agent is given the images")
+			assert.Equal(t, []string{cardID}, e.waits.Waiting(s.GetId()), "the card still waits")
+			assert.Equal(t, hubloov1.CardState_CARD_STATE_WAITING, e.cardRecord(t, s.GetId(), cardID).State)
+			require.NoError(t, e.service.AnswerCard(t.Context(), e.owner, answer(s.GetId(), cardID, approved())))
+			got := end(t, ended)
+			require.NoError(t, got.err)
+			assert.True(t, proto.Equal(approved(), got.card.GetAnswer()), "the card takes the answer the user gave it")
+		})
+	}
 }
 
 func TestAnInterruptCancelsTheWaitingCards(t *testing.T) {
