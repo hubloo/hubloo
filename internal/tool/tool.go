@@ -44,6 +44,14 @@ var (
 	ErrRefused = errors.New("TOOL_REFUSED")
 	// ErrInvalidArgument is returned for a pairing code that cannot be read.
 	ErrInvalidArgument = errors.New("INVALID_ARGUMENT")
+	// ErrOutdated is returned when the tool is too old for what the service asks of it.
+	ErrOutdated = errors.New(ProblemOutdated)
+	// ErrIncompatible is returned when the tool, or its server, speaks no version of the API the
+	// other speaks.
+	ErrIncompatible = errors.New(ProblemIncompatible)
+	// ErrMachine is returned when a problem of the machine keeps the tool from joining a user; the
+	// error that wraps it is a MachineError, which carries the stable code of the tool.
+	ErrMachine = errors.New("TOOL_MACHINE_PROBLEM")
 )
 
 // RefusedError is the refusal of a pairing code by the server of a tool, with the stable code the
@@ -58,6 +66,20 @@ func (e *RefusedError) Error() string { return e.Code }
 
 // Is makes a RefusedError an ErrRefused.
 func (e *RefusedError) Is(target error) bool { return target == ErrRefused }
+
+// MachineError is a problem of the machine that keeps a tool from joining a user, such as a home
+// or a key it refuses, with the stable code the tool gave, such as INVALID_HOME: never its
+// sentence.
+type MachineError struct {
+	// Code is the stable code of the problem, in the vocabulary of the tool.
+	Code string
+}
+
+// Error is the code of the problem.
+func (e *MachineError) Error() string { return e.Code }
+
+// Is makes a MachineError an ErrMachine.
+func (e *MachineError) Is(target error) bool { return target == ErrMachine }
 
 // Status is what a tool is on the machine now.
 type Status struct {
@@ -99,8 +121,8 @@ func (s Status) Usable() bool {
 type Tool interface {
 	// Status tells what the tool is on the machine now. It looks again for the tool when it may
 	// have appeared or changed since the last time, which may take seconds: ctx bounds it. A tool
-	// that is per user answers for the user ctx carries (identity.WithUser), for the default user
-	// when it carries none.
+	// that is per user answers for the user ctx carries (identity.WithUser), and for nobody when it
+	// carries none, but as hubloo doctor builds it, for the user of its shell.
 	Status(ctx context.Context) Status
 }
 
@@ -111,7 +133,8 @@ type Joiner interface {
 	// Name is the stable name of the tool, the one its Status gives.
 	Name() string
 	// Join joins userID to the server of the tool with code, and returns the tool as userID now
-	// sees it: ErrNotInstalled, ErrUnreachable, or a RefusedError when the server refuses the code.
+	// sees it: ErrNotInstalled, ErrUnreachable, ErrOutdated, ErrIncompatible, a MachineError for a
+	// problem of the machine, or a RefusedError when the tool or its server refuses the code.
 	// The code is a secret: never logged, stored nor quoted in an error.
 	Join(ctx context.Context, userID, code string) (Status, error)
 }
@@ -204,7 +227,7 @@ func (t *tools) code(ctx context.Context, req JoinRequest) (string, error) {
 	case req.Code != "" && !identity.IsLocal(ctx):
 		return "", fmt.Errorf("%w: a code in clear is taken on the socket only: seal it for the service", ErrInvalidArgument)
 	case req.Code != "":
-		return req.Code, nil
+		return readable([]byte(req.Code))
 	case len(req.SealedCode) == 0:
 		return "", fmt.Errorf("%w: no code", ErrInvalidArgument)
 	case t.opener == nil:
@@ -217,8 +240,13 @@ func (t *tools) code(ctx context.Context, req JoinRequest) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("open the sealed code: %w", err)
 	}
-	if !utf8.Valid(plaintext) || strings.TrimSpace(string(plaintext)) == "" {
-		return "", fmt.Errorf("%w: the sealed code holds no code", ErrInvalidArgument)
+	return readable(plaintext)
+}
+
+// readable returns code as text, refused unless it is UTF-8 that holds more than white space.
+func readable(code []byte) (string, error) {
+	if !utf8.Valid(code) || strings.TrimSpace(string(code)) == "" {
+		return "", fmt.Errorf("%w: the code holds no code", ErrInvalidArgument)
 	}
-	return string(plaintext), nil
+	return string(code), nil
 }
