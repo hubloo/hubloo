@@ -45,6 +45,12 @@ public protocol SessionCommands: AnyObject {
     ) async throws
     /// Tries the connection of the machine machineID again now, rather than once its delay ends.
     func reconnectNow(machine machineID: String) async
+    /// Answers a card the agent waits on with what the user chose in it.
+    func answerCard(sessionID: String, cardID: String, answer: Hubloo_V1_CardAnswer) async throws
+    /// Declines a card the agent waits on, comment saying why, empty for no reason.
+    func declineCard(sessionID: String, cardID: String, comment: String) async throws
+    /// Runs an action of a card, a button the agent put on it.
+    func actOnCard(sessionID: String, cardID: String, actionID: String) async throws
 }
 
 extension SessionCommands {
@@ -70,6 +76,21 @@ extension Store: SessionCommands {
     ) async throws {
         try await sendMessage(
             sessionID, text: text, images: images, now: false, snapshot: snapshot, clientMessageID: clientMessageID)
+    }
+
+    /// Answers a card of a session under a new command id.
+    public func answerCard(sessionID: String, cardID: String, answer: Hubloo_V1_CardAnswer) async throws {
+        try await answerCard(sessionID, cardID: cardID, answer: answer)
+    }
+
+    /// Declines a card of a session under a new command id.
+    public func declineCard(sessionID: String, cardID: String, comment: String) async throws {
+        try await declineCard(sessionID, cardID: cardID, comment: comment)
+    }
+
+    /// Runs an action of a card of a session under a new command id.
+    public func actOnCard(sessionID: String, cardID: String, actionID: String) async throws {
+        try await actOnCard(sessionID, cardID: cardID, actionID: actionID)
     }
 }
 

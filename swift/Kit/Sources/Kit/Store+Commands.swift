@@ -200,6 +200,28 @@ extension Store {
         }
     }
 
+    /// Answers a card of a session the agent waits on with what the user chose in it; the card
+    /// changes once its event arrives.
+    public func answerCard(_ sessionID: String, cardID: String, answer: Hubloo_V1_CardAnswer) async throws {
+        try await command(sessionID) { client, id in
+            try await client.answerCard(sessionID, cardID: cardID, answer: answer, commandID: id)
+        }
+    }
+
+    /// Declines a card of a session the agent waits on, comment saying why, empty for no reason.
+    public func declineCard(_ sessionID: String, cardID: String, comment: String = "") async throws {
+        try await command(sessionID) { client, id in
+            try await client.declineCard(sessionID, cardID: cardID, comment: comment, commandID: id)
+        }
+    }
+
+    /// Runs an action of a card of a session, a button the agent put on it.
+    public func actOnCard(_ sessionID: String, cardID: String, actionID: String) async throws {
+        try await command(sessionID) { client, id in
+            try await client.actOnCard(sessionID, cardID: cardID, actionID: actionID, commandID: id)
+        }
+    }
+
     /// Records that the user has seen a session.
     public func markRead(_ sessionID: String) async throws {
         try await command(sessionID) { client, id in try await client.markRead(sessionID, commandID: id) }

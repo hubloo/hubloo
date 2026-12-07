@@ -152,6 +152,55 @@ extension ServiceClient {
             "POST", Self.sessionPath(sessionID, "permissions", requestID), body: request)
     }
 
+    /// Answers the card cardID of a session the agent waits on with what the user chose in it.
+    public func answerCard(
+        _ sessionID: String, cardID: String, answer: Hubloo_V1_CardAnswer, commandID: String
+    ) async throws {
+        var request = Hubloo_V1_AnswerCardRequest()
+        request.sessionID = sessionID
+        request.cardID = cardID
+        request.answer = answer
+        request.commandID = commandID
+        let _: Hubloo_V1_AnswerCardResponse = try await call(
+            "POST", Self.sessionPath(sessionID, "cards", cardID, "answer"), body: request)
+    }
+
+    /// Declines the card cardID of a session the agent waits on, comment saying why, empty for no
+    /// reason: the agent goes on without its answer.
+    public func declineCard(_ sessionID: String, cardID: String, comment: String = "", commandID: String) async throws {
+        var request = Hubloo_V1_AnswerCardRequest()
+        request.sessionID = sessionID
+        request.cardID = cardID
+        request.decline = true
+        request.answer.comment = comment
+        request.commandID = commandID
+        let _: Hubloo_V1_AnswerCardResponse = try await call(
+            "POST", Self.sessionPath(sessionID, "cards", cardID, "answer"), body: request)
+    }
+
+    /// Runs the action actionID of the card cardID of a session, a button the agent put on it.
+    public func actOnCard(_ sessionID: String, cardID: String, actionID: String, commandID: String) async throws {
+        var request = Hubloo_V1_ActOnCardRequest()
+        request.sessionID = sessionID
+        request.cardID = cardID
+        request.actionID = actionID
+        request.commandID = commandID
+        let _: Hubloo_V1_ActOnCardResponse = try await call(
+            "POST", Self.sessionPath(sessionID, "cards", cardID, "actions", actionID), body: request)
+    }
+
+    /// Returns the bytes of the asset assetID of a card of a session, as the service copied them when
+    /// the card was shown, and their media type; throws the error the API answered. The bytes come
+    /// raw; only an error comes in protobuf, which the request asks for so its code reads.
+    public func asset(_ sessionID: String, assetID: String) async throws -> (data: Data, mediaType: String) {
+        let response = try await transport.send(
+            HTTPRequest(
+                method: "GET", path: Self.sessionPath(sessionID, "assets", assetID),
+                headers: ["Accept": Self.protobuf]))
+        guard (200..<300).contains(response.status) else { throw APIError(response) }
+        return (response.body, response.headers["content-type"] ?? "")
+    }
+
     /// Records that the user has seen a session up to now.
     public func markRead(_ sessionID: String, commandID: String) async throws {
         var request = Hubloo_V1_MarkReadRequest()
