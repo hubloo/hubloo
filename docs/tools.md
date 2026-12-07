@@ -60,8 +60,20 @@ tool that does not answer in time says `TOOL_UNREACHABLE`.
 - **Settings › Machines** reads the route of each machine the app reaches as the page shows, and
   shows a row per tool under the machine: its title, its version, and a done mark, or a warning and
   what to do about its problem. A problem the app does not know yet reads as a tool that cannot be
-  used. A service older than the route shows none. The row of a tool per user shows its account,
-  or, not joined, offers to join it, asking for the code its server printed.
+  used. A service older than the route shows none. The row of a tool per user says, while the tool
+  is used, the name its server knows the user by on the host of that server (`Tool.account`, the
+  whole address under the pointer); when that server does not answer (`TOOL_UNREACHABLE`) or speaks
+  another version (`TOOL_INCOMPATIBLE`), the advice names it. Not joined (`TOOL_NOT_JOINED`), it
+  offers "Join…" in place of the warning: a sheet where the user pastes the code its server printed,
+  alone or with the `remember join` command around it (the app keeps the `remember1:` code of
+  Remember out of it), sealed for `JoinTool` as the secrets of the settings, which closes once the
+  service answers the tool joined, its row then showing it, or says why not in plain words, a
+  problem of the tool on the machine sending the user to its doctor (`remember doctor`). The app
+  waits a minute for a join, past the 45 seconds the service gives it, where any other request waits
+  30 (`HTTPRequest.timeout`). A join the machine does not answer in time may have gone through: the
+  sheet reads the tools of the machine again at once, Join held until they answer so that a second
+  join does not spend the code, and closes when the tool now has an account. The app keeps the code
+  nowhere.
 
 ## Adding a tool
 
