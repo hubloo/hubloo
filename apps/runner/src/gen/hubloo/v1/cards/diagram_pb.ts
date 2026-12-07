@@ -2,22 +2,54 @@
 // @generated from file hubloo/v1/cards/diagram.proto (package hubloo.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file hubloo/v1/cards/diagram.proto.
  */
 export const file_hubloo_v1_cards_diagram: GenFile = /*@__PURE__*/
-  fileDesc("Ch1odWJsb28vdjEvY2FyZHMvZGlhZ3JhbS5wcm90bxIJaHVibG9vLnYxIg0KC0RpYWdyYW1DYXJkQpwBCg1jb20uaHVibG9vLnYxQgxEaWFncmFtUHJvdG9QAVo4Z2l0aHViLmNvbS9odWJsb28vaHVibG9vL2ludGVybmFsL2dlbi9odWJsb28vdjE7aHVibG9vdjGiAgNIWFiqAglIdWJsb28uVjHKAglIdWJsb29cVjHiAhVIdWJsb29cVjFcR1BCTWV0YWRhdGHqAgpIdWJsb286OlYxYgZwcm90bzM");
+  fileDesc("Ch1odWJsb28vdjEvY2FyZHMvZGlhZ3JhbS5wcm90bxIJaHVibG9vLnYxIooBCgtEaWFncmFtQ2FyZBIOCgZzb3VyY2UYASABKAkSMAoJZmxvd2NoYXJ0GAIgASgLMhsuaHVibG9vLnYxLkRpYWdyYW1GbG93Y2hhcnRIABIuCghzZXF1ZW5jZRgDIAEoCzIaLmh1Ymxvby52MS5EaWFncmFtU2VxdWVuY2VIAEIJCgdkaWFncmFtIpABChBEaWFncmFtRmxvd2NoYXJ0Ei4KCWRpcmVjdGlvbhgBIAEoDjIbLmh1Ymxvby52MS5EaWFncmFtRGlyZWN0aW9uEiUKBW5vZGVzGAIgAygLMhYuaHVibG9vLnYxLkRpYWdyYW1Ob2RlEiUKBWVkZ2VzGAMgAygLMhYuaHVibG9vLnYxLkRpYWdyYW1FZGdlIlkKC0RpYWdyYW1Ob2RlEg0KBWxhYmVsGAEgASgJEiYKBXNoYXBlGAIgASgOMhcuaHVibG9vLnYxLkRpYWdyYW1TaGFwZRITCgtoaWdobGlnaHRlZBgDIAEoCCKEAQoLRGlhZ3JhbUVkZ2USDAoEZnJvbRgBIAEoDRIKCgJ0bxgCIAEoDRINCgVsYWJlbBgDIAEoCRIkCgRsaW5lGAQgASgOMhYuaHVibG9vLnYxLkRpYWdyYW1MaW5lEiYKBWFycm93GAUgASgOMhcuaHVibG9vLnYxLkRpYWdyYW1BcnJvdyJtCg9EaWFncmFtU2VxdWVuY2USMwoMcGFydGljaXBhbnRzGAEgAygLMh0uaHVibG9vLnYxLkRpYWdyYW1QYXJ0aWNpcGFudBIlCgVzdGVwcxgCIAMoCzIWLmh1Ymxvby52MS5EaWFncmFtU3RlcCJHChJEaWFncmFtUGFydGljaXBhbnQSDQoFbGFiZWwYASABKAkSDQoFYWN0b3IYAiABKAgSEwoLaGlnaGxpZ2h0ZWQYAyABKAgiawoLRGlhZ3JhbVN0ZXASLAoHbWVzc2FnZRgBIAEoCzIZLmh1Ymxvby52MS5EaWFncmFtTWVzc2FnZUgAEiYKBG5vdGUYAiABKAsyFi5odWJsb28udjEuRGlhZ3JhbU5vdGVIAEIGCgRzdGVwIoYBCg5EaWFncmFtTWVzc2FnZRIMCgRmcm9tGAEgASgNEgoKAnRvGAIgASgNEgwKBHRleHQYAyABKAkSJAoEbGluZRgEIAEoDjIWLmh1Ymxvby52MS5EaWFncmFtTGluZRImCgVhcnJvdxgFIAEoDjIXLmh1Ymxvby52MS5EaWFncmFtQXJyb3ciYQoLRGlhZ3JhbU5vdGUSDAoEZnJvbRgBIAEoDRIKCgJ0bxgCIAEoDRIqCgVwbGFjZRgDIAEoDjIbLmh1Ymxvby52MS5EaWFncmFtTm90ZVBsYWNlEgwKBHRleHQYBCABKAkqvQEKEERpYWdyYW1EaXJlY3Rpb24SIQodRElBR1JBTV9ESVJFQ1RJT05fVU5TUEVDSUZJRUQQABIgChxESUFHUkFNX0RJUkVDVElPTl9UT1BfQk9UVE9NEAESIAocRElBR1JBTV9ESVJFQ1RJT05fQk9UVE9NX1RPUBACEiAKHERJQUdSQU1fRElSRUNUSU9OX0xFRlRfUklHSFQQAxIgChxESUFHUkFNX0RJUkVDVElPTl9SSUdIVF9MRUZUEAQq7AEKDERpYWdyYW1TaGFwZRIdChlESUFHUkFNX1NIQVBFX1VOU1BFQ0lGSUVEEAASGwoXRElBR1JBTV9TSEFQRV9SRUNUQU5HTEUQARIZChVESUFHUkFNX1NIQVBFX1JPVU5ERUQQAhIZChVESUFHUkFNX1NIQVBFX1NUQURJVU0QAxIYChRESUFHUkFNX1NIQVBFX0NJUkNMRRAEEhkKFURJQUdSQU1fU0hBUEVfRElBTU9ORBAFEhkKFURJQUdSQU1fU0hBUEVfSEVYQUdPThAGEhoKFkRJQUdSQU1fU0hBUEVfQ1lMSU5ERVIQByp0CgtEaWFncmFtTGluZRIcChhESUFHUkFNX0xJTkVfVU5TUEVDSUZJRUQQABIWChJESUFHUkFNX0xJTkVfU09MSUQQARIXChNESUFHUkFNX0xJTkVfRE9UVEVEEAISFgoSRElBR1JBTV9MSU5FX1RISUNLEAMqjQEKDERpYWdyYW1BcnJvdxIdChlESUFHUkFNX0FSUk9XX1VOU1BFQ0lGSUVEEAASFQoRRElBR1JBTV9BUlJPV19FTkQQARIWChJESUFHUkFNX0FSUk9XX05PTkUQAhIWChJESUFHUkFNX0FSUk9XX0JPVEgQAxIXChNESUFHUkFNX0FSUk9XX0NST1NTEAQqjgEKEERpYWdyYW1Ob3RlUGxhY2USIgoeRElBR1JBTV9OT1RFX1BMQUNFX1VOU1BFQ0lGSUVEEAASGwoXRElBR1JBTV9OT1RFX1BMQUNFX09WRVIQARIbChdESUFHUkFNX05PVEVfUExBQ0VfTEVGVBACEhwKGERJQUdSQU1fTk9URV9QTEFDRV9SSUdIVBADQpwBCg1jb20uaHVibG9vLnYxQgxEaWFncmFtUHJvdG9QAVo4Z2l0aHViLmNvbS9odWJsb28vaHVibG9vL2ludGVybmFsL2dlbi9odWJsb28vdjE7aHVibG9vdjGiAgNIWFiqAglIdWJsb28uVjHKAglIdWJsb29cVjHiAhVIdWJsb29cVjFcR1BCTWV0YWRhdGHqAgpIdWJsb286OlYxYgZwcm90bzM");
 
 /**
- * DiagramCard is the card the tool show_diagram shows.
+ * DiagramCard is the card the tool show_diagram shows: a diagram the agent wrote in Mermaid, which
+ * the service parsed into the subset the app draws natively. It holds the diagram as a graph, never
+ * as an image.
  *
  * @generated from message hubloo.v1.DiagramCard
  */
 export type DiagramCard = Message<"hubloo.v1.DiagramCard"> & {
+  /**
+   * The Mermaid the agent wrote, as it wrote it, which the reader copies.
+   *
+   * @generated from field: string source = 1;
+   */
+  source: string;
+
+  /**
+   * The diagram, by its type. None is set for a type this app does not know: it draws the fallback
+   * text of the card.
+   *
+   * @generated from oneof hubloo.v1.DiagramCard.diagram
+   */
+  diagram: {
+    /**
+     * A flowchart: nodes and the edges between them.
+     *
+     * @generated from field: hubloo.v1.DiagramFlowchart flowchart = 2;
+     */
+    value: DiagramFlowchart;
+    case: "flowchart";
+  } | {
+    /**
+     * A sequence diagram: participants and the messages between them, in order.
+     *
+     * @generated from field: hubloo.v1.DiagramSequence sequence = 3;
+     */
+    value: DiagramSequence;
+    case: "sequence";
+  } | { case: undefined; value?: undefined };
 };
 
 /**
@@ -26,4 +58,562 @@ export type DiagramCard = Message<"hubloo.v1.DiagramCard"> & {
  */
 export const DiagramCardSchema: GenMessage<DiagramCard> = /*@__PURE__*/
   messageDesc(file_hubloo_v1_cards_diagram, 0);
+
+/**
+ * DiagramFlowchart is a flowchart: nodes, and the edges between them, laid out in ranks along its
+ * direction.
+ *
+ * @generated from message hubloo.v1.DiagramFlowchart
+ */
+export type DiagramFlowchart = Message<"hubloo.v1.DiagramFlowchart"> & {
+  /**
+   * The way the ranks run, from the first node to the last.
+   *
+   * @generated from field: hubloo.v1.DiagramDirection direction = 1;
+   */
+  direction: DiagramDirection;
+
+  /**
+   * The nodes, in the order the agent first named them.
+   *
+   * @generated from field: repeated hubloo.v1.DiagramNode nodes = 2;
+   */
+  nodes: DiagramNode[];
+
+  /**
+   * The edges, in the order the agent wrote them.
+   *
+   * @generated from field: repeated hubloo.v1.DiagramEdge edges = 3;
+   */
+  edges: DiagramEdge[];
+};
+
+/**
+ * Describes the message hubloo.v1.DiagramFlowchart.
+ * Use `create(DiagramFlowchartSchema)` to create a new message.
+ */
+export const DiagramFlowchartSchema: GenMessage<DiagramFlowchart> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_cards_diagram, 1);
+
+/**
+ * DiagramNode is a node of a flowchart.
+ *
+ * @generated from message hubloo.v1.DiagramNode
+ */
+export type DiagramNode = Message<"hubloo.v1.DiagramNode"> & {
+  /**
+   * The text of the node, its lines split by a line feed.
+   *
+   * @generated from field: string label = 1;
+   */
+  label: string;
+
+  /**
+   * The outline of the node.
+   *
+   * @generated from field: hubloo.v1.DiagramShape shape = 2;
+   */
+  shape: DiagramShape;
+
+  /**
+   * Whether the agent points the reader at the node.
+   *
+   * @generated from field: bool highlighted = 3;
+   */
+  highlighted: boolean;
+};
+
+/**
+ * Describes the message hubloo.v1.DiagramNode.
+ * Use `create(DiagramNodeSchema)` to create a new message.
+ */
+export const DiagramNodeSchema: GenMessage<DiagramNode> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_cards_diagram, 2);
+
+/**
+ * DiagramEdge is an edge of a flowchart, from one node to another.
+ *
+ * @generated from message hubloo.v1.DiagramEdge
+ */
+export type DiagramEdge = Message<"hubloo.v1.DiagramEdge"> & {
+  /**
+   * The index in the nodes of the flowchart of the node the edge leaves.
+   *
+   * @generated from field: uint32 from = 1;
+   */
+  from: number;
+
+  /**
+   * The index in the nodes of the flowchart of the node the edge reaches.
+   *
+   * @generated from field: uint32 to = 2;
+   */
+  to: number;
+
+  /**
+   * The text along the edge, empty for none.
+   *
+   * @generated from field: string label = 3;
+   */
+  label: string;
+
+  /**
+   * How the line of the edge is drawn.
+   *
+   * @generated from field: hubloo.v1.DiagramLine line = 4;
+   */
+  line: DiagramLine;
+
+  /**
+   * Where the arrowheads of the edge stand.
+   *
+   * @generated from field: hubloo.v1.DiagramArrow arrow = 5;
+   */
+  arrow: DiagramArrow;
+};
+
+/**
+ * Describes the message hubloo.v1.DiagramEdge.
+ * Use `create(DiagramEdgeSchema)` to create a new message.
+ */
+export const DiagramEdgeSchema: GenMessage<DiagramEdge> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_cards_diagram, 3);
+
+/**
+ * DiagramSequence is a sequence diagram: participants side by side, and the steps between them
+ * from top to bottom.
+ *
+ * @generated from message hubloo.v1.DiagramSequence
+ */
+export type DiagramSequence = Message<"hubloo.v1.DiagramSequence"> & {
+  /**
+   * The participants, from left to right.
+   *
+   * @generated from field: repeated hubloo.v1.DiagramParticipant participants = 1;
+   */
+  participants: DiagramParticipant[];
+
+  /**
+   * The messages and the notes, in the order they happen.
+   *
+   * @generated from field: repeated hubloo.v1.DiagramStep steps = 2;
+   */
+  steps: DiagramStep[];
+};
+
+/**
+ * Describes the message hubloo.v1.DiagramSequence.
+ * Use `create(DiagramSequenceSchema)` to create a new message.
+ */
+export const DiagramSequenceSchema: GenMessage<DiagramSequence> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_cards_diagram, 4);
+
+/**
+ * DiagramParticipant is a participant of a sequence diagram.
+ *
+ * @generated from message hubloo.v1.DiagramParticipant
+ */
+export type DiagramParticipant = Message<"hubloo.v1.DiagramParticipant"> & {
+  /**
+   * The name of the participant, its lines split by a line feed.
+   *
+   * @generated from field: string label = 1;
+   */
+  label: string;
+
+  /**
+   * Whether the participant is a person, drawn as a figure rather than a box.
+   *
+   * @generated from field: bool actor = 2;
+   */
+  actor: boolean;
+
+  /**
+   * Whether the agent points the reader at the participant.
+   *
+   * @generated from field: bool highlighted = 3;
+   */
+  highlighted: boolean;
+};
+
+/**
+ * Describes the message hubloo.v1.DiagramParticipant.
+ * Use `create(DiagramParticipantSchema)` to create a new message.
+ */
+export const DiagramParticipantSchema: GenMessage<DiagramParticipant> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_cards_diagram, 5);
+
+/**
+ * DiagramStep is one step of a sequence diagram: a message or a note.
+ *
+ * @generated from message hubloo.v1.DiagramStep
+ */
+export type DiagramStep = Message<"hubloo.v1.DiagramStep"> & {
+  /**
+   * @generated from oneof hubloo.v1.DiagramStep.step
+   */
+  step: {
+    /**
+     * A message from a participant to another, or to itself.
+     *
+     * @generated from field: hubloo.v1.DiagramMessage message = 1;
+     */
+    value: DiagramMessage;
+    case: "message";
+  } | {
+    /**
+     * A note beside or over participants.
+     *
+     * @generated from field: hubloo.v1.DiagramNote note = 2;
+     */
+    value: DiagramNote;
+    case: "note";
+  } | { case: undefined; value?: undefined };
+};
+
+/**
+ * Describes the message hubloo.v1.DiagramStep.
+ * Use `create(DiagramStepSchema)` to create a new message.
+ */
+export const DiagramStepSchema: GenMessage<DiagramStep> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_cards_diagram, 6);
+
+/**
+ * DiagramMessage is a message of a sequence diagram.
+ *
+ * @generated from message hubloo.v1.DiagramMessage
+ */
+export type DiagramMessage = Message<"hubloo.v1.DiagramMessage"> & {
+  /**
+   * The index in the participants of the one that sends the message.
+   *
+   * @generated from field: uint32 from = 1;
+   */
+  from: number;
+
+  /**
+   * The index in the participants of the one that receives it, the same as from for a message to
+   * itself.
+   *
+   * @generated from field: uint32 to = 2;
+   */
+  to: number;
+
+  /**
+   * The text of the message, empty for none.
+   *
+   * @generated from field: string text = 3;
+   */
+  text: string;
+
+  /**
+   * How the line of the message is drawn: solid for a call, dotted for a reply.
+   *
+   * @generated from field: hubloo.v1.DiagramLine line = 4;
+   */
+  line: DiagramLine;
+
+  /**
+   * Where the arrowheads of the message stand.
+   *
+   * @generated from field: hubloo.v1.DiagramArrow arrow = 5;
+   */
+  arrow: DiagramArrow;
+};
+
+/**
+ * Describes the message hubloo.v1.DiagramMessage.
+ * Use `create(DiagramMessageSchema)` to create a new message.
+ */
+export const DiagramMessageSchema: GenMessage<DiagramMessage> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_cards_diagram, 7);
+
+/**
+ * DiagramNote is a note of a sequence diagram.
+ *
+ * @generated from message hubloo.v1.DiagramNote
+ */
+export type DiagramNote = Message<"hubloo.v1.DiagramNote"> & {
+  /**
+   * The index in the participants of the first one the note stands by.
+   *
+   * @generated from field: uint32 from = 1;
+   */
+  from: number;
+
+  /**
+   * The index in the participants of the last one the note spans, the same as from for one.
+   *
+   * @generated from field: uint32 to = 2;
+   */
+  to: number;
+
+  /**
+   * Where the note stands.
+   *
+   * @generated from field: hubloo.v1.DiagramNotePlace place = 3;
+   */
+  place: DiagramNotePlace;
+
+  /**
+   * The text of the note.
+   *
+   * @generated from field: string text = 4;
+   */
+  text: string;
+};
+
+/**
+ * Describes the message hubloo.v1.DiagramNote.
+ * Use `create(DiagramNoteSchema)` to create a new message.
+ */
+export const DiagramNoteSchema: GenMessage<DiagramNote> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_cards_diagram, 8);
+
+/**
+ * DiagramDirection is the way the ranks of a flowchart run.
+ *
+ * @generated from enum hubloo.v1.DiagramDirection
+ */
+export enum DiagramDirection {
+  /**
+   * From top to bottom, as DIAGRAM_DIRECTION_TOP_BOTTOM.
+   *
+   * @generated from enum value: DIAGRAM_DIRECTION_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * From top to bottom: TB or TD.
+   *
+   * @generated from enum value: DIAGRAM_DIRECTION_TOP_BOTTOM = 1;
+   */
+  TOP_BOTTOM = 1,
+
+  /**
+   * From bottom to top: BT.
+   *
+   * @generated from enum value: DIAGRAM_DIRECTION_BOTTOM_TOP = 2;
+   */
+  BOTTOM_TOP = 2,
+
+  /**
+   * From left to right: LR.
+   *
+   * @generated from enum value: DIAGRAM_DIRECTION_LEFT_RIGHT = 3;
+   */
+  LEFT_RIGHT = 3,
+
+  /**
+   * From right to left: RL.
+   *
+   * @generated from enum value: DIAGRAM_DIRECTION_RIGHT_LEFT = 4;
+   */
+  RIGHT_LEFT = 4,
+}
+
+/**
+ * Describes the enum hubloo.v1.DiagramDirection.
+ */
+export const DiagramDirectionSchema: GenEnum<DiagramDirection> = /*@__PURE__*/
+  enumDesc(file_hubloo_v1_cards_diagram, 0);
+
+/**
+ * DiagramShape is the outline of a node of a flowchart.
+ *
+ * @generated from enum hubloo.v1.DiagramShape
+ */
+export enum DiagramShape {
+  /**
+   * A rectangle, as DIAGRAM_SHAPE_RECTANGLE.
+   *
+   * @generated from enum value: DIAGRAM_SHAPE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * A rectangle: A[text].
+   *
+   * @generated from enum value: DIAGRAM_SHAPE_RECTANGLE = 1;
+   */
+  RECTANGLE = 1,
+
+  /**
+   * A rectangle with round corners: A(text).
+   *
+   * @generated from enum value: DIAGRAM_SHAPE_ROUNDED = 2;
+   */
+  ROUNDED = 2,
+
+  /**
+   * A rectangle with round ends: A([text]).
+   *
+   * @generated from enum value: DIAGRAM_SHAPE_STADIUM = 3;
+   */
+  STADIUM = 3,
+
+  /**
+   * A circle: A((text)).
+   *
+   * @generated from enum value: DIAGRAM_SHAPE_CIRCLE = 4;
+   */
+  CIRCLE = 4,
+
+  /**
+   * A rhombus, a decision: A{text}.
+   *
+   * @generated from enum value: DIAGRAM_SHAPE_DIAMOND = 5;
+   */
+  DIAMOND = 5,
+
+  /**
+   * A hexagon: A{{text}}.
+   *
+   * @generated from enum value: DIAGRAM_SHAPE_HEXAGON = 6;
+   */
+  HEXAGON = 6,
+
+  /**
+   * A cylinder, a store of data: A[(text)].
+   *
+   * @generated from enum value: DIAGRAM_SHAPE_CYLINDER = 7;
+   */
+  CYLINDER = 7,
+}
+
+/**
+ * Describes the enum hubloo.v1.DiagramShape.
+ */
+export const DiagramShapeSchema: GenEnum<DiagramShape> = /*@__PURE__*/
+  enumDesc(file_hubloo_v1_cards_diagram, 1);
+
+/**
+ * DiagramLine is how a line of a diagram is drawn.
+ *
+ * @generated from enum hubloo.v1.DiagramLine
+ */
+export enum DiagramLine {
+  /**
+   * A solid line, as DIAGRAM_LINE_SOLID.
+   *
+   * @generated from enum value: DIAGRAM_LINE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * A solid line: --> or ->>.
+   *
+   * @generated from enum value: DIAGRAM_LINE_SOLID = 1;
+   */
+  SOLID = 1,
+
+  /**
+   * A dotted line: -.-> or -->>.
+   *
+   * @generated from enum value: DIAGRAM_LINE_DOTTED = 2;
+   */
+  DOTTED = 2,
+
+  /**
+   * A thick line: ==>.
+   *
+   * @generated from enum value: DIAGRAM_LINE_THICK = 3;
+   */
+  THICK = 3,
+}
+
+/**
+ * Describes the enum hubloo.v1.DiagramLine.
+ */
+export const DiagramLineSchema: GenEnum<DiagramLine> = /*@__PURE__*/
+  enumDesc(file_hubloo_v1_cards_diagram, 2);
+
+/**
+ * DiagramArrow is where the arrowheads of a line of a diagram stand.
+ *
+ * @generated from enum hubloo.v1.DiagramArrow
+ */
+export enum DiagramArrow {
+  /**
+   * One arrowhead, at the end the line reaches, as DIAGRAM_ARROW_END.
+   *
+   * @generated from enum value: DIAGRAM_ARROW_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * One arrowhead, at the end the line reaches: -->.
+   *
+   * @generated from enum value: DIAGRAM_ARROW_END = 1;
+   */
+  END = 1,
+
+  /**
+   * No arrowhead: ---.
+   *
+   * @generated from enum value: DIAGRAM_ARROW_NONE = 2;
+   */
+  NONE = 2,
+
+  /**
+   * An arrowhead at each end: <-->.
+   *
+   * @generated from enum value: DIAGRAM_ARROW_BOTH = 3;
+   */
+  BOTH = 3,
+
+  /**
+   * A cross at the end the line reaches, for what is refused or lost: --x.
+   *
+   * @generated from enum value: DIAGRAM_ARROW_CROSS = 4;
+   */
+  CROSS = 4,
+}
+
+/**
+ * Describes the enum hubloo.v1.DiagramArrow.
+ */
+export const DiagramArrowSchema: GenEnum<DiagramArrow> = /*@__PURE__*/
+  enumDesc(file_hubloo_v1_cards_diagram, 3);
+
+/**
+ * DiagramNotePlace is where a note of a sequence diagram stands.
+ *
+ * @generated from enum hubloo.v1.DiagramNotePlace
+ */
+export enum DiagramNotePlace {
+  /**
+   * Over the participants, as DIAGRAM_NOTE_PLACE_OVER.
+   *
+   * @generated from enum value: DIAGRAM_NOTE_PLACE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * Over the participants, spanning them.
+   *
+   * @generated from enum value: DIAGRAM_NOTE_PLACE_OVER = 1;
+   */
+  OVER = 1,
+
+  /**
+   * On the left of the participant.
+   *
+   * @generated from enum value: DIAGRAM_NOTE_PLACE_LEFT = 2;
+   */
+  LEFT = 2,
+
+  /**
+   * On the right of the participant.
+   *
+   * @generated from enum value: DIAGRAM_NOTE_PLACE_RIGHT = 3;
+   */
+  RIGHT = 3,
+}
+
+/**
+ * Describes the enum hubloo.v1.DiagramNotePlace.
+ */
+export const DiagramNotePlaceSchema: GenEnum<DiagramNotePlace> = /*@__PURE__*/
+  enumDesc(file_hubloo_v1_cards_diagram, 4);
 

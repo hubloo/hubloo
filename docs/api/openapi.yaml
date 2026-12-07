@@ -1847,8 +1847,164 @@ components:
       properties: {}
     hubloo.v1.DiagramCard:
       type: object
-      properties: {}
-      description: DiagramCard is the card the tool show_diagram shows.
+      properties:
+        source:
+          type: string
+          description: The Mermaid the agent wrote, as it wrote it, which the reader copies.
+        flowchart:
+          allOf:
+            - $ref: '#/components/schemas/hubloo.v1.DiagramFlowchart'
+          description: 'A flowchart: nodes and the edges between them.'
+        sequence:
+          allOf:
+            - $ref: '#/components/schemas/hubloo.v1.DiagramSequence'
+          description: 'A sequence diagram: participants and the messages between them, in order.'
+      description: |-
+        DiagramCard is the card the tool show_diagram shows: a diagram the agent wrote in Mermaid, which
+         the service parsed into the subset the app draws natively. It holds the diagram as a graph, never
+         as an image.
+    hubloo.v1.DiagramEdge:
+      type: object
+      properties:
+        from:
+          type: integer
+          description: The index in the nodes of the flowchart of the node the edge leaves.
+          format: uint32
+        to:
+          type: integer
+          description: The index in the nodes of the flowchart of the node the edge reaches.
+          format: uint32
+        label:
+          type: string
+          description: The text along the edge, empty for none.
+        line:
+          type: integer
+          description: How the line of the edge is drawn.
+          format: enum
+        arrow:
+          type: integer
+          description: Where the arrowheads of the edge stand.
+          format: enum
+      description: DiagramEdge is an edge of a flowchart, from one node to another.
+    hubloo.v1.DiagramFlowchart:
+      type: object
+      properties:
+        direction:
+          type: integer
+          description: The way the ranks run, from the first node to the last.
+          format: enum
+        nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.DiagramNode'
+          description: The nodes, in the order the agent first named them.
+        edges:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.DiagramEdge'
+          description: The edges, in the order the agent wrote them.
+      description: |-
+        DiagramFlowchart is a flowchart: nodes, and the edges between them, laid out in ranks along its
+         direction.
+    hubloo.v1.DiagramMessage:
+      type: object
+      properties:
+        from:
+          type: integer
+          description: The index in the participants of the one that sends the message.
+          format: uint32
+        to:
+          type: integer
+          description: |-
+            The index in the participants of the one that receives it, the same as from for a message to
+             itself.
+          format: uint32
+        text:
+          type: string
+          description: The text of the message, empty for none.
+        line:
+          type: integer
+          description: 'How the line of the message is drawn: solid for a call, dotted for a reply.'
+          format: enum
+        arrow:
+          type: integer
+          description: Where the arrowheads of the message stand.
+          format: enum
+      description: DiagramMessage is a message of a sequence diagram.
+    hubloo.v1.DiagramNode:
+      type: object
+      properties:
+        label:
+          type: string
+          description: The text of the node, its lines split by a line feed.
+        shape:
+          type: integer
+          description: The outline of the node.
+          format: enum
+        highlighted:
+          type: boolean
+          description: Whether the agent points the reader at the node.
+      description: DiagramNode is a node of a flowchart.
+    hubloo.v1.DiagramNote:
+      type: object
+      properties:
+        from:
+          type: integer
+          description: The index in the participants of the first one the note stands by.
+          format: uint32
+        to:
+          type: integer
+          description: The index in the participants of the last one the note spans, the same as from for one.
+          format: uint32
+        place:
+          type: integer
+          description: Where the note stands.
+          format: enum
+        text:
+          type: string
+          description: The text of the note.
+      description: DiagramNote is a note of a sequence diagram.
+    hubloo.v1.DiagramParticipant:
+      type: object
+      properties:
+        label:
+          type: string
+          description: The name of the participant, its lines split by a line feed.
+        actor:
+          type: boolean
+          description: Whether the participant is a person, drawn as a figure rather than a box.
+        highlighted:
+          type: boolean
+          description: Whether the agent points the reader at the participant.
+      description: DiagramParticipant is a participant of a sequence diagram.
+    hubloo.v1.DiagramSequence:
+      type: object
+      properties:
+        participants:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.DiagramParticipant'
+          description: The participants, from left to right.
+        steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.DiagramStep'
+          description: The messages and the notes, in the order they happen.
+      description: |-
+        DiagramSequence is a sequence diagram: participants side by side, and the steps between them
+         from top to bottom.
+    hubloo.v1.DiagramStep:
+      type: object
+      properties:
+        message:
+          allOf:
+            - $ref: '#/components/schemas/hubloo.v1.DiagramMessage'
+          description: A message from a participant to another, or to itself.
+        note:
+          allOf:
+            - $ref: '#/components/schemas/hubloo.v1.DiagramNote'
+          description: A note beside or over participants.
+      description: 'DiagramStep is one step of a sequence diagram: a message or a note.'
     hubloo.v1.DiffCard:
       type: object
       properties: {}
