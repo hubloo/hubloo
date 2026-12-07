@@ -47,6 +47,7 @@ import {
 } from './gen/hubloo/runner/v1/runner_pb.js';
 import { colonyGuard } from './guard.js';
 import { Inbox } from './inbox.js';
+import { plugServers, plugSettings } from './plug.js';
 import { AgentTools, defaultToolTimeout, qualifiedToolName } from './tools.js';
 import type { ForkLink, ForkLinkReader } from './transcripts.js';
 import { claudeCodeVersion, runnerVersion } from './version.js';
@@ -1642,15 +1643,24 @@ export class AgentSession {
     this.mode = mode;
     options.permissionMode = mode as PermissionMode;
     // A setting the user believes applied must not be dropped: invalid settings refuse to start.
-    if (start.claudeSettingsJson !== '') {
-      options.settings = claudeSettings(start.claudeSettingsJson);
+    const settings = plugSettings(
+      start.claudeSettingsJson === '' ? undefined : claudeSettings(start.claudeSettingsJson),
+      start.plug,
+    );
+    if (settings !== undefined) {
+      options.settings = settings;
       // By default the SDK puts the settings on the command line of claude, where any local process
       // reads them; sent in the initialize request instead, they never leave the pipe, and the SDK
       // ends the session if claude does not confirm them. The 0.3.332 typings lack the option.
       (options as Options & { settingsDelivery: 'initialize' }).settingsDelivery = 'initialize';
     }
+    // The servers of the plug run beside the tools of the service, which keep their name.
+    const servers = plugServers(start.plug);
+    if (Object.keys(servers).length > 0) {
+      options.mcpServers = servers;
+    }
     if (start.tools.length > 0) {
-      options.mcpServers = { hubloo: this.tools.server(start.tools) };
+      options.mcpServers = { ...servers, hubloo: this.tools.server(start.tools) };
       // The tools of the service act only on the session: the user is never asked about them. The
       // allow rule lets them past every mode, auto included, before any check; the callback allows
       // them too should a mode consult it first.
