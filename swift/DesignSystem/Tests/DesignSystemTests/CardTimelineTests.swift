@@ -3,12 +3,15 @@ import Testing
 
 @testable import DesignSystem
 
-/// The body of the timeline card: a dot per event on one rail, the times in a column, and the long
-/// gaps said on the rail.
+/// The body of the timeline card: a dot per event on one rail, the times in a column, the long
+/// gaps said on the rail, and what VoiceOver says of it.
 @Suite struct CardTimelineTests {
     private let width: CGFloat = 466
     private let english = Locale(identifier: "en")
-    private let start = Date(timeIntervalSince1970: 1_796_300_000)
+    private let french = Locale(identifier: "fr")
+    /// December 7 at 14:02, in the time zone of the Mac running the tests, which the times follow.
+    private let start =
+        Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 7, hour: 14, minute: 2)) ?? .now
 
     /// A dot a layout draws: a filled circle.
     private struct Dot {
@@ -32,16 +35,26 @@ import Testing
         try #require(layout.texts.first { $0.block.text.string == string })
     }
 
-    /// An event minutes after the start, at 14:02, its time written as the chat writes it.
+    /// The times of a layout, from the top: its monospaced texts.
+    private func times(_ layout: RowLayout) -> [String] {
+        layout.texts.filter { text in
+            (text.block.text.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)?.isFixedPitch == true
+        }.sorted { $0.origin.y < $1.origin.y }.map(\.block.text.string)
+    }
+
+    /// The hour and minute minutes after the start, as the reader of locale writes them.
+    private func clock(_ minutes: Int, _ locale: Locale) -> String {
+        start.addingTimeInterval(TimeInterval(minutes * 60)).formatted(.dateTime.hour().minute().locale(locale))
+    }
+
+    /// An event minutes after the start.
     private func event(
         _ minutes: Int, _ title: String, detail: String? = nil, status: TimelineTone = .neutral,
         links: [TimelineCardContent.Link] = []
     ) -> TimelineCardContent.Event {
-        let clock = (14 * 60 + 2 + minutes) % (24 * 60)
-        return TimelineCardContent.Event(
-            time: String(format: "%02d:%02d", clock / 60, clock % 60),
-            date: start.addingTimeInterval(TimeInterval(minutes * 60)), title: title, detail: detail,
-            status: status, links: links)
+        TimelineCardContent.Event(
+            date: start.addingTimeInterval(TimeInterval(minutes * 60)), title: title, detail: detail, status: status,
+            links: links)
     }
 
     @Test func aTimelineDrawsOneDotPerEvent() throws {
@@ -65,15 +78,13 @@ import Testing
         }
         // The times end in one column on the left of the rail, on the baseline of their title.
         let titles = try ["v1.8.2 deployed", "Back to v1.8.1"].map { try text($0, in: layout) }
-        let clocks = try ["14:02", "14:11"].map { try text($0, in: layout) }
+        let clocks = try [clock(0, english), clock(9, english)].map { try text($0, in: layout) }
         #expect(Set(clocks.map { $0.origin.x + $0.block.size.width }).count == 1)
         #expect(clocks.allSatisfy { $0.origin.x + $0.block.size.width < marks[0].frame.minX })
         for (clock, title) in zip(clocks, titles) {
             let baseline = title.origin.y + title.block.firstBaseline
             #expect(abs(clock.origin.y + clock.block.firstBaseline - baseline) < 0.5)
         }
-        let font = try #require(clocks[0].block.text.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)
-        #expect(font.isFixedPitch, "the times are monospaced")
         // The detail stands in grey under its title.
         let detail = try text("To every region at once.", in: layout)
         #expect(detail.origin.x == titles[0].origin.x)
@@ -87,6 +98,23 @@ import Testing
             TimelineCardContent(events: [event(0, "Only one")]), width: width, locale: english)
         #expect(dots(single).count == 1)
         #expect(single.items.count == 3, "a time, a dot and a title: no rail for one event")
+    }
+
+    @Test func aTimeIsWrittenForTheReaderWithItsDayWhenTheDayChanges() {
+        // December 7 at 14:02 and 14:11, then December 8 at 09:15 and 09:40.
+        let content = TimelineCardContent(events: [
+            event(0, "Deploy started"), event(9, "Deploy done"), event(1153, "Alert fired"), event(1178, "Fixed"),
+        ])
+
+        let inFrench = times(ConversationLayouts.timelineBody(content, width: width, locale: french))
+        let inEnglish = times(ConversationLayouts.timelineBody(content, width: width, locale: english))
+
+        #expect(inFrench.count == 4 && inEnglish.count == 4)
+        #expect(inFrench[0] == "14:02" && inFrench[1] == "14:11" && inFrench[3] == "09:40", "the hour of the reader")
+        #expect(inFrench[2].contains("8 déc.") && inFrench[2].contains("09:15"), "the day, which changed")
+        #expect(inEnglish[0].contains("2:02") && inEnglish[0].contains("PM"), "the clock of the reader")
+        #expect(inEnglish[2].contains("Dec 8") && inEnglish[2].contains("9:15"))
+        #expect(!inEnglish[3].contains("Dec"), "the same day as the event before")
     }
 
     @Test func aLongGapIsSaid() throws {
@@ -123,20 +151,66 @@ import Testing
         let color = linked.block.text.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor
         #expect(color == NativeColor.accentText.nsColor)
 
-        // Without the instants, nothing is said: the gaps are not known.
-        let unknown = TimelineCardContent(
-            events: content.events.map {
-                var event = $0
-                event.date = nil
-                return event
-            })
-        let quiet = ConversationLayouts.timelineBody(unknown, width: width, locale: english)
+        // Out of order, nothing is said.
+        let reversed = TimelineCardContent(events: content.events.reversed())
+        let quiet = ConversationLayouts.timelineBody(reversed, width: width, locale: english)
         #expect(!quiet.texts.contains { $0.block.text.string.hasSuffix("later") })
-        #expect(quiet.height < layout.height)
 
-        let french = ConversationLayouts.timelineBody(content, width: width, locale: Locale(identifier: "fr"))
-        let translated = french.texts.map(\.block.text.string).filter { $0.hasSuffix("tard") }
+        let inFrench = ConversationLayouts.timelineBody(content, width: width, locale: french)
+        let translated = inFrench.texts.map(\.block.text.string).filter { $0.hasSuffix("tard") }
         #expect(translated == ["4 h plus tard", "3 jours plus tard"])
+    }
+
+    @Test func aGapIsSaidPastTwoHoursAndInDaysFromTwoDays() {
+        let content = TimelineCardContent(events: [
+            event(0, "Started"),
+            event(120, "Two hours on"),
+            event(120 + 121, "Two hours and a minute on"),
+            event(241 + 47 * 60, "Forty-seven hours on"),
+            event(241 + 47 * 60 + 48 * 60, "Forty-eight hours on"),
+        ])
+
+        let inEnglish = ConversationLayouts.timelineBody(content, width: width, locale: english)
+        let inFrench = ConversationLayouts.timelineBody(content, width: width, locale: french)
+
+        let said = inEnglish.texts.map(\.block.text.string).filter { $0.hasSuffix("later") }
+        #expect(said == ["2 h later", "47 h later", "2 days later"], "two hours exactly say nothing")
+        let translated = inFrench.texts.map(\.block.text.string).filter { $0.hasSuffix("plus tard") }
+        #expect(translated == ["2 h plus tard", "47 h plus tard", "2 jours plus tard"])
+    }
+
+    @Test func aTimelineSaysTheToneOfEachEvent() throws {
+        let url = try #require(URL(string: "https://example.com/pull/412"))
+        let content = TimelineCardContent(events: [
+            event(0, "Deploy started"),
+            event(3, "Errors rise", detail: "One request in twenty.", status: .attention),
+            event(9, "Back to v1.8.1", status: .failure),
+            event(260, "Fixed", status: .success, links: [TimelineCardContent.Link(label: "PR #412", url: url)]),
+        ])
+
+        let inFrench = ConversationLayouts.timelineSpokenText(content, locale: french)
+        let inEnglish = ConversationLayouts.timelineSpokenText(content, locale: english)
+
+        // One sentence per event, its tone said after its title, nothing for a neutral one, and the
+        // long gaps between them.
+        #expect(
+            inFrench.components(separatedBy: "\n") == [
+                "14:02, Deploy started",
+                "14:05, Errors rise, avertissement, One request in twenty.",
+                "14:11, Back to v1.8.1, échec",
+                "4 h plus tard",
+                "18:22, Fixed, succès, PR #412",
+            ])
+        #expect(
+            inEnglish.components(separatedBy: "\n") == [
+                "\(clock(0, english)), Deploy started",
+                "\(clock(3, english)), Errors rise, warning, One request in twenty.",
+                "\(clock(9, english)), Back to v1.8.1, failure",
+                "4 h later",
+                "\(clock(260, english)), Fixed, success, PR #412",
+            ])
+        let tones = TimelineTone.allCases.map { $0.spokenName(locale: english) }
+        #expect(tones == [nil, "success", "warning", "failure"], "nothing said of a neutral event")
     }
 
     @Test func aCardOpensOnlyTheLinksAMessageWouldOpen() throws {
@@ -160,8 +234,11 @@ import Testing
         }
         #expect(drawn == ["Link 0": links[0].url, "Link 1": nil, "Link 2": nil])
 
-        // Every card draws its links through one piece, which keeps the rule of the messages.
-        let rules = [("https://example.com", true), ("javascript:alert(1)", false), ("file:///tmp/x", false)]
+        // Every card draws its links through one piece, which looks like the links of the messages.
+        let rules = [
+            ("https://example.com", true), ("mailto:team@example.com", true), ("javascript:alert(1)", false),
+            ("file:///tmp/x", false), ("https:///etc/passwd", false), ("https:example.com", false),
+        ]
         for (address, opens) in rules {
             let url = try #require(URL(string: address))
             let drawn = CardBody.link("Open", url: url, style: .text)

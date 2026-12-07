@@ -45,10 +45,73 @@
     "%lld h later" : {
       "comment" : "The grey line of a timeline between two events hours apart: how long passed between them, in hours.",
       "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld h later"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld h later"
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld h plus tard"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld h plus tard"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "failure" : {
+      "comment" : "What VoiceOver says of an event of a timeline that failed, after its title, as its red dot tells it.",
+      "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld h plus tard"
+            "value" : "échec"
+          }
+        }
+      }
+    },
+    "success" : {
+      "comment" : "What VoiceOver says of an event of a timeline that went well, after its title, as its green dot tells it.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "succès"
+          }
+        }
+      }
+    },
+    "warning" : {
+      "comment" : "What VoiceOver says of an event of a timeline that needs attention, after its title, as its orange dot tells it.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "avertissement"
           }
         }
       }
