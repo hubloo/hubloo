@@ -142,10 +142,11 @@ struct GalleryComposer: View {
 
     var body: some View {
         GalleryItem(
-            "QueuedMessageBubble, SuggestionList, ActivityLine, FailureLine, GlassPill, GlassComposer, ModelPicker, SettingChip, PermissionDock, QuestionDock"
+            "QueuedMessageBubble, QueuedActionLine, SuggestionList, ActivityLine, FailureLine, GlassPill, GlassComposer, ModelPicker, SettingChip, PermissionDock, QuestionDock"
         ) {
             VStack(alignment: .leading, spacing: Spacing.m) {
                 QueuedMessageBubble("and add e2e tests too", onSendNow: {}, onEdit: {}, onRemove: {})
+                QueuedActionLine("Pause · PostgreSQL migration", onRemove: {})
                 SuggestionList(
                     GallerySample.suggestions, selectedID: selectedSuggestion, onHighlight: { selectedSuggestion = $0 },
                     onSelect: { _ in }
