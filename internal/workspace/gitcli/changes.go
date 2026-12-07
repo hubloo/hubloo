@@ -15,37 +15,34 @@ import (
 	"github.com/hubloo/hubloo/internal/workspace"
 )
 
-// maxChangedFiles is how many files Changes returns at most: past that, the folder holds a
-// generated or vendored tree, and a file by file view of it shows nothing useful.
-const maxChangedFiles = 500
-
 // noMergeBase is the exit code of git merge-base for two commits with no common ancestor.
 const noMergeBase = 1
 
-func (g *gitCLI) Changes(ctx context.Context, folder string, paths ...string) (_ []workspace.FileChange, err error) {
+func (g *gitCLI) Changes(ctx context.Context, folder string, paths ...string) (_ workspace.ChangedFiles, err error) {
 	release, err := g.gates.enter(ctx, folder)
 	if err != nil {
-		return nil, err
+		return workspace.ChangedFiles{}, err
 	}
 	defer func() { release(err) }()
 	return g.changes(ctx, folder, paths)
 }
 
-func (g *gitCLI) changes(ctx context.Context, folder string, paths []string) ([]workspace.FileChange, error) {
+func (g *gitCLI) changes(ctx context.Context, folder string, paths []string) (workspace.ChangedFiles, error) {
+	var none workspace.ChangedFiles
 	st, err := g.locate(ctx, folder)
 	if err != nil {
-		return nil, err
+		return none, err
 	}
 	if err := g.origin(ctx, &st, nil); err != nil {
-		return nil, err
+		return none, err
 	}
 	filters, err := g.filtersOf(ctx, st.Root)
 	if err != nil {
-		return nil, err
+		return none, err
 	}
 	base, err := g.changesBase(ctx, st)
 	if err != nil {
-		return nil, err
+		return none, err
 	}
 	// The comparison is with the working tree, so that it holds the commits of the branch and
 	// the uncommitted changes, staged or not.
@@ -57,38 +54,39 @@ func (g *gitCLI) changes(ctx context.Context, folder string, paths []string) ([]
 	spec := pathspec(paths)
 	names, err := diff(spec, "--name-status", "-z")
 	if err != nil {
-		return nil, err
+		return none, err
 	}
 	numstat, err := diff(spec, "--numstat", "-z")
 	if err != nil {
-		return nil, err
+		return none, err
 	}
 	files, err := parseNameStatus(names)
 	if err != nil {
-		return nil, err
+		return none, err
 	}
 	counts, err := parseNumstatZ(numstat)
 	if err != nil {
-		return nil, err
+		return none, err
 	}
-	var changes []workspace.FileChange
-	for _, f := range files[:min(len(files), maxChangedFiles)] {
+	changed := workspace.ChangedFiles{Truncated: len(files) > workspace.MaxChangedFiles}
+	for _, f := range files[:min(len(files), workspace.MaxChangedFiles)] {
 		change := workspace.FileChange{Path: f.path, Status: f.status}
 		if c, ok := counts[f.path]; ok && !c.binary {
 			change.Added, change.Removed = c.added, c.removed
 			if change.Diff, err = diff(pathspec(f.paths())); err != nil {
-				return nil, err
+				return none, err
 			}
 		}
-		changes = append(changes, change)
+		changed.Files = append(changed.Files, change)
 	}
-	untracked, err := g.untrackedChanges(ctx, st.Root, filters, spec, maxChangedFiles-len(changes))
+	untracked, more, err := g.untrackedChanges(ctx, st.Root, filters, spec, workspace.MaxChangedFiles-len(changed.Files))
 	if err != nil {
-		return nil, err
+		return none, err
 	}
-	changes = append(changes, untracked...)
-	slices.SortStableFunc(changes, func(a, b workspace.FileChange) int { return strings.Compare(a.Path, b.Path) })
-	return changes, nil
+	changed.Files = append(changed.Files, untracked...)
+	changed.Truncated = changed.Truncated || more
+	slices.SortStableFunc(changed.Files, func(a, b workspace.FileChange) int { return strings.Compare(a.Path, b.Path) })
+	return changed, nil
 }
 
 // emptyTree is the tree of a repository before its first commit: what its files compare with.
@@ -127,39 +125,38 @@ func pathspec(paths []string) []string {
 	return spec
 }
 
-// untrackedChanges lists the untracked files, ignored ones left out, as files of added lines. It
-// writes their patches itself: git diff --no-index fails for a difference, and run gives no output
-// of a failure.
-func (g *gitCLI) untrackedChanges(ctx context.Context, root string, filters []workspace.GitSetting, spec []string, limit int) ([]workspace.FileChange, error) {
-	if limit <= 0 {
-		return nil, nil
-	}
+// untrackedChanges lists the untracked files, ignored ones left out, as files of added lines, limit
+// of them at most, and tells whether more are untracked. It writes their patches itself: git diff
+// --no-index fails for a difference, and run gives no output of a failure.
+func (g *gitCLI) untrackedChanges(
+	ctx context.Context, root string, filters []workspace.GitSetting, spec []string, limit int,
+) ([]workspace.FileChange, bool, error) {
 	out, err := g.runWith(ctx, root, -1, filters, append([]string{"ls-files", "--others", "--exclude-standard", "-z", "--"}, spec...)...)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	var changes []workspace.FileChange
 	for name := range strings.SplitSeq(out, "\x00") {
 		if name == "" {
 			continue
 		}
-		if len(changes) == limit {
-			break
+		if len(changes) >= limit {
+			return changes, true, nil
 		}
 		change := workspace.FileChange{Path: name, Status: workspace.StatusUntracked}
 		read, err := bounded(ctx, g.timeout, "read "+name, func() newFile { return readNewFile(filepath.Join(root, name)) })
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		if read.err != nil {
-			return nil, read.err
+			return nil, false, read.err
 		}
 		if read.text != "" {
 			change.Added, change.Diff = read.lines, newFilePatch(name, read)
 		}
 		changes = append(changes, change)
 	}
-	return changes, nil
+	return changes, false, nil
 }
 
 // newFile is what the patch of an untracked file needs.

@@ -89,6 +89,18 @@ type FileChange struct {
 	Diff string
 }
 
+// MaxChangedFiles is the most files GitRepository.Changes returns: past that, the folder holds a
+// generated or vendored tree, and a file by file view of it shows nothing useful.
+const MaxChangedFiles = 500
+
+// ChangedFiles are the files of a folder that changed, as GitRepository.Changes returns them.
+type ChangedFiles struct {
+	// Files are the files, in the order of their paths, MaxChangedFiles at most.
+	Files []FileChange
+	// Truncated tells that more files changed than Files holds.
+	Truncated bool
+}
+
 // The statuses of a FileChange.
 const (
 	StatusAdded     = "added"
@@ -122,8 +134,9 @@ type GitRepository interface {
 	// left the default branch of origin, or from HEAD without origin: the commits of the
 	// branch, the uncommitted changes and the untracked files, in the order of their paths.
 	// When paths are given, only the files at or under them (relative to the root of the
-	// repository) are returned.
-	Changes(ctx context.Context, folder string, paths ...string) ([]FileChange, error)
+	// repository) are returned. It returns MaxChangedFiles of them at most, the files git tracks
+	// before the untracked ones, and says Truncated when more differ.
+	Changes(ctx context.Context, folder string, paths ...string) (ChangedFiles, error)
 }
 
 // Change is a new git state of a watched folder.

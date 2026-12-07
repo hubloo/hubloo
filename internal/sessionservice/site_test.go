@@ -303,12 +303,12 @@ func TestSiteDiffGivesTheChangesOfTheWorksite(t *testing.T) {
 	require.NoError(t, os.Mkdir(folder, 0o700))
 	root, dir := resolved(t, repo), resolved(t, folder)
 	e.git.EXPECT().Locate(mock.Anything, dir).Return(workspace.State{IsRepo: true, Root: root}, nil)
-	e.git.EXPECT().Changes(mock.Anything, dir, []string{"app"}).Return([]workspace.FileChange{
+	e.git.EXPECT().Changes(mock.Anything, dir, []string{"app"}).Return(workspace.ChangedFiles{Files: []workspace.FileChange{
 		{Path: "app/main.go", Status: workspace.StatusModified, Added: 2, Removed: 1, Diff: "@@ -1 +1,2 @@"},
 		{Path: "lib/util.go", Status: workspace.StatusAdded, Added: 3},
-	}, nil)
-	e.git.EXPECT().Changes(mock.Anything, dir, []string{"app/main.go", "app/docs"}).Return([]workspace.FileChange{
-		{Path: "app/main.go", Status: workspace.StatusModified, Added: 2, Removed: 1},
+	}}, nil)
+	e.git.EXPECT().Changes(mock.Anything, dir, []string{"app/main.go", "app/docs"}).Return(workspace.ChangedFiles{
+		Files: []workspace.FileChange{{Path: "app/main.go", Status: workspace.StatusModified, Added: 2, Removed: 1}},
 	}, nil)
 	site, _ := e.siteIn(t, folder)
 
@@ -318,10 +318,10 @@ func TestSiteDiffGivesTheChangesOfTheWorksite(t *testing.T) {
 	require.NoError(t, err)
 	_, err = site.Diff(t.Context(), "../README.md")
 
-	assert.Equal(t, []card.FileChange{
+	assert.Equal(t, card.Changes{Files: []card.FileChange{
 		{Path: "main.go", Status: workspace.StatusModified, Added: 2, Removed: 1, Diff: "@@ -1 +1,2 @@"},
-	}, all, "the changes of the folder alone, relative to it")
-	assert.Equal(t, []card.FileChange{{Path: "main.go", Status: workspace.StatusModified, Added: 2, Removed: 1}}, some)
+	}}, all, "the changes of the folder alone, relative to it")
+	assert.Equal(t, card.Changes{Files: []card.FileChange{{Path: "main.go", Status: workspace.StatusModified, Added: 2, Removed: 1}}}, some)
 	require.ErrorIs(t, err, card.ErrOutsideSite)
 }
 
@@ -330,15 +330,32 @@ func TestSiteDiffOfARepositoryGivesAllItsChanges(t *testing.T) {
 	folder := t.TempDir()
 	dir := resolved(t, folder)
 	e.git.EXPECT().Locate(mock.Anything, dir).Return(workspace.State{IsRepo: true, Root: dir}, nil)
-	e.git.EXPECT().Changes(mock.Anything, dir).Return([]workspace.FileChange{
+	e.git.EXPECT().Changes(mock.Anything, dir).Return(workspace.ChangedFiles{Files: []workspace.FileChange{
 		{Path: "README.md", Status: workspace.StatusUntracked, Added: 1},
+	}}, nil)
+	site, _ := e.siteIn(t, folder)
+
+	got, err := site.Diff(t.Context())
+
+	require.NoError(t, err)
+	assert.Equal(t, card.Changes{Files: []card.FileChange{{Path: "README.md", Status: workspace.StatusUntracked, Added: 1}}}, got)
+}
+
+func TestSiteDiffSaysWhenTheChangesAreTruncated(t *testing.T) {
+	e := newEnv(t)
+	folder := t.TempDir()
+	dir := resolved(t, folder)
+	e.git.EXPECT().Locate(mock.Anything, dir).Return(workspace.State{IsRepo: true, Root: dir}, nil)
+	e.git.EXPECT().Changes(mock.Anything, dir).Return(workspace.ChangedFiles{
+		Files: []workspace.FileChange{{Path: "a.go", Status: workspace.StatusModified}}, Truncated: true,
 	}, nil)
 	site, _ := e.siteIn(t, folder)
 
 	got, err := site.Diff(t.Context())
 
 	require.NoError(t, err)
-	assert.Equal(t, []card.FileChange{{Path: "README.md", Status: workspace.StatusUntracked, Added: 1}}, got)
+	assert.True(t, got.Truncated)
+	assert.Len(t, got.Files, 1)
 }
 
 func TestSiteDiffOutsideARepositoryFails(t *testing.T) {
@@ -358,7 +375,7 @@ func TestSiteDiffPassesOnTheErrorsOfGit(t *testing.T) {
 	dir := resolved(t, folder)
 	e.git.EXPECT().Locate(mock.Anything, dir).Return(workspace.State{}, workspace.ErrGitTimeout).Once()
 	e.git.EXPECT().Locate(mock.Anything, dir).Return(workspace.State{IsRepo: true, Root: dir}, nil).Once()
-	e.git.EXPECT().Changes(mock.Anything, dir).Return(nil, workspace.ErrGitNotFound)
+	e.git.EXPECT().Changes(mock.Anything, dir).Return(workspace.ChangedFiles{}, workspace.ErrGitNotFound)
 	site, _ := e.siteIn(t, folder)
 
 	_, located := site.Diff(t.Context())
