@@ -65,6 +65,9 @@ environment of the login shell of the user instead, as a terminal gives it (`int
 - An environment serves 5 minutes; the next agent to start after resolves it again, so that a tool
   installed meanwhile is found without a restart. That agent waits a second at most, then starts
   with the last environment, as it does when the shell fails.
+- What must not wait for the shell at all, as the start of a session asking `remember` whether to
+  plug it (remember.md), takes the environment known then (`Environment.EnvironNow`): the last one,
+  whatever its age, else the environment of the service with the folders of tools first.
 - The service looks for `claude` in its own `PATH`, then in the one of the agents, then where the
   installers of Claude Code put it: a `claude` installed through nvm or mise is found.
 - The logs hold the shell, how many variables it gave and how long it took, never a value: one may
