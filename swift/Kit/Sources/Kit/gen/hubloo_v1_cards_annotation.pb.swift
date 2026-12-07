@@ -83,7 +83,7 @@ public nonisolated struct Hubloo_V1_AnnotationCard: Sendable {
   // methods supported on all messages.
 
   /// The asset of the card that holds the image, by its asset_id: a PNG, a JPEG, a GIF or a WebP,
-  /// whose width and height the asset gives, in pixels.
+  /// whose width and height the asset gives, in pixels of the image as it shows.
   public var assetID: String = String()
 
   /// The path of the image in the worksite, relative to it, as the agent gave it: the text the agent
@@ -122,9 +122,9 @@ public nonisolated struct Hubloo_V1_AnnotationMark: Sendable {
   public var shape: Hubloo_V1_AnnotationShape = .unspecified
 
   /// Where the mark lies, in pixels of the image as it shows, its orientation applied: within the
-  /// width and height of its asset, or within them swapped for a photo its orientation turns a
-  /// quarter. Two opposite corners for a box, its tail then its head for an arrow, the points of the
-  /// line in the order they were drawn for a pen, and the top left corner of its words for a text.
+  /// width and height of its asset, which are those of the image as it shows. Two opposite corners
+  /// for a box, its tail then its head for an arrow, the points of the line in the order they were
+  /// drawn for a pen, and the top left corner of its words for a text.
   public var points: [Hubloo_V1_AnnotationPoint] = []
 
   /// What the user wrote: the words a text writes on the image, which it never lacks, and what the

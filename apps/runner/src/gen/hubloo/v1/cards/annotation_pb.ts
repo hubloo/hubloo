@@ -21,7 +21,7 @@ export const file_hubloo_v1_cards_annotation: GenFile = /*@__PURE__*/
 export type AnnotationCard = Message<"hubloo.v1.AnnotationCard"> & {
   /**
    * The asset of the card that holds the image, by its asset_id: a PNG, a JPEG, a GIF or a WebP,
-   * whose width and height the asset gives, in pixels.
+   * whose width and height the asset gives, in pixels of the image as it shows.
    *
    * @generated from field: string asset_id = 1;
    */
@@ -82,9 +82,9 @@ export type AnnotationMark = Message<"hubloo.v1.AnnotationMark"> & {
 
   /**
    * Where the mark lies, in pixels of the image as it shows, its orientation applied: within the
-   * width and height of its asset, or within them swapped for a photo its orientation turns a
-   * quarter. Two opposite corners for a box, its tail then its head for an arrow, the points of the
-   * line in the order they were drawn for a pen, and the top left corner of its words for a text.
+   * width and height of its asset, which are those of the image as it shows. Two opposite corners
+   * for a box, its tail then its head for an arrow, the points of the line in the order they were
+   * drawn for a pen, and the top left corner of its words for a text.
    *
    * @generated from field: repeated hubloo.v1.AnnotationPoint points = 2;
    */

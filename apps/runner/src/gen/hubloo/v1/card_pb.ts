@@ -376,8 +376,9 @@ export type CardAsset = Message<"hubloo.v1.CardAsset"> & {
   sizeBytes: bigint;
 
   /**
-   * The size in pixels of a PNG, JPEG, GIF or WebP image, zero for another file: HEIC, SVG and
-   * videos included.
+   * The size in pixels of a PNG, JPEG, GIF or WebP image as it shows, its EXIF orientation
+   * applied: a photo its orientation turns a quarter has its width and its height swapped from
+   * those of its stored pixels. Zero for another file: HEIC, SVG and videos included.
    *
    * @generated from field: int32 width = 4;
    */
