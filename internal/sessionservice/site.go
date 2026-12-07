@@ -19,6 +19,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	_ "golang.org/x/image/webp" // registers the WebP format with image.DecodeConfig
 
@@ -154,24 +155,13 @@ func (s *site) read(ctx context.Context, path string, most int64) ([]byte, error
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("read the file: %w", err)
 	}
-	full, err := s.resolve(path)
+	f, size, err := s.open(path)
 	if err != nil {
 		return nil, err
 	}
-	f, err := os.Open(full) //nolint:gosec // a file of the worksite, resolved within it
-	if err != nil {
-		return nil, fmt.Errorf("open the file: %w", err)
-	}
 	defer func() { _ = f.Close() }()
-	info, err := f.Stat()
-	if err != nil {
-		return nil, fmt.Errorf("read the file: %w", err)
-	}
-	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("%w: %q is not a file", agenttools.ErrInvalidInput, path)
-	}
-	if info.Size() > most {
-		return nil, tooLarge(info.Size(), most)
+	if size > most {
+		return nil, tooLarge(size, most)
 	}
 	// The file may grow between its size and its read.
 	data, err := io.ReadAll(io.LimitReader(f, most+1))
@@ -184,28 +174,51 @@ func (s *site) read(ctx context.Context, path string, most int64) ([]byte, error
 	return data, nil
 }
 
-// resolve returns where the file at path in the worksite lies, through its symbolic links. A path
-// that leaves the worksite fails with ErrOutsideSite: an absolute one, one that climbs above it,
-// or one through a link that points outside it.
-func (s *site) resolve(path string) (string, error) {
+// open opens the regular file at path in the worksite and returns its size. It opens through an
+// os.Root of the folder, which refuses at the open itself a path that leaves it, an absolute link
+// included wherever it points: a link swapped meanwhile cannot lead out. The open never blocks, so
+// that a named pipe cannot hold the call, and anything but a regular file is refused.
+func (s *site) open(path string) (*os.File, int64, error) {
 	if !filepath.IsLocal(path) {
-		return "", outside(path)
+		return nil, 0, outside(path)
 	}
-	root, err := s.root()
+	// An empty folder would read the paths from the folder of the service.
+	if !filepath.IsAbs(s.folder) {
+		return nil, 0, errors.New("the session works in no folder")
+	}
+	root, err := os.OpenRoot(s.folder)
 	if err != nil {
-		return "", err
+		return nil, 0, fmt.Errorf("open the worksite: %w", err)
 	}
-	full, err := filepath.EvalSymlinks(filepath.Join(root, path))
-	if errors.Is(err, fs.ErrNotExist) {
-		return "", fmt.Errorf("%w: no file %q in the worksite", agenttools.ErrInvalidInput, path)
+	defer func() { _ = root.Close() }()
+	// The path is read as it is written, as IsLocal reads it: a folder that is not there may come
+	// before a "..".
+	f, err := root.OpenFile(filepath.Clean(path), os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	switch {
+	case escapes(err):
+		return nil, 0, outside(path)
+	case errors.Is(err, fs.ErrNotExist):
+		return nil, 0, fmt.Errorf("%w: no file %q in the worksite", agenttools.ErrInvalidInput, path)
+	case err != nil:
+		return nil, 0, fmt.Errorf("open the file: %w", err)
 	}
+	info, err := f.Stat()
 	if err != nil {
-		return "", fmt.Errorf("find the file: %w", err)
+		_ = f.Close()
+		return nil, 0, fmt.Errorf("read the file: %w", err)
 	}
-	if rel, err := filepath.Rel(root, full); err != nil || !filepath.IsLocal(rel) {
-		return "", outside(path)
+	if !info.Mode().IsRegular() {
+		_ = f.Close()
+		return nil, 0, fmt.Errorf("%w: %q is not a file", agenttools.ErrInvalidInput, path)
 	}
-	return full, nil
+	return f, info.Size(), nil
+}
+
+// escapes tells whether err is how an os.Root refuses a path that leaves it, an error os does not
+// export.
+func escapes(err error) bool {
+	var pathErr *fs.PathError
+	return errors.As(err, &pathErr) && pathErr.Err.Error() == "path escapes from parent"
 }
 
 // root returns the folder of the worksite through its symbolic links, as git names it too.
