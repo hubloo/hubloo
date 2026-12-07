@@ -21,9 +21,71 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// TableCard is the card the tool show_table shows.
+// TableColumnType is what the cells of a column hold.
+type TableColumnType int32
+
+const (
+	// An older peer's column, read as text.
+	TableColumnType_TABLE_COLUMN_TYPE_UNSPECIFIED TableColumnType = 0
+	// Text, aligned to the leading edge and sorted as text.
+	TableColumnType_TABLE_COLUMN_TYPE_TEXT TableColumnType = 1
+	// Numbers, aligned to the trailing edge, written in the language of the reader and sorted by
+	// value.
+	TableColumnType_TABLE_COLUMN_TYPE_NUMBER TableColumnType = 2
+)
+
+// Enum value maps for TableColumnType.
+var (
+	TableColumnType_name = map[int32]string{
+		0: "TABLE_COLUMN_TYPE_UNSPECIFIED",
+		1: "TABLE_COLUMN_TYPE_TEXT",
+		2: "TABLE_COLUMN_TYPE_NUMBER",
+	}
+	TableColumnType_value = map[string]int32{
+		"TABLE_COLUMN_TYPE_UNSPECIFIED": 0,
+		"TABLE_COLUMN_TYPE_TEXT":        1,
+		"TABLE_COLUMN_TYPE_NUMBER":      2,
+	}
+)
+
+func (x TableColumnType) Enum() *TableColumnType {
+	p := new(TableColumnType)
+	*p = x
+	return p
+}
+
+func (x TableColumnType) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (TableColumnType) Descriptor() protoreflect.EnumDescriptor {
+	return file_hubloo_v1_cards_table_proto_enumTypes[0].Descriptor()
+}
+
+func (TableColumnType) Type() protoreflect.EnumType {
+	return &file_hubloo_v1_cards_table_proto_enumTypes[0]
+}
+
+func (x TableColumnType) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use TableColumnType.Descriptor instead.
+func (TableColumnType) EnumDescriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_table_proto_rawDescGZIP(), []int{0}
+}
+
+// TableCard is the card the tool show_table shows: rows of values under named columns, which the
+// reader sorts by a column and copies as CSV or Markdown.
 type TableCard struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The columns, in the order they are shown.
+	Columns []*TableColumn `protobuf:"bytes,1,rep,name=columns,proto3" json:"columns,omitempty"`
+	// The rows, in the order the agent gave them; each holds one cell per column.
+	Rows []*TableRow `protobuf:"bytes,2,rep,name=rows,proto3" json:"rows,omitempty"`
+	// The order the card opens in, unset for the order of the rows. The reader may sort it
+	// otherwise; that sort is a state of the app, never stored in the card.
+	Sort          *TableSort `protobuf:"bytes,3,opt,name=sort,proto3" json:"sort,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -58,12 +120,317 @@ func (*TableCard) Descriptor() ([]byte, []int) {
 	return file_hubloo_v1_cards_table_proto_rawDescGZIP(), []int{0}
 }
 
+func (x *TableCard) GetColumns() []*TableColumn {
+	if x != nil {
+		return x.Columns
+	}
+	return nil
+}
+
+func (x *TableCard) GetRows() []*TableRow {
+	if x != nil {
+		return x.Rows
+	}
+	return nil
+}
+
+func (x *TableCard) GetSort() *TableSort {
+	if x != nil {
+		return x.Sort
+	}
+	return nil
+}
+
+// TableColumn is one column of a TableCard.
+type TableColumn struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The header of the column, unique within its table.
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// What the cells of the column hold, which decides how they are aligned and sorted.
+	Type TableColumnType `protobuf:"varint,2,opt,name=type,proto3,enum=hubloo.v1.TableColumnType" json:"type,omitempty"`
+	// The unit of the numbers of a number column, such as ms, shown in its header; empty for none.
+	Unit string `protobuf:"bytes,3,opt,name=unit,proto3" json:"unit,omitempty"`
+	// Whether the cells are drawn in a monospaced font, as paths, routes or identifiers.
+	Mono          bool `protobuf:"varint,4,opt,name=mono,proto3" json:"mono,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TableColumn) Reset() {
+	*x = TableColumn{}
+	mi := &file_hubloo_v1_cards_table_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TableColumn) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TableColumn) ProtoMessage() {}
+
+func (x *TableColumn) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_cards_table_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TableColumn.ProtoReflect.Descriptor instead.
+func (*TableColumn) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_table_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *TableColumn) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *TableColumn) GetType() TableColumnType {
+	if x != nil {
+		return x.Type
+	}
+	return TableColumnType_TABLE_COLUMN_TYPE_UNSPECIFIED
+}
+
+func (x *TableColumn) GetUnit() string {
+	if x != nil {
+		return x.Unit
+	}
+	return ""
+}
+
+func (x *TableColumn) GetMono() bool {
+	if x != nil {
+		return x.Mono
+	}
+	return false
+}
+
+// TableRow is one row of a TableCard.
+type TableRow struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The cells, one per column, in the order of the columns.
+	Cells         []*TableCell `protobuf:"bytes,1,rep,name=cells,proto3" json:"cells,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TableRow) Reset() {
+	*x = TableRow{}
+	mi := &file_hubloo_v1_cards_table_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TableRow) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TableRow) ProtoMessage() {}
+
+func (x *TableRow) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_cards_table_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TableRow.ProtoReflect.Descriptor instead.
+func (*TableRow) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_table_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *TableRow) GetCells() []*TableCell {
+	if x != nil {
+		return x.Cells
+	}
+	return nil
+}
+
+// TableCell is one cell of a TableRow: text in a text column, a number in a number column, and
+// neither in an empty cell.
+type TableCell struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Value:
+	//
+	//	*TableCell_Text
+	//	*TableCell_Number
+	Value         isTableCell_Value `protobuf_oneof:"value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TableCell) Reset() {
+	*x = TableCell{}
+	mi := &file_hubloo_v1_cards_table_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TableCell) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TableCell) ProtoMessage() {}
+
+func (x *TableCell) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_cards_table_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TableCell.ProtoReflect.Descriptor instead.
+func (*TableCell) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_table_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *TableCell) GetValue() isTableCell_Value {
+	if x != nil {
+		return x.Value
+	}
+	return nil
+}
+
+func (x *TableCell) GetText() string {
+	if x != nil {
+		if x, ok := x.Value.(*TableCell_Text); ok {
+			return x.Text
+		}
+	}
+	return ""
+}
+
+func (x *TableCell) GetNumber() float64 {
+	if x != nil {
+		if x, ok := x.Value.(*TableCell_Number); ok {
+			return x.Number
+		}
+	}
+	return 0
+}
+
+type isTableCell_Value interface {
+	isTableCell_Value()
+}
+
+type TableCell_Text struct {
+	// The text of the cell, on one line.
+	Text string `protobuf:"bytes,1,opt,name=text,proto3,oneof"`
+}
+
+type TableCell_Number struct {
+	// The number of the cell.
+	Number float64 `protobuf:"fixed64,2,opt,name=number,proto3,oneof"`
+}
+
+func (*TableCell_Text) isTableCell_Value() {}
+
+func (*TableCell_Number) isTableCell_Value() {}
+
+// TableSort is the order of the rows of a TableCard: by the cells of one column, the empty cells
+// last.
+type TableSort struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The index of the column, from 0.
+	Column int32 `protobuf:"varint,1,opt,name=column,proto3" json:"column,omitempty"`
+	// Whether the rows go from the largest value to the smallest, or from Z to A.
+	Descending    bool `protobuf:"varint,2,opt,name=descending,proto3" json:"descending,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TableSort) Reset() {
+	*x = TableSort{}
+	mi := &file_hubloo_v1_cards_table_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TableSort) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TableSort) ProtoMessage() {}
+
+func (x *TableSort) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_cards_table_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TableSort.ProtoReflect.Descriptor instead.
+func (*TableSort) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_table_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *TableSort) GetColumn() int32 {
+	if x != nil {
+		return x.Column
+	}
+	return 0
+}
+
+func (x *TableSort) GetDescending() bool {
+	if x != nil {
+		return x.Descending
+	}
+	return false
+}
+
 var File_hubloo_v1_cards_table_proto protoreflect.FileDescriptor
 
 const file_hubloo_v1_cards_table_proto_rawDesc = "" +
 	"\n" +
-	"\x1bhubloo/v1/cards/table.proto\x12\thubloo.v1\"\v\n" +
-	"\tTableCardB\x9a\x01\n" +
+	"\x1bhubloo/v1/cards/table.proto\x12\thubloo.v1\"\x90\x01\n" +
+	"\tTableCard\x120\n" +
+	"\acolumns\x18\x01 \x03(\v2\x16.hubloo.v1.TableColumnR\acolumns\x12'\n" +
+	"\x04rows\x18\x02 \x03(\v2\x13.hubloo.v1.TableRowR\x04rows\x12(\n" +
+	"\x04sort\x18\x03 \x01(\v2\x14.hubloo.v1.TableSortR\x04sort\"y\n" +
+	"\vTableColumn\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12.\n" +
+	"\x04type\x18\x02 \x01(\x0e2\x1a.hubloo.v1.TableColumnTypeR\x04type\x12\x12\n" +
+	"\x04unit\x18\x03 \x01(\tR\x04unit\x12\x12\n" +
+	"\x04mono\x18\x04 \x01(\bR\x04mono\"6\n" +
+	"\bTableRow\x12*\n" +
+	"\x05cells\x18\x01 \x03(\v2\x14.hubloo.v1.TableCellR\x05cells\"D\n" +
+	"\tTableCell\x12\x14\n" +
+	"\x04text\x18\x01 \x01(\tH\x00R\x04text\x12\x18\n" +
+	"\x06number\x18\x02 \x01(\x01H\x00R\x06numberB\a\n" +
+	"\x05value\"C\n" +
+	"\tTableSort\x12\x16\n" +
+	"\x06column\x18\x01 \x01(\x05R\x06column\x12\x1e\n" +
+	"\n" +
+	"descending\x18\x02 \x01(\bR\n" +
+	"descending*n\n" +
+	"\x0fTableColumnType\x12!\n" +
+	"\x1dTABLE_COLUMN_TYPE_UNSPECIFIED\x10\x00\x12\x1a\n" +
+	"\x16TABLE_COLUMN_TYPE_TEXT\x10\x01\x12\x1c\n" +
+	"\x18TABLE_COLUMN_TYPE_NUMBER\x10\x02B\x9a\x01\n" +
 	"\rcom.hubloo.v1B\n" +
 	"TableProtoP\x01Z8github.com/hubloo/hubloo/internal/gen/hubloo/v1;hubloov1\xa2\x02\x03HXX\xaa\x02\tHubloo.V1\xca\x02\tHubloo\\V1\xe2\x02\x15Hubloo\\V1\\GPBMetadata\xea\x02\n" +
 	"Hubloo::V1b\x06proto3"
@@ -80,16 +447,27 @@ func file_hubloo_v1_cards_table_proto_rawDescGZIP() []byte {
 	return file_hubloo_v1_cards_table_proto_rawDescData
 }
 
-var file_hubloo_v1_cards_table_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
+var file_hubloo_v1_cards_table_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_hubloo_v1_cards_table_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_hubloo_v1_cards_table_proto_goTypes = []any{
-	(*TableCard)(nil), // 0: hubloo.v1.TableCard
+	(TableColumnType)(0), // 0: hubloo.v1.TableColumnType
+	(*TableCard)(nil),    // 1: hubloo.v1.TableCard
+	(*TableColumn)(nil),  // 2: hubloo.v1.TableColumn
+	(*TableRow)(nil),     // 3: hubloo.v1.TableRow
+	(*TableCell)(nil),    // 4: hubloo.v1.TableCell
+	(*TableSort)(nil),    // 5: hubloo.v1.TableSort
 }
 var file_hubloo_v1_cards_table_proto_depIdxs = []int32{
-	0, // [0:0] is the sub-list for method output_type
-	0, // [0:0] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	2, // 0: hubloo.v1.TableCard.columns:type_name -> hubloo.v1.TableColumn
+	3, // 1: hubloo.v1.TableCard.rows:type_name -> hubloo.v1.TableRow
+	5, // 2: hubloo.v1.TableCard.sort:type_name -> hubloo.v1.TableSort
+	0, // 3: hubloo.v1.TableColumn.type:type_name -> hubloo.v1.TableColumnType
+	4, // 4: hubloo.v1.TableRow.cells:type_name -> hubloo.v1.TableCell
+	5, // [5:5] is the sub-list for method output_type
+	5, // [5:5] is the sub-list for method input_type
+	5, // [5:5] is the sub-list for extension type_name
+	5, // [5:5] is the sub-list for extension extendee
+	0, // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_hubloo_v1_cards_table_proto_init() }
@@ -97,18 +475,23 @@ func file_hubloo_v1_cards_table_proto_init() {
 	if File_hubloo_v1_cards_table_proto != nil {
 		return
 	}
+	file_hubloo_v1_cards_table_proto_msgTypes[3].OneofWrappers = []any{
+		(*TableCell_Text)(nil),
+		(*TableCell_Number)(nil),
+	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hubloo_v1_cards_table_proto_rawDesc), len(file_hubloo_v1_cards_table_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   1,
+			NumEnums:      1,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
 		GoTypes:           file_hubloo_v1_cards_table_proto_goTypes,
 		DependencyIndexes: file_hubloo_v1_cards_table_proto_depIdxs,
+		EnumInfos:         file_hubloo_v1_cards_table_proto_enumTypes,
 		MessageInfos:      file_hubloo_v1_cards_table_proto_msgTypes,
 	}.Build()
 	File_hubloo_v1_cards_table_proto = out.File

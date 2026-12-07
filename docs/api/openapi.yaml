@@ -3756,8 +3756,78 @@ components:
       description: SummaryTests counts the tests the agent ran, one count at least above zero.
     hubloo.v1.TableCard:
       type: object
-      properties: {}
-      description: TableCard is the card the tool show_table shows.
+      properties:
+        columns:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.TableColumn'
+          description: The columns, in the order they are shown.
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.TableRow'
+          description: The rows, in the order the agent gave them; each holds one cell per column.
+        sort:
+          allOf:
+            - $ref: '#/components/schemas/hubloo.v1.TableSort'
+          description: |-
+            The order the card opens in, unset for the order of the rows. The reader may sort it
+             otherwise; that sort is a state of the app, never stored in the card.
+      description: |-
+        TableCard is the card the tool show_table shows: rows of values under named columns, which the
+         reader sorts by a column and copies as CSV or Markdown.
+    hubloo.v1.TableCell:
+      type: object
+      properties:
+        text:
+          type: string
+          description: The text of the cell, on one line.
+        number:
+          type: number
+          description: The number of the cell.
+          format: double
+      description: |-
+        TableCell is one cell of a TableRow: text in a text column, a number in a number column, and
+         neither in an empty cell.
+    hubloo.v1.TableColumn:
+      type: object
+      properties:
+        name:
+          type: string
+          description: The header of the column, unique within its table.
+        type:
+          type: integer
+          description: What the cells of the column hold, which decides how they are aligned and sorted.
+          format: enum
+        unit:
+          type: string
+          description: The unit of the numbers of a number column, such as ms, shown in its header; empty for none.
+        mono:
+          type: boolean
+          description: Whether the cells are drawn in a monospaced font, as paths, routes or identifiers.
+      description: TableColumn is one column of a TableCard.
+    hubloo.v1.TableRow:
+      type: object
+      properties:
+        cells:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.TableCell'
+          description: The cells, one per column, in the order of the columns.
+      description: TableRow is one row of a TableCard.
+    hubloo.v1.TableSort:
+      type: object
+      properties:
+        column:
+          type: integer
+          description: The index of the column, from 0.
+          format: int32
+        descending:
+          type: boolean
+          description: Whether the rows go from the largest value to the smallest, or from Z to A.
+      description: |-
+        TableSort is the order of the rows of a TableCard: by the cells of one column, the empty cells
+         last.
     hubloo.v1.Tile:
       type: object
       properties:

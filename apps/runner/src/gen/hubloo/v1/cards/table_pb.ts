@@ -2,22 +2,44 @@
 // @generated from file hubloo/v1/cards/table.proto (package hubloo.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file hubloo/v1/cards/table.proto.
  */
 export const file_hubloo_v1_cards_table: GenFile = /*@__PURE__*/
-  fileDesc("ChtodWJsb28vdjEvY2FyZHMvdGFibGUucHJvdG8SCWh1Ymxvby52MSILCglUYWJsZUNhcmRCmgEKDWNvbS5odWJsb28udjFCClRhYmxlUHJvdG9QAVo4Z2l0aHViLmNvbS9odWJsb28vaHVibG9vL2ludGVybmFsL2dlbi9odWJsb28vdjE7aHVibG9vdjGiAgNIWFiqAglIdWJsb28uVjHKAglIdWJsb29cVjHiAhVIdWJsb29cVjFcR1BCTWV0YWRhdGHqAgpIdWJsb286OlYxYgZwcm90bzM");
+  fileDesc("ChtodWJsb28vdjEvY2FyZHMvdGFibGUucHJvdG8SCWh1Ymxvby52MSJ7CglUYWJsZUNhcmQSJwoHY29sdW1ucxgBIAMoCzIWLmh1Ymxvby52MS5UYWJsZUNvbHVtbhIhCgRyb3dzGAIgAygLMhMuaHVibG9vLnYxLlRhYmxlUm93EiIKBHNvcnQYAyABKAsyFC5odWJsb28udjEuVGFibGVTb3J0ImEKC1RhYmxlQ29sdW1uEgwKBG5hbWUYASABKAkSKAoEdHlwZRgCIAEoDjIaLmh1Ymxvby52MS5UYWJsZUNvbHVtblR5cGUSDAoEdW5pdBgDIAEoCRIMCgRtb25vGAQgASgIIi8KCFRhYmxlUm93EiMKBWNlbGxzGAEgAygLMhQuaHVibG9vLnYxLlRhYmxlQ2VsbCI2CglUYWJsZUNlbGwSDgoEdGV4dBgBIAEoCUgAEhAKBm51bWJlchgCIAEoAUgAQgcKBXZhbHVlIi8KCVRhYmxlU29ydBIOCgZjb2x1bW4YASABKAUSEgoKZGVzY2VuZGluZxgCIAEoCCpuCg9UYWJsZUNvbHVtblR5cGUSIQodVEFCTEVfQ09MVU1OX1RZUEVfVU5TUEVDSUZJRUQQABIaChZUQUJMRV9DT0xVTU5fVFlQRV9URVhUEAESHAoYVEFCTEVfQ09MVU1OX1RZUEVfTlVNQkVSEAJCmgEKDWNvbS5odWJsb28udjFCClRhYmxlUHJvdG9QAVo4Z2l0aHViLmNvbS9odWJsb28vaHVibG9vL2ludGVybmFsL2dlbi9odWJsb28vdjE7aHVibG9vdjGiAgNIWFiqAglIdWJsb28uVjHKAglIdWJsb29cVjHiAhVIdWJsb29cVjFcR1BCTWV0YWRhdGHqAgpIdWJsb286OlYxYgZwcm90bzM");
 
 /**
- * TableCard is the card the tool show_table shows.
+ * TableCard is the card the tool show_table shows: rows of values under named columns, which the
+ * reader sorts by a column and copies as CSV or Markdown.
  *
  * @generated from message hubloo.v1.TableCard
  */
 export type TableCard = Message<"hubloo.v1.TableCard"> & {
+  /**
+   * The columns, in the order they are shown.
+   *
+   * @generated from field: repeated hubloo.v1.TableColumn columns = 1;
+   */
+  columns: TableColumn[];
+
+  /**
+   * The rows, in the order the agent gave them; each holds one cell per column.
+   *
+   * @generated from field: repeated hubloo.v1.TableRow rows = 2;
+   */
+  rows: TableRow[];
+
+  /**
+   * The order the card opens in, unset for the order of the rows. The reader may sort it
+   * otherwise; that sort is a state of the app, never stored in the card.
+   *
+   * @generated from field: hubloo.v1.TableSort sort = 3;
+   */
+  sort?: TableSort | undefined;
 };
 
 /**
@@ -26,4 +48,167 @@ export type TableCard = Message<"hubloo.v1.TableCard"> & {
  */
 export const TableCardSchema: GenMessage<TableCard> = /*@__PURE__*/
   messageDesc(file_hubloo_v1_cards_table, 0);
+
+/**
+ * TableColumn is one column of a TableCard.
+ *
+ * @generated from message hubloo.v1.TableColumn
+ */
+export type TableColumn = Message<"hubloo.v1.TableColumn"> & {
+  /**
+   * The header of the column, unique within its table.
+   *
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * What the cells of the column hold, which decides how they are aligned and sorted.
+   *
+   * @generated from field: hubloo.v1.TableColumnType type = 2;
+   */
+  type: TableColumnType;
+
+  /**
+   * The unit of the numbers of a number column, such as ms, shown in its header; empty for none.
+   *
+   * @generated from field: string unit = 3;
+   */
+  unit: string;
+
+  /**
+   * Whether the cells are drawn in a monospaced font, as paths, routes or identifiers.
+   *
+   * @generated from field: bool mono = 4;
+   */
+  mono: boolean;
+};
+
+/**
+ * Describes the message hubloo.v1.TableColumn.
+ * Use `create(TableColumnSchema)` to create a new message.
+ */
+export const TableColumnSchema: GenMessage<TableColumn> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_cards_table, 1);
+
+/**
+ * TableRow is one row of a TableCard.
+ *
+ * @generated from message hubloo.v1.TableRow
+ */
+export type TableRow = Message<"hubloo.v1.TableRow"> & {
+  /**
+   * The cells, one per column, in the order of the columns.
+   *
+   * @generated from field: repeated hubloo.v1.TableCell cells = 1;
+   */
+  cells: TableCell[];
+};
+
+/**
+ * Describes the message hubloo.v1.TableRow.
+ * Use `create(TableRowSchema)` to create a new message.
+ */
+export const TableRowSchema: GenMessage<TableRow> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_cards_table, 2);
+
+/**
+ * TableCell is one cell of a TableRow: text in a text column, a number in a number column, and
+ * neither in an empty cell.
+ *
+ * @generated from message hubloo.v1.TableCell
+ */
+export type TableCell = Message<"hubloo.v1.TableCell"> & {
+  /**
+   * @generated from oneof hubloo.v1.TableCell.value
+   */
+  value: {
+    /**
+     * The text of the cell, on one line.
+     *
+     * @generated from field: string text = 1;
+     */
+    value: string;
+    case: "text";
+  } | {
+    /**
+     * The number of the cell.
+     *
+     * @generated from field: double number = 2;
+     */
+    value: number;
+    case: "number";
+  } | { case: undefined; value?: undefined };
+};
+
+/**
+ * Describes the message hubloo.v1.TableCell.
+ * Use `create(TableCellSchema)` to create a new message.
+ */
+export const TableCellSchema: GenMessage<TableCell> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_cards_table, 3);
+
+/**
+ * TableSort is the order of the rows of a TableCard: by the cells of one column, the empty cells
+ * last.
+ *
+ * @generated from message hubloo.v1.TableSort
+ */
+export type TableSort = Message<"hubloo.v1.TableSort"> & {
+  /**
+   * The index of the column, from 0.
+   *
+   * @generated from field: int32 column = 1;
+   */
+  column: number;
+
+  /**
+   * Whether the rows go from the largest value to the smallest, or from Z to A.
+   *
+   * @generated from field: bool descending = 2;
+   */
+  descending: boolean;
+};
+
+/**
+ * Describes the message hubloo.v1.TableSort.
+ * Use `create(TableSortSchema)` to create a new message.
+ */
+export const TableSortSchema: GenMessage<TableSort> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_cards_table, 4);
+
+/**
+ * TableColumnType is what the cells of a column hold.
+ *
+ * @generated from enum hubloo.v1.TableColumnType
+ */
+export enum TableColumnType {
+  /**
+   * An older peer's column, read as text.
+   *
+   * @generated from enum value: TABLE_COLUMN_TYPE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * Text, aligned to the leading edge and sorted as text.
+   *
+   * @generated from enum value: TABLE_COLUMN_TYPE_TEXT = 1;
+   */
+  TEXT = 1,
+
+  /**
+   * Numbers, aligned to the trailing edge, written in the language of the reader and sorted by
+   * value.
+   *
+   * @generated from enum value: TABLE_COLUMN_TYPE_NUMBER = 2;
+   */
+  NUMBER = 2,
+}
+
+/**
+ * Describes the enum hubloo.v1.TableColumnType.
+ */
+export const TableColumnTypeSchema: GenEnum<TableColumnType> = /*@__PURE__*/
+  enumDesc(file_hubloo_v1_cards_table, 0);
 
