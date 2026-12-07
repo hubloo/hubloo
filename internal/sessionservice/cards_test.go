@@ -343,6 +343,34 @@ func TestAskEndsInTheStateOfItsOutcome(t *testing.T) {
 	}
 }
 
+func TestAskKeepsACardARewindWithdrewWithdrawn(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	run.emit(executor.StateChanged{State: working})
+	e.session(t, s.GetId(), inState(working))
+	cardID, ended := e.ask(t.Context(), t, s.GetId())
+	itemID := e.cardItem(t, s.GetId(), cardID).GetId()
+	require.NoError(t, e.store.WithTx(t.Context(), func(ctx context.Context, tx store.Tx) error {
+		return tx.Items().Upsert(ctx, e.owner, &hubloov1.Item{Id: itemID, SessionId: s.GetId()})
+	}))
+
+	require.NoError(t, e.waits.Resolve(s.GetId(), cardID, card.Outcome{State: hubloov1.CardState_CARD_STATE_ANSWERED, Answer: approved()}))
+
+	got := end(t, ended)
+	require.NoError(t, got.err)
+	assert.Equal(t, hubloov1.CardState_CARD_STATE_ANSWERED, got.card.GetState())
+	var withdrawn *hubloov1.Item
+	require.NoError(t, e.store.Read(t.Context(), func(ctx context.Context, tx store.Tx) error {
+		var err error
+		withdrawn, err = tx.Items().Get(ctx, e.owner, itemID)
+		return err
+	}))
+	assert.Nil(t, withdrawn.GetContent(), "the card withdrawn stays withdrawn")
+	rec := e.cardRecord(t, s.GetId(), cardID)
+	assert.Equal(t, hubloov1.CardState_CARD_STATE_ANSWERED, rec.State, "its index still says how it ended")
+	assert.Equal(t, itemID, rec.ItemID)
+}
+
 func TestAskTakesNoKey(t *testing.T) {
 	e := newEnv(t)
 	s, _ := e.create(t)
