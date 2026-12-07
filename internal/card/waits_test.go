@@ -144,3 +144,14 @@ func TestWaitingListsTheSessionsCards(t *testing.T) {
 	assert.Equal(t, want, waits.Waiting("ses_2"))
 	assert.Empty(t, waits.Waiting("ses_3"))
 }
+
+func TestWaitsAreAbandonedOnceTheServiceStops(t *testing.T) {
+	waits := card.NewWaits()
+	waits.Open("ses_1", "crd_1", nil)
+	require.False(t, waits.Abandoned())
+
+	waits.Abandon()
+
+	assert.True(t, waits.Abandoned())
+	assert.Equal(t, []string{"crd_1"}, waits.Waiting("ses_1"), "an abandoned wait is still the waiter's to close")
+}
