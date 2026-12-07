@@ -8,8 +8,9 @@ import SwiftUI
 /// hosts over it. While it waits, the chrome's "Cancel" declines at once and the app's "Send" sends
 /// the values. Each value the user gives comes back as a command, `card/form/value/<field>/<value>`,
 /// which keeps it in the state of the row by the id of its field; Send reads them there, and a
-/// field the user never changed sends the value the form proposed. Answered, its line says "Sent",
-/// and opened it shows the values sent.
+/// field the user never changed sends the value the form proposed. Return, in a field of one line
+/// or once the reader clicked the card, sends them as Send does, when Send is enabled. Answered, its
+/// line says "Sent", and opened it shows the values sent.
 extension CardRows {
     /// The commands that keep the value of a field start with it, followed by the id of the field,
     /// a slash and the value.
@@ -92,17 +93,22 @@ extension CardRows {
     }
 
     /// The view the form card hosts in its slot while it waits: its fields, which keep each value
-    /// the user gives through `performForm`. It is keyed by the fields of the card, so a card
-    /// replaced under its key never shows the values of the one before.
+    /// the user gives through `performForm`, and send the form on Return in a field of one line. It
+    /// is keyed by the fields of the card, so a card replaced under its key never shows the values
+    /// of the one before.
     @MainActor
     static func formView(_ entry: CardEntry, state: CardRowState, context: CardContext) -> AnyView? {
         guard entry.card.state == .waiting else { return nil }
         let content = formContent(entry, state: state, locale: .current)
         return AnyView(
-            FormCardView(content) { fieldID, kind in
-                let command = formValuePrefix + fieldID + "/" + kind.heldValue
-                Task { await context.perform(command) }
-            }
+            FormCardView(
+                content,
+                onChange: { fieldID, kind in
+                    let command = formValuePrefix + fieldID + "/" + kind.heldValue
+                    Task { await context.perform(command) }
+                },
+                onSubmit: { Task { await context.perform(CardKey.return) } }
+            )
             .id(entry.card.form))
     }
 
@@ -123,12 +129,19 @@ extension CardRows {
     }
 
     /// Runs a command of the form card: `card/form/value/<field>/<value>` keeps the value the user
-    /// gave a field of the waiting card.
+    /// gave a field of the waiting card, and Return sends the values as Send does, when Send is
+    /// enabled.
     @MainActor
     static func performForm(
         _ command: String, entry: CardEntry, state: inout CardRowState, context: CardContext
     ) async -> Bool {
-        guard entry.card.state == .waiting, command.hasPrefix(formValuePrefix) else { return false }
+        guard entry.card.state == .waiting else { return false }
+        if command == CardKey.return {
+            guard let answer = formAnswer(for: entry, state: state, context: context) else { return false }
+            await context.answer(answer)
+            return false
+        }
+        guard command.hasPrefix(formValuePrefix) else { return false }
         let rest = command.dropFirst(formValuePrefix.count)
         guard let slash = rest.firstIndex(of: "/") else { return false }
         let fieldID = String(rest[..<slash])

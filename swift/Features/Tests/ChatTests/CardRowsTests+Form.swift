@@ -180,6 +180,32 @@ extension CardRowsTests {
         #expect(!content.canSend)
     }
 
+    @Test func returnSendsTheFormAsSendDoesOnceSendIsEnabled() async {
+        let (model, _) = model()
+        let entry = Self.entry(Self.release)
+
+        await model.perform(card: "card/form/value/branch/ ", on: entry)
+        await model.perform(card: CardKey.return, on: entry)
+        #expect(commands.cards.isEmpty, "Return sends nothing while Send is disabled")
+
+        await model.perform(card: "card/form/value/branch/release", on: entry)
+        // The view hosted over the poster sends Return from a field of one line through the context.
+        await model.cardContext(for: entry).perform(CardKey.return)
+
+        guard case .answer(let cardID, let answer) = commands.cards.first else {
+            Issue.record("nothing sent")
+            return
+        }
+        #expect(cardID == "crd_15" && commands.cards.count == 1)
+        #expect(answer.form.values.first { $0.fieldID == "branch" }?.text == "release")
+        var sent = Self.release
+        sent.state = .answered
+        var state = CardRowState()
+        let performed = await CardRows.performForm(
+            CardKey.return, entry: Self.entry(sent), state: &state, context: CardContext())
+        #expect(!performed && commands.cards.count == 1, "a sent form takes no Return")
+    }
+
     @Test func aRequiredFieldLeftEmptySaysWhySendIsDisabledBeforeAnyEdit() {
         var form = Self.release
         form.form.fields[4].required = true
