@@ -2,5 +2,16 @@ syntax = "proto3";
 
 package hubloo.v1;
 
-// FilePreviewCard is the card the tool preview_file shows.
-message FilePreviewCard {}
+// FilePreviewCard is the card the tool preview_file shows: a file the user does not read as text,
+// a PDF or a font, drawn as a thumbnail the app makes from the copy of the file, which a click
+// opens in Quick Look.
+message FilePreviewCard {
+  // The path of the file, relative to the worksite, as the agent named it.
+  string path = 1;
+  // The asset of the card that holds the copy of the file, made as the card was shown: the app
+  // draws the file as it was then. Its media type tells a PDF and a font apart.
+  string asset_id = 2;
+  // The page of a PDF the thumbnail shows, from 1; 0 for the first page, and for a file that is
+  // not a PDF.
+  int32 page = 3;
+}
