@@ -20,11 +20,98 @@ fileprivate nonisolated struct _GeneratedWithProtocGenSwiftVersion: SwiftProtobu
   typealias Version = _2
 }
 
-/// OpenCard is the card the tool open shows.
+/// OpenTargetKind is how the app opens an OpenTarget. An app that does not know the kind of a target
+/// leaves the target out.
+public nonisolated enum Hubloo_V1_OpenTargetKind: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+  case unspecified // = 0
+
+  /// A file of the worksite, opened in the app the Mac opens it with.
+  case file // = 1
+
+  /// A file or a folder of the worksite, shown in the Finder.
+  case finder // = 2
+
+  /// A folder of the worksite, a window of Terminal opened in it.
+  case terminal // = 3
+
+  /// A web page, opened in the browser; the app asks the user first unless it is served by this Mac.
+  case url // = 4
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .file
+    case 2: self = .finder
+    case 3: self = .terminal
+    case 4: self = .url
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .file: return 1
+    case .finder: return 2
+    case .terminal: return 3
+    case .url: return 4
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Hubloo_V1_OpenTargetKind] = [
+    .unspecified,
+    .file,
+    .finder,
+    .terminal,
+    .url,
+  ]
+
+}
+
+/// OpenCard is the card the tool open shows: things the user opens with a click, a file of the
+/// worksite in its app, a file or a folder in the Finder, a terminal in a folder, a web page in the
+/// browser. The app opens them on the Mac of the session alone, and the agent never does.
 public nonisolated struct Hubloo_V1_OpenCard: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
+
+  /// The targets, in the order they are shown.
+  public var targets: [Hubloo_V1_OpenTarget] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// OpenTarget is one thing an OpenCard opens.
+public nonisolated struct Hubloo_V1_OpenTarget: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// How the app opens the target.
+  public var kind: Hubloo_V1_OpenTargetKind = .unspecified
+
+  /// The file or the folder, relative to the worksite, with forward slashes and without "." or
+  /// "..": the app resolves it from the folder of the session, and opens nothing that leaves it.
+  /// Empty for the worksite itself, and for a web page.
+  public var path: String = String()
+
+  /// The address of a web page, http or https; empty for the other kinds.
+  public var url: String = String()
+
+  /// What the target is, in a few words; empty for the name the app gives it, the name of its file
+  /// or the host of its page.
+  public var label: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -35,20 +122,80 @@ public nonisolated struct Hubloo_V1_OpenCard: Sendable {
 
 fileprivate nonisolated let _protobuf_package = "hubloo.v1"
 
+nonisolated extension Hubloo_V1_OpenTargetKind: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0OPEN_TARGET_KIND_UNSPECIFIED\0\u{1}OPEN_TARGET_KIND_FILE\0\u{1}OPEN_TARGET_KIND_FINDER\0\u{1}OPEN_TARGET_KIND_TERMINAL\0\u{1}OPEN_TARGET_KIND_URL\0")
+}
+
 nonisolated extension Hubloo_V1_OpenCard: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".OpenCard"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}targets\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
-    // Load everything into unknown fields
-    while try decoder.nextFieldNumber() != nil {}
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedMessageField(value: &self.targets) }()
+      default: break
+      }
+    }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.targets.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.targets, fieldNumber: 1)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Hubloo_V1_OpenCard, rhs: Hubloo_V1_OpenCard) -> Bool {
+    if lhs.targets != rhs.targets {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_OpenTarget: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".OpenTarget"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}kind\0\u{1}path\0\u{1}url\0\u{1}label\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularEnumField(value: &self.kind) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.path) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.url) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.label) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.kind != .unspecified {
+      try visitor.visitSingularEnumField(value: self.kind, fieldNumber: 1)
+    }
+    if !self.path.isEmpty {
+      try visitor.visitSingularStringField(value: self.path, fieldNumber: 2)
+    }
+    if !self.url.isEmpty {
+      try visitor.visitSingularStringField(value: self.url, fieldNumber: 3)
+    }
+    if !self.label.isEmpty {
+      try visitor.visitSingularStringField(value: self.label, fieldNumber: 4)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_OpenTarget, rhs: Hubloo_V1_OpenTarget) -> Bool {
+    if lhs.kind != rhs.kind {return false}
+    if lhs.path != rhs.path {return false}
+    if lhs.url != rhs.url {return false}
+    if lhs.label != rhs.label {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

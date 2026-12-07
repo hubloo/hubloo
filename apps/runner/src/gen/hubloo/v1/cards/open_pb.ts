@@ -2,22 +2,30 @@
 // @generated from file hubloo/v1/cards/open.proto (package hubloo.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file hubloo/v1/cards/open.proto.
  */
 export const file_hubloo_v1_cards_open: GenFile = /*@__PURE__*/
-  fileDesc("ChpodWJsb28vdjEvY2FyZHMvb3Blbi5wcm90bxIJaHVibG9vLnYxIgoKCE9wZW5DYXJkQpkBCg1jb20uaHVibG9vLnYxQglPcGVuUHJvdG9QAVo4Z2l0aHViLmNvbS9odWJsb28vaHVibG9vL2ludGVybmFsL2dlbi9odWJsb28vdjE7aHVibG9vdjGiAgNIWFiqAglIdWJsb28uVjHKAglIdWJsb29cVjHiAhVIdWJsb29cVjFcR1BCTWV0YWRhdGHqAgpIdWJsb286OlYxYgZwcm90bzM");
+  fileDesc("ChpodWJsb28vdjEvY2FyZHMvb3Blbi5wcm90bxIJaHVibG9vLnYxIjIKCE9wZW5DYXJkEiYKB3RhcmdldHMYASADKAsyFS5odWJsb28udjEuT3BlblRhcmdldCJfCgpPcGVuVGFyZ2V0EicKBGtpbmQYASABKA4yGS5odWJsb28udjEuT3BlblRhcmdldEtpbmQSDAoEcGF0aBgCIAEoCRILCgN1cmwYAyABKAkSDQoFbGFiZWwYBCABKAkqowEKDk9wZW5UYXJnZXRLaW5kEiAKHE9QRU5fVEFSR0VUX0tJTkRfVU5TUEVDSUZJRUQQABIZChVPUEVOX1RBUkdFVF9LSU5EX0ZJTEUQARIbChdPUEVOX1RBUkdFVF9LSU5EX0ZJTkRFUhACEh0KGU9QRU5fVEFSR0VUX0tJTkRfVEVSTUlOQUwQAxIYChRPUEVOX1RBUkdFVF9LSU5EX1VSTBAEQpkBCg1jb20uaHVibG9vLnYxQglPcGVuUHJvdG9QAVo4Z2l0aHViLmNvbS9odWJsb28vaHVibG9vL2ludGVybmFsL2dlbi9odWJsb28vdjE7aHVibG9vdjGiAgNIWFiqAglIdWJsb28uVjHKAglIdWJsb29cVjHiAhVIdWJsb29cVjFcR1BCTWV0YWRhdGHqAgpIdWJsb286OlYxYgZwcm90bzM");
 
 /**
- * OpenCard is the card the tool open shows.
+ * OpenCard is the card the tool open shows: things the user opens with a click, a file of the
+ * worksite in its app, a file or a folder in the Finder, a terminal in a folder, a web page in the
+ * browser. The app opens them on the Mac of the session alone, and the agent never does.
  *
  * @generated from message hubloo.v1.OpenCard
  */
 export type OpenCard = Message<"hubloo.v1.OpenCard"> & {
+  /**
+   * The targets, in the order they are shown.
+   *
+   * @generated from field: repeated hubloo.v1.OpenTarget targets = 1;
+   */
+  targets: OpenTarget[];
 };
 
 /**
@@ -26,4 +34,96 @@ export type OpenCard = Message<"hubloo.v1.OpenCard"> & {
  */
 export const OpenCardSchema: GenMessage<OpenCard> = /*@__PURE__*/
   messageDesc(file_hubloo_v1_cards_open, 0);
+
+/**
+ * OpenTarget is one thing an OpenCard opens.
+ *
+ * @generated from message hubloo.v1.OpenTarget
+ */
+export type OpenTarget = Message<"hubloo.v1.OpenTarget"> & {
+  /**
+   * How the app opens the target.
+   *
+   * @generated from field: hubloo.v1.OpenTargetKind kind = 1;
+   */
+  kind: OpenTargetKind;
+
+  /**
+   * The file or the folder, relative to the worksite, with forward slashes and without "." or
+   * "..": the app resolves it from the folder of the session, and opens nothing that leaves it.
+   * Empty for the worksite itself, and for a web page.
+   *
+   * @generated from field: string path = 2;
+   */
+  path: string;
+
+  /**
+   * The address of a web page, http or https; empty for the other kinds.
+   *
+   * @generated from field: string url = 3;
+   */
+  url: string;
+
+  /**
+   * What the target is, in a few words; empty for the name the app gives it, the name of its file
+   * or the host of its page.
+   *
+   * @generated from field: string label = 4;
+   */
+  label: string;
+};
+
+/**
+ * Describes the message hubloo.v1.OpenTarget.
+ * Use `create(OpenTargetSchema)` to create a new message.
+ */
+export const OpenTargetSchema: GenMessage<OpenTarget> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_cards_open, 1);
+
+/**
+ * OpenTargetKind is how the app opens an OpenTarget. An app that does not know the kind of a target
+ * leaves the target out.
+ *
+ * @generated from enum hubloo.v1.OpenTargetKind
+ */
+export enum OpenTargetKind {
+  /**
+   * @generated from enum value: OPEN_TARGET_KIND_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * A file of the worksite, opened in the app the Mac opens it with.
+   *
+   * @generated from enum value: OPEN_TARGET_KIND_FILE = 1;
+   */
+  FILE = 1,
+
+  /**
+   * A file or a folder of the worksite, shown in the Finder.
+   *
+   * @generated from enum value: OPEN_TARGET_KIND_FINDER = 2;
+   */
+  FINDER = 2,
+
+  /**
+   * A folder of the worksite, a window of Terminal opened in it.
+   *
+   * @generated from enum value: OPEN_TARGET_KIND_TERMINAL = 3;
+   */
+  TERMINAL = 3,
+
+  /**
+   * A web page, opened in the browser; the app asks the user first unless it is served by this Mac.
+   *
+   * @generated from enum value: OPEN_TARGET_KIND_URL = 4;
+   */
+  URL = 4,
+}
+
+/**
+ * Describes the enum hubloo.v1.OpenTargetKind.
+ */
+export const OpenTargetKindSchema: GenEnum<OpenTargetKind> = /*@__PURE__*/
+  enumDesc(file_hubloo_v1_cards_open, 0);
 
