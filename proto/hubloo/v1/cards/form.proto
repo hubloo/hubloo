@@ -2,8 +2,91 @@ syntax = "proto3";
 
 package hubloo.v1;
 
-// FormCard is the card the tool ask_form shows.
-message FormCard {}
+// FormCard is the card the tool ask_form shows: a few fields the user fills in at once, each
+// starting from the value the agent proposes, so that the user often only has to send it. The
+// agent waits for the answer.
+message FormCard {
+  // The fields, in the order they are shown, five at most.
+  repeated FormField fields = 1;
+}
 
-// FormAnswer is what the user answered a FormCard.
-message FormAnswer {}
+// FormField is one field of a FormCard.
+message FormField {
+  // The identifier of the field within its card, which its value in the answer is named by.
+  string field_id = 1;
+  // What the field asks, in a few words.
+  string label = 2;
+  // A line under the field, such as the rule its value follows, in plain text; empty for none.
+  string hint = 3;
+  // Whether the form sends only once the field holds a value. A toggle always holds one, and is
+  // never required.
+  bool required = 4;
+  // The kind of value the field takes, with the value it starts from; the app leaves out a field
+  // of a kind it does not know, and sends no value for it.
+  oneof kind {
+    FormTextField text = 10;
+    FormChoiceField choice = 11;
+    FormToggleField toggle = 12;
+    FormNumberField number = 13;
+  }
+}
+
+// FormTextField is a field of a FormCard that takes a text.
+message FormTextField {
+  // The text the field starts with, empty for none.
+  string default_value = 1;
+  // An example of a value, shown grey while the field is empty; empty for none.
+  string placeholder = 2;
+  // Whether the text runs over several lines.
+  bool multiline = 3;
+}
+
+// FormChoiceField is a field of a FormCard that takes one of a few options.
+message FormChoiceField {
+  // The options, in the order they are shown, each distinct.
+  repeated string options = 1;
+  // The option the field starts with, empty for none.
+  string default_value = 2;
+}
+
+// FormToggleField is a field of a FormCard that is on or off.
+message FormToggleField {
+  // Whether the field starts on.
+  bool default_value = 1;
+}
+
+// FormNumberField is a field of a FormCard that takes a number.
+message FormNumberField {
+  // The number the field starts with, unset for none.
+  optional double default_value = 1;
+  // The least the number may be, unset for no bound.
+  optional double min = 2;
+  // The most the number may be, unset for no bound.
+  optional double max = 3;
+  // Whether the number is whole.
+  bool integer = 4;
+}
+
+// FormAnswer is what the user answered a FormCard: the value of each field, in the order of the
+// fields. A field the user left empty has no value; a toggle always has one.
+message FormAnswer {
+  // The values, one per field at most.
+  repeated FormValue values = 1;
+}
+
+// FormValue is the value the user gave one field of a FormCard.
+message FormValue {
+  // The field, by its field_id.
+  string field_id = 1;
+  // The value, of the kind of its field.
+  oneof value {
+    // The text of a text field, never blank.
+    string text = 2;
+    // The option of a choice field, one of its options.
+    string choice = 3;
+    // Whether a toggle is on.
+    bool toggle = 4;
+    // The number of a number field, within its bounds.
+    double number = 5;
+  }
+}
