@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/hubloo/hubloo/internal/agenttools"
 	"github.com/hubloo/hubloo/internal/attachment"
 	"github.com/hubloo/hubloo/internal/executor"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
@@ -44,26 +45,32 @@ type historyAttachment struct {
 	Prompt json.RawMessage `json:"prompt"`
 }
 
-type historyTranslator struct{}
+type historyTranslator struct {
+	// hiddenTools are the names of the tools of hubloo, whose calls never show.
+	hiddenTools map[string]bool
+}
 
 // NewHistoryTranslator returns the EntryTranslator of the history Claude Code keeps, which reuses
-// the translation of the messages of the SDK: the same tool calls, results, plans and texts.
-func NewHistoryTranslator() history.EntryTranslator {
-	return historyTranslator{}
+// the translation of the messages of the SDK: the same tool calls, results, plans and texts, and
+// the calls of the tools of registry hidden, as in a live session.
+func NewHistoryTranslator(registry agenttools.Registry) history.EntryTranslator {
+	hidden, _ := agentToolNames(registry)
+	return historyTranslator{hiddenTools: hidden}
 }
 
 func (historyTranslator) Kind() string { return Kind }
 
 // Translate runs the entries through a translator of their own, which already knows the open tool
 // calls, and keeps the last version of each item it upserts.
-func (historyTranslator) Translate(sessionID string, entries []history.Entry, open map[string]*hubloov1.Item) []*hubloov1.Item {
+func (h historyTranslator) Translate(sessionID string, entries []history.Entry, open map[string]*hubloov1.Item) []*hubloov1.Item {
 	var at time.Time
 	created := 0
 	newID := func() string {
 		created++
 		return newItemPrefix + strconv.Itoa(created)
 	}
-	t := newTranslator(sessionID, func() time.Time { return at }, newID, 0, nil, nil)
+	// A history is never ticked: none of its calls stalls, whether it waits for the user or not.
+	t := newTranslator(sessionID, func() time.Time { return at }, newID, 0, h.hiddenTools, nil)
 	for toolUseID, item := range open {
 		t.tools[toolUseID] = item
 		// A call still running that started a sub-agent in the background names its agent in its

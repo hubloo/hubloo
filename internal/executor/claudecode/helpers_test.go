@@ -11,6 +11,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/hubloo/hubloo/internal/agenttools"
 	"github.com/hubloo/hubloo/internal/executor"
 	runnerv1 "github.com/hubloo/hubloo/internal/gen/hubloo/runner/v1"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
@@ -28,6 +29,14 @@ func (c *clock) advance(d time.Duration) { c.t = c.t.Add(d) }
 func sequentialIDs() func() string {
 	n := 0
 	return func() string { n++; return fmt.Sprintf("itm_%d", n) }
+}
+
+// noTools is a registry of no tool.
+func noTools(t *testing.T) agenttools.Registry {
+	t.Helper()
+	registry, err := agenttools.NewRegistryOf()
+	require.NoError(t, err)
+	return registry
 }
 
 func agentEvent(json string) *runnerv1.Event {

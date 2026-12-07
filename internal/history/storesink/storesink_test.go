@@ -19,6 +19,7 @@ import (
 	"go.uber.org/fx/fxtest"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/hubloo/hubloo/internal/agenttools"
 	"github.com/hubloo/hubloo/internal/database/sqlite/sqlitetest"
 	"github.com/hubloo/hubloo/internal/event"
 	eventsqlite "github.com/hubloo/hubloo/internal/event/sqlite"
@@ -150,7 +151,7 @@ func setUp(t *testing.T) *fixture {
 		}
 		return f.live[conv.ID], nil
 	}).Maybe()
-	f.sink = storesink.New(storesqlite.New(db, zerolog.Nop()), claudecode.NewHistoryTranslator(), watcher,
+	f.sink = storesink.New(storesqlite.New(db, zerolog.Nop()), historyTranslator(t), watcher,
 		machines(t), f.published.publish, f.lives, f.inspector, zerolog.Nop())
 	return f
 }
@@ -1008,7 +1009,7 @@ func TestTheMachineIsReadOnce(t *testing.T) {
 	m.EXPECT().Get(mock.Anything).Return(&hubloov1.Machine{Id: "mch_1"}, nil).Once()
 	watcher := historymocks.NewWatcher(t)
 	watcher.EXPECT().IsLive(mock.Anything, mock.Anything).Return(false, nil).Maybe()
-	sink := storesink.New(storesqlite.New(db, zerolog.Nop()), claudecode.NewHistoryTranslator(), watcher, m,
+	sink := storesink.New(storesqlite.New(db, zerolog.Nop()), historyTranslator(t), watcher, m,
 		func(string, []*hubloov1.Event) {}, history.NewLiveSet(), inspectormocks.NewInspector(t), zerolog.Nop())
 
 	require.ErrorContains(t, sink.Write(t.Context(), owner, replaced(conv)), "read the machine")
@@ -1021,10 +1022,13 @@ func TestTheMachineIsReadOnce(t *testing.T) {
 func TestModuleProvidesTheSink(t *testing.T) {
 	var sink history.Sink
 	watcher := historymocks.NewWatcher(t)
+	registry, err := agenttools.NewRegistryOf()
+	require.NoError(t, err)
 	app := fxtest.New(t,
 		fx.Supply(zerolog.Nop()),
 		fx.Provide(
 			func() store.Store { return storesqlite.New(open(t), zerolog.Nop()) },
+			func() agenttools.Registry { return registry },
 			claudecode.NewHistoryTranslator,
 			func() history.Watcher { return watcher },
 			func() machine.MachineService { return machines(t) },
@@ -1147,4 +1151,12 @@ func TestAConversationAnotherUserRunsIsLeftAloneByEveryImport(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, listed)
 	assert.Empty(t, f.published.all())
+}
+
+// historyTranslator translates the history of Claude Code, with no tool of hubloo to hide.
+func historyTranslator(t *testing.T) history.EntryTranslator {
+	t.Helper()
+	registry, err := agenttools.NewRegistryOf()
+	require.NoError(t, err)
+	return claudecode.NewHistoryTranslator(registry)
 }

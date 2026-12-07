@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/hubloo/hubloo/internal/agenttools"
 	"github.com/hubloo/hubloo/internal/database/sqlite/sqlitetest"
 	"github.com/hubloo/hubloo/internal/event"
 	eventsqlite "github.com/hubloo/hubloo/internal/event/sqlite"
@@ -198,7 +199,9 @@ func TestTheImportLeavesTheConversationOfADeletedSessionAlone(t *testing.T) {
 	agentSession, _, err := e.sessions.ExecutorSessionID(t.Context(), e.owner, s.GetId())
 	require.NoError(t, err)
 	require.NotEmpty(t, agentSession)
-	sink := storesink.New(storesqlite.New(e.db, zerolog.Nop()), claudecode.NewHistoryTranslator(), e.watcher, fakeMachine{},
+	registry, err := agenttools.NewRegistryOf()
+	require.NoError(t, err)
+	sink := storesink.New(storesqlite.New(e.db, zerolog.Nop()), claudecode.NewHistoryTranslator(registry), e.watcher, fakeMachine{},
 		func(string, []*hubloov1.Event) {}, history.NewLiveSet(), e.inspector, zerolog.Nop())
 
 	require.NoError(t, e.service.Delete(t.Context(), e.owner, &hubloov1.DeleteSessionRequest{SessionId: s.GetId()}))

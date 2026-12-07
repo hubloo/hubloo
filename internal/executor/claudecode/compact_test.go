@@ -142,7 +142,7 @@ func TestTheHistoryShowsACompactionAsANoticeAmongTheMessages(t *testing.T) {
 		entry(`{"type":"user","uuid":"u4","message":{"role":"user","content":"Now the logout"}}`),
 	}
 
-	items := NewHistoryTranslator().Translate(testSession, entries, map[string]*hubloov1.Item{})
+	items := NewHistoryTranslator(noTools(t)).Translate(testSession, entries, map[string]*hubloov1.Item{})
 
 	require.Len(t, items, 4)
 	assert.Equal(t, "Fix the login", items[0].GetUserMessage().GetText())
@@ -178,7 +178,7 @@ func TestAnImportCutBetweenABoundaryAndItsSummaryShowsOneMark(t *testing.T) {
 	entry := func(raw string) history.Entry {
 		return history.Entry{Raw: json.RawMessage(raw), Timestamp: at}
 	}
-	translator := NewHistoryTranslator()
+	translator := NewHistoryTranslator(noTools(t))
 
 	first := translator.Translate(testSession, []history.Entry{
 		entry(`{"type":"user","uuid":"u1","message":{"role":"user","content":"Fix the login"}}`),

@@ -16,6 +16,7 @@ import (
 	"go.uber.org/fx"
 	"go.uber.org/fx/fxtest"
 
+	"github.com/hubloo/hubloo/internal/agenttools"
 	"github.com/hubloo/hubloo/internal/database/sqlite/sqlitetest"
 	eventsqlite "github.com/hubloo/hubloo/internal/event/sqlite"
 	"github.com/hubloo/hubloo/internal/executor/claudecode"
@@ -905,7 +906,7 @@ func TestASessionACatchUpShowedLiveIsShownNoLongerLiveOnceItsConversationStops(t
 	f := setUp(t, func(d *importer.Deps) {
 		machines := machinemocks.NewMachineService(t)
 		machines.EXPECT().Get(mock.Anything).Return(&hubloov1.Machine{Id: "mch_1"}, nil).Maybe()
-		sink := storesink.New(d.Store, claudecode.NewHistoryTranslator(), d.Watcher, machines, d.Publish, d.Live,
+		sink := storesink.New(d.Store, historyTranslator(t), d.Watcher, machines, d.Publish, d.Live,
 			inspectormocks.NewInspector(t), zerolog.Nop())
 		imports := history.NewMemoryImporter(source, sink, zerolog.Nop())
 		t.Cleanup(func() { _ = imports.Close(context.Background()) })
@@ -978,7 +979,7 @@ func TestTheCopyOfAConversationAnotherUserClaimsAfterItsImportGoesOnTheClaim(t *
 		machines.EXPECT().Get(mock.Anything).Return(&hubloov1.Machine{Id: "mch_1"}, nil).Maybe()
 		insp := inspectormocks.NewInspector(t)
 		insp.EXPECT().Unfollow(mock.Anything).Return()
-		sink := storesink.New(d.Store, claudecode.NewHistoryTranslator(), d.Watcher, machines, d.Publish, d.Live,
+		sink := storesink.New(d.Store, historyTranslator(t), d.Watcher, machines, d.Publish, d.Live,
 			insp, zerolog.Nop())
 		imports := history.NewMemoryImporter(source, sink, zerolog.Nop())
 		t.Cleanup(func() { _ = imports.Close(context.Background()) })
@@ -1008,4 +1009,12 @@ func TestTheCopyOfAConversationAnotherUserClaimsAfterItsImportGoesOnTheClaim(t *
 	require.NotEmpty(t, sent)
 	assert.Equal(t, copied.GetId(), sent[len(sent)-1].GetSession().GetId())
 	assert.True(t, sent[len(sent)-1].GetSession().GetDeleted())
+}
+
+// historyTranslator translates the history of Claude Code, with no tool of hubloo to hide.
+func historyTranslator(t *testing.T) history.EntryTranslator {
+	t.Helper()
+	registry, err := agenttools.NewRegistryOf()
+	require.NoError(t, err)
+	return claudecode.NewHistoryTranslator(registry)
 }
