@@ -20,11 +20,196 @@ fileprivate nonisolated struct _GeneratedWithProtocGenSwiftVersion: SwiftProtobu
   typealias Version = _2
 }
 
-/// DiffCard is the card the tool show_diff shows.
+/// DiffLineKind is what a line of a DiffExcerpt is.
+public nonisolated enum Hubloo_V1_DiffLineKind: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+  case unspecified // = 0
+
+  /// An unchanged line around the changes.
+  case context // = 1
+
+  /// An added line.
+  case addition // = 2
+
+  /// A removed line.
+  case removal // = 3
+
+  /// Unchanged lines left out between two parts of the excerpt, which has no text.
+  case gap // = 4
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .context
+    case 2: self = .addition
+    case 3: self = .removal
+    case 4: self = .gap
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .context: return 1
+    case .addition: return 2
+    case .removal: return 3
+    case .gap: return 4
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Hubloo_V1_DiffLineKind] = [
+    .unspecified,
+    .context,
+    .addition,
+    .removal,
+    .gap,
+  ]
+
+}
+
+/// DiffFileStatus is how a file of a DiffExcerpt changed.
+public nonisolated enum Hubloo_V1_DiffFileStatus: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+  case unspecified // = 0
+
+  /// The file is changed.
+  case modified // = 1
+
+  /// The file is new, committed or staged.
+  case added // = 2
+
+  /// The file is deleted.
+  case deleted // = 3
+
+  /// The file is moved, and may be changed too.
+  case renamed // = 4
+
+  /// The file is new and unknown to git.
+  case untracked // = 5
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .modified
+    case 2: self = .added
+    case 3: self = .deleted
+    case 4: self = .renamed
+    case 5: self = .untracked
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .modified: return 1
+    case .added: return 2
+    case .deleted: return 3
+    case .renamed: return 4
+    case .untracked: return 5
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Hubloo_V1_DiffFileStatus] = [
+    .unspecified,
+    .modified,
+    .added,
+    .deleted,
+    .renamed,
+    .untracked,
+  ]
+
+}
+
+/// DiffCard is the card the tool show_diff shows: a guided review of the changes of the worksite,
+/// a few excerpts of its diff with a note under each. The lines come from git, never from the text
+/// of the agent.
 public nonisolated struct Hubloo_V1_DiffCard: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
+
+  /// The excerpts, in the order the agent chose.
+  public var excerpts: [Hubloo_V1_DiffExcerpt] = []
+
+  /// How many files of the worksite differ from the default branch of its origin, untracked files
+  /// included: the commits of its branch and what is not committed.
+  public var changedFiles: Int32 = 0
+
+  /// The lines added and removed across those files.
+  public var added: Int32 = 0
+
+  public var removed: Int32 = 0
+
+  /// Whether git listed the changed files only up to its cap: the worksite may hold more, and the
+  /// counts cover the files listed alone.
+  public var truncated: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// DiffExcerpt is one excerpt of a DiffCard: lines of the diff of one file.
+public nonisolated struct Hubloo_V1_DiffExcerpt: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The path of the file, relative to the worksite.
+  public var path: String = String()
+
+  /// How the file changed.
+  public var status: Hubloo_V1_DiffFileStatus = .unspecified
+
+  /// The lines added and removed in the whole file, not in the excerpt alone.
+  public var added: Int32 = 0
+
+  public var removed: Int32 = 0
+
+  /// The lines of the excerpt, in the order of the diff.
+  public var lines: [Hubloo_V1_DiffExcerptLine] = []
+
+  /// What the agent says of the excerpt, in plain text; empty for none.
+  public var note: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// DiffExcerptLine is one line of a DiffExcerpt.
+public nonisolated struct Hubloo_V1_DiffExcerptLine: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// What the line is.
+  public var kind: Hubloo_V1_DiffLineKind = .unspecified
+
+  /// The text of the line, without the sign of the diff; a line too long to show is cut.
+  public var text: String = String()
+
+  /// The number of the line in the file before the change, zero for an added line or a gap.
+  public var oldNumber: Int32 = 0
+
+  /// The number of the line in the file after the change, zero for a removed line or a gap.
+  public var newNumber: Int32 = 0
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -35,20 +220,159 @@ public nonisolated struct Hubloo_V1_DiffCard: Sendable {
 
 fileprivate nonisolated let _protobuf_package = "hubloo.v1"
 
+nonisolated extension Hubloo_V1_DiffLineKind: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0DIFF_LINE_KIND_UNSPECIFIED\0\u{1}DIFF_LINE_KIND_CONTEXT\0\u{1}DIFF_LINE_KIND_ADDITION\0\u{1}DIFF_LINE_KIND_REMOVAL\0\u{1}DIFF_LINE_KIND_GAP\0")
+}
+
+nonisolated extension Hubloo_V1_DiffFileStatus: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0DIFF_FILE_STATUS_UNSPECIFIED\0\u{1}DIFF_FILE_STATUS_MODIFIED\0\u{1}DIFF_FILE_STATUS_ADDED\0\u{1}DIFF_FILE_STATUS_DELETED\0\u{1}DIFF_FILE_STATUS_RENAMED\0\u{1}DIFF_FILE_STATUS_UNTRACKED\0")
+}
+
 nonisolated extension Hubloo_V1_DiffCard: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".DiffCard"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}excerpts\0\u{3}changed_files\0\u{1}added\0\u{1}removed\0\u{1}truncated\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
-    // Load everything into unknown fields
-    while try decoder.nextFieldNumber() != nil {}
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedMessageField(value: &self.excerpts) }()
+      case 2: try { try decoder.decodeSingularInt32Field(value: &self.changedFiles) }()
+      case 3: try { try decoder.decodeSingularInt32Field(value: &self.added) }()
+      case 4: try { try decoder.decodeSingularInt32Field(value: &self.removed) }()
+      case 5: try { try decoder.decodeSingularBoolField(value: &self.truncated) }()
+      default: break
+      }
+    }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.excerpts.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.excerpts, fieldNumber: 1)
+    }
+    if self.changedFiles != 0 {
+      try visitor.visitSingularInt32Field(value: self.changedFiles, fieldNumber: 2)
+    }
+    if self.added != 0 {
+      try visitor.visitSingularInt32Field(value: self.added, fieldNumber: 3)
+    }
+    if self.removed != 0 {
+      try visitor.visitSingularInt32Field(value: self.removed, fieldNumber: 4)
+    }
+    if self.truncated != false {
+      try visitor.visitSingularBoolField(value: self.truncated, fieldNumber: 5)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Hubloo_V1_DiffCard, rhs: Hubloo_V1_DiffCard) -> Bool {
+    if lhs.excerpts != rhs.excerpts {return false}
+    if lhs.changedFiles != rhs.changedFiles {return false}
+    if lhs.added != rhs.added {return false}
+    if lhs.removed != rhs.removed {return false}
+    if lhs.truncated != rhs.truncated {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_DiffExcerpt: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".DiffExcerpt"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}path\0\u{1}status\0\u{1}added\0\u{1}removed\0\u{1}lines\0\u{1}note\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.path) }()
+      case 2: try { try decoder.decodeSingularEnumField(value: &self.status) }()
+      case 3: try { try decoder.decodeSingularInt32Field(value: &self.added) }()
+      case 4: try { try decoder.decodeSingularInt32Field(value: &self.removed) }()
+      case 5: try { try decoder.decodeRepeatedMessageField(value: &self.lines) }()
+      case 6: try { try decoder.decodeSingularStringField(value: &self.note) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.path.isEmpty {
+      try visitor.visitSingularStringField(value: self.path, fieldNumber: 1)
+    }
+    if self.status != .unspecified {
+      try visitor.visitSingularEnumField(value: self.status, fieldNumber: 2)
+    }
+    if self.added != 0 {
+      try visitor.visitSingularInt32Field(value: self.added, fieldNumber: 3)
+    }
+    if self.removed != 0 {
+      try visitor.visitSingularInt32Field(value: self.removed, fieldNumber: 4)
+    }
+    if !self.lines.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.lines, fieldNumber: 5)
+    }
+    if !self.note.isEmpty {
+      try visitor.visitSingularStringField(value: self.note, fieldNumber: 6)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_DiffExcerpt, rhs: Hubloo_V1_DiffExcerpt) -> Bool {
+    if lhs.path != rhs.path {return false}
+    if lhs.status != rhs.status {return false}
+    if lhs.added != rhs.added {return false}
+    if lhs.removed != rhs.removed {return false}
+    if lhs.lines != rhs.lines {return false}
+    if lhs.note != rhs.note {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_DiffExcerptLine: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".DiffExcerptLine"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}kind\0\u{1}text\0\u{3}old_number\0\u{3}new_number\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularEnumField(value: &self.kind) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.text) }()
+      case 3: try { try decoder.decodeSingularInt32Field(value: &self.oldNumber) }()
+      case 4: try { try decoder.decodeSingularInt32Field(value: &self.newNumber) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.kind != .unspecified {
+      try visitor.visitSingularEnumField(value: self.kind, fieldNumber: 1)
+    }
+    if !self.text.isEmpty {
+      try visitor.visitSingularStringField(value: self.text, fieldNumber: 2)
+    }
+    if self.oldNumber != 0 {
+      try visitor.visitSingularInt32Field(value: self.oldNumber, fieldNumber: 3)
+    }
+    if self.newNumber != 0 {
+      try visitor.visitSingularInt32Field(value: self.newNumber, fieldNumber: 4)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_DiffExcerptLine, rhs: Hubloo_V1_DiffExcerptLine) -> Bool {
+    if lhs.kind != rhs.kind {return false}
+    if lhs.text != rhs.text {return false}
+    if lhs.oldNumber != rhs.oldNumber {return false}
+    if lhs.newNumber != rhs.newNumber {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

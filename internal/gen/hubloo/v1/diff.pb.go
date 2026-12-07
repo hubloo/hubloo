@@ -21,9 +21,146 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// DiffCard is the card the tool show_diff shows.
+// DiffLineKind is what a line of a DiffExcerpt is.
+type DiffLineKind int32
+
+const (
+	DiffLineKind_DIFF_LINE_KIND_UNSPECIFIED DiffLineKind = 0
+	// An unchanged line around the changes.
+	DiffLineKind_DIFF_LINE_KIND_CONTEXT DiffLineKind = 1
+	// An added line.
+	DiffLineKind_DIFF_LINE_KIND_ADDITION DiffLineKind = 2
+	// A removed line.
+	DiffLineKind_DIFF_LINE_KIND_REMOVAL DiffLineKind = 3
+	// Unchanged lines left out between two parts of the excerpt, which has no text.
+	DiffLineKind_DIFF_LINE_KIND_GAP DiffLineKind = 4
+)
+
+// Enum value maps for DiffLineKind.
+var (
+	DiffLineKind_name = map[int32]string{
+		0: "DIFF_LINE_KIND_UNSPECIFIED",
+		1: "DIFF_LINE_KIND_CONTEXT",
+		2: "DIFF_LINE_KIND_ADDITION",
+		3: "DIFF_LINE_KIND_REMOVAL",
+		4: "DIFF_LINE_KIND_GAP",
+	}
+	DiffLineKind_value = map[string]int32{
+		"DIFF_LINE_KIND_UNSPECIFIED": 0,
+		"DIFF_LINE_KIND_CONTEXT":     1,
+		"DIFF_LINE_KIND_ADDITION":    2,
+		"DIFF_LINE_KIND_REMOVAL":     3,
+		"DIFF_LINE_KIND_GAP":         4,
+	}
+)
+
+func (x DiffLineKind) Enum() *DiffLineKind {
+	p := new(DiffLineKind)
+	*p = x
+	return p
+}
+
+func (x DiffLineKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (DiffLineKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_hubloo_v1_cards_diff_proto_enumTypes[0].Descriptor()
+}
+
+func (DiffLineKind) Type() protoreflect.EnumType {
+	return &file_hubloo_v1_cards_diff_proto_enumTypes[0]
+}
+
+func (x DiffLineKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use DiffLineKind.Descriptor instead.
+func (DiffLineKind) EnumDescriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_diff_proto_rawDescGZIP(), []int{0}
+}
+
+// DiffFileStatus is how a file of a DiffExcerpt changed.
+type DiffFileStatus int32
+
+const (
+	DiffFileStatus_DIFF_FILE_STATUS_UNSPECIFIED DiffFileStatus = 0
+	// The file is changed.
+	DiffFileStatus_DIFF_FILE_STATUS_MODIFIED DiffFileStatus = 1
+	// The file is new, committed or staged.
+	DiffFileStatus_DIFF_FILE_STATUS_ADDED DiffFileStatus = 2
+	// The file is deleted.
+	DiffFileStatus_DIFF_FILE_STATUS_DELETED DiffFileStatus = 3
+	// The file is moved, and may be changed too.
+	DiffFileStatus_DIFF_FILE_STATUS_RENAMED DiffFileStatus = 4
+	// The file is new and unknown to git.
+	DiffFileStatus_DIFF_FILE_STATUS_UNTRACKED DiffFileStatus = 5
+)
+
+// Enum value maps for DiffFileStatus.
+var (
+	DiffFileStatus_name = map[int32]string{
+		0: "DIFF_FILE_STATUS_UNSPECIFIED",
+		1: "DIFF_FILE_STATUS_MODIFIED",
+		2: "DIFF_FILE_STATUS_ADDED",
+		3: "DIFF_FILE_STATUS_DELETED",
+		4: "DIFF_FILE_STATUS_RENAMED",
+		5: "DIFF_FILE_STATUS_UNTRACKED",
+	}
+	DiffFileStatus_value = map[string]int32{
+		"DIFF_FILE_STATUS_UNSPECIFIED": 0,
+		"DIFF_FILE_STATUS_MODIFIED":    1,
+		"DIFF_FILE_STATUS_ADDED":       2,
+		"DIFF_FILE_STATUS_DELETED":     3,
+		"DIFF_FILE_STATUS_RENAMED":     4,
+		"DIFF_FILE_STATUS_UNTRACKED":   5,
+	}
+)
+
+func (x DiffFileStatus) Enum() *DiffFileStatus {
+	p := new(DiffFileStatus)
+	*p = x
+	return p
+}
+
+func (x DiffFileStatus) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (DiffFileStatus) Descriptor() protoreflect.EnumDescriptor {
+	return file_hubloo_v1_cards_diff_proto_enumTypes[1].Descriptor()
+}
+
+func (DiffFileStatus) Type() protoreflect.EnumType {
+	return &file_hubloo_v1_cards_diff_proto_enumTypes[1]
+}
+
+func (x DiffFileStatus) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use DiffFileStatus.Descriptor instead.
+func (DiffFileStatus) EnumDescriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_diff_proto_rawDescGZIP(), []int{1}
+}
+
+// DiffCard is the card the tool show_diff shows: a guided review of the changes of the worksite,
+// a few excerpts of its diff with a note under each. The lines come from git, never from the text
+// of the agent.
 type DiffCard struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The excerpts, in the order the agent chose.
+	Excerpts []*DiffExcerpt `protobuf:"bytes,1,rep,name=excerpts,proto3" json:"excerpts,omitempty"`
+	// How many files of the worksite differ from the default branch of its origin, untracked files
+	// included: the commits of its branch and what is not committed.
+	ChangedFiles int32 `protobuf:"varint,2,opt,name=changed_files,json=changedFiles,proto3" json:"changed_files,omitempty"`
+	// The lines added and removed across those files.
+	Added   int32 `protobuf:"varint,3,opt,name=added,proto3" json:"added,omitempty"`
+	Removed int32 `protobuf:"varint,4,opt,name=removed,proto3" json:"removed,omitempty"`
+	// Whether git listed the changed files only up to its cap: the worksite may hold more, and the
+	// counts cover the files listed alone.
+	Truncated     bool `protobuf:"varint,5,opt,name=truncated,proto3" json:"truncated,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -58,13 +195,242 @@ func (*DiffCard) Descriptor() ([]byte, []int) {
 	return file_hubloo_v1_cards_diff_proto_rawDescGZIP(), []int{0}
 }
 
+func (x *DiffCard) GetExcerpts() []*DiffExcerpt {
+	if x != nil {
+		return x.Excerpts
+	}
+	return nil
+}
+
+func (x *DiffCard) GetChangedFiles() int32 {
+	if x != nil {
+		return x.ChangedFiles
+	}
+	return 0
+}
+
+func (x *DiffCard) GetAdded() int32 {
+	if x != nil {
+		return x.Added
+	}
+	return 0
+}
+
+func (x *DiffCard) GetRemoved() int32 {
+	if x != nil {
+		return x.Removed
+	}
+	return 0
+}
+
+func (x *DiffCard) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
+}
+
+// DiffExcerpt is one excerpt of a DiffCard: lines of the diff of one file.
+type DiffExcerpt struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The path of the file, relative to the worksite.
+	Path string `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	// How the file changed.
+	Status DiffFileStatus `protobuf:"varint,2,opt,name=status,proto3,enum=hubloo.v1.DiffFileStatus" json:"status,omitempty"`
+	// The lines added and removed in the whole file, not in the excerpt alone.
+	Added   int32 `protobuf:"varint,3,opt,name=added,proto3" json:"added,omitempty"`
+	Removed int32 `protobuf:"varint,4,opt,name=removed,proto3" json:"removed,omitempty"`
+	// The lines of the excerpt, in the order of the diff.
+	Lines []*DiffExcerptLine `protobuf:"bytes,5,rep,name=lines,proto3" json:"lines,omitempty"`
+	// What the agent says of the excerpt, in plain text; empty for none.
+	Note          string `protobuf:"bytes,6,opt,name=note,proto3" json:"note,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DiffExcerpt) Reset() {
+	*x = DiffExcerpt{}
+	mi := &file_hubloo_v1_cards_diff_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DiffExcerpt) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DiffExcerpt) ProtoMessage() {}
+
+func (x *DiffExcerpt) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_cards_diff_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DiffExcerpt.ProtoReflect.Descriptor instead.
+func (*DiffExcerpt) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_diff_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *DiffExcerpt) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *DiffExcerpt) GetStatus() DiffFileStatus {
+	if x != nil {
+		return x.Status
+	}
+	return DiffFileStatus_DIFF_FILE_STATUS_UNSPECIFIED
+}
+
+func (x *DiffExcerpt) GetAdded() int32 {
+	if x != nil {
+		return x.Added
+	}
+	return 0
+}
+
+func (x *DiffExcerpt) GetRemoved() int32 {
+	if x != nil {
+		return x.Removed
+	}
+	return 0
+}
+
+func (x *DiffExcerpt) GetLines() []*DiffExcerptLine {
+	if x != nil {
+		return x.Lines
+	}
+	return nil
+}
+
+func (x *DiffExcerpt) GetNote() string {
+	if x != nil {
+		return x.Note
+	}
+	return ""
+}
+
+// DiffExcerptLine is one line of a DiffExcerpt.
+type DiffExcerptLine struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// What the line is.
+	Kind DiffLineKind `protobuf:"varint,1,opt,name=kind,proto3,enum=hubloo.v1.DiffLineKind" json:"kind,omitempty"`
+	// The text of the line, without the sign of the diff; a line too long to show is cut.
+	Text string `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
+	// The number of the line in the file before the change, zero for an added line or a gap.
+	OldNumber int32 `protobuf:"varint,3,opt,name=old_number,json=oldNumber,proto3" json:"old_number,omitempty"`
+	// The number of the line in the file after the change, zero for a removed line or a gap.
+	NewNumber     int32 `protobuf:"varint,4,opt,name=new_number,json=newNumber,proto3" json:"new_number,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DiffExcerptLine) Reset() {
+	*x = DiffExcerptLine{}
+	mi := &file_hubloo_v1_cards_diff_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DiffExcerptLine) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DiffExcerptLine) ProtoMessage() {}
+
+func (x *DiffExcerptLine) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_cards_diff_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DiffExcerptLine.ProtoReflect.Descriptor instead.
+func (*DiffExcerptLine) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_diff_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *DiffExcerptLine) GetKind() DiffLineKind {
+	if x != nil {
+		return x.Kind
+	}
+	return DiffLineKind_DIFF_LINE_KIND_UNSPECIFIED
+}
+
+func (x *DiffExcerptLine) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *DiffExcerptLine) GetOldNumber() int32 {
+	if x != nil {
+		return x.OldNumber
+	}
+	return 0
+}
+
+func (x *DiffExcerptLine) GetNewNumber() int32 {
+	if x != nil {
+		return x.NewNumber
+	}
+	return 0
+}
+
 var File_hubloo_v1_cards_diff_proto protoreflect.FileDescriptor
 
 const file_hubloo_v1_cards_diff_proto_rawDesc = "" +
 	"\n" +
-	"\x1ahubloo/v1/cards/diff.proto\x12\thubloo.v1\"\n" +
+	"\x1ahubloo/v1/cards/diff.proto\x12\thubloo.v1\"\xb1\x01\n" +
+	"\bDiffCard\x122\n" +
+	"\bexcerpts\x18\x01 \x03(\v2\x16.hubloo.v1.DiffExcerptR\bexcerpts\x12#\n" +
+	"\rchanged_files\x18\x02 \x01(\x05R\fchangedFiles\x12\x14\n" +
+	"\x05added\x18\x03 \x01(\x05R\x05added\x12\x18\n" +
+	"\aremoved\x18\x04 \x01(\x05R\aremoved\x12\x1c\n" +
+	"\ttruncated\x18\x05 \x01(\bR\ttruncated\"\xca\x01\n" +
+	"\vDiffExcerpt\x12\x12\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\x121\n" +
+	"\x06status\x18\x02 \x01(\x0e2\x19.hubloo.v1.DiffFileStatusR\x06status\x12\x14\n" +
+	"\x05added\x18\x03 \x01(\x05R\x05added\x12\x18\n" +
+	"\aremoved\x18\x04 \x01(\x05R\aremoved\x120\n" +
+	"\x05lines\x18\x05 \x03(\v2\x1a.hubloo.v1.DiffExcerptLineR\x05lines\x12\x12\n" +
+	"\x04note\x18\x06 \x01(\tR\x04note\"\x90\x01\n" +
+	"\x0fDiffExcerptLine\x12+\n" +
+	"\x04kind\x18\x01 \x01(\x0e2\x17.hubloo.v1.DiffLineKindR\x04kind\x12\x12\n" +
+	"\x04text\x18\x02 \x01(\tR\x04text\x12\x1d\n" +
 	"\n" +
-	"\bDiffCardB\x99\x01\n" +
+	"old_number\x18\x03 \x01(\x05R\toldNumber\x12\x1d\n" +
+	"\n" +
+	"new_number\x18\x04 \x01(\x05R\tnewNumber*\x9b\x01\n" +
+	"\fDiffLineKind\x12\x1e\n" +
+	"\x1aDIFF_LINE_KIND_UNSPECIFIED\x10\x00\x12\x1a\n" +
+	"\x16DIFF_LINE_KIND_CONTEXT\x10\x01\x12\x1b\n" +
+	"\x17DIFF_LINE_KIND_ADDITION\x10\x02\x12\x1a\n" +
+	"\x16DIFF_LINE_KIND_REMOVAL\x10\x03\x12\x16\n" +
+	"\x12DIFF_LINE_KIND_GAP\x10\x04*\xc9\x01\n" +
+	"\x0eDiffFileStatus\x12 \n" +
+	"\x1cDIFF_FILE_STATUS_UNSPECIFIED\x10\x00\x12\x1d\n" +
+	"\x19DIFF_FILE_STATUS_MODIFIED\x10\x01\x12\x1a\n" +
+	"\x16DIFF_FILE_STATUS_ADDED\x10\x02\x12\x1c\n" +
+	"\x18DIFF_FILE_STATUS_DELETED\x10\x03\x12\x1c\n" +
+	"\x18DIFF_FILE_STATUS_RENAMED\x10\x04\x12\x1e\n" +
+	"\x1aDIFF_FILE_STATUS_UNTRACKED\x10\x05B\x99\x01\n" +
 	"\rcom.hubloo.v1B\tDiffProtoP\x01Z8github.com/hubloo/hubloo/internal/gen/hubloo/v1;hubloov1\xa2\x02\x03HXX\xaa\x02\tHubloo.V1\xca\x02\tHubloo\\V1\xe2\x02\x15Hubloo\\V1\\GPBMetadata\xea\x02\n" +
 	"Hubloo::V1b\x06proto3"
 
@@ -80,16 +446,25 @@ func file_hubloo_v1_cards_diff_proto_rawDescGZIP() []byte {
 	return file_hubloo_v1_cards_diff_proto_rawDescData
 }
 
-var file_hubloo_v1_cards_diff_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
+var file_hubloo_v1_cards_diff_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
+var file_hubloo_v1_cards_diff_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
 var file_hubloo_v1_cards_diff_proto_goTypes = []any{
-	(*DiffCard)(nil), // 0: hubloo.v1.DiffCard
+	(DiffLineKind)(0),       // 0: hubloo.v1.DiffLineKind
+	(DiffFileStatus)(0),     // 1: hubloo.v1.DiffFileStatus
+	(*DiffCard)(nil),        // 2: hubloo.v1.DiffCard
+	(*DiffExcerpt)(nil),     // 3: hubloo.v1.DiffExcerpt
+	(*DiffExcerptLine)(nil), // 4: hubloo.v1.DiffExcerptLine
 }
 var file_hubloo_v1_cards_diff_proto_depIdxs = []int32{
-	0, // [0:0] is the sub-list for method output_type
-	0, // [0:0] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	3, // 0: hubloo.v1.DiffCard.excerpts:type_name -> hubloo.v1.DiffExcerpt
+	1, // 1: hubloo.v1.DiffExcerpt.status:type_name -> hubloo.v1.DiffFileStatus
+	4, // 2: hubloo.v1.DiffExcerpt.lines:type_name -> hubloo.v1.DiffExcerptLine
+	0, // 3: hubloo.v1.DiffExcerptLine.kind:type_name -> hubloo.v1.DiffLineKind
+	4, // [4:4] is the sub-list for method output_type
+	4, // [4:4] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	4, // [4:4] is the sub-list for extension extendee
+	0, // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_hubloo_v1_cards_diff_proto_init() }
@@ -102,13 +477,14 @@ func file_hubloo_v1_cards_diff_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hubloo_v1_cards_diff_proto_rawDesc), len(file_hubloo_v1_cards_diff_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   1,
+			NumEnums:      2,
+			NumMessages:   3,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
 		GoTypes:           file_hubloo_v1_cards_diff_proto_goTypes,
 		DependencyIndexes: file_hubloo_v1_cards_diff_proto_depIdxs,
+		EnumInfos:         file_hubloo_v1_cards_diff_proto_enumTypes,
 		MessageInfos:      file_hubloo_v1_cards_diff_proto_msgTypes,
 	}.Build()
 	File_hubloo_v1_cards_diff_proto = out.File
