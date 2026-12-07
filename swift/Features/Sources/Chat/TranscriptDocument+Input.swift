@@ -2,7 +2,13 @@ import AppKit
 import DesignSystem
 
 extension TranscriptDocument: FocusKeeping {
-    override var acceptsFirstResponder: Bool { true }
+    /// The window gives the focus to the view a press lands on when that view accepts it, before
+    /// the view has the press: the conversation refuses, so a press that selects nothing leaves the
+    /// focus in the composer. It takes the focus itself once a press selects text (mouseDown).
+    override var acceptsFirstResponder: Bool { false }
+
+    /// Tab still reaches the conversation, whose keys then scroll it.
+    override var canBecomeKeyView: Bool { !isHiddenOrHasHiddenAncestor }
 
     /// The conversation keeps the focus as its window takes the keys again while it holds a
     /// selection, which ⌘C copies; the composer takes it back otherwise.
@@ -11,10 +17,12 @@ extension TranscriptDocument: FocusKeeping {
     /// A press out of the actions of a row selects text: a drag selects to where the pointer is,
     /// scrolling the conversation when it nears an edge, a double click a word, a triple click a
     /// whole text, a press with Shift extends the selection. The press is followed until it lifts,
-    /// as a text view does.
+    /// as a text view does. Once it lifts, the conversation holds the focus if the press left text
+    /// selected, which ⌘C copies, and gives it up otherwise, for the chat to hand it back to its
+    /// composer.
     override func mouseDown(with event: NSEvent) {
-        window?.makeFirstResponder(self)
         guard let selector else { return }
+        defer { focusFollowsSelection() }
         let start = convert(event.locationInWindow, from: nil)
         selector.beginSelection(
             at: start, clickCount: event.clickCount, extending: event.modifierFlags.contains(.shift))
@@ -34,6 +42,17 @@ extension TranscriptDocument: FocusKeeping {
             let point = convert(last.locationInWindow, from: nil)
             moved = moved || hypot(point.x - start.x, point.y - start.y) > Self.dragThreshold
             if moved { selector.extendSelection(to: point) }
+        }
+    }
+
+    /// Takes the focus while text is selected, and gives it up, to the window, once nothing is.
+    private func focusFollowsSelection() {
+        guard let window else { return }
+        let holds = window.firstResponder === self
+        if selector?.hasSelection == true {
+            if !holds { window.makeFirstResponder(self) }
+        } else if holds {
+            window.makeFirstResponder(nil)
         }
     }
 

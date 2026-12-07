@@ -240,6 +240,31 @@ final class TranscriptSelectionTests: XCTestCase {
         XCTAssertTrue(controller.selectedText.hasPrefix(try harness.texts(of: first).first ?? "-"))
     }
 
+    func testOnlyAPressThatSelectsTextTakesTheFocusFromTheComposer() throws {
+        let harness = ChatHarness(itemCount: 300)
+        harness.open()
+        harness.settleUntilLaidOut()
+        let window = try XCTUnwrap(harness.window)
+        let document = try XCTUnwrap(harness.document)
+        let editor = try XCTUnwrap(harness.composerEditor)
+        let controller = try XCTUnwrap(harness.controller)
+        XCTAssertFalse(document.acceptsFirstResponder, "the window gives it no focus as a press lands on it")
+        window.makeFirstResponder(editor)
+        let start = try harness.start(of: try XCTUnwrap(harness.messageInMiddle()))
+
+        harness.press(at: start, to: nil)
+        XCTAssertFalse(controller.hasSelection)
+        XCTAssertTrue(window.firstResponder === editor, "a click leaves the focus in the composer")
+
+        harness.press(at: start, to: CGPoint(x: start.x + 40, y: start.y + 120))
+        XCTAssertTrue(controller.hasSelection)
+        XCTAssertTrue(window.firstResponder === document, "the selection takes the focus, which ⌘C copies")
+
+        harness.press(at: start, to: nil)
+        XCTAssertFalse(controller.hasSelection)
+        XCTAssertFalse(window.firstResponder === document, "a click letting go of the selection gives it up")
+    }
+
     func testASecondaryClickOnASelectionOffersToCopyIt() throws {
         let harness = ChatHarness(itemCount: 60)
         harness.open()
