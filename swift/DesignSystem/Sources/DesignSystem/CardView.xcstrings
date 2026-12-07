@@ -1,7 +1,74 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-
+    "danger" : {
+      "comment" : "What VoiceOver says after a value of a view card drawn in red, as its color tells: the value is a failure or a risk.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "danger"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "danger"
+          }
+        }
+      }
+    },
+    "merged" : {
+      "comment" : "What VoiceOver says after a value of a view card drawn in the color of a merged pull request.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "merged"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "fusionné"
+          }
+        }
+      }
+    },
+    "success" : {
+      "comment" : "What VoiceOver says after a value of a view card drawn in green, as its color tells: the value went well.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "success"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "succès"
+          }
+        }
+      }
+    },
+    "warning" : {
+      "comment" : "What VoiceOver says after a value of a view card drawn in orange, as its color tells: the value needs attention.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "warning"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "avertissement"
+          }
+        }
+      }
+    }
   },
   "version" : "1.0"
 }
