@@ -266,6 +266,7 @@ reads the status.
 | `GET /v1/directories`                   | not readable by the account of the service                                         | `403 PERMISSION_DENIED`   |
 | `/v1/history/…`                         | a request not marked local                                                         | `403 PERMISSION_DENIED`   |
 | `GET /v1/sessions/{id}/assets/{id}`     | an asset of another person, or of no session                                       | `404 CARD_NOT_FOUND`      |
+| `GET /v1/sessions/{id}/assets/{id}`     | an asset of a deleted session, until the purge: served to its owner alone          | `200`                     |
 | `GET /v1/stream`                        | `Hubloo-Challenge` that does not decode to 32 bytes, or given twice                | `400 INVALID_ARGUMENT`    |
 | `POST /v1/sessions`                     | secrets both sealed and in clear, a seal that does not open                        | `400 INVALID_ARGUMENT`    |
 | `POST /v1/sessions`                     | secrets in clear on a request not marked local                                     | `400 INVALID_ARGUMENT`    |
