@@ -14,7 +14,8 @@
                 header: CardHeader(
                     symbol: .table, title: "Slowest routes",
                     trailing: ConversationLayouts.tableHeaderButtons(locale: .current)),
-                state: .shown, isOpen: false, footer: nil, width: width, locale: .current
+                state: .shown, isOpen: false, isSending: false, buttons: [], actions: [], width: width,
+                locale: .current
             ) { ConversationLayouts.tableBody(content, width: $0, locale: .current) }
         }
 

@@ -8,8 +8,9 @@ import Foundation
         /// The body of a table card, as a list of the Finder: the headers of its columns in grey
         /// over a rule, the column it is sorted by marked with a chevron, a click on a header
         /// sorting by it; then its rows apart by thin lines, a cell a line, cut when its column is
-        /// too narrow, numbers on the right in figures of one width. Its first rows show until a
-        /// grey line shows them all. Each column is as wide as its widest cell among every row, so
+        /// too narrow (a monospaced text in its middle, so the end of a path shows), numbers on the
+        /// right in figures of one width. Its first rows show until the fold of the card shows them
+        /// all. Each column is as wide as its widest cell among every row, so
         /// nothing moves as the reader sorts or unfolds it, the room left going to its last column
         /// of text. VoiceOver reads the column it is sorted by, then a sentence per row it shows,
         /// each cell named by its column.
@@ -104,15 +105,6 @@ import Foundation
                 : LocalizedStringResource("Sorted by \(title), ascending", table: "CardTable", bundle: #bundle)
             return resource.string(in: locale)
         }
-
-        /// The line of the fold: how many rows showing them all shows, or that it folds them back.
-        func foldTitle(count: Int, isExpanded: Bool) -> String {
-            let resource =
-                isExpanded
-                ? LocalizedStringResource("Show less", table: "CardTable", bundle: #bundle)
-                : LocalizedStringResource("Show all \(count) rows", table: "CardTable", bundle: #bundle)
-            return resource.string(in: locale)
-        }
     }
 
     /// TableLayout lays out the body of a table card: the widths of its columns, its header, its
@@ -173,28 +165,12 @@ import Foundation
                 result.items += cells(of: row, top: top + Self.padding, baseline: line.baseline)
                 top += line.height + Self.padding * 2
             }
-            if words.folds {
-                let fold = Self.fold(
-                    title: words.foldTitle(count: words.orderedRows.count, isExpanded: content.showsAllRows),
-                    isExpanded: content.showsAllRows, width: width)
-                result.append(fold.offset(down: top))
-                top += fold.height
-            }
-            result.height = top
+            let fold = CardBody.fold(
+                shown: TableCardContent.foldedRows, total: words.orderedRows.count, unit: .rows,
+                isOpen: content.showsAllRows, command: TableCardCommand.rows, width: width, locale: words.locale)
+            result.append(fold.offset(down: top))
+            result.height = top + fold.height
             return result
-        }
-
-        /// The grey line under the rows that shows them all or folds them back, a chevron before
-        /// its title.
-        private static func fold(title: String, isExpanded: Bool, width: CGFloat) -> RowLayout {
-            let footer = FoldFooterLayout(title: title, isExpanded: isExpanded)
-            let laid = footer.layout(at: .zero)
-            return RowLayout(
-                width: width, height: laid.frame.maxY, items: laid.items,
-                hits: [
-                    RowHit(
-                        laid.frame, action: .command(TableCardCommand.rows), label: title, isExpanded: isExpanded)
-                ])
         }
 
         /// Lays the headers of the columns into result, each a button that sorts by its column,
@@ -230,14 +206,14 @@ import Foundation
         }
 
         /// The cells of a row whose text starts at top, on one baseline: text from the left of its
-        /// column, numbers ending at its right.
+        /// column, cut at its end or, monospaced, in its middle; numbers ending at its right.
         private func cells(of row: [TableCardContent.Cell], top: CGFloat, baseline: CGFloat) -> [DrawItem] {
             row.enumerated().compactMap { index, cell in
                 guard let text = words.text(of: cell) else { return nil }
                 let column = content.columns[index]
                 let block = TextBlock(
                     Self.cell(text, cell, column), width: max(widths[index], 1), maximumLines: 1,
-                    lineBreak: .byTruncatingTail)
+                    lineBreak: column.mono && !column.isNumeric ? .byTruncatingMiddle : .byTruncatingTail)
                 let left = column.isNumeric ? lefts[index] + widths[index] - block.size.width : lefts[index]
                 return .text(block, origin: CGPoint(x: left, y: top + baseline - block.firstBaseline), clip: nil)
             }

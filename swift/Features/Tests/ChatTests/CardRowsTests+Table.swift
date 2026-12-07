@@ -88,6 +88,12 @@ extension CardRowsTests {
         #expect(CardRows.tableContent(bare.table, state: CardRowState()) == nil, "no column")
         let beyond = Self.table(Self.routes, sort: Self.sorted(9, descending: false))
         #expect(CardRows.tableContent(beyond.table, state: CardRowState())?.sort == nil, "a column it does not have")
+        var stale = CardRowState()
+        stale.element[CardRows.TableState.column] = "7"
+        let replaced = Self.table(Self.routes, sort: Self.sorted(1, descending: true))
+        #expect(
+            CardRows.tableContent(replaced.table, state: stale)?.sort == .init(column: 1, descending: true),
+            "the reader's sort by a column the card no longer has gives way to the card's")
     }
 
     @Test func aTableCardDrawsItsRowsAndItsCopies() throws {
@@ -136,8 +142,9 @@ extension CardRowsTests {
         let before = state
         let beyond = await perform(TableCardCommand.sort(3))
         let unknown = await perform("card/table/other")
-        #expect(!beyond && !unknown)
-        #expect(state == before, "a column the table does not have, a command it does not know")
+        let key = await perform(CardKey.digit(1))
+        #expect(!beyond && !unknown && !key)
+        #expect(state == before, "a column the table does not have, a command or a key it does not take")
     }
 
     @Test func theLineUnderTheRowsShowsThemAllAndFoldsThemBack() async throws {
