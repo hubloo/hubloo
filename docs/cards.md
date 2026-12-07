@@ -217,9 +217,9 @@ What each element must know:
 - **timeline** and **approval** are the references: copy their structure file for file. A timeline
   draws the links of its events through the safe-link check. An approval takes a `verb` the app
   labels, and `destructive` makes its button red; `action` is text and never a button.
-- **image**: one image or a gallery of up to 12; a click shows them in Quick Look
-  (`context.quickLook(ids, selected:)`). SVG is sniffed strictly (Assets, reads and limits) and
-  rendered without scripts.
+- **image**: one image or a gallery of up to 12, 50 MB together; a click shows them in Quick Look
+  (`context.quickLook(ids, selected:)`). It takes the images `RowImages` decodes, PNG, JPEG, GIF,
+  WebP and HEIC, and refuses an SVG, which the agent renders to a PNG first.
 - **metrics**: 2 to 6 tiles. The tone of a delta comes from `better: higher` or `lower`, and a delta
   always carries an arrow and a sign.
 - **open**: chips that open a file, a URL or an app on the Mac (NSWorkspace). Paths are relative to
