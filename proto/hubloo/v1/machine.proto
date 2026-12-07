@@ -25,6 +25,14 @@ service MachineService {
   rpc ListTools(ListToolsRequest) returns (ListToolsResponse) {
     option (google.api.http) = {get: "/v1/machine/tools"};
   }
+  // JoinTool joins the asking user to the server of a tool that is per user, such as remember,
+  // with the pairing code its server printed. The code is sealed like the secrets of the settings.
+  rpc JoinTool(JoinToolRequest) returns (JoinToolResponse) {
+    option (google.api.http) = {
+      post: "/v1/machine/tools/{name}/join"
+      body: "*"
+    };
+  }
 }
 
 // Machine is the identity of the service of a machine and what it can do.
@@ -101,8 +109,20 @@ message Tool {
   string version = 3;
   // The stable code of why the service cannot use it now: TOOL_UNREACHABLE (it does not answer),
   // TOOL_INCOMPATIBLE (it speaks no version of its API the service speaks), TOOL_OUTDATED (too old
-  // for what the service needs), or a later one; empty when the service uses it.
+  // for what the service needs), TOOL_NOT_JOINED (a tool that is per user the asking user has not
+  // joined on this machine, which JoinTool does), or a later one; empty when the service uses it.
   string problem = 4;
+  // Where the tool keeps the work of the asking user, for a tool that is per user, such as
+  // remember: the address of its server and the name it knows the user by. Unset otherwise.
+  ToolAccount account = 5;
+}
+
+// ToolAccount is where a tool that is per user keeps the work of one user.
+message ToolAccount {
+  // The address of the server, such as https://host:7444.
+  string server = 1;
+  // The name the server knows the user by.
+  string name = 2;
 }
 
 // ListToolsRequest asks for the tools of the machine.
@@ -112,4 +132,21 @@ message ListToolsRequest {}
 // installed is not listed.
 message ListToolsResponse {
   repeated Tool tools = 1;
+}
+
+// JoinToolRequest joins the asking user to the server of a tool that is per user.
+message JoinToolRequest {
+  // The stable name of the tool: remember.
+  string name = 1;
+  // The HPKE seal of the code for the sealing key of the service (docs/remote.md), with the info
+  // "hubloo-tool-code-v1". Write-only. A request that carries it carries no code in clear.
+  bytes sealed_code = 2;
+  // The code in clear, accepted on the socket alone, for a service without keys. Write-only.
+  string code = 3;
+}
+
+// JoinToolResponse carries the tool once the asking user joined it.
+message JoinToolResponse {
+  // The tool as the asking user now sees it.
+  Tool tool = 1;
 }
