@@ -36,7 +36,11 @@ import Testing
             CardRows.displayState(entry, summary: summary, locale: Self.english)
         }
 
-        #expect(state(Self.entry(.waiting), "") == .waiting)
+        #expect(state(Self.entry(.waiting), "") == .waiting(decline: .refuse(locale: Self.english)))
+        let cancel = CardDecline.cancel(locale: Self.english)
+        #expect(
+            CardRows.displayState(Self.entry(.waiting), locale: Self.english, decline: cancel)
+                == .waiting(decline: cancel))
         #expect(state(Self.entry(.shown), "") == .shown)
         #expect(state(Self.entry(.unspecified), "") == .shown)
         let typed = Hubloo_V1_CardAnswer.with { $0.text = "ship it" }
@@ -66,21 +70,15 @@ import Testing
         #expect(before.contains("12:30") && before.contains("Dec") && before.contains("7"), "before: the day too")
     }
 
-    @Test func theFooterHoldsTheDeclineThenTheButtonsOfTheAgent() {
-        let bare = Self.entry(.waiting)
-        #expect(CardRows.actionsFooter(bare) == nil, "a card without a button has no footer")
-        let cancel = CardDecline.cancel(locale: Self.english)
-        #expect(CardRows.actionsFooter(bare, decline: cancel) == CardFooter(decline: cancel, buttons: []))
+    @Test func theActionsAreTheButtonsOfTheAgent() {
+        #expect(CardRows.actionButtons(Self.entry(.waiting)).isEmpty, "a card without a button has no action")
 
         let migration = CardEntry(id: "itm_2", sessionID: "ses_1", card: CardRowsTests.migration)
         #expect(
-            CardRows.actionsFooter(migration)
-                == CardFooter(
-                    decline: nil,
-                    buttons: [
-                        CardFooterButton(title: "Pause", command: CardCommand.act("pause"), style: .secondary),
-                        CardFooterButton(title: "Drop the table", command: CardCommand.act("drop"), style: .danger),
-                    ]))
+            CardRows.actionButtons(migration) == [
+                CardFooterButton(title: "Pause", command: CardCommand.act("pause"), style: .secondary),
+                CardFooterButton(title: "Drop the table", command: CardCommand.act("drop"), style: .danger),
+            ])
     }
 
     @Test func aButtonTakesTheEmphasisTheAgentAskedFor() {
