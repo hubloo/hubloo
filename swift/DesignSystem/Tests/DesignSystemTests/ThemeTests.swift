@@ -147,17 +147,17 @@ private struct Ground {
         #expect(hoveredOnBackground >= 1.05, "segmentSelected on the background, \(mode)")
     }
 
-    /// The faint accent fill drawn by AppKit is the theme's fill of a group shown, in each
+    /// The grey group of a card, drawn by AppKit, is the theme's secondary surface, in each
     /// appearance.
     @Test(arguments: [false, true])
-    func groupShownFillResolvesPerAppearance(dark: Bool) throws {
+    func aDrawnColorResolvesPerAppearance(dark: Bool) throws {
         let appearance = try #require(NSAppearance(named: dark ? .darkAqua : .aqua))
         var resolved: CGColor?
-        appearance.performAsCurrentDrawingAppearance { resolved = NativeColor.groupShownFill.nsColor.cgColor }
+        appearance.performAsCurrentDrawingAppearance { resolved = NativeColor.surfaceSecondary.nsColor.cgColor }
         let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
         let components = try #require(
             resolved?.converted(to: space, intent: .defaultIntent, options: nil)?.components)
-        let swatch = Palette.standard.groupShownFill
+        let swatch = Palette.standard.surfaceSecondary
         let want = dark ? swatch.dark : swatch.light
         #expect(components.count == 4)
         for (got, expected) in zip(components, [want.red, want.green, want.blue, want.opacity]) {

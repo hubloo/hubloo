@@ -509,8 +509,9 @@ conversation do (`RowSnapshot`), in the color scheme of its environment.
   the card of a file, never a surface nested in it; its header, a line of tools (a symbol in the
   column of their icons, the title and a grey tag in the column of their labels, up to three icon
   buttons); the body the element lays out under the title; and its push buttons at its end, small
-  rounded rectangles as a sheet of the Mac draws them, the decline on the left of the others. A card
-  waiting on the user takes its symbol in the accent, never a fill, an outline nor a word; one
+  rounded rectangles as a sheet of the Mac draws them, the decline on the left of the others. Its
+  symbol is grey as the icons of the tools in every state, never the accent: a card waiting on the
+  user is told by its buttons alone, never a color, a fill, an outline nor a word; one
   answered, declined, cancelled or lost folds into one grey line of tools, out of any group: the
   title, the answer, its state an icon after them (`success`, `danger`, grey), and the time, which
   the reader opens. An element lays out its body alone, from the pieces of `CardBody` (labels and
