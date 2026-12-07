@@ -15,6 +15,9 @@
         public var hoverItems: [DrawItem]
         /// Where a click does something.
         public var hits: [RowHit]
+        /// The buttons the row draws that cannot act where they stand, as a disabled button of a
+        /// card: no click reaches them, and VoiceOver reads them among the others, dimmed.
+        public var disabledButtons: [RowDisabledButton]
         /// Where a view of its own stands in the row, drawn by SwiftUI: an open detail.
         public var slots: [RowSlot]
         /// The zoom the row was laid out at, which its drawing reads too: the radii and the symbols
@@ -27,13 +30,15 @@
         /// RowLayout is a row at the zoom of the code laying it out.
         public init(
             width: CGFloat, height: CGFloat, items: [DrawItem] = [], hoverItems: [DrawItem] = [], hits: [RowHit] = [],
-            slots: [RowSlot] = [], zoom: Zoom = .current, accessibilityLabel: String? = nil
+            disabledButtons: [RowDisabledButton] = [], slots: [RowSlot] = [], zoom: Zoom = .current,
+            accessibilityLabel: String? = nil
         ) {
             self.width = width
             self.height = height
             self.items = items
             self.hoverItems = hoverItems
             self.hits = hits
+            self.disabledButtons = disabledButtons
             self.slots = slots
             self.zoom = zoom
             self.accessibilityLabel = accessibilityLabel
@@ -72,6 +77,7 @@
                 width: width, height: height, items: items.map { $0.offset(right: right, down: down) },
                 hoverItems: hoverItems.map { $0.offset(right: right, down: down) },
                 hits: hits.map { $0.offset(right: right, down: down) },
+                disabledButtons: disabledButtons.map { $0.offset(right: right, down: down) },
                 slots: slots.map { RowSlot(key: $0.key, frame: $0.frame.offsetBy(dx: right, dy: down)) }, zoom: zoom,
                 accessibilityLabel: accessibilityLabel)
         }
@@ -85,6 +91,7 @@
             items += other.items
             hoverItems += other.hoverItems
             hits += other.hits
+            disabledButtons += other.disabledButtons
             slots += other.slots
         }
     }
@@ -249,6 +256,23 @@
             var hit = self
             hit.frame = frame.offsetBy(dx: right, dy: down)
             return hit
+        }
+    }
+
+    /// RowDisabledButton is a button a row draws that cannot act where it stands: where it is and
+    /// what VoiceOver reads of it.
+    public struct RowDisabledButton: Sendable, Equatable {
+        public var frame: CGRect
+        /// What VoiceOver reads of it.
+        public var label: String
+
+        public init(_ frame: CGRect, label: String) {
+            self.frame = frame
+            self.label = label
+        }
+
+        func offset(right: CGFloat, down: CGFloat) -> RowDisabledButton {
+            RowDisabledButton(frame.offsetBy(dx: right, dy: down), label: label)
         }
     }
 

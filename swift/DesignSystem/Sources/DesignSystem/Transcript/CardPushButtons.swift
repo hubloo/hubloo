@@ -3,7 +3,8 @@
 
     /// CardPushButtons draws the push buttons of a card as a sheet of the Mac draws its own: small
     /// rounded rectangles, each label on one line, filled as the style of its button says; a
-    /// disabled one grey with a grey label, whatever its style, and no click. The footer of the
+    /// disabled one grey with a grey label, whatever its style, and no click, which VoiceOver
+    /// reads dimmed. The footer of the
     /// chrome and a row of buttons in a body share them, so a card has one look of button.
     enum CardPushButtons {
         /// The room between two buttons, side by side or one row under the other.
@@ -88,7 +89,8 @@
             label.size.width + padding * 2
         }
 
-        /// Draws a button with its label in frame, and gives it its click while it is enabled.
+        /// Draws a button with its label in frame, and gives it its click while it is enabled; a
+        /// disabled one VoiceOver reads dimmed.
         private static func draw(
             _ button: CardFooterButton, label: TextBlock, in frame: CGRect, isEnabled: Bool,
             into layout: inout RowLayout
@@ -96,7 +98,10 @@
             layout.items.append(.fill(frame, radius: Radius.tight, color: isEnabled ? fill(button.style) : .fill))
             let origin = CGPoint(x: frame.minX + padding, y: frame.midY - label.size.height / 2)
             layout.items.append(.text(label, origin: origin, clip: nil))
-            guard isEnabled else { return }
+            guard isEnabled else {
+                layout.disabledButtons.append(RowDisabledButton(frame, label: button.title))
+                return
+            }
             layout.hits.append(RowHit(frame, action: .command(button.command), label: button.title))
         }
 

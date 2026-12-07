@@ -30,7 +30,7 @@ public struct CardHeaderButton: Sendable, Hashable {
     public var label: String
     /// Whether a click runs it. A button that cannot act where the card stands, as the arrow to the
     /// step before on the first step, keeps its place, its icon fainter than the grey of the others,
-    /// and takes no click, no tooltip and no place among the buttons VoiceOver offers, as a disabled
+    /// and takes no click and no tooltip; VoiceOver reads it in its place, dimmed, as a disabled
     /// push button of the footer (`CardFooterButton.isEnabled`).
     public var isEnabled: Bool
 
@@ -119,7 +119,7 @@ public struct CardFooterButton: Sendable, Hashable {
     public var style: CardButtonStyle
     /// Whether a click runs it. A button that cannot run yet, as "Send" before anything is chosen,
     /// is drawn as a disabled push button of the Mac, grey with a grey label whatever its style,
-    /// and takes no click.
+    /// and takes no click; VoiceOver reads it in its place, dimmed.
     public var isEnabled: Bool
 
     public init(title: String, command: String, style: CardButtonStyle, isEnabled: Bool = true) {

@@ -18,16 +18,43 @@
 
         /// The actions of the row and the links of its texts, each an element of its own, then the
         /// views it holds in its slots, as the open detail of a tool or the hosted body of a card,
-        /// which VoiceOver reaches as it would anywhere else.
+        /// which VoiceOver reaches as it would anywhere else. A button that cannot act is among the
+        /// actions where it stands, dimmed, and a press on it does nothing.
         public override func accessibilityChildren() -> [Any]? {
             let origin = contentOrigin
-            let buttons: [Any] = rowLayout.hits.indices.map { index in
-                let hit = rowLayout.hits[index]
-                return RowAccessibilityButton(
-                    canvas: self, index: index, label: hit.label, isExpanded: hit.isExpanded,
-                    frame: hit.frame.offsetBy(dx: origin.x, dy: origin.y))
+            return buttons(from: origin) + links(from: origin) + NSAccessibility.unignoredChildren(from: hostedViews)
+        }
+
+        /// The actions of the row in their order, each button that cannot act put before the first
+        /// action it reads before: above it, or on its line and further left.
+        private func buttons(from origin: CGPoint) -> [Any] {
+            let hits = rowLayout.hits
+            var disabled = rowLayout.disabledButtons[...]
+            var buttons: [Any] = []
+            func dimmed(_ button: RowDisabledButton) -> RowAccessibilityButton {
+                RowAccessibilityButton(
+                    canvas: self, index: nil, label: button.label, isExpanded: nil,
+                    frame: button.frame.offsetBy(dx: origin.x, dy: origin.y))
             }
-            return buttons + links(from: origin) + NSAccessibility.unignoredChildren(from: hostedViews)
+            for index in hits.indices {
+                while let next = disabled.first, Self.readsBefore(next.frame, hits[index].frame) {
+                    buttons.append(dimmed(next))
+                    disabled.removeFirst()
+                }
+                let hit = hits[index]
+                buttons.append(
+                    RowAccessibilityButton(
+                        canvas: self, index: index, label: hit.label, isExpanded: hit.isExpanded,
+                        frame: hit.frame.offsetBy(dx: origin.x, dy: origin.y)))
+            }
+            return buttons + disabled.map(dimmed)
+        }
+
+        /// Whether a reader reaches frame before other: above it, or beside it and further left.
+        private static func readsBefore(_ frame: CGRect, _ other: CGRect) -> Bool {
+            if frame.maxY <= other.minY { return true }
+            if other.maxY <= frame.minY { return false }
+            return frame.minX < other.minX
         }
 
         private func links(from origin: CGPoint) -> [Any] {
@@ -48,18 +75,20 @@
         }
     }
 
-    /// RowAccessibilityButton is an action of a row offered to VoiceOver.
+    /// RowAccessibilityButton is an action of a row offered to VoiceOver: the hit at index of the
+    /// row, or a button that cannot act, without an index, which VoiceOver reads dimmed.
     @MainActor
     final class RowAccessibilityButton: NSAccessibilityElement {
         private weak var canvas: RowCanvas?
-        private let index: Int
+        private let index: Int?
 
-        init(canvas: RowCanvas, index: Int, label: String, isExpanded: Bool?, frame: CGRect) {
+        init(canvas: RowCanvas, index: Int?, label: String, isExpanded: Bool?, frame: CGRect) {
             self.canvas = canvas
             self.index = index
             super.init()
             setAccessibilityRole(.button)
             setAccessibilityLabel(label)
+            setAccessibilityEnabled(index != nil)
             if let isExpanded {
                 setAccessibilityValue(AccessibilityText.expanded(isExpanded))
                 setAccessibilityExpanded(isExpanded)
@@ -75,7 +104,7 @@
         }
 
         private func press() -> Bool {
-            guard let canvas, canvas.rowLayout.hits.indices.contains(index) else { return false }
+            guard let canvas, let index, canvas.rowLayout.hits.indices.contains(index) else { return false }
             canvas.perform(canvas.rowLayout.hits[index].action)
             return true
         }

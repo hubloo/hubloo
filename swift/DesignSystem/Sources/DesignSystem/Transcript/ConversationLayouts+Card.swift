@@ -229,7 +229,8 @@
         private static let disabledIcon: NativeColor = .strongFill
 
         /// The icon buttons, in their order, the last ending at right; where the first starts. A
-        /// button that cannot act is drawn faint in its place and takes no click.
+        /// button that cannot act is drawn faint in its place and takes no click, and VoiceOver
+        /// reads it dimmed.
         private func buttonsLayout(right: CGFloat, height: CGFloat) -> (layout: RowLayout, left: CGFloat) {
             var result = RowLayout(width: right, height: height)
             let side = Size.smallControl
@@ -244,6 +245,8 @@
                         RowHit(
                             frame, action: .command(button.command), label: button.label, hoverFill: .fill,
                             help: button.label))
+                } else {
+                    result.disabledButtons.append(RowDisabledButton(frame, label: button.label))
                 }
                 left += side + Spacing.xxxs
             }
