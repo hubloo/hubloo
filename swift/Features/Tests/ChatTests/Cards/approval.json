@@ -6,8 +6,11 @@
   "symbol": "shield",
   "state": "CARD_STATE_WAITING",
   "componentVersion": 1,
+  "answer": { "approval": {} },
+  "answerTime": "2026-12-03T14:12:00Z",
   "approval": {
     "action": "Push and open the PR",
+    "verb": "APPROVAL_VERB_PUSH",
     "details": [
       { "label": "Branch", "value": "feat/idle-compaction", "mono": true },
       { "label": "Commits", "value": "4 commits, +186 -41" },

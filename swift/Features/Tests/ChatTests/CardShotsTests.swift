@@ -2,16 +2,23 @@ import AppKit
 import DesignSystem
 import Foundation
 import ImageIO
+import SwiftUI
 import Testing
 import UniformTypeIdentifiers
 
 @testable import Chat
 @testable import Kit
 
-/// The screenshots of the cards: each element of `Cards/` drawn as the conversation draws it, in
-/// light and dark, for the owner to check by eye. They run only when HUBLOO_CARD_SHOTS_DIR names
-/// the folder to write the PNGs to (`colony run card-shots -- all`, or the name of one element);
-/// the tests of the cards stay in CardRowsTests.
+/// The screenshots of the cards: each element of `Cards/` drawn as the conversation draws it, after a
+/// message of the user and a tool row, in light and dark, for the owner to check by eye. They run
+/// only when HUBLOO_CARD_SHOTS_DIR names the folder to write the PNGs to (`colony run card-shots --
+/// all`, or the name of one element); the tests of the cards stay in CardRowsTests.
+///
+/// A fixture is the JSON of a `Hubloo_V1_Card`, `<element>.json`. The assets it lists are read from
+/// the files next to it, `<element>.<asset name>`, as the chat holds them once fetched; one without
+/// its file draws missing. A card that waits is drawn answered too, `<element>-answered`, with the
+/// answer and the time its fixture carries; a card that hosts a view is drawn active too,
+/// `<element>-active`, its view rendered into its slot.
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["HUBLOO_CARD_SHOTS_DIR"] != nil))
 struct CardShotsTests {
     private static let environment = ProcessInfo.processInfo.environment
@@ -27,38 +34,134 @@ struct CardShotsTests {
         return files.filter { $0.hasSuffix(".json") }.map { String($0.dropLast(".json".count)) }.sorted()
     }
 
-    /// The width the conversation lays a card out at: its column less its margins.
-    private static var width: CGFloat { Size.chat - Spacing.chatSide * 2 }
+    /// The machine the assets of the shots are held under. Each element has a session of its own:
+    /// the fixtures draw side by side, and the images of two that list the same asset id never swap.
+    private static let machineID = "shots"
+    /// The pixels of a point of the PNGs.
+    private static let scale: CGFloat = 2
 
+    @MainActor
     @Test(arguments: elements)
-    func cardRendersToLightAndDark(element: String) throws {
+    func cardRendersToLightAndDark(element: String) async throws {
         let folder = try #require(Self.environment["HUBLOO_CARD_SHOTS_DIR"])
         let data = try Data(contentsOf: Self.fixtures.appendingPathComponent("\(element).json"))
         var card = try Hubloo_V1_Card(jsonUTF8Data: data)
         try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        let context = try Self.context(of: card, element: element)
 
-        try write(card, name: element, to: folder)
+        try await write(card, name: element, context: context, to: folder)
+        let active = CardRowState(isActive: true)
+        try await write(card, name: "\(element)-active", state: active, context: context, to: folder)
         if card.state == .waiting {
             card.state = .answered
-            try write(card, name: "\(element)-answered", to: folder)
+            try await write(card, name: "\(element)-answered", context: context, to: folder)
         }
     }
 
-    /// Draws the card and writes `<name>-light.png` and `<name>-dark.png` into folder.
-    private func write(_ card: Hubloo_V1_Card, name: String, to folder: String) throws {
-        let entry = CardEntry(id: "itm_shots", sessionID: "ses_shots", card: card)
-        let layout = CardRows.layout(
-            entry, state: CardRowState(), context: CardContext(), width: Self.width, locale: Locale(identifier: "en"))
+    /// The context of the card of element, with the assets it lists read from the files next to its
+    /// fixture.
+    private static func context(of card: Hubloo_V1_Card, element: String) throws -> CardContext {
+        let sessionID = "ses_\(element)"
+        var ready: [String: Data] = [:]
+        var failed: Set<String> = []
+        for asset in card.assets where !asset.assetID.isEmpty {
+            let file = fixtures.appendingPathComponent("\(element).\(asset.name)")
+            if !asset.name.isEmpty, FileManager.default.fileExists(atPath: file.path) {
+                ready[asset.assetID] = try Data(contentsOf: file)
+            } else {
+                failed.insert(asset.assetID)
+            }
+        }
+        let assets = CardAssets(ready: ready, failed: failed, machineID: machineID, sessionID: sessionID)
+        return CardContext(machineID: machineID, sessionID: sessionID, assets: assets)
+    }
+
+    /// Draws the card in state after a message of the user and a tool row, and writes
+    /// `<name>-light.png` and `<name>-dark.png` into folder. An active card is drawn only when it
+    /// hosts a view, which is rendered into its slot.
+    @MainActor
+    private func write(
+        _ card: Hubloo_V1_Card, name: String, state: CardRowState = CardRowState(), context: CardContext,
+        to folder: String
+    ) async throws {
+        let entry = CardEntry(id: "itm_shots", sessionID: context.sessionID, card: card)
+        let hosted = state.isActive ? CardRows.hostedView(entry, state: state, context: context) : nil
+        if state.isActive, hosted == nil { return }
+        // Laid out away from the main thread, as the conversation lays its rows out: the images of the
+        // assets decode there.
+        let strip = await Task.detached { Self.strip(entry, state: state, context: context) }.value
+        let slot = strip.slots.first { $0.key == CardCommand.slot(entry.id) }
         for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             let named = try #require(NSAppearance(named: appearance))
-            let image = try #require(
-                RowSnapshot.image(of: layout, appearance: named, scale: 2, background: .surface),
+            var image = try #require(
+                RowSnapshot.image(of: strip, appearance: named, scale: Self.scale, background: .surface),
                 "\(name) draws nothing")
+            if let hosted, let slot {
+                let view = try #require(
+                    Self.render(hosted, size: slot.frame.size, appearance: named), "\(name) renders no view")
+                image = try #require(Self.composite(view, onto: image, at: slot.frame))
+            }
             let url = URL(fileURLWithPath: folder).appendingPathComponent("\(name)-\(suffix).png")
             let destination = try #require(
                 CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil))
             CGImageDestinationAddImage(destination, image, nil)
             #expect(CGImageDestinationFinalize(destination), "\(name) is not written")
         }
+    }
+
+    /// The card of entry laid out after a message of the user and a tool row, as the conversation
+    /// lays its rows out: at the width of its column, apart by the gap of its rows, within its sides.
+    private static func strip(_ entry: CardEntry, state: CardRowState, context: CardContext) -> RowLayout {
+        Zoom.with(.actualSize) { () -> RowLayout in
+            let width = Size.chat - Spacing.chatSide * 2
+            var builder = ItemBuilder()
+            builder.user("Check the release before I ship it.")
+            builder.tool("Bash", input: #"{"command":"npm test"}"#)
+            let around = TranscriptBuilder().rows(for: builder.items).filter { $0.id.hasPrefix("itm_") }
+            let rowContext = RowContext.background(width: width, readingSize: .medium, zoom: .actualSize)
+            let english = Locale(identifier: "en")
+            let card = CardRows.layout(entry, state: state, context: context, width: width, locale: english)
+            let rows = around.map { NativeRows.layout($0, state: RowState(), in: rowContext) } + [card]
+            let side = Spacing.chatSide
+            var sheet = RowLayout(width: width + side * 2, height: side)
+            for (index, row) in rows.enumerated() {
+                if index > 0 { sheet.height += Spacing.l }
+                sheet.append(row.offset(right: side, down: sheet.height))
+                sheet.height += row.height
+            }
+            sheet.height += side
+            return sheet
+        }
+    }
+
+    /// The view a card hosts, rendered by SwiftUI at size in appearance, as the conversation hosts it.
+    @MainActor
+    private static func render(_ view: AnyView, size: CGSize, appearance: NSAppearance) -> CGImage? {
+        let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        let renderer = ImageRenderer(
+            content: view.environment(\.readingSize, .medium).environment(\.zoom, .actualSize)
+                .environment(\.colorScheme, isDark ? .dark : .light).frame(width: size.width, height: size.height))
+        renderer.scale = scale
+        var image: CGImage?
+        appearance.performAsCurrentDrawingAppearance { image = renderer.cgImage }
+        return image
+    }
+
+    /// The image of the strip with the view of a card laid over it in frame, in the points of the
+    /// strip from its top.
+    private static func composite(_ view: CGImage, onto strip: CGImage, at frame: CGRect) -> CGImage? {
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+            let context = CGContext(
+                data: nil, width: strip.width, height: strip.height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+        else { return nil }
+        let height = CGFloat(strip.height)
+        context.draw(strip, in: CGRect(x: 0, y: 0, width: CGFloat(strip.width), height: height))
+        // The context counts from the bottom of the image, the frame from its top.
+        let placed = CGRect(
+            x: frame.minX * scale, y: height - frame.maxY * scale, width: frame.width * scale,
+            height: frame.height * scale)
+        context.draw(view, in: placed)
+        return context.makeImage()
     }
 }
