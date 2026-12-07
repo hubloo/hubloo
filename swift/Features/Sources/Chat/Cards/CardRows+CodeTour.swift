@@ -31,7 +31,8 @@ extension CardRows {
             entry, default: .codeTour, tag: ConversationLayouts.codeTourTag(content, locale: locale),
             trailing: ConversationLayouts.codeTourButtons(content, locale: locale))
         return ConversationLayouts.card(
-            header: header, state: displayState(entry, locale: locale), isOpen: state.isOpen, isSending: false,
+            header: header, state: displayState(entry, locale: locale), isOpen: state.isOpen,
+            isSending: state.isSending,
             buttons: [], actions: actionButtons(entry), width: width, locale: locale
         ) { ConversationLayouts.codeTourBody(content, width: $0, locale: locale) }
     }

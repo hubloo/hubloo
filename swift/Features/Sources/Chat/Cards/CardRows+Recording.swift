@@ -26,7 +26,7 @@ extension CardRows {
             })
         return ConversationLayouts.card(
             header: header(entry, default: .recording, tag: ConversationLayouts.recordingTag(content, locale: locale)),
-            state: displayState(entry, locale: locale), isOpen: state.isOpen, isSending: false, buttons: [],
+            state: displayState(entry, locale: locale), isOpen: state.isOpen, isSending: state.isSending, buttons: [],
             actions: actionButtons(entry), width: width, locale: locale
         ) { ConversationLayouts.recordingBody(content, width: $0, locale: locale) }
     }

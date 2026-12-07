@@ -29,7 +29,7 @@ extension CardRows {
         return ConversationLayouts.card(
             header: header(entry, default: .annotation),
             state: displayState(entry, summary: summary, locale: locale, decline: .cancel(locale: locale)),
-            isOpen: state.isOpen, isSending: false,
+            isOpen: state.isOpen, isSending: state.isSending,
             buttons: isWaiting ? ConversationLayouts.annotationButtons(hasMarks: hasMarks, locale: locale) : [],
             actions: actionButtons(entry), width: width, locale: locale
         ) { bodyWidth in

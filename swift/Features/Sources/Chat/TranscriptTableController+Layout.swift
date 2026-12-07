@@ -102,6 +102,7 @@ extension TranscriptTableController {
             state.openTools = Self.opened(entries.map(\.id), in: snapshot)
         case .card(let entry):
             state.card = model.cardState(entry.id)
+            state.card.isSending = model.cardsSending.contains(entry.card.cardID)
             state.cardContext = model.cardContext(for: entry, readingSize: readingSize)
         case .notice, .agentPrompt, .peerMessage:
             break

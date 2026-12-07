@@ -166,7 +166,7 @@ enum CardRows {
         let card = entry.card
         return ConversationLayouts.card(
             header: header(entry), state: displayState(entry, locale: locale, decline: decline), isOpen: state.isOpen,
-            isSending: false, buttons: [], actions: actionButtons(entry), width: width, locale: locale
+            isSending: state.isSending, buttons: [], actions: actionButtons(entry), width: width, locale: locale
         ) { CardBody.text(card.fallbackText, width: $0) }
     }
 

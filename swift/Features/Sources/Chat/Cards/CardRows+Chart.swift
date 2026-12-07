@@ -20,7 +20,7 @@ extension CardRows {
         let pinned = chartPinned(state)
         return ConversationLayouts.card(
             header: header(entry, default: .chart), state: displayState(entry, locale: locale), isOpen: state.isOpen,
-            isSending: false, buttons: [], actions: actionButtons(entry), width: width, locale: locale
+            isSending: state.isSending, buttons: [], actions: actionButtons(entry), width: width, locale: locale
         ) { ConversationLayouts.chartBody(content, width: $0, locale: locale, pinned: pinned) }
     }
 

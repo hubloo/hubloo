@@ -212,7 +212,7 @@ extension ChatModel {
                 action.confirm, action: action.label, isDestructive: action.style == .destructive)
             guard await ask(confirmation) else { return }
         }
-        await sending(entry.card.cardID, refusal: Self.actionRefused) {
+        await sending(entry, refusal: Self.actionRefused) {
             try await self.commands.actOnCard(sessionID: entry.sessionID, cardID: entry.card.cardID, actionID: actionID)
         }
     }
@@ -229,26 +229,32 @@ extension ChatModel {
     }
 
     private func answerCard(_ entry: CardEntry, with answer: Hubloo_V1_CardAnswer) async {
-        await sending(entry.card.cardID, refusal: Self.answerRefused) {
+        await sending(entry, refusal: Self.answerRefused) {
             try await self.commands.answerCard(sessionID: entry.sessionID, cardID: entry.card.cardID, answer: answer)
         }
     }
 
     private func declineCard(_ entry: CardEntry, comment: String) async {
-        await sending(entry.card.cardID, refusal: Self.answerRefused) {
+        await sending(entry, refusal: Self.answerRefused) {
             try await self.commands.declineCard(sessionID: entry.sessionID, cardID: entry.card.cardID, comment: comment)
         }
     }
 
-    /// Sends what the user did with the card cardID, one command of a card at a time: a second click
-    /// while one goes does nothing. A refusal shows the failure refusal, but for a card that no
-    /// longer waits, answered meanwhile, which the card shows itself.
-    private func sending(_ cardID: String, refusal: String, _ command: @escaping @MainActor () async throws -> Void)
+    /// Sends what the user did with the card of entry, one command of a card at a time: a second
+    /// click while one goes does nothing, and the card shows the command on its way, its buttons
+    /// grey, until it ends. A refusal shows the failure refusal, but for a card that no longer waits,
+    /// answered meanwhile, which the card shows itself.
+    private func sending(_ entry: CardEntry, refusal: String, _ command: @escaping @MainActor () async throws -> Void)
         async
     {
+        let cardID = entry.card.cardID
         guard !cardsSending.contains(cardID) else { return }
         cardsSending.insert(cardID)
-        defer { cardsSending.remove(cardID) }
+        didToggleDetail?(entry.id)
+        defer {
+            cardsSending.remove(cardID)
+            didToggleDetail?(entry.id)
+        }
         await run(refusal: refusal) {
             do {
                 try await command()

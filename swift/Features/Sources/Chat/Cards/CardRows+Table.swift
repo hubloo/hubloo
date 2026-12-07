@@ -26,7 +26,7 @@ extension CardRows {
         }
         return ConversationLayouts.card(
             header: header(entry, default: .table, trailing: ConversationLayouts.tableHeaderButtons(locale: locale)),
-            state: displayState(entry, locale: locale), isOpen: state.isOpen, isSending: false, buttons: [],
+            state: displayState(entry, locale: locale), isOpen: state.isOpen, isSending: state.isSending, buttons: [],
             actions: actionButtons(entry), width: width, locale: locale
         ) { ConversationLayouts.tableBody(content, width: $0, locale: locale) }
     }

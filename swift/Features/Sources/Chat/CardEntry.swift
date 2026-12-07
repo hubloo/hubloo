@@ -25,6 +25,10 @@ public struct CardRowState: Hashable, Sendable {
     public var isActive = false
     /// What the element of the card keeps, as it chooses: a column sorted by, a step, a slide.
     public var element: [String: String] = [:]
+    /// Whether an answer, a decline or an action of the card is on its way: the chrome greys its
+    /// buttons and turns a spinner beside them. The chat sets it as it lays the row out; a command
+    /// of an element never changes it.
+    public var isSending = false
 
     public init(isOpen: Bool = false, isActive: Bool = false, element: [String: String] = [:]) {
         self.isOpen = isOpen
