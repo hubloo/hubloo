@@ -1,4 +1,5 @@
 import DesignSystem
+import FeatureTesting
 import Foundation
 import ImageIO
 import Testing
@@ -92,6 +93,26 @@ extension CardRowsTests {
         #expect(
             CardRows.imageAssets(card).map(\.asset.assetID) == ["ast_map_png", "ast_map_jpeg", "ast_map_heic"],
             "an SVG and an image without its asset are left out")
+    }
+
+    @Test func bytesThatAreNoImageEndFailedRatherThanOnTheirWay() async throws {
+        let card = Self.imageCard(
+            [("ast_img_garbled", "Welcome")],
+            assets: [Self.asset("ast_img_garbled", "image/png", width: 40, height: 80)])
+        var builder = ItemBuilder()
+        builder.card(card)
+        let (model, _) = model(builder.items)
+        model.fetchAsset = { _, _ in Data("no image".utf8) }
+        let controller = controller(of: model)
+
+        await eventually("the chat tells the bytes that never decode") {
+            controller.infos["itm_1"]?.state.cardContext.assets.undecodable == ["ast_img_garbled"]
+        }
+        let assets = try #require(controller.infos["itm_1"]?.state.cardContext.assets)
+        let mapped = await Task.detached { CardRows.imageContent(card, assets: assets) }.value
+
+        #expect(try #require(mapped).images.map(\.picture) == [.failed])
+        model.close()
     }
 
     @Test func anImageCardDrawsItsImagesAndOpensThem() async throws {

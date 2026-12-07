@@ -23,8 +23,8 @@ extension CardRows {
     /// The two images of a compare card as the design system draws them, each asked at the size the
     /// card laid out at width draws it, so it is decoded at that size as it arrives; nil for a card
     /// that names no asset for one of them, which draws its fallback. An image the chat could not
-    /// fetch, or that the card does not list, is missing; one fetched but not decoded yet, as on the
-    /// main thread, is still to come.
+    /// fetch, whose bytes never decode, or that the card does not list, is missing; one fetched but
+    /// not decoded yet, as on the main thread, is still to come.
     static func compareContent(_ card: Hubloo_V1_Card, assets: CardAssets, width: CGFloat) -> CompareCardContent? {
         let compare = card.compare
         guard !compare.before.assetID.isEmpty, !compare.after.assetID.isEmpty else { return nil }
@@ -40,7 +40,7 @@ extension CardRows {
             return CompareCardContent.Side(
                 label: image.label.isEmpty ? nil : image.label,
                 image: isListed ? assets.image(id, maxPixelSize: pixels) : nil,
-                isMissing: !isListed || assets.failed.contains(id))
+                isMissing: !isListed || assets.failed.contains(id) || assets.undecodable.contains(id))
         }
         return CompareCardContent(
             before: side(compare.before), after: side(compare.after),

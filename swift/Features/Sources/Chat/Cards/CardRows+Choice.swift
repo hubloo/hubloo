@@ -72,11 +72,11 @@ extension CardRows {
             options: options, multiple: choice.multiple, other: other, picked: picked, isWaiting: isWaiting)
     }
 
-    /// The preview of an option as far as its asset is fetched: missing once its fetch failed, a
-    /// faint box until its image is decoded, which it asks for at the size it is drawn from the
-    /// start, so it decodes as it arrives.
+    /// The preview of an option as far as its asset is fetched: missing once its fetch failed or its
+    /// bytes never decode, a faint box until its image is decoded, which it asks for at the size it
+    /// is drawn from the start, so it decodes as it arrives.
     static func choicePreview(_ assetID: String, context: CardContext, pixels: Int) -> ChoicePreview {
-        if context.assets.failed.contains(assetID) { return .missing }
+        if context.assets.failed.contains(assetID) || context.assets.undecodable.contains(assetID) { return .missing }
         return context.assets.image(assetID, maxPixelSize: pixels).map(ChoicePreview.image) ?? .loading
     }
 
