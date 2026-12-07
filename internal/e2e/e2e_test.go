@@ -23,8 +23,10 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/hubloo/hubloo/internal/database/sqlite"
 	runnerv1 "github.com/hubloo/hubloo/internal/gen/hubloo/runner/v1"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	keystorefile "github.com/hubloo/hubloo/internal/keystore/file"
 	hubloostream "github.com/hubloo/hubloo/internal/stream"
 	"github.com/hubloo/hubloo/internal/workspace/workspacetest"
 )
@@ -879,24 +881,59 @@ func TestAnApprovalWaitsForTheUserAndARestartLosesIt(t *testing.T) {
 	_ = resp.Body.Close()
 	assert.Equal(t, http.StatusConflict, resp.StatusCode)
 
-	// A second approval waits when the service crashes: the data left behind, the card is lost once
-	// the service starts again, never answered. A graceful stop would cancel it, so the second
-	// service starts on a copy of the data of the first, taken while the card waits.
+	// A second approval waits when the service stops: the restart finds the card waiting for a tool
+	// that no longer waits, and loses it, never answers it.
 	h.call(http.MethodPost, "/v1/sessions/"+sessionID+"/messages",
 		&hubloov1.SendMessageRequest{ClientMessageId: "88888888-8888-4888-8888-888888888888", Text: approveText}, nil)
+	var second string
 	live.until(func(frame *hubloov1.ServerFrame) bool {
 		c := frame.GetEvent().GetItem().GetCard()
-		return c != nil && c.GetCardId() != waiting.GetCardId() && c.GetState() == hubloov1.CardState_CARD_STATE_WAITING
+		if c == nil || c.GetCardId() == waiting.GetCardId() || c.GetState() != hubloov1.CardState_CARD_STATE_WAITING {
+			return false
+		}
+		second = c.GetCardId()
+		return true
 	})
-	left := h.crashed()
+	// The fake agent keeps no conversation: one stands where Claude Code would keep it, for the
+	// agent the restart starts again to resume.
+	kept := filepath.Join(h.cfg.ClaudeProjectsDir, "-work")
+	require.NoError(t, os.MkdirAll(kept, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(kept, starts(t, cwd)[0].GetSessionId()+".jsonl"), nil, 0o600))
 	h.stop()
 	live.closed()
 	assert.NotContains(t, string(h.logs.Bytes()), `"level":"error"`)
-	left.start()
+	h.start()
 
-	lost := cardOf(t, left, sessionID)
+	// The item, as the app lists it.
+	lost := cardOf(t, h, sessionID)
+	assert.Equal(t, second, lost.GetCardId())
 	assert.Equal(t, hubloov1.CardState_CARD_STATE_LOST, lost.GetState())
 	assert.Nil(t, lost.GetAnswer())
-	left.stop()
-	assert.NotContains(t, string(left.logs.Bytes()), `"level":"error"`)
+	// The card as the stream replays it to an app that connects.
+	again, _ := h.dial()
+	var replayed hubloov1.CardState
+	for _, event := range events(again.subscribe(0)) {
+		if c := event.GetItem().GetCard(); c.GetCardId() == second {
+			replayed = c.GetState()
+		}
+	}
+	assert.Equal(t, hubloov1.CardState_CARD_STATE_LOST, replayed)
+	h.stop()
+	assert.NotContains(t, string(h.logs.Bytes()), `"level":"error"`)
+	// The record of the card, which the stopped service no longer holds open.
+	assert.Equal(t, hubloov1.CardState_CARD_STATE_LOST, cardRecordState(t, h, sessionID, second))
+	assert.Equal(t, hubloov1.CardState_CARD_STATE_ANSWERED, cardRecordState(t, h, sessionID, waiting.GetCardId()), "the first card stays answered")
+}
+
+// cardRecordState reads the state of a card in the index of the database of the stopped service.
+func cardRecordState(t *testing.T, h *harness, sessionID, cardID string) hubloov1.CardState {
+	t.Helper()
+	key, err := keystorefile.New(h.cfg.KeyPath()).Key(t.Context())
+	require.NoError(t, err)
+	db, err := sqlite.Open(t.Context(), h.cfg.DatabasePath(), key)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, db.Close()) }()
+	var state int32
+	require.NoError(t, db.QueryRowContext(t.Context(), "SELECT state FROM cards WHERE session_id = ? AND card_id = ?", sessionID, cardID).Scan(&state))
+	return hubloov1.CardState(state)
 }
