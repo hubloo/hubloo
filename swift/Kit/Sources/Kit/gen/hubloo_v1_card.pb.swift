@@ -463,8 +463,9 @@ public nonisolated struct Hubloo_V1_CardAsset: Sendable {
   /// The size of the bytes.
   public var sizeBytes: Int64 = 0
 
-  /// The size in pixels of a PNG, JPEG, GIF or WebP image, zero for another file: HEIC, SVG and
-  /// videos included.
+  /// The size in pixels of a PNG, JPEG, GIF or WebP image as it shows, its EXIF orientation
+  /// applied: a photo its orientation turns a quarter has its width and its height swapped from
+  /// those of its stored pixels. Zero for another file: HEIC, SVG and videos included.
   public var width: Int32 = 0
 
   public var height: Int32 = 0

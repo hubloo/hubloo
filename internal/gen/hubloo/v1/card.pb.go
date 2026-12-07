@@ -720,8 +720,9 @@ type CardAsset struct {
 	MediaType string `protobuf:"bytes,2,opt,name=media_type,json=mediaType,proto3" json:"media_type,omitempty"`
 	// The size of the bytes.
 	SizeBytes int64 `protobuf:"varint,3,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
-	// The size in pixels of a PNG, JPEG, GIF or WebP image, zero for another file: HEIC, SVG and
-	// videos included.
+	// The size in pixels of a PNG, JPEG, GIF or WebP image as it shows, its EXIF orientation
+	// applied: a photo its orientation turns a quarter has its width and its height swapped from
+	// those of its stored pixels. Zero for another file: HEIC, SVG and videos included.
 	Width  int32 `protobuf:"varint,4,opt,name=width,proto3" json:"width,omitempty"`
 	Height int32 `protobuf:"varint,5,opt,name=height,proto3" json:"height,omitempty"`
 	// The base name of the source file, for display only.

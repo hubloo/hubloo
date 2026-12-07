@@ -86,7 +86,7 @@ func (AnnotationShape) EnumDescriptor() ([]byte, []int) {
 type AnnotationCard struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The asset of the card that holds the image, by its asset_id: a PNG, a JPEG, a GIF or a WebP,
-	// whose width and height the asset gives, in pixels.
+	// whose width and height the asset gives, in pixels of the image as it shows.
 	AssetId string `protobuf:"bytes,1,opt,name=asset_id,json=assetId,proto3" json:"asset_id,omitempty"`
 	// The path of the image in the worksite, relative to it, as the agent gave it: the text the agent
 	// reads of the marks names the image by it.
@@ -194,9 +194,9 @@ type AnnotationMark struct {
 	// What the mark draws.
 	Shape AnnotationShape `protobuf:"varint,1,opt,name=shape,proto3,enum=hubloo.v1.AnnotationShape" json:"shape,omitempty"`
 	// Where the mark lies, in pixels of the image as it shows, its orientation applied: within the
-	// width and height of its asset, or within them swapped for a photo its orientation turns a
-	// quarter. Two opposite corners for a box, its tail then its head for an arrow, the points of the
-	// line in the order they were drawn for a pen, and the top left corner of its words for a text.
+	// width and height of its asset, which are those of the image as it shows. Two opposite corners
+	// for a box, its tail then its head for an arrow, the points of the line in the order they were
+	// drawn for a pen, and the top left corner of its words for a text.
 	Points []*AnnotationPoint `protobuf:"bytes,2,rep,name=points,proto3" json:"points,omitempty"`
 	// What the user wrote: the words a text writes on the image, which it never lacks, and what the
 	// user says of the zone of any other mark, empty for nothing.
