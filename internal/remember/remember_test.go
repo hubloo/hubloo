@@ -336,6 +336,8 @@ func TestTheRememberOfAShellRunsForItsUserAlone(t *testing.T) {
 	t.Parallel()
 	f := newFake(t)
 	cli := remember.NewForShell(system.New(), environ{"PATH=" + f.dir}, config.Config{DataDir: t.TempDir()}, zerolog.Nop())
+	// The first run of a fake just written waits for macOS to assess it, as for the CLI of a rig.
+	remember.SetStatusTimeout(cli, time.Minute)
 
 	home, err := cli.Home(t.Context(), "usr_ada")
 	require.NoError(t, err)
