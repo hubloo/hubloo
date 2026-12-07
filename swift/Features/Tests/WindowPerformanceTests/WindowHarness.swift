@@ -278,7 +278,11 @@ struct AgentScript {
         let itemID = "itm_\(session.id)_\(step / 180)"
         var frames: [Frame] = []
         if (tick + index * 3) % 4 == 0 {
-            let delta = textDelta(of: session, into: itemID, at: Int64(step % 180 / 4 * 5))
+            // The text of an item starts with the first delta the store gets of it, the first item of a
+            // session too, which the run joins after the item began: the store shows a delta only
+            // after the text before it.
+            let firstStep = max(step / 180 * 180, 1 + index * 9)
+            let delta = textDelta(of: session, into: itemID, at: Int64((step - firstStep) / 4 * 5))
             frames.append(Frame(machine: machine, frame: delta, durable: false))
         }
         if step % 180 == 179 {
