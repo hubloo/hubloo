@@ -28,8 +28,9 @@
   counts.
 - `internal/e2e` runs the whole service end to end, as `make test-go` does with every package: the
   real modules, a SQLite database in a temporary data directory and the real Unix socket, with the
-  test binary standing in for `hubloo-runner`, `claude` and the login shell of the user, as the
-  tests of `internal/runner` do. It
+  test binary standing in for `hubloo-runner`, `claude`, `remember` and the login shell of the user,
+  as the tests of `internal/runner` do. A start waits for what the fake `remember` tells as long as
+  every wait of the test (`PluggerOptions.Wait`, decorated). It
   drives a session through the API and the stream as the app does, and restarts the service on the
   same data. It never calls a model nor the network, and stays within a few seconds under the race
   detector.
