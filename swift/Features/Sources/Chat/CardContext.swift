@@ -4,7 +4,7 @@ import Kit
 import Synchronization
 
 /// CardContext is what the element of a card works with besides the card and what the reader did
-/// with it: the machine and the session of the card, the folder of the session and whether its
+/// with it: the machine and the session of the card, the folder the agent works in and whether its
 /// machine is this Mac, the assets of the card fetched so far, and the two ways to answer the agent.
 /// The chat makes one for each card row (`ChatModel.cardContext(for:)`) and hands it to every seam
 /// of the element, its layout, its hosted view, its answer and its commands, so an element never
@@ -17,7 +17,9 @@ import Synchronization
 public struct CardContext: Hashable, Sendable {
     public let machineID: String
     public let sessionID: String
-    /// The folder of the session on its machine, which the paths of the worksite are relative to.
+    /// The folder the agent of the session works in, which the paths of a card are relative to, as
+    /// the service resolves them: its worksite while the session holds one it has not let go, else
+    /// the folder the user chose.
     public let folder: String
     /// Whether the machine of the session is this Mac, reached through its socket: a file or an app
     /// of the session opens on this Mac alone.

@@ -132,6 +132,23 @@ extension CardRowsTests {
         #expect(context.assets.ready.isEmpty && context.assets.failed.isEmpty)
     }
 
+    @Test func theFolderOfACardIsTheWorksiteItsSessionHoldsElseTheFolderTheUserChose() throws {
+        let (model, store) = model()
+        let entry = Self.entry(Self.approval)
+        var session = try #require(store.session(ChatPreviewData.sessionID))
+
+        session.worksite = .with {
+            $0.name = "cards"
+            $0.dir = "/sites/cards"
+        }
+        store.apply(session, from: "m", live: true)
+        #expect(model.cardContext(for: entry).folder == "/sites/cards", "the worksite the agent works in")
+
+        session.worksite.released = true
+        store.apply(session, from: "m", live: true)
+        #expect(model.cardContext(for: entry).folder == "/repo", "a worksite let go leaves the folder the user chose")
+    }
+
     @Test func theAssetsOfACardComeToItsRowAsTheyArrive() async throws {
         var shot = Self.migration
         shot.assets = [
