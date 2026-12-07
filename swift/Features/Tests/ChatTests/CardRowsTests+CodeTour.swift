@@ -89,8 +89,8 @@ extension CardRowsTests {
         #expect(texts(first).contains("What Declare does."))
         #expect(!texts(first).contains(fallback), "the steps, not the fallback")
         #expect(first.spokenText.hasPrefix("How a tool is called, Step 1 of 3\nDeclare, apps/runner/src/session.ts"))
-        let buttons = [CodeTourCommand.toggleSteps, CodeTourCommand.previous, CodeTourCommand.next]
-        #expect(buttons.allSatisfy { hit($0, in: first) != nil }, "the header moves through the tour")
+        #expect(hit(CodeTourCommand.toggleSteps, in: first) != nil && hit(CodeTourCommand.next, in: first) != nil)
+        #expect(hit(CodeTourCommand.previous, in: first) == nil, "nothing before the first step")
         #expect(hit(CodeTourCommand.open(0), in: first) == nil, "no file to open off the worksite")
 
         let local = CardRows.layout(
@@ -100,6 +100,9 @@ extension CardRowsTests {
 
         let second = cardLayout(Self.tour, state: CardRowState(element: ["step": "1"]))
         #expect(texts(second).contains("Find") && !texts(second).contains("Declare"))
+        #expect(hit(CodeTourCommand.previous, in: second) != nil && hit(CodeTourCommand.next, in: second) != nil)
+        let last = cardLayout(Self.tour, state: CardRowState(element: ["step": "2"]))
+        #expect(hit(CodeTourCommand.previous, in: last) != nil && hit(CodeTourCommand.next, in: last) == nil)
 
         let list = cardLayout(Self.tour, state: CardRowState(element: ["step": "1", "steps": "shown"]))
         #expect(texts(list).contains("Declare") && texts(list).contains("Find") && texts(list).contains("Answer"))

@@ -184,6 +184,11 @@ import Testing
         #expect(buttons.map(\.command) == commands)
         #expect(buttons.map(\.symbol) == [.plan, .chevronLeft, .chevronRight])
         #expect(buttons.map(\.label) == ["Show the steps", "Previous step", "Next step"])
+        #expect(buttons.map(\.isEnabled) == [true, true, false], "the last step has no next")
+        let first = ConversationLayouts.codeTourButtons(tour(current: 0), locale: english)
+        #expect(first.map(\.isEnabled) == [true, false, true], "the first step has none before")
+        let middle = ConversationLayouts.codeTourButtons(tour(current: 1), locale: english)
+        #expect(middle.map(\.isEnabled) == [true, true, true])
         let translated = ConversationLayouts.codeTourButtons(tour(showsSteps: true), locale: french)
         #expect(translated.map(\.label) == ["Masquer les étapes", "Étape précédente", "Étape suivante"])
         let hide = ConversationLayouts.codeTourButtons(tour(showsSteps: true), locale: english).first
@@ -202,7 +207,7 @@ import Testing
             header: header, state: .shown, isOpen: false, isSending: false, buttons: [], actions: [], width: 512,
             locale: english
         ) { ConversationLayouts.codeTourBody(content, width: $0, locale: english) }
-        #expect(card.hits.map(\.action) == buttons.map { .command($0.command) })
+        #expect(card.hits.map(\.action) == [.command(CodeTourCommand.toggleSteps), .command(CodeTourCommand.previous)])
         #expect(card.spokenText.hasPrefix("How a tool is called, Step 3 of 3\nThe title is set, Makefile, line 1"))
     }
 
