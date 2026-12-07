@@ -1,9 +1,135 @@
 {
   "cardId": "crd_07view",
+  "key": "migration",
   "toolName": "show_view",
   "title": "PostgreSQL migration",
-  "fallbackText": "Tables: 28%. 14 of 50 tables copied, about 6 minutes left.",
+  "fallbackText": "Tables: 34 / 120\nCopied: 28%\nusers · 1.2M rows (succeeded)\nsessions · 48k rows (succeeded)\nevents · 2.1M of 9.8M (running)\nworkspaces (pending)\nprojects (pending)\ninvoices (pending)\naudit_log (pending)\nRows copied: 3.4 M\nRate: 41k rows/s\nTime left: 6 min\nMigration plan: https://wiki.example.com/migrations/postgres",
+  "symbol": "rectangle.3.group",
   "state": "CARD_STATE_SHOWN",
   "componentVersion": 1,
-  "view": {}
+  "actions": [
+    {
+      "actionId": "pause",
+      "label": "Pause",
+      "style": "ACTION_BUTTON_STYLE_PRIMARY",
+      "confirm": "Pause the migration?"
+    }
+  ],
+  "view": {
+    "view": {
+      "componentVersion": 1,
+      "stack": {
+        "children": [
+          {
+            "componentVersion": 1,
+            "section": {
+              "title": "Tables",
+              "trailingText": "34 / 120",
+              "children": [
+                { "componentVersion": 1, "progressRow": { "label": "Copied", "fraction": 0.28 } },
+                {
+                  "componentVersion": 1,
+                  "collapsibleList": {
+                    "visibleCount": 5,
+                    "children": [
+                      {
+                        "componentVersion": 1,
+                        "row": {
+                          "status": "STATUS_KIND_SUCCEEDED",
+                          "text": "users",
+                          "mono": true,
+                          "trailingValue": "1.2M rows"
+                        }
+                      },
+                      {
+                        "componentVersion": 1,
+                        "row": {
+                          "status": "STATUS_KIND_SUCCEEDED",
+                          "text": "sessions",
+                          "mono": true,
+                          "trailingValue": "48k rows"
+                        }
+                      },
+                      {
+                        "componentVersion": 1,
+                        "row": {
+                          "status": "STATUS_KIND_RUNNING",
+                          "text": "events",
+                          "mono": true,
+                          "trailingValue": "2.1M of 9.8M"
+                        }
+                      },
+                      {
+                        "componentVersion": 1,
+                        "row": {
+                          "status": "STATUS_KIND_PENDING",
+                          "text": "workspaces",
+                          "mono": true,
+                          "muted": true
+                        }
+                      },
+                      {
+                        "componentVersion": 1,
+                        "row": {
+                          "status": "STATUS_KIND_PENDING",
+                          "text": "projects",
+                          "mono": true,
+                          "muted": true
+                        }
+                      },
+                      {
+                        "componentVersion": 1,
+                        "row": {
+                          "status": "STATUS_KIND_PENDING",
+                          "text": "invoices",
+                          "mono": true,
+                          "muted": true
+                        }
+                      },
+                      {
+                        "componentVersion": 1,
+                        "row": {
+                          "status": "STATUS_KIND_PENDING",
+                          "text": "audit_log",
+                          "mono": true,
+                          "muted": true
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "componentVersion": 1,
+            "hStack": {
+              "divided": true,
+              "children": [
+                {
+                  "componentVersion": 1,
+                  "tile": { "label": "Rows copied", "value": "3.4", "unit": "M" }
+                },
+                {
+                  "componentVersion": 1,
+                  "tile": { "label": "Rate", "value": "41k", "unit": "rows/s" }
+                },
+                {
+                  "componentVersion": 1,
+                  "tile": { "label": "Time left", "value": "6", "unit": "min" }
+                }
+              ]
+            }
+          },
+          {
+            "componentVersion": 1,
+            "externalLink": {
+              "url": "https://wiki.example.com/migrations/postgres",
+              "label": "Migration plan"
+            }
+          }
+        ]
+      }
+    }
+  }
 }
