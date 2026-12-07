@@ -8,7 +8,7 @@ import Testing
 /// The diagram card: the graph the service parsed mapped onto the diagram of the design system.
 extension CardRowsTests {
     /// A card of `show_diagram` holding diagram.
-    static func diagram(_ diagram: Hubloo_V1_DiagramCard) -> Hubloo_V1_Card {
+    static func diagramCard(_ diagram: Hubloo_V1_DiagramCard) -> Hubloo_V1_Card {
         .with {
             $0.cardID = "crd_11"
             $0.toolName = "show_diagram"
@@ -21,7 +21,7 @@ extension CardRowsTests {
     }
 
     /// A flowchart of nodes labelled by names, and its edges.
-    static func flowchart(
+    static func diagramFlowchart(
         _ names: [String], edges: [Hubloo_V1_DiagramEdge], direction: Hubloo_V1_DiagramDirection = .leftRight
     ) -> Hubloo_V1_DiagramCard {
         .with { card in
@@ -35,7 +35,7 @@ extension CardRowsTests {
     }
 
     /// An edge of a flowchart, between the nodes at origin and destination.
-    static func edge(
+    static func diagramEdge(
         _ origin: UInt32, _ destination: UInt32, label: String = "", line: Hubloo_V1_DiagramLine = .unspecified,
         arrow: Hubloo_V1_DiagramArrow = .unspecified
     ) -> Hubloo_V1_DiagramEdge {
@@ -49,12 +49,12 @@ extension CardRowsTests {
     }
 
     @Test func aFlowchartMapsItsNodesAndEdgesOntoTheDesignSystem() throws {
-        var source = Self.flowchart(
+        var source = Self.diagramFlowchart(
             ["App", "Service", "Store"],
             edges: [
-                Self.edge(0, 1, label: "Unix socket"),
-                Self.edge(1, 2, line: .dotted, arrow: .both),
-                Self.edge(2, 0, line: .thick, arrow: .cross),
+                Self.diagramEdge(0, 1, label: "Unix socket"),
+                Self.diagramEdge(1, 2, line: .dotted, arrow: .both),
+                Self.diagramEdge(2, 0, line: .thick, arrow: .cross),
             ])
         source.flowchart.nodes[1].highlighted = true
         source.flowchart.nodes[2].shape = .cylinder
@@ -82,7 +82,7 @@ extension CardRowsTests {
         #expect(CardRows.diagramArrow(.UNRECOGNIZED(9)) == .end)
         #expect(CardRows.diagramPlace(.UNRECOGNIZED(9)) == .over)
         #expect(CardRows.diagramContent(Hubloo_V1_DiagramCard()) == nil, "a type this app does not know")
-        #expect(CardRows.diagramContent(Self.flowchart([], edges: [])) == nil, "a flowchart without a node")
+        #expect(CardRows.diagramContent(Self.diagramFlowchart([], edges: [])) == nil, "a flowchart without a node")
     }
 
     /// A user prompting the service, a note over both, a step of a newer service and the reply.
@@ -153,8 +153,8 @@ extension CardRowsTests {
     }
 
     @Test func aDiagramCardDrawsItsGraphAndSpeaksIt() {
-        let card = Self.diagram(
-            Self.flowchart(["App", "Service"], edges: [Self.edge(0, 1, label: "Unix socket")]))
+        let card = Self.diagramCard(
+            Self.diagramFlowchart(["App", "Service"], edges: [Self.diagramEdge(0, 1, label: "Unix socket")]))
 
         let laid = cardLayout(card)
 
@@ -164,7 +164,7 @@ extension CardRowsTests {
         #expect(laid.spokenText.contains("App to Service, Unix socket"), "VoiceOver reads an edge a sentence")
         #expect(laid.hits.isEmpty, "a diagram asks nothing")
 
-        let unknown = cardLayout(Self.diagram(Hubloo_V1_DiagramCard()))
+        let unknown = cardLayout(Self.diagramCard(Hubloo_V1_DiagramCard()))
         #expect(texts(unknown).contains("App → Service: Unix socket"), "an unknown type draws its fallback")
     }
 }
