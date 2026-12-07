@@ -35,8 +35,8 @@ A tool not installed has no problem: it is simply not there.
 
 A tool may be per user, as Remember: each user of the machine joins it to a server of their own, and
 it keeps the work of each apart. Its `Status` answers for the user the context carries
-(`identity.WithUser`), for the default user when it carries none, as from the shell of
-`hubloo doctor`; its `Account` tells where it keeps their work, once they joined it: the address of
+(`identity.WithUser`), and for nobody when it carries none, but in `hubloo doctor`, which looks at
+the tool of the user of its shell; its `Account` tells where it keeps their work, once they joined it: the address of
 its server and the name it knows them by. It implements `tool.Joiner`: its `Name`, and `Join`, which
 joins a user to its server with the pairing code the server printed and answers the tool as that user
 now sees it. A code is a secret: never logged, stored, nor quoted in an error; a refusal carries the
