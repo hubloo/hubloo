@@ -302,17 +302,40 @@ func TestTranslateEndsABackgroundAgentTheNotificationNamesByItsCall(t *testing.T
 	assert.Equal(t, hubloov1.ToolCallStatus_TOOL_CALL_STATUS_FAILED, items[0].GetToolCall().GetStatus())
 }
 
-func TestTheHistoryHidesTheToolsOfHubloo(t *testing.T) {
+// hublooTools is a registry of the tools of hubloo every session offers.
+func hublooTools(t *testing.T) agenttools.Registry {
+	t.Helper()
 	registry, err := agenttools.NewRegistryOf(&tool{name: "set_title"}, &tool{name: "complete_session"})
 	require.NoError(t, err)
-	content, err := os.ReadFile(filepath.Join("testdata", "hidden.jsonl"))
+	return registry
+}
+
+// fixtureEntries returns the entries of the history a fixture holds, one per line.
+func fixtureEntries(t *testing.T, fixture string) []history.Entry {
+	t.Helper()
+	content, err := os.ReadFile(filepath.Join("testdata", fixture))
 	require.NoError(t, err)
 	var entries []history.Entry
 	for raw := range strings.SplitSeq(strings.TrimSpace(string(content)), "\n") {
 		entries = append(entries, line(len(entries), raw))
 	}
+	return entries
+}
 
-	items := claudecode.NewHistoryTranslator(registry).Translate("ses_1", entries, map[string]*hubloov1.Item{})
+func TestTheHistoryHidesTheToolsOfHubloo(t *testing.T) {
+	items := claudecode.NewHistoryTranslator(hublooTools(t)).Translate("ses_1", fixtureEntries(t, "hidden.jsonl"),
+		map[string]*hubloov1.Item{})
 
 	assert.Empty(t, items)
+}
+
+func TestTheHistoryHidesTheSearchesOfTheToolsOfHubloo(t *testing.T) {
+	items := claudecode.NewHistoryTranslator(hublooTools(t)).Translate("ses_1", fixtureEntries(t, "toolsearch.jsonl"),
+		map[string]*hubloov1.Item{})
+
+	var shown []string
+	for _, item := range items {
+		shown = append(shown, item.GetToolCall().GetToolUseId())
+	}
+	assert.Equal(t, []string{"toolu_01Mixed", "toolu_01Search", "toolu_01Other"}, shown)
 }
