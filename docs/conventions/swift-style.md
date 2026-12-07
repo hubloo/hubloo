@@ -513,9 +513,13 @@ component, and each has previews in light and dark.
   width (three quarters of it, the indent left at least). The composer keeps its own width
   (`Size.composer`), centred under the conversation, which runs under it. The lines it pins above
   its bubble, the lost connection of its machine, the activity of the agent and the failure of a
-  send, stand on the surface of the card, from their top to the bottom of the chat and across its
-  whole width (`ComposerLines`), so the text scrolling under them never shows through theirs. That
-  surface takes no press: the wheel over it still scrolls the conversation. The "/" and "@" lists
+  send, each stand on a capsule of Liquid Glass of their own, over the start of the bubble
+  (`GlassPill`), never on a surface laid under them, which would hide the glass of the bubble: the
+  conversation scrolls under the pills as under the bubble, blurred by their glass, and the wheel
+  beside them still scrolls it. The pills and the bubble, or the dock in its place, are one
+  `GlassEffectContainer`, spaced by the gap between them: a pill that comes grows out of the
+  bubble, and melts back into it as it goes. The "Sending…" line of a new chat stands on the same
+  pill, so the line looks the same once the chat opens. The "/" and "@" lists
   open above the composer, over the conversation, and take none of its room: the conversation,
   whose bottom inset is that room, stays where it is as they open and close.
 - A chat whose machine the app lost the stream of says so above its composer once a second try
