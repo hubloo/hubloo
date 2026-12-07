@@ -804,8 +804,9 @@ paths:
       description: |-
         SendMessage gives the agent of a session a message of the user; while the agent works, the
          message waits in the queue until the agent takes it, in between two steps of its turn or once
-         the turn ends. While cards of the session wait, a message without images answers every one of
-         them instead, in the words of the user: the conversation keeps it, and no agent is given it.
+         the turn ends. A message without images that names cards still waiting (answers_card_ids)
+         answers them instead, in the words of the user: the conversation keeps it, and no agent is
+         given it.
       operationId: SessionService_SendMessage
       parameters:
         - name: session_id
@@ -1241,8 +1242,8 @@ components:
             - $ref: '#/components/schemas/hubloo.v1.CardAnswer'
           description: |-
             The answer, required unless the card is declined; a decline may carry its reason in
-             answer.comment. An answer in words (text) is refused with INVALID_ANSWER: only a message
-             answers a card in words (SendMessage).
+             answer.comment, at most 4 MiB, or INVALID_ARGUMENT. An answer in words (text) is refused with
+             INVALID_ANSWER: only a message answers a card in words (SendMessage).
         decline:
           type: boolean
           description: Whether the user declines the card instead of answering it.
@@ -1368,8 +1369,8 @@ components:
         fallback_text:
           type: string
           description: |-
-            The plain text the card reads as where its body cannot be drawn: by an app too old to know its
-             body, or by the agent when it reads the conversation again.
+            The plain text the card reads as where its body cannot be drawn, as by an app too old to know
+             its body.
         symbol:
           type: string
           description: |-
@@ -1513,7 +1514,9 @@ components:
           description: The size of the bytes.
         width:
           type: integer
-          description: The size in pixels of an image or a video, zero for another file.
+          description: |-
+            The size in pixels of a PNG, JPEG, GIF or WebP image, zero for another file: HEIC, SVG and
+             videos included.
           format: int32
         height:
           type: integer
@@ -2821,6 +2824,15 @@ components:
           description: |-
             The images given with the text, in the order the user attached them. The conversation keeps
              a preview of each (UserMessage.images), never the image itself.
+        answers_card_ids:
+          type: array
+          items:
+            type: string
+          description: |-
+            The cards the message answers: those the conversation showed waiting when the user sent it.
+             The ones that still wait are answered in the words of the message, which then goes to no
+             agent; the others are passed over. A message that names none, or none still waiting, or that
+             carries images, answers no card and goes to the agent, queued behind its cards.
     hubloo.v1.SendMessageResponse:
       type: object
       properties: {}

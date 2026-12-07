@@ -1657,9 +1657,14 @@ type SendMessageRequest struct {
 	Settings *SessionSettings `protobuf:"bytes,5,opt,name=settings,proto3" json:"settings,omitempty"`
 	// The images given with the text, in the order the user attached them. The conversation keeps
 	// a preview of each (UserMessage.images), never the image itself.
-	Images        []*ImageAttachment `protobuf:"bytes,6,rep,name=images,proto3" json:"images,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Images []*ImageAttachment `protobuf:"bytes,6,rep,name=images,proto3" json:"images,omitempty"`
+	// The cards the message answers: those the conversation showed waiting when the user sent it.
+	// The ones that still wait are answered in the words of the message, which then goes to no
+	// agent; the others are passed over. A message that names none, or none still waiting, or that
+	// carries images, answers no card and goes to the agent, queued behind its cards.
+	AnswersCardIds []string `protobuf:"bytes,7,rep,name=answers_card_ids,json=answersCardIds,proto3" json:"answers_card_ids,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *SendMessageRequest) Reset() {
@@ -1730,6 +1735,13 @@ func (x *SendMessageRequest) GetSettings() *SessionSettings {
 func (x *SendMessageRequest) GetImages() []*ImageAttachment {
 	if x != nil {
 		return x.Images
+	}
+	return nil
+}
+
+func (x *SendMessageRequest) GetAnswersCardIds() []string {
+	if x != nil {
+		return x.AnswersCardIds
 	}
 	return nil
 }
@@ -2219,8 +2231,8 @@ type AnswerCardRequest struct {
 	SessionId string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
 	CardId    string                 `protobuf:"bytes,2,opt,name=card_id,json=cardId,proto3" json:"card_id,omitempty"`
 	// The answer, required unless the card is declined; a decline may carry its reason in
-	// answer.comment. An answer in words (text) is refused with INVALID_ANSWER: only a message
-	// answers a card in words (SendMessage).
+	// answer.comment, at most 4 MiB, or INVALID_ARGUMENT. An answer in words (text) is refused with
+	// INVALID_ANSWER: only a message answers a card in words (SendMessage).
 	Answer *CardAnswer `protobuf:"bytes,3,opt,name=answer,proto3" json:"answer,omitempty"`
 	// Whether the user declines the card instead of answering it.
 	Decline bool `protobuf:"varint,4,opt,name=decline,proto3" json:"decline,omitempty"`
@@ -4025,7 +4037,7 @@ const file_hubloo_v1_session_proto_rawDesc = "" +
 	"\x10_permission_mode\"l\n" +
 	"\x15UpdateSessionResponse\x12,\n" +
 	"\asession\x18\x01 \x01(\v2\x12.hubloo.v1.SessionR\asession\x12%\n" +
-	"\x0eeffort_pending\x18\x02 \x01(\bR\reffortPending\"\xf1\x01\n" +
+	"\x0eeffort_pending\x18\x02 \x01(\bR\reffortPending\"\x9b\x02\n" +
 	"\x12SendMessageRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12*\n" +
@@ -4033,7 +4045,8 @@ const file_hubloo_v1_session_proto_rawDesc = "" +
 	"\x04text\x18\x03 \x01(\tR\x04text\x12\x10\n" +
 	"\x03now\x18\x04 \x01(\bR\x03now\x126\n" +
 	"\bsettings\x18\x05 \x01(\v2\x1a.hubloo.v1.SessionSettingsR\bsettings\x122\n" +
-	"\x06images\x18\x06 \x03(\v2\x1a.hubloo.v1.ImageAttachmentR\x06images\"\x15\n" +
+	"\x06images\x18\x06 \x03(\v2\x1a.hubloo.v1.ImageAttachmentR\x06images\x12(\n" +
+	"\x10answers_card_ids\x18\a \x03(\tR\x0eanswersCardIds\"\x15\n" +
 	"\x13SendMessageResponse\"c\n" +
 	"\x16WithdrawMessageRequest\x12\x1d\n" +
 	"\n" +

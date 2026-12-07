@@ -122,8 +122,8 @@ public nonisolated struct Hubloo_V1_Card: @unchecked Sendable {
     set {_uniqueStorage()._title = newValue}
   }
 
-  /// The plain text the card reads as where its body cannot be drawn: by an app too old to know its
-  /// body, or by the agent when it reads the conversation again.
+  /// The plain text the card reads as where its body cannot be drawn, as by an app too old to know
+  /// its body.
   public var fallbackText: String {
     get {_storage._fallbackText}
     set {_uniqueStorage()._fallbackText = newValue}
@@ -463,7 +463,8 @@ public nonisolated struct Hubloo_V1_CardAsset: Sendable {
   /// The size of the bytes.
   public var sizeBytes: Int64 = 0
 
-  /// The size in pixels of an image or a video, zero for another file.
+  /// The size in pixels of a PNG, JPEG, GIF or WebP image, zero for another file: HEIC, SVG and
+  /// videos included.
   public var width: Int32 = 0
 
   public var height: Int32 = 0
