@@ -10,14 +10,22 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file hubloo/v1/cards/form.proto.
  */
 export const file_hubloo_v1_cards_form: GenFile = /*@__PURE__*/
-  fileDesc("ChpodWJsb28vdjEvY2FyZHMvZm9ybS5wcm90bxIJaHVibG9vLnYxIgoKCEZvcm1DYXJkIgwKCkZvcm1BbnN3ZXJCmQEKDWNvbS5odWJsb28udjFCCUZvcm1Qcm90b1ABWjhnaXRodWIuY29tL2h1Ymxvby9odWJsb28vaW50ZXJuYWwvZ2VuL2h1Ymxvby92MTtodWJsb292MaICA0hYWKoCCUh1Ymxvby5WMcoCCUh1Ymxvb1xWMeICFUh1Ymxvb1xWMVxHUEJNZXRhZGF0YeoCCkh1Ymxvbzo6VjFiBnByb3RvMw");
+  fileDesc("ChpodWJsb28vdjEvY2FyZHMvZm9ybS5wcm90bxIJaHVibG9vLnYxIjAKCEZvcm1DYXJkEiQKBmZpZWxkcxgBIAMoCzIULmh1Ymxvby52MS5Gb3JtRmllbGQiiAIKCUZvcm1GaWVsZBIQCghmaWVsZF9pZBgBIAEoCRINCgVsYWJlbBgCIAEoCRIMCgRoaW50GAMgASgJEhAKCHJlcXVpcmVkGAQgASgIEigKBHRleHQYCiABKAsyGC5odWJsb28udjEuRm9ybVRleHRGaWVsZEgAEiwKBmNob2ljZRgLIAEoCzIaLmh1Ymxvby52MS5Gb3JtQ2hvaWNlRmllbGRIABIsCgZ0b2dnbGUYDCABKAsyGi5odWJsb28udjEuRm9ybVRvZ2dsZUZpZWxkSAASLAoGbnVtYmVyGA0gASgLMhouaHVibG9vLnYxLkZvcm1OdW1iZXJGaWVsZEgAQgYKBGtpbmQiTgoNRm9ybVRleHRGaWVsZBIVCg1kZWZhdWx0X3ZhbHVlGAEgASgJEhMKC3BsYWNlaG9sZGVyGAIgASgJEhEKCW11bHRpbGluZRgDIAEoCCI5Cg9Gb3JtQ2hvaWNlRmllbGQSDwoHb3B0aW9ucxgBIAMoCRIVCg1kZWZhdWx0X3ZhbHVlGAIgASgJIigKD0Zvcm1Ub2dnbGVGaWVsZBIVCg1kZWZhdWx0X3ZhbHVlGAEgASgIIoQBCg9Gb3JtTnVtYmVyRmllbGQSGgoNZGVmYXVsdF92YWx1ZRgBIAEoAUgAiAEBEhAKA21pbhgCIAEoAUgBiAEBEhAKA21heBgDIAEoAUgCiAEBEg8KB2ludGVnZXIYBCABKAhCEAoOX2RlZmF1bHRfdmFsdWVCBgoEX21pbkIGCgRfbWF4IjIKCkZvcm1BbnN3ZXISJAoGdmFsdWVzGAEgAygLMhQuaHVibG9vLnYxLkZvcm1WYWx1ZSJsCglGb3JtVmFsdWUSEAoIZmllbGRfaWQYASABKAkSDgoEdGV4dBgCIAEoCUgAEhAKBmNob2ljZRgDIAEoCUgAEhAKBnRvZ2dsZRgEIAEoCEgAEhAKBm51bWJlchgFIAEoAUgAQgcKBXZhbHVlQpkBCg1jb20uaHVibG9vLnYxQglGb3JtUHJvdG9QAVo4Z2l0aHViLmNvbS9odWJsb28vaHVibG9vL2ludGVybmFsL2dlbi9odWJsb28vdjE7aHVibG9vdjGiAgNIWFiqAglIdWJsb28uVjHKAglIdWJsb29cVjHiAhVIdWJsb29cVjFcR1BCTWV0YWRhdGHqAgpIdWJsb286OlYxYgZwcm90bzM");
 
 /**
- * FormCard is the card the tool ask_form shows.
+ * FormCard is the card the tool ask_form shows: a few fields the user fills in at once, each
+ * starting from the value the agent proposes, so that the user often only has to send it. The
+ * agent waits for the answer.
  *
  * @generated from message hubloo.v1.FormCard
  */
 export type FormCard = Message<"hubloo.v1.FormCard"> & {
+  /**
+   * The fields, in the order they are shown, five at most.
+   *
+   * @generated from field: repeated hubloo.v1.FormField fields = 1;
+   */
+  fields: FormField[];
 };
 
 /**
@@ -28,11 +36,219 @@ export const FormCardSchema: GenMessage<FormCard> = /*@__PURE__*/
   messageDesc(file_hubloo_v1_cards_form, 0);
 
 /**
- * FormAnswer is what the user answered a FormCard.
+ * FormField is one field of a FormCard.
+ *
+ * @generated from message hubloo.v1.FormField
+ */
+export type FormField = Message<"hubloo.v1.FormField"> & {
+  /**
+   * The identifier of the field within its card, which its value in the answer is named by.
+   *
+   * @generated from field: string field_id = 1;
+   */
+  fieldId: string;
+
+  /**
+   * What the field asks, in a few words.
+   *
+   * @generated from field: string label = 2;
+   */
+  label: string;
+
+  /**
+   * A line under the field, such as the rule its value follows, in plain text; empty for none.
+   *
+   * @generated from field: string hint = 3;
+   */
+  hint: string;
+
+  /**
+   * Whether the form sends only once the field holds a value. A toggle always holds one, and is
+   * never required.
+   *
+   * @generated from field: bool required = 4;
+   */
+  required: boolean;
+
+  /**
+   * The kind of value the field takes, with the value it starts from; the app leaves out a field
+   * of a kind it does not know, and sends no value for it.
+   *
+   * @generated from oneof hubloo.v1.FormField.kind
+   */
+  kind: {
+    /**
+     * @generated from field: hubloo.v1.FormTextField text = 10;
+     */
+    value: FormTextField;
+    case: "text";
+  } | {
+    /**
+     * @generated from field: hubloo.v1.FormChoiceField choice = 11;
+     */
+    value: FormChoiceField;
+    case: "choice";
+  } | {
+    /**
+     * @generated from field: hubloo.v1.FormToggleField toggle = 12;
+     */
+    value: FormToggleField;
+    case: "toggle";
+  } | {
+    /**
+     * @generated from field: hubloo.v1.FormNumberField number = 13;
+     */
+    value: FormNumberField;
+    case: "number";
+  } | { case: undefined; value?: undefined };
+};
+
+/**
+ * Describes the message hubloo.v1.FormField.
+ * Use `create(FormFieldSchema)` to create a new message.
+ */
+export const FormFieldSchema: GenMessage<FormField> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_cards_form, 1);
+
+/**
+ * FormTextField is a field of a FormCard that takes a text.
+ *
+ * @generated from message hubloo.v1.FormTextField
+ */
+export type FormTextField = Message<"hubloo.v1.FormTextField"> & {
+  /**
+   * The text the field starts with, empty for none.
+   *
+   * @generated from field: string default_value = 1;
+   */
+  defaultValue: string;
+
+  /**
+   * An example of a value, shown grey while the field is empty; empty for none.
+   *
+   * @generated from field: string placeholder = 2;
+   */
+  placeholder: string;
+
+  /**
+   * Whether the text runs over several lines.
+   *
+   * @generated from field: bool multiline = 3;
+   */
+  multiline: boolean;
+};
+
+/**
+ * Describes the message hubloo.v1.FormTextField.
+ * Use `create(FormTextFieldSchema)` to create a new message.
+ */
+export const FormTextFieldSchema: GenMessage<FormTextField> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_cards_form, 2);
+
+/**
+ * FormChoiceField is a field of a FormCard that takes one of a few options.
+ *
+ * @generated from message hubloo.v1.FormChoiceField
+ */
+export type FormChoiceField = Message<"hubloo.v1.FormChoiceField"> & {
+  /**
+   * The options, in the order they are shown, each distinct.
+   *
+   * @generated from field: repeated string options = 1;
+   */
+  options: string[];
+
+  /**
+   * The option the field starts with, empty for none.
+   *
+   * @generated from field: string default_value = 2;
+   */
+  defaultValue: string;
+};
+
+/**
+ * Describes the message hubloo.v1.FormChoiceField.
+ * Use `create(FormChoiceFieldSchema)` to create a new message.
+ */
+export const FormChoiceFieldSchema: GenMessage<FormChoiceField> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_cards_form, 3);
+
+/**
+ * FormToggleField is a field of a FormCard that is on or off.
+ *
+ * @generated from message hubloo.v1.FormToggleField
+ */
+export type FormToggleField = Message<"hubloo.v1.FormToggleField"> & {
+  /**
+   * Whether the field starts on.
+   *
+   * @generated from field: bool default_value = 1;
+   */
+  defaultValue: boolean;
+};
+
+/**
+ * Describes the message hubloo.v1.FormToggleField.
+ * Use `create(FormToggleFieldSchema)` to create a new message.
+ */
+export const FormToggleFieldSchema: GenMessage<FormToggleField> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_cards_form, 4);
+
+/**
+ * FormNumberField is a field of a FormCard that takes a number.
+ *
+ * @generated from message hubloo.v1.FormNumberField
+ */
+export type FormNumberField = Message<"hubloo.v1.FormNumberField"> & {
+  /**
+   * The number the field starts with, unset for none.
+   *
+   * @generated from field: optional double default_value = 1;
+   */
+  defaultValue?: number | undefined;
+
+  /**
+   * The least the number may be, unset for no bound.
+   *
+   * @generated from field: optional double min = 2;
+   */
+  min?: number | undefined;
+
+  /**
+   * The most the number may be, unset for no bound.
+   *
+   * @generated from field: optional double max = 3;
+   */
+  max?: number | undefined;
+
+  /**
+   * Whether the number is whole.
+   *
+   * @generated from field: bool integer = 4;
+   */
+  integer: boolean;
+};
+
+/**
+ * Describes the message hubloo.v1.FormNumberField.
+ * Use `create(FormNumberFieldSchema)` to create a new message.
+ */
+export const FormNumberFieldSchema: GenMessage<FormNumberField> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_cards_form, 5);
+
+/**
+ * FormAnswer is what the user answered a FormCard: the value of each field, in the order of the
+ * fields. A field the user left empty has no value; a toggle always has one.
  *
  * @generated from message hubloo.v1.FormAnswer
  */
 export type FormAnswer = Message<"hubloo.v1.FormAnswer"> & {
+  /**
+   * The values, one per field at most.
+   *
+   * @generated from field: repeated hubloo.v1.FormValue values = 1;
+   */
+  values: FormValue[];
 };
 
 /**
@@ -40,5 +256,65 @@ export type FormAnswer = Message<"hubloo.v1.FormAnswer"> & {
  * Use `create(FormAnswerSchema)` to create a new message.
  */
 export const FormAnswerSchema: GenMessage<FormAnswer> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_cards_form, 1);
+  messageDesc(file_hubloo_v1_cards_form, 6);
+
+/**
+ * FormValue is the value the user gave one field of a FormCard.
+ *
+ * @generated from message hubloo.v1.FormValue
+ */
+export type FormValue = Message<"hubloo.v1.FormValue"> & {
+  /**
+   * The field, by its field_id.
+   *
+   * @generated from field: string field_id = 1;
+   */
+  fieldId: string;
+
+  /**
+   * The value, of the kind of its field.
+   *
+   * @generated from oneof hubloo.v1.FormValue.value
+   */
+  value: {
+    /**
+     * The text of a text field, never blank.
+     *
+     * @generated from field: string text = 2;
+     */
+    value: string;
+    case: "text";
+  } | {
+    /**
+     * The option of a choice field, one of its options.
+     *
+     * @generated from field: string choice = 3;
+     */
+    value: string;
+    case: "choice";
+  } | {
+    /**
+     * Whether a toggle is on.
+     *
+     * @generated from field: bool toggle = 4;
+     */
+    value: boolean;
+    case: "toggle";
+  } | {
+    /**
+     * The number of a number field, within its bounds.
+     *
+     * @generated from field: double number = 5;
+     */
+    value: number;
+    case: "number";
+  } | { case: undefined; value?: undefined };
+};
+
+/**
+ * Describes the message hubloo.v1.FormValue.
+ * Use `create(FormValueSchema)` to create a new message.
+ */
+export const FormValueSchema: GenMessage<FormValue> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_cards_form, 7);
 
