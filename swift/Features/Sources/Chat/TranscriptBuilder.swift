@@ -43,9 +43,10 @@ public struct TranscriptBuilder: Sendable {
 
     /// The rows of the given items alone, in their order, as they stand before the live text and
     /// the messages not received yet are added. A message waiting in the queue of the agent is no
-    /// row of the conversation yet.
-    func assemble(_ items: ArraySlice<Hubloo_V1_Item>) -> AssembledRows {
-        var assembly = Assembly(known: agentDirectory)
+    /// row of the conversation yet. cards are those the rows before the items showed, by their ids:
+    /// a message sent by one of their buttons is named as it is assembled.
+    func assemble(_ items: ArraySlice<Hubloo_V1_Item>, cards: [String: Hubloo_V1_Card] = [:]) -> AssembledRows {
+        var assembly = Assembly(known: agentDirectory, cards: cards)
         for item in items where item.agentID == agentID && !QueuedMessage.isWaiting(item) {
             add(item, to: &assembly)
         }
@@ -193,8 +194,7 @@ public struct TranscriptBuilder: Sendable {
                     images: TranscriptImage.previews(message.images.map(\.data), of: item.id),
                     isAddressable: !message.clientMessageID.isEmpty,
                     cardAction: message.hasCardAction
-                        ? CardActionLine(message.cardAction, in: assembly.assembled.cards[message.cardAction.cardID])
-                        : nil))
+                        ? CardActionLine(message.cardAction, in: assembly.card(message.cardAction.cardID)) : nil))
         case .agentText(let text):
             assembly.append(.agentText(id: item.id, text: text.text, followsLive: false))
         case .toolCall(let call):
@@ -243,16 +243,24 @@ extension Hubloo_V1_Item.OneOf_Content? {
 }
 
 /// The rows being assembled, with the group of tool rows or agents still open, and the sub-agents
-/// started so far, which name the messages after them.
+/// started and the cards shown so far, which name the messages after them.
 private struct Assembly {
     var assembled = AssembledRows()
     /// The sub-agents known from out of the rows.
     let known: [String: String]
+    /// The cards the rows before these showed, by their ids.
+    let knownCards: [String: Hubloo_V1_Card]
     private var tools: (id: String, entries: [ToolEntry])?
     private var agents: (id: String, entries: [AgentEntry])?
 
-    init(known: [String: String]) {
+    init(known: [String: String], cards: [String: Hubloo_V1_Card]) {
         self.known = known
+        knownCards = cards
+    }
+
+    /// The card cardID, shown among these rows or before them.
+    func card(_ cardID: String) -> Hubloo_V1_Card? {
+        assembled.cards[cardID] ?? knownCards[cardID]
     }
 
     mutating func append(_ row: TranscriptRow) {

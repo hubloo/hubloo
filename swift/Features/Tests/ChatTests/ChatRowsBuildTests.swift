@@ -124,6 +124,47 @@ extension ChatRowsBuildTests {
         #expect((model.rowsBuilder.keptRows(since: revision) ?? 0) >= 20, "the rows before the message stay")
         #expect(!model.rows.contains { $0.id.hasPrefix("queued:") })
     }
+
+    @Test func aMessageOfAButtonOfACardKeepsTheRowsAfterItAsAnyMessage() throws {
+        let card = item(140) {
+            $0.card = .with {
+                $0.cardID = "crd_1"
+                $0.title = "PostgreSQL migration"
+                $0.actions = [.with { $0.actionID = "pause" }]
+                $0.actions[0].label = "Pause"
+            }
+        }
+        let store = store(with: (100..<140).map { $0 % 5 == 0 ? text($0) : tool($0) } + [card, text(141)])
+        let model = ChatModel(sessionID: "ses_1", store: store, commands: NoCommands())
+        expectWhole(model, store, "opened")
+        // The user clicks Pause after the agent wrote: the message comes after the text that
+        // followed the card, then the agent goes on.
+        store.apply(
+            item(142) {
+                $0.userMessage = .with {
+                    $0.text = "The user clicked “Pause” on the card “PostgreSQL migration”."
+                    $0.clientMessageID = "msg_142"
+                    $0.cardAction = .with {
+                        $0.cardID = "crd_1"
+                        $0.actionID = "pause"
+                    }
+                }
+            })
+        expectWhole(model, store, "the message of the button came")
+        for number in 143..<146 {
+            store.apply(number.isMultiple(of: 2) ? text(number) : tool(number))
+            expectWhole(model, store, "item \(number)")
+        }
+        let revision = model.rowsBuilder.revision
+
+        store.apply(text(146))
+
+        expectWhole(model, store, "a text came")
+        let message = try #require(model.rows.firstIndex { $0.id == "itm_142" })
+        #expect(
+            (model.rowsBuilder.keptRows(since: revision) ?? 0) > message,
+            "the rows after the message stay as they were, up to the text before")
+    }
 }
 
 extension RowsCache {
