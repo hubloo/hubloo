@@ -1,9 +1,31 @@
 {
   "cardId": "crd_14choice",
   "toolName": "ask_choice",
-  "title": "Where should the compaction run?",
-  "fallbackText": "Option 1: in the service, on a timer. Option 2: in the runner, after each turn. Option 3: only when the user asks.",
-  "state": "CARD_STATE_SHOWN",
+  "title": "Where should the idle compaction run?",
+  "fallbackText": "Where should the idle compaction run?\n1. In the service, on a timer (recommended): It sees every session, even those whose runner is gone, and needs no change to the runner.\n2. In the runner, after each turn: Closest to the context, but a crashed runner never compacts.\n3. Only when the user asks: Nothing runs behind their back; long sessions grow until they do.\nThe user may also answer in their own words.",
+  "symbol": "questionmark.circle",
+  "state": "CARD_STATE_WAITING",
   "componentVersion": 1,
-  "choice": {}
+  "answer": {
+    "choice": { "picked": [0] }
+  },
+  "answerTime": "2026-12-03T14:12:00Z",
+  "choice": {
+    "options": [
+      {
+        "label": "In the service, on a timer",
+        "detail": "It sees every session, even those whose runner is gone, and needs no change to the runner.",
+        "recommended": true
+      },
+      {
+        "label": "In the runner, after each turn",
+        "detail": "Closest to the context, but a crashed runner never compacts."
+      },
+      {
+        "label": "Only when the user asks",
+        "detail": "Nothing runs behind their back; long sessions grow until they do."
+      }
+    ],
+    "allowOther": true
+  }
 }
