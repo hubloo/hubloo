@@ -34,7 +34,10 @@ public enum RewindScope: Sendable, Equatable, CaseIterable {
 @MainActor
 public protocol HistoryCommands: AnyObject {
     /// Goes back to the message itemID, restoring what scope says, and returns the texts of the
-    /// messages queued for the agent that left with the conversation, which it never gets.
+    /// messages the user typed that waited in the queue of the agent and left with the conversation,
+    /// which it never gets. A message a button of a card sent is left out: its text is the sentence
+    /// the agent was given, never words of the user to send again, and the button is there to click
+    /// again.
     @discardableResult
     func rewind(_ sessionID: String, to itemID: String, scope: RewindScope) async throws -> [String]
     /// Starts a new session from the message itemID and returns its id.
@@ -49,7 +52,7 @@ extension Store: HistoryCommands {
     @discardableResult
     public func rewind(_ sessionID: String, to itemID: String, scope: RewindScope) async throws -> [String] {
         try await rewind(sessionID, toMessage: clientMessageID(of: itemID, in: sessionID), mode: scope.mode)
-            .map(\.text)
+            .filter { !$0.hasCardAction }.map(\.text)
     }
 
     public func fork(_ sessionID: String, from itemID: String) async throws -> String {
