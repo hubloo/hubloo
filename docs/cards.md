@@ -202,7 +202,7 @@ agent reads to fix its call. Any other failure reads "the tool failed".
 | diagram      | `show_diagram`     | show | its PR decides  | none              | `cards/diagram.proto`      | `diagram`     |
 | form         | `ask_form`         | ask  | hosted          | none              | `cards/form.proto`         | `form`        |
 | recording    | `show_recording`   | show | hosted          | video             | `cards/recording.proto`    | `recording`   |
-| file_preview | `preview_file`     | show | drawn thumbnail | PDF, SVG, fonts   | `cards/file_preview.proto` | `filepreview` |
+| file_preview | `preview_file`     | show | drawn thumbnail | PDF, fonts        | `cards/file_preview.proto` | `filepreview` |
 | annotation   | `annotate_image`   | ask  | hosted          | image             | `cards/annotation.proto`   | `annotation`  |
 | deck         | `present`          | show | drawn           | images            | `cards/deck.proto`         | `deck`        |
 
@@ -232,7 +232,9 @@ What each element must know:
 - **choice**: 2 to 4 options, `recommended`, `multiple` and `allow_other`; the keys 1 to 4 and
   Return reach `performChoice` as `CardKey.digit(n)` and `CardKey.return` while the card holds the
   keys (Writing the Swift side). Dismissing it declines. Its options are answers, never approvals.
-- **table**: the sort is state of the chat; 8 rows, then a fold; copy as CSV or as Markdown.
+- **table**: the sort is state of the chat; 8 rows, then a fold; copy as CSV or as Markdown. A
+  monospaced column (paths, routes, ids) is cut in the middle, so its end shows; other text is cut
+  at its end.
 - **compare**: side by side, with a slider or an overlay that may be hosted. `Build` checks that the
   two images have the same size, which `CardAsset` gives for PNG, JPEG, GIF and WebP only.
 - **diff**: the hunks come from `Site.Diff`, never from the text of the agent; notes per hunk. It
@@ -260,8 +262,8 @@ What each element must know:
 - **recording**: an AVPlayerView in a slot, playing `await context.file(assetID)`, the poster frame
   drawn, ending with a command that marks it done; chapters. A video asset has no size in pixels:
   the element reads it from the bytes in the app.
-- **file_preview**: a thumbnail made in the app, Quick Look on a click (`context.quickLook`). SVG is
-  sniffed strictly and rendered without scripts.
+- **file_preview**: a thumbnail made in the app, Quick Look on a click (`context.quickLook`). It
+  refuses an SVG, as image does: the agent renders it to a PDF or a PNG first.
 - **annotation**: the answer carries the marks (box, arrow, pen, text) in image pixels and the notes,
   and the agent reads them as text from `Reply`. The base gives no write into the worksite, so the
   annotated image is not written there in this release.
@@ -293,7 +295,8 @@ package and `<Element>` its Swift name:
 - `proto/hubloo/v1/cards/<element>.proto` (`view_card.proto` for view);
 - `internal/card/<package>/`, its tests included;
 - `swift/DesignSystem/Sources/DesignSystem/Transcript/Cards/<Element>.swift` (and more files named
-  `<Element>…swift` there when it needs them);
+  `<Element>+<Part>.swift` or `<Element>…swift` there when it needs them, to keep each file within
+  the length the lint allows; `MetricsCard.swift` for metrics, as the target has a `Metrics.swift`);
 - `swift/DesignSystem/Sources/DesignSystem/Card<Element>.xcstrings`;
 - `swift/DesignSystem/Sources/DesignSystem/Gallery/Cards/GalleryCard<Element>.swift`;
 - `swift/DesignSystem/Tests/DesignSystemTests/Card<Element>Tests.swift`;
@@ -445,8 +448,8 @@ The agent writes what a card shows, and a card must not let it do more than show
   names ("Refuse…", "Cancel", "Dismiss"), and no element builds a decline of its own. A button
   that sends an action (`CardAction`) may carry the agent's label, since its click only sends the
   agent a message.
-- **SVG.** It is sniffed strictly on the service (above) and rendered in the app without scripts or
-  external references.
+- **SVG.** It is sniffed strictly on the service (above), and no element draws one: image and
+  file_preview refuse it, and the agent renders it to a PNG or a PDF first.
 - **Images.** An image of a card is decoded through `RowImages` only, with the media type of its
   asset: it decodes PNG, JPEG, HEIC, GIF and WebP whose bytes are the type declared, of 100
   megapixels at most, at 4096 pixels at most on the long edge. A fetch task decodes it off the main
