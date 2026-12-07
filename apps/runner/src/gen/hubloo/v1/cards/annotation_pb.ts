@@ -2,22 +2,38 @@
 // @generated from file hubloo/v1/cards/annotation.proto (package hubloo.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file hubloo/v1/cards/annotation.proto.
  */
 export const file_hubloo_v1_cards_annotation: GenFile = /*@__PURE__*/
-  fileDesc("CiBodWJsb28vdjEvY2FyZHMvYW5ub3RhdGlvbi5wcm90bxIJaHVibG9vLnYxIhAKDkFubm90YXRpb25DYXJkIhIKEEFubm90YXRpb25BbnN3ZXJCnwEKDWNvbS5odWJsb28udjFCD0Fubm90YXRpb25Qcm90b1ABWjhnaXRodWIuY29tL2h1Ymxvby9odWJsb28vaW50ZXJuYWwvZ2VuL2h1Ymxvby92MTtodWJsb292MaICA0hYWKoCCUh1Ymxvby5WMcoCCUh1Ymxvb1xWMeICFUh1Ymxvb1xWMVxHUEJNZXRhZGF0YeoCCkh1Ymxvbzo6VjFiBnByb3RvMw");
+  fileDesc("CiBodWJsb28vdjEvY2FyZHMvYW5ub3RhdGlvbi5wcm90bxIJaHVibG9vLnYxIjAKDkFubm90YXRpb25DYXJkEhAKCGFzc2V0X2lkGAEgASgJEgwKBHBhdGgYAiABKAkiPAoQQW5ub3RhdGlvbkFuc3dlchIoCgVtYXJrcxgBIAMoCzIZLmh1Ymxvby52MS5Bbm5vdGF0aW9uTWFyayJ1Cg5Bbm5vdGF0aW9uTWFyaxIpCgVzaGFwZRgBIAEoDjIaLmh1Ymxvby52MS5Bbm5vdGF0aW9uU2hhcGUSKgoGcG9pbnRzGAIgAygLMhouaHVibG9vLnYxLkFubm90YXRpb25Qb2ludBIMCgRub3RlGAMgASgJIicKD0Fubm90YXRpb25Qb2ludBIJCgF4GAEgASgFEgkKAXkYAiABKAUqngEKD0Fubm90YXRpb25TaGFwZRIgChxBTk5PVEFUSU9OX1NIQVBFX1VOU1BFQ0lGSUVEEAASGAoUQU5OT1RBVElPTl9TSEFQRV9CT1gQARIaChZBTk5PVEFUSU9OX1NIQVBFX0FSUk9XEAISGAoUQU5OT1RBVElPTl9TSEFQRV9QRU4QAxIZChVBTk5PVEFUSU9OX1NIQVBFX1RFWFQQBEKfAQoNY29tLmh1Ymxvby52MUIPQW5ub3RhdGlvblByb3RvUAFaOGdpdGh1Yi5jb20vaHVibG9vL2h1Ymxvby9pbnRlcm5hbC9nZW4vaHVibG9vL3YxO2h1Ymxvb3YxogIDSFhYqgIJSHVibG9vLlYxygIJSHVibG9vXFYx4gIVSHVibG9vXFYxXEdQQk1ldGFkYXRh6gIKSHVibG9vOjpWMWIGcHJvdG8z");
 
 /**
- * AnnotationCard is the card the tool annotate_image shows.
+ * AnnotationCard is the card the tool annotate_image shows: an image of the worksite the agent asks
+ * the user to mark up, to point at what words would describe poorly. The agent waits for the marks.
  *
  * @generated from message hubloo.v1.AnnotationCard
  */
 export type AnnotationCard = Message<"hubloo.v1.AnnotationCard"> & {
+  /**
+   * The asset of the card that holds the image, by its asset_id: a PNG, a JPEG, a GIF or a WebP,
+   * whose width and height the asset gives, in pixels.
+   *
+   * @generated from field: string asset_id = 1;
+   */
+  assetId: string;
+
+  /**
+   * The path of the image in the worksite, relative to it, as the agent gave it: the text the agent
+   * reads of the marks names the image by it.
+   *
+   * @generated from field: string path = 2;
+   */
+  path: string;
 };
 
 /**
@@ -28,11 +44,20 @@ export const AnnotationCardSchema: GenMessage<AnnotationCard> = /*@__PURE__*/
   messageDesc(file_hubloo_v1_cards_annotation, 0);
 
 /**
- * AnnotationAnswer is what the user answered a AnnotationCard.
+ * AnnotationAnswer is what the user answered an AnnotationCard: the marks they drew on its image,
+ * one at least, in the order they drew them, which numbers them from 1. A refusal is a decline.
+ * The agent reads the marks and their notes as text, the place of each in pixels of the image: the
+ * service draws no annotated copy of the image and writes no file.
  *
  * @generated from message hubloo.v1.AnnotationAnswer
  */
 export type AnnotationAnswer = Message<"hubloo.v1.AnnotationAnswer"> & {
+  /**
+   * The marks, in the order they were drawn.
+   *
+   * @generated from field: repeated hubloo.v1.AnnotationMark marks = 1;
+   */
+  marks: AnnotationMark[];
 };
 
 /**
@@ -41,4 +66,112 @@ export type AnnotationAnswer = Message<"hubloo.v1.AnnotationAnswer"> & {
  */
 export const AnnotationAnswerSchema: GenMessage<AnnotationAnswer> = /*@__PURE__*/
   messageDesc(file_hubloo_v1_cards_annotation, 1);
+
+/**
+ * AnnotationMark is one mark the user drew on the image of an AnnotationCard.
+ *
+ * @generated from message hubloo.v1.AnnotationMark
+ */
+export type AnnotationMark = Message<"hubloo.v1.AnnotationMark"> & {
+  /**
+   * What the mark draws.
+   *
+   * @generated from field: hubloo.v1.AnnotationShape shape = 1;
+   */
+  shape: AnnotationShape;
+
+  /**
+   * Where the mark lies, in pixels of the image, within its width and height: two opposite corners
+   * for a box, its tail then its head for an arrow, the points of the line in the order they were
+   * drawn for a pen, and the top left corner of its words for a text.
+   *
+   * @generated from field: repeated hubloo.v1.AnnotationPoint points = 2;
+   */
+  points: AnnotationPoint[];
+
+  /**
+   * What the user wrote: the words a text writes on the image, which it never lacks, and what the
+   * user says of the zone of any other mark, empty for nothing.
+   *
+   * @generated from field: string note = 3;
+   */
+  note: string;
+};
+
+/**
+ * Describes the message hubloo.v1.AnnotationMark.
+ * Use `create(AnnotationMarkSchema)` to create a new message.
+ */
+export const AnnotationMarkSchema: GenMessage<AnnotationMark> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_cards_annotation, 2);
+
+/**
+ * AnnotationPoint is a point of the image of an AnnotationCard, in pixels from its top left corner.
+ *
+ * @generated from message hubloo.v1.AnnotationPoint
+ */
+export type AnnotationPoint = Message<"hubloo.v1.AnnotationPoint"> & {
+  /**
+   * @generated from field: int32 x = 1;
+   */
+  x: number;
+
+  /**
+   * @generated from field: int32 y = 2;
+   */
+  y: number;
+};
+
+/**
+ * Describes the message hubloo.v1.AnnotationPoint.
+ * Use `create(AnnotationPointSchema)` to create a new message.
+ */
+export const AnnotationPointSchema: GenMessage<AnnotationPoint> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_cards_annotation, 3);
+
+/**
+ * AnnotationShape is what a mark of an AnnotationCard draws.
+ *
+ * @generated from enum hubloo.v1.AnnotationShape
+ */
+export enum AnnotationShape {
+  /**
+   * @generated from enum value: ANNOTATION_SHAPE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * A rectangle around a zone.
+   *
+   * @generated from enum value: ANNOTATION_SHAPE_BOX = 1;
+   */
+  BOX = 1,
+
+  /**
+   * An arrow that points at a place.
+   *
+   * @generated from enum value: ANNOTATION_SHAPE_ARROW = 2;
+   */
+  ARROW = 2,
+
+  /**
+   * A line drawn by hand.
+   *
+   * @generated from enum value: ANNOTATION_SHAPE_PEN = 3;
+   */
+  PEN = 3,
+
+  /**
+   * Words written on the image.
+   *
+   * @generated from enum value: ANNOTATION_SHAPE_TEXT = 4;
+   */
+  TEXT = 4,
+}
+
+/**
+ * Describes the enum hubloo.v1.AnnotationShape.
+ */
+export const AnnotationShapeSchema: GenEnum<AnnotationShape> = /*@__PURE__*/
+  enumDesc(file_hubloo_v1_cards_annotation, 0);
 
