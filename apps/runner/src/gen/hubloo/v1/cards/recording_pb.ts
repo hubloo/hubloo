@@ -4,20 +4,36 @@
 
 import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
+import type { Duration } from "@bufbuild/protobuf/wkt";
+import { file_google_protobuf_duration } from "@bufbuild/protobuf/wkt";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file hubloo/v1/cards/recording.proto.
  */
 export const file_hubloo_v1_cards_recording: GenFile = /*@__PURE__*/
-  fileDesc("Ch9odWJsb28vdjEvY2FyZHMvcmVjb3JkaW5nLnByb3RvEglodWJsb28udjEiDwoNUmVjb3JkaW5nQ2FyZEKeAQoNY29tLmh1Ymxvby52MUIOUmVjb3JkaW5nUHJvdG9QAVo4Z2l0aHViLmNvbS9odWJsb28vaHVibG9vL2ludGVybmFsL2dlbi9odWJsb28vdjE7aHVibG9vdjGiAgNIWFiqAglIdWJsb28uVjHKAglIdWJsb29cVjHiAhVIdWJsb29cVjFcR1BCTWV0YWRhdGHqAgpIdWJsb286OlYxYgZwcm90bzM");
+  fileDesc("Ch9odWJsb28vdjEvY2FyZHMvcmVjb3JkaW5nLnByb3RvEglodWJsb28udjEiUAoNUmVjb3JkaW5nQ2FyZBIQCghhc3NldF9pZBgBIAEoCRItCghjaGFwdGVycxgCIAMoCzIbLmh1Ymxvby52MS5SZWNvcmRpbmdDaGFwdGVyIkgKEFJlY29yZGluZ0NoYXB0ZXISJQoCYXQYASABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SDQoFbGFiZWwYAiABKAlCngEKDWNvbS5odWJsb28udjFCDlJlY29yZGluZ1Byb3RvUAFaOGdpdGh1Yi5jb20vaHVibG9vL2h1Ymxvby9pbnRlcm5hbC9nZW4vaHVibG9vL3YxO2h1Ymxvb3YxogIDSFhYqgIJSHVibG9vLlYxygIJSHVibG9vXFYx4gIVSHVibG9vXFYxXEdQQk1ldGFkYXRh6gIKSHVibG9vOjpWMWIGcHJvdG8z", [file_google_protobuf_duration]);
 
 /**
- * RecordingCard is the card the tool show_recording shows.
+ * RecordingCard is the card the tool show_recording shows: a video the agent recorded, such as the
+ * screen of a simulator while it walked through a flow, with the moments the user jumps to.
  *
  * @generated from message hubloo.v1.RecordingCard
  */
 export type RecordingCard = Message<"hubloo.v1.RecordingCard"> & {
+  /**
+   * The id of the video among the assets of the card: an MP4 or a QuickTime movie.
+   *
+   * @generated from field: string asset_id = 1;
+   */
+  assetId: string;
+
+  /**
+   * The chapters of the video, in the order they start.
+   *
+   * @generated from field: repeated hubloo.v1.RecordingChapter chapters = 2;
+   */
+  chapters: RecordingChapter[];
 };
 
 /**
@@ -26,4 +42,32 @@ export type RecordingCard = Message<"hubloo.v1.RecordingCard"> & {
  */
 export const RecordingCardSchema: GenMessage<RecordingCard> = /*@__PURE__*/
   messageDesc(file_hubloo_v1_cards_recording, 0);
+
+/**
+ * RecordingChapter is a moment of the video of a RecordingCard the user jumps to.
+ *
+ * @generated from message hubloo.v1.RecordingChapter
+ */
+export type RecordingChapter = Message<"hubloo.v1.RecordingChapter"> & {
+  /**
+   * When it starts, from the start of the video.
+   *
+   * @generated from field: google.protobuf.Duration at = 1;
+   */
+  at?: Duration | undefined;
+
+  /**
+   * What happens then, in a few words.
+   *
+   * @generated from field: string label = 2;
+   */
+  label: string;
+};
+
+/**
+ * Describes the message hubloo.v1.RecordingChapter.
+ * Use `create(RecordingChapterSchema)` to create a new message.
+ */
+export const RecordingChapterSchema: GenMessage<RecordingChapter> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_cards_recording, 1);
 

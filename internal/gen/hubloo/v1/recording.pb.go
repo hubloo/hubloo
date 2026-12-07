@@ -9,6 +9,7 @@ package hubloov1
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	durationpb "google.golang.org/protobuf/types/known/durationpb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -21,9 +22,14 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// RecordingCard is the card the tool show_recording shows.
+// RecordingCard is the card the tool show_recording shows: a video the agent recorded, such as the
+// screen of a simulator while it walked through a flow, with the moments the user jumps to.
 type RecordingCard struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The id of the video among the assets of the card: an MP4 or a QuickTime movie.
+	AssetId string `protobuf:"bytes,1,opt,name=asset_id,json=assetId,proto3" json:"asset_id,omitempty"`
+	// The chapters of the video, in the order they start.
+	Chapters      []*RecordingChapter `protobuf:"bytes,2,rep,name=chapters,proto3" json:"chapters,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -58,12 +64,86 @@ func (*RecordingCard) Descriptor() ([]byte, []int) {
 	return file_hubloo_v1_cards_recording_proto_rawDescGZIP(), []int{0}
 }
 
+func (x *RecordingCard) GetAssetId() string {
+	if x != nil {
+		return x.AssetId
+	}
+	return ""
+}
+
+func (x *RecordingCard) GetChapters() []*RecordingChapter {
+	if x != nil {
+		return x.Chapters
+	}
+	return nil
+}
+
+// RecordingChapter is a moment of the video of a RecordingCard the user jumps to.
+type RecordingChapter struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// When it starts, from the start of the video.
+	At *durationpb.Duration `protobuf:"bytes,1,opt,name=at,proto3" json:"at,omitempty"`
+	// What happens then, in a few words.
+	Label         string `protobuf:"bytes,2,opt,name=label,proto3" json:"label,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RecordingChapter) Reset() {
+	*x = RecordingChapter{}
+	mi := &file_hubloo_v1_cards_recording_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RecordingChapter) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RecordingChapter) ProtoMessage() {}
+
+func (x *RecordingChapter) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_cards_recording_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RecordingChapter.ProtoReflect.Descriptor instead.
+func (*RecordingChapter) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_recording_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *RecordingChapter) GetAt() *durationpb.Duration {
+	if x != nil {
+		return x.At
+	}
+	return nil
+}
+
+func (x *RecordingChapter) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
 var File_hubloo_v1_cards_recording_proto protoreflect.FileDescriptor
 
 const file_hubloo_v1_cards_recording_proto_rawDesc = "" +
 	"\n" +
-	"\x1fhubloo/v1/cards/recording.proto\x12\thubloo.v1\"\x0f\n" +
-	"\rRecordingCardB\x9e\x01\n" +
+	"\x1fhubloo/v1/cards/recording.proto\x12\thubloo.v1\x1a\x1egoogle/protobuf/duration.proto\"c\n" +
+	"\rRecordingCard\x12\x19\n" +
+	"\basset_id\x18\x01 \x01(\tR\aassetId\x127\n" +
+	"\bchapters\x18\x02 \x03(\v2\x1b.hubloo.v1.RecordingChapterR\bchapters\"S\n" +
+	"\x10RecordingChapter\x12)\n" +
+	"\x02at\x18\x01 \x01(\v2\x19.google.protobuf.DurationR\x02at\x12\x14\n" +
+	"\x05label\x18\x02 \x01(\tR\x05labelB\x9e\x01\n" +
 	"\rcom.hubloo.v1B\x0eRecordingProtoP\x01Z8github.com/hubloo/hubloo/internal/gen/hubloo/v1;hubloov1\xa2\x02\x03HXX\xaa\x02\tHubloo.V1\xca\x02\tHubloo\\V1\xe2\x02\x15Hubloo\\V1\\GPBMetadata\xea\x02\n" +
 	"Hubloo::V1b\x06proto3"
 
@@ -79,16 +159,20 @@ func file_hubloo_v1_cards_recording_proto_rawDescGZIP() []byte {
 	return file_hubloo_v1_cards_recording_proto_rawDescData
 }
 
-var file_hubloo_v1_cards_recording_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
+var file_hubloo_v1_cards_recording_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
 var file_hubloo_v1_cards_recording_proto_goTypes = []any{
-	(*RecordingCard)(nil), // 0: hubloo.v1.RecordingCard
+	(*RecordingCard)(nil),       // 0: hubloo.v1.RecordingCard
+	(*RecordingChapter)(nil),    // 1: hubloo.v1.RecordingChapter
+	(*durationpb.Duration)(nil), // 2: google.protobuf.Duration
 }
 var file_hubloo_v1_cards_recording_proto_depIdxs = []int32{
-	0, // [0:0] is the sub-list for method output_type
-	0, // [0:0] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	1, // 0: hubloo.v1.RecordingCard.chapters:type_name -> hubloo.v1.RecordingChapter
+	2, // 1: hubloo.v1.RecordingChapter.at:type_name -> google.protobuf.Duration
+	2, // [2:2] is the sub-list for method output_type
+	2, // [2:2] is the sub-list for method input_type
+	2, // [2:2] is the sub-list for extension type_name
+	2, // [2:2] is the sub-list for extension extendee
+	0, // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_hubloo_v1_cards_recording_proto_init() }
@@ -102,7 +186,7 @@ func file_hubloo_v1_cards_recording_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hubloo_v1_cards_recording_proto_rawDesc), len(file_hubloo_v1_cards_recording_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   1,
+			NumMessages:   2,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

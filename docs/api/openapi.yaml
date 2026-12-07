@@ -3292,8 +3292,29 @@ components:
       description: QuestionOption is one of the options of a Question.
     hubloo.v1.RecordingCard:
       type: object
-      properties: {}
-      description: RecordingCard is the card the tool show_recording shows.
+      properties:
+        asset_id:
+          type: string
+          description: 'The id of the video among the assets of the card: an MP4 or a QuickTime movie.'
+        chapters:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.RecordingChapter'
+          description: The chapters of the video, in the order they start.
+      description: |-
+        RecordingCard is the card the tool show_recording shows: a video the agent recorded, such as the
+         screen of a simulator while it walked through a flow, with the moments the user jumps to.
+    hubloo.v1.RecordingChapter:
+      type: object
+      properties:
+        at:
+          pattern: ^-?(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,9})?s$
+          type: string
+          description: When it starts, from the start of the video.
+        label:
+          type: string
+          description: What happens then, in a few words.
+      description: RecordingChapter is a moment of the video of a RecordingCard the user jumps to.
     hubloo.v1.RemoveUserResponse:
       type: object
       properties: {}
