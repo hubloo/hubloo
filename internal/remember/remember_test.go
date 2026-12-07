@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -21,12 +22,14 @@ import (
 	"github.com/hubloo/hubloo/internal/config"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/identity"
+	"github.com/hubloo/hubloo/internal/keystore"
 	"github.com/hubloo/hubloo/internal/machine"
 	machinemocks "github.com/hubloo/hubloo/internal/machine/mocks"
 	"github.com/hubloo/hubloo/internal/remember"
 	"github.com/hubloo/hubloo/internal/serverkey"
 	serverkeymocks "github.com/hubloo/hubloo/internal/serverkey/mocks"
 	"github.com/hubloo/hubloo/internal/tool"
+	"github.com/hubloo/hubloo/internal/user"
 	"github.com/hubloo/hubloo/internal/userenv"
 	"github.com/hubloo/hubloo/pkg/kit/system"
 )
@@ -55,12 +58,13 @@ type fake struct {
 	dir string
 }
 
-// script is the remember of the fake: it records its arguments, the home it is given and its input,
-// then answers.
+// script is the remember of the fake: it records its arguments, the home it is given, both on one
+// line of runs that runs together do not mix, and its input, then answers.
 const script = `#!/bin/sh
 dir=${0%/*}
 printf '%s\n' "$*" >> "$dir/calls"
 printf '%s\n' "${REMEMBER_HOME-unset}" >> "$dir/homes"
+printf '%s %s\n' "${REMEMBER_HOME-unset}" "$*" >> "$dir/runs"
 name=$1
 for arg; do [ "$arg" = --local ] && name=$1.local; done
 /bin/cat > "$dir/$name.in"
@@ -85,6 +89,14 @@ func newFake(t *testing.T) *fake {
 // path is the executable of the fake.
 func (f *fake) path() string { return filepath.Join(f.dir, "remember") }
 
+// update puts a new copy of the fake in the place of the old one at once, as go install does.
+func (f *fake) update(t *testing.T) {
+	t.Helper()
+	next := filepath.Join(f.dir, "remember.next")
+	require.NoError(t, os.WriteFile(next, []byte(script), 0o700)) //nolint:gosec // an executable
+	require.NoError(t, os.Rename(next, f.path()))
+}
+
 // answer makes command print out and errText, and exit with code.
 func (f *fake) answer(t *testing.T, command, out, errText string, code int) {
 	t.Helper()
@@ -108,6 +120,18 @@ func (f *fake) lines(t *testing.T, name string) []string {
 	}
 	require.NoError(t, err)
 	return strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
+}
+
+// runsIn returns the arguments of each run of the fake in home, unset for none.
+func (f *fake) runsIn(t *testing.T, home string) []string {
+	t.Helper()
+	var runs []string
+	for _, line := range f.lines(t, "runs") {
+		if args, ok := strings.CutPrefix(line, home+" "); ok {
+			runs = append(runs, args)
+		}
+	}
+	return runs
 }
 
 // input returns what command read on its input.
@@ -721,6 +745,34 @@ func TestJoinIsBounded(t *testing.T) {
 
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 	assert.Less(t, time.Since(started), 4*time.Second)
+}
+
+func TestModuleWarmsThePluggerAsTheServiceStarts(t *testing.T) {
+	t.Parallel()
+	f := newFake(t)
+	cfg := config.Config{DataDir: t.TempDir()}
+	env := environ{"PATH=" + f.dir}
+	machines := machinemocks.NewMachineService(t)
+	app := fxtest.New(t, remember.Module, tool.Module,
+		fx.Supply(cfg, zerolog.Nop(), identity.FixedUser(defaultUser)),
+		fx.Supply(fx.Annotate(system.New(), fx.As(new(system.System)))),
+		fx.Supply(fx.Annotate(env, fx.As(new(userenv.Environment)))),
+		fx.Supply(fx.Annotate(machines, fx.As(new(machine.MachineService)))),
+		fx.Supply(fx.Annotate(serverkeymocks.NewOpener(t), fx.As(new(serverkey.Opener)))),
+		fx.Supply(fx.Annotate(&people{}, fx.As(new(user.UserRepository)))),
+		fx.Supply(fx.Annotate(keys{}, fx.As(new(keystore.KeyStore)))),
+		// The first run of the fake takes its time on a busy machine.
+		fx.Decorate(func(remember.CLI) remember.CLI {
+			return remember.NewWithOptions(system.New(), env, cfg, identity.FixedUser(defaultUser), machines, zerolog.Nop(),
+				remember.Options{LocalStatusTimeout: time.Minute, PlugTimeout: time.Minute})
+		}),
+		fx.Invoke(func(remember.Plugger) {}),
+	)
+	app.RequireStart()
+	defer app.RequireStop()
+
+	require.Eventually(t, func() bool { return slices.Contains(f.runsIn(t, "unset"), "status --json --local") },
+		patience, 10*time.Millisecond, "remember is asked for the default user, in the home of their shell, before any start")
 }
 
 func TestModuleGivesRememberAsATool(t *testing.T) {
