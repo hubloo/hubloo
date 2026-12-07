@@ -21,9 +21,330 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// DiagramCard is the card the tool show_diagram shows.
+// DiagramDirection is the way the ranks of a flowchart run.
+type DiagramDirection int32
+
+const (
+	// From top to bottom, as DIAGRAM_DIRECTION_TOP_BOTTOM.
+	DiagramDirection_DIAGRAM_DIRECTION_UNSPECIFIED DiagramDirection = 0
+	// From top to bottom: TB or TD.
+	DiagramDirection_DIAGRAM_DIRECTION_TOP_BOTTOM DiagramDirection = 1
+	// From bottom to top: BT.
+	DiagramDirection_DIAGRAM_DIRECTION_BOTTOM_TOP DiagramDirection = 2
+	// From left to right: LR.
+	DiagramDirection_DIAGRAM_DIRECTION_LEFT_RIGHT DiagramDirection = 3
+	// From right to left: RL.
+	DiagramDirection_DIAGRAM_DIRECTION_RIGHT_LEFT DiagramDirection = 4
+)
+
+// Enum value maps for DiagramDirection.
+var (
+	DiagramDirection_name = map[int32]string{
+		0: "DIAGRAM_DIRECTION_UNSPECIFIED",
+		1: "DIAGRAM_DIRECTION_TOP_BOTTOM",
+		2: "DIAGRAM_DIRECTION_BOTTOM_TOP",
+		3: "DIAGRAM_DIRECTION_LEFT_RIGHT",
+		4: "DIAGRAM_DIRECTION_RIGHT_LEFT",
+	}
+	DiagramDirection_value = map[string]int32{
+		"DIAGRAM_DIRECTION_UNSPECIFIED": 0,
+		"DIAGRAM_DIRECTION_TOP_BOTTOM":  1,
+		"DIAGRAM_DIRECTION_BOTTOM_TOP":  2,
+		"DIAGRAM_DIRECTION_LEFT_RIGHT":  3,
+		"DIAGRAM_DIRECTION_RIGHT_LEFT":  4,
+	}
+)
+
+func (x DiagramDirection) Enum() *DiagramDirection {
+	p := new(DiagramDirection)
+	*p = x
+	return p
+}
+
+func (x DiagramDirection) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (DiagramDirection) Descriptor() protoreflect.EnumDescriptor {
+	return file_hubloo_v1_cards_diagram_proto_enumTypes[0].Descriptor()
+}
+
+func (DiagramDirection) Type() protoreflect.EnumType {
+	return &file_hubloo_v1_cards_diagram_proto_enumTypes[0]
+}
+
+func (x DiagramDirection) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use DiagramDirection.Descriptor instead.
+func (DiagramDirection) EnumDescriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_diagram_proto_rawDescGZIP(), []int{0}
+}
+
+// DiagramShape is the outline of a node of a flowchart.
+type DiagramShape int32
+
+const (
+	// A rectangle, as DIAGRAM_SHAPE_RECTANGLE.
+	DiagramShape_DIAGRAM_SHAPE_UNSPECIFIED DiagramShape = 0
+	// A rectangle: A[text].
+	DiagramShape_DIAGRAM_SHAPE_RECTANGLE DiagramShape = 1
+	// A rectangle with round corners: A(text).
+	DiagramShape_DIAGRAM_SHAPE_ROUNDED DiagramShape = 2
+	// A rectangle with round ends: A([text]).
+	DiagramShape_DIAGRAM_SHAPE_STADIUM DiagramShape = 3
+	// A circle: A((text)).
+	DiagramShape_DIAGRAM_SHAPE_CIRCLE DiagramShape = 4
+	// A rhombus, a decision: A{text}.
+	DiagramShape_DIAGRAM_SHAPE_DIAMOND DiagramShape = 5
+	// A hexagon: A{{text}}.
+	DiagramShape_DIAGRAM_SHAPE_HEXAGON DiagramShape = 6
+	// A cylinder, a store of data: A[(text)].
+	DiagramShape_DIAGRAM_SHAPE_CYLINDER DiagramShape = 7
+)
+
+// Enum value maps for DiagramShape.
+var (
+	DiagramShape_name = map[int32]string{
+		0: "DIAGRAM_SHAPE_UNSPECIFIED",
+		1: "DIAGRAM_SHAPE_RECTANGLE",
+		2: "DIAGRAM_SHAPE_ROUNDED",
+		3: "DIAGRAM_SHAPE_STADIUM",
+		4: "DIAGRAM_SHAPE_CIRCLE",
+		5: "DIAGRAM_SHAPE_DIAMOND",
+		6: "DIAGRAM_SHAPE_HEXAGON",
+		7: "DIAGRAM_SHAPE_CYLINDER",
+	}
+	DiagramShape_value = map[string]int32{
+		"DIAGRAM_SHAPE_UNSPECIFIED": 0,
+		"DIAGRAM_SHAPE_RECTANGLE":   1,
+		"DIAGRAM_SHAPE_ROUNDED":     2,
+		"DIAGRAM_SHAPE_STADIUM":     3,
+		"DIAGRAM_SHAPE_CIRCLE":      4,
+		"DIAGRAM_SHAPE_DIAMOND":     5,
+		"DIAGRAM_SHAPE_HEXAGON":     6,
+		"DIAGRAM_SHAPE_CYLINDER":    7,
+	}
+)
+
+func (x DiagramShape) Enum() *DiagramShape {
+	p := new(DiagramShape)
+	*p = x
+	return p
+}
+
+func (x DiagramShape) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (DiagramShape) Descriptor() protoreflect.EnumDescriptor {
+	return file_hubloo_v1_cards_diagram_proto_enumTypes[1].Descriptor()
+}
+
+func (DiagramShape) Type() protoreflect.EnumType {
+	return &file_hubloo_v1_cards_diagram_proto_enumTypes[1]
+}
+
+func (x DiagramShape) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use DiagramShape.Descriptor instead.
+func (DiagramShape) EnumDescriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_diagram_proto_rawDescGZIP(), []int{1}
+}
+
+// DiagramLine is how a line of a diagram is drawn.
+type DiagramLine int32
+
+const (
+	// A solid line, as DIAGRAM_LINE_SOLID.
+	DiagramLine_DIAGRAM_LINE_UNSPECIFIED DiagramLine = 0
+	// A solid line: --> or ->>.
+	DiagramLine_DIAGRAM_LINE_SOLID DiagramLine = 1
+	// A dotted line: -.-> or -->>.
+	DiagramLine_DIAGRAM_LINE_DOTTED DiagramLine = 2
+	// A thick line: ==>.
+	DiagramLine_DIAGRAM_LINE_THICK DiagramLine = 3
+)
+
+// Enum value maps for DiagramLine.
+var (
+	DiagramLine_name = map[int32]string{
+		0: "DIAGRAM_LINE_UNSPECIFIED",
+		1: "DIAGRAM_LINE_SOLID",
+		2: "DIAGRAM_LINE_DOTTED",
+		3: "DIAGRAM_LINE_THICK",
+	}
+	DiagramLine_value = map[string]int32{
+		"DIAGRAM_LINE_UNSPECIFIED": 0,
+		"DIAGRAM_LINE_SOLID":       1,
+		"DIAGRAM_LINE_DOTTED":      2,
+		"DIAGRAM_LINE_THICK":       3,
+	}
+)
+
+func (x DiagramLine) Enum() *DiagramLine {
+	p := new(DiagramLine)
+	*p = x
+	return p
+}
+
+func (x DiagramLine) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (DiagramLine) Descriptor() protoreflect.EnumDescriptor {
+	return file_hubloo_v1_cards_diagram_proto_enumTypes[2].Descriptor()
+}
+
+func (DiagramLine) Type() protoreflect.EnumType {
+	return &file_hubloo_v1_cards_diagram_proto_enumTypes[2]
+}
+
+func (x DiagramLine) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use DiagramLine.Descriptor instead.
+func (DiagramLine) EnumDescriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_diagram_proto_rawDescGZIP(), []int{2}
+}
+
+// DiagramArrow is where the arrowheads of a line of a diagram stand.
+type DiagramArrow int32
+
+const (
+	// One arrowhead, at the end the line reaches, as DIAGRAM_ARROW_END.
+	DiagramArrow_DIAGRAM_ARROW_UNSPECIFIED DiagramArrow = 0
+	// One arrowhead, at the end the line reaches: -->.
+	DiagramArrow_DIAGRAM_ARROW_END DiagramArrow = 1
+	// No arrowhead: ---.
+	DiagramArrow_DIAGRAM_ARROW_NONE DiagramArrow = 2
+	// An arrowhead at each end: <-->.
+	DiagramArrow_DIAGRAM_ARROW_BOTH DiagramArrow = 3
+	// A cross at the end the line reaches, for what is refused or lost: --x.
+	DiagramArrow_DIAGRAM_ARROW_CROSS DiagramArrow = 4
+)
+
+// Enum value maps for DiagramArrow.
+var (
+	DiagramArrow_name = map[int32]string{
+		0: "DIAGRAM_ARROW_UNSPECIFIED",
+		1: "DIAGRAM_ARROW_END",
+		2: "DIAGRAM_ARROW_NONE",
+		3: "DIAGRAM_ARROW_BOTH",
+		4: "DIAGRAM_ARROW_CROSS",
+	}
+	DiagramArrow_value = map[string]int32{
+		"DIAGRAM_ARROW_UNSPECIFIED": 0,
+		"DIAGRAM_ARROW_END":         1,
+		"DIAGRAM_ARROW_NONE":        2,
+		"DIAGRAM_ARROW_BOTH":        3,
+		"DIAGRAM_ARROW_CROSS":       4,
+	}
+)
+
+func (x DiagramArrow) Enum() *DiagramArrow {
+	p := new(DiagramArrow)
+	*p = x
+	return p
+}
+
+func (x DiagramArrow) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (DiagramArrow) Descriptor() protoreflect.EnumDescriptor {
+	return file_hubloo_v1_cards_diagram_proto_enumTypes[3].Descriptor()
+}
+
+func (DiagramArrow) Type() protoreflect.EnumType {
+	return &file_hubloo_v1_cards_diagram_proto_enumTypes[3]
+}
+
+func (x DiagramArrow) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use DiagramArrow.Descriptor instead.
+func (DiagramArrow) EnumDescriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_diagram_proto_rawDescGZIP(), []int{3}
+}
+
+// DiagramNotePlace is where a note of a sequence diagram stands.
+type DiagramNotePlace int32
+
+const (
+	// Over the participants, as DIAGRAM_NOTE_PLACE_OVER.
+	DiagramNotePlace_DIAGRAM_NOTE_PLACE_UNSPECIFIED DiagramNotePlace = 0
+	// Over the participants, spanning them.
+	DiagramNotePlace_DIAGRAM_NOTE_PLACE_OVER DiagramNotePlace = 1
+	// On the left of the participant.
+	DiagramNotePlace_DIAGRAM_NOTE_PLACE_LEFT DiagramNotePlace = 2
+	// On the right of the participant.
+	DiagramNotePlace_DIAGRAM_NOTE_PLACE_RIGHT DiagramNotePlace = 3
+)
+
+// Enum value maps for DiagramNotePlace.
+var (
+	DiagramNotePlace_name = map[int32]string{
+		0: "DIAGRAM_NOTE_PLACE_UNSPECIFIED",
+		1: "DIAGRAM_NOTE_PLACE_OVER",
+		2: "DIAGRAM_NOTE_PLACE_LEFT",
+		3: "DIAGRAM_NOTE_PLACE_RIGHT",
+	}
+	DiagramNotePlace_value = map[string]int32{
+		"DIAGRAM_NOTE_PLACE_UNSPECIFIED": 0,
+		"DIAGRAM_NOTE_PLACE_OVER":        1,
+		"DIAGRAM_NOTE_PLACE_LEFT":        2,
+		"DIAGRAM_NOTE_PLACE_RIGHT":       3,
+	}
+)
+
+func (x DiagramNotePlace) Enum() *DiagramNotePlace {
+	p := new(DiagramNotePlace)
+	*p = x
+	return p
+}
+
+func (x DiagramNotePlace) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (DiagramNotePlace) Descriptor() protoreflect.EnumDescriptor {
+	return file_hubloo_v1_cards_diagram_proto_enumTypes[4].Descriptor()
+}
+
+func (DiagramNotePlace) Type() protoreflect.EnumType {
+	return &file_hubloo_v1_cards_diagram_proto_enumTypes[4]
+}
+
+func (x DiagramNotePlace) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use DiagramNotePlace.Descriptor instead.
+func (DiagramNotePlace) EnumDescriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_diagram_proto_rawDescGZIP(), []int{4}
+}
+
+// DiagramCard is the card the tool show_diagram shows: a diagram the agent wrote in Mermaid, which
+// the service parsed into the subset the app draws natively. It holds the diagram as a graph, never
+// as an image.
 type DiagramCard struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The Mermaid the agent wrote, as it wrote it, which the reader copies.
+	Source string `protobuf:"bytes,1,opt,name=source,proto3" json:"source,omitempty"`
+	// The diagram, by its type. None is set for a type this app does not know: it draws the fallback
+	// text of the card.
+	//
+	// Types that are valid to be assigned to Diagram:
+	//
+	//	*DiagramCard_Flowchart
+	//	*DiagramCard_Sequence
+	Diagram       isDiagramCard_Diagram `protobuf_oneof:"diagram"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -58,12 +379,705 @@ func (*DiagramCard) Descriptor() ([]byte, []int) {
 	return file_hubloo_v1_cards_diagram_proto_rawDescGZIP(), []int{0}
 }
 
+func (x *DiagramCard) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *DiagramCard) GetDiagram() isDiagramCard_Diagram {
+	if x != nil {
+		return x.Diagram
+	}
+	return nil
+}
+
+func (x *DiagramCard) GetFlowchart() *DiagramFlowchart {
+	if x != nil {
+		if x, ok := x.Diagram.(*DiagramCard_Flowchart); ok {
+			return x.Flowchart
+		}
+	}
+	return nil
+}
+
+func (x *DiagramCard) GetSequence() *DiagramSequence {
+	if x != nil {
+		if x, ok := x.Diagram.(*DiagramCard_Sequence); ok {
+			return x.Sequence
+		}
+	}
+	return nil
+}
+
+type isDiagramCard_Diagram interface {
+	isDiagramCard_Diagram()
+}
+
+type DiagramCard_Flowchart struct {
+	// A flowchart: nodes and the edges between them.
+	Flowchart *DiagramFlowchart `protobuf:"bytes,2,opt,name=flowchart,proto3,oneof"`
+}
+
+type DiagramCard_Sequence struct {
+	// A sequence diagram: participants and the messages between them, in order.
+	Sequence *DiagramSequence `protobuf:"bytes,3,opt,name=sequence,proto3,oneof"`
+}
+
+func (*DiagramCard_Flowchart) isDiagramCard_Diagram() {}
+
+func (*DiagramCard_Sequence) isDiagramCard_Diagram() {}
+
+// DiagramFlowchart is a flowchart: nodes, and the edges between them, laid out in ranks along its
+// direction.
+type DiagramFlowchart struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The way the ranks run, from the first node to the last.
+	Direction DiagramDirection `protobuf:"varint,1,opt,name=direction,proto3,enum=hubloo.v1.DiagramDirection" json:"direction,omitempty"`
+	// The nodes, in the order the agent first named them.
+	Nodes []*DiagramNode `protobuf:"bytes,2,rep,name=nodes,proto3" json:"nodes,omitempty"`
+	// The edges, in the order the agent wrote them.
+	Edges         []*DiagramEdge `protobuf:"bytes,3,rep,name=edges,proto3" json:"edges,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DiagramFlowchart) Reset() {
+	*x = DiagramFlowchart{}
+	mi := &file_hubloo_v1_cards_diagram_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DiagramFlowchart) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DiagramFlowchart) ProtoMessage() {}
+
+func (x *DiagramFlowchart) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_cards_diagram_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DiagramFlowchart.ProtoReflect.Descriptor instead.
+func (*DiagramFlowchart) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_diagram_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *DiagramFlowchart) GetDirection() DiagramDirection {
+	if x != nil {
+		return x.Direction
+	}
+	return DiagramDirection_DIAGRAM_DIRECTION_UNSPECIFIED
+}
+
+func (x *DiagramFlowchart) GetNodes() []*DiagramNode {
+	if x != nil {
+		return x.Nodes
+	}
+	return nil
+}
+
+func (x *DiagramFlowchart) GetEdges() []*DiagramEdge {
+	if x != nil {
+		return x.Edges
+	}
+	return nil
+}
+
+// DiagramNode is a node of a flowchart.
+type DiagramNode struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The text of the node, its lines split by a line feed.
+	Label string `protobuf:"bytes,1,opt,name=label,proto3" json:"label,omitempty"`
+	// The outline of the node.
+	Shape DiagramShape `protobuf:"varint,2,opt,name=shape,proto3,enum=hubloo.v1.DiagramShape" json:"shape,omitempty"`
+	// Whether the agent points the reader at the node.
+	Highlighted   bool `protobuf:"varint,3,opt,name=highlighted,proto3" json:"highlighted,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DiagramNode) Reset() {
+	*x = DiagramNode{}
+	mi := &file_hubloo_v1_cards_diagram_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DiagramNode) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DiagramNode) ProtoMessage() {}
+
+func (x *DiagramNode) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_cards_diagram_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DiagramNode.ProtoReflect.Descriptor instead.
+func (*DiagramNode) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_diagram_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *DiagramNode) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
+func (x *DiagramNode) GetShape() DiagramShape {
+	if x != nil {
+		return x.Shape
+	}
+	return DiagramShape_DIAGRAM_SHAPE_UNSPECIFIED
+}
+
+func (x *DiagramNode) GetHighlighted() bool {
+	if x != nil {
+		return x.Highlighted
+	}
+	return false
+}
+
+// DiagramEdge is an edge of a flowchart, from one node to another.
+type DiagramEdge struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The index in the nodes of the flowchart of the node the edge leaves.
+	From uint32 `protobuf:"varint,1,opt,name=from,proto3" json:"from,omitempty"`
+	// The index in the nodes of the flowchart of the node the edge reaches.
+	To uint32 `protobuf:"varint,2,opt,name=to,proto3" json:"to,omitempty"`
+	// The text along the edge, empty for none.
+	Label string `protobuf:"bytes,3,opt,name=label,proto3" json:"label,omitempty"`
+	// How the line of the edge is drawn.
+	Line DiagramLine `protobuf:"varint,4,opt,name=line,proto3,enum=hubloo.v1.DiagramLine" json:"line,omitempty"`
+	// Where the arrowheads of the edge stand.
+	Arrow         DiagramArrow `protobuf:"varint,5,opt,name=arrow,proto3,enum=hubloo.v1.DiagramArrow" json:"arrow,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DiagramEdge) Reset() {
+	*x = DiagramEdge{}
+	mi := &file_hubloo_v1_cards_diagram_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DiagramEdge) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DiagramEdge) ProtoMessage() {}
+
+func (x *DiagramEdge) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_cards_diagram_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DiagramEdge.ProtoReflect.Descriptor instead.
+func (*DiagramEdge) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_diagram_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *DiagramEdge) GetFrom() uint32 {
+	if x != nil {
+		return x.From
+	}
+	return 0
+}
+
+func (x *DiagramEdge) GetTo() uint32 {
+	if x != nil {
+		return x.To
+	}
+	return 0
+}
+
+func (x *DiagramEdge) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
+func (x *DiagramEdge) GetLine() DiagramLine {
+	if x != nil {
+		return x.Line
+	}
+	return DiagramLine_DIAGRAM_LINE_UNSPECIFIED
+}
+
+func (x *DiagramEdge) GetArrow() DiagramArrow {
+	if x != nil {
+		return x.Arrow
+	}
+	return DiagramArrow_DIAGRAM_ARROW_UNSPECIFIED
+}
+
+// DiagramSequence is a sequence diagram: participants side by side, and the steps between them
+// from top to bottom.
+type DiagramSequence struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The participants, from left to right.
+	Participants []*DiagramParticipant `protobuf:"bytes,1,rep,name=participants,proto3" json:"participants,omitempty"`
+	// The messages and the notes, in the order they happen.
+	Steps         []*DiagramStep `protobuf:"bytes,2,rep,name=steps,proto3" json:"steps,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DiagramSequence) Reset() {
+	*x = DiagramSequence{}
+	mi := &file_hubloo_v1_cards_diagram_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DiagramSequence) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DiagramSequence) ProtoMessage() {}
+
+func (x *DiagramSequence) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_cards_diagram_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DiagramSequence.ProtoReflect.Descriptor instead.
+func (*DiagramSequence) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_diagram_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *DiagramSequence) GetParticipants() []*DiagramParticipant {
+	if x != nil {
+		return x.Participants
+	}
+	return nil
+}
+
+func (x *DiagramSequence) GetSteps() []*DiagramStep {
+	if x != nil {
+		return x.Steps
+	}
+	return nil
+}
+
+// DiagramParticipant is a participant of a sequence diagram.
+type DiagramParticipant struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The name of the participant, its lines split by a line feed.
+	Label string `protobuf:"bytes,1,opt,name=label,proto3" json:"label,omitempty"`
+	// Whether the participant is a person, drawn as a figure rather than a box.
+	Actor bool `protobuf:"varint,2,opt,name=actor,proto3" json:"actor,omitempty"`
+	// Whether the agent points the reader at the participant.
+	Highlighted   bool `protobuf:"varint,3,opt,name=highlighted,proto3" json:"highlighted,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DiagramParticipant) Reset() {
+	*x = DiagramParticipant{}
+	mi := &file_hubloo_v1_cards_diagram_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DiagramParticipant) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DiagramParticipant) ProtoMessage() {}
+
+func (x *DiagramParticipant) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_cards_diagram_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DiagramParticipant.ProtoReflect.Descriptor instead.
+func (*DiagramParticipant) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_diagram_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *DiagramParticipant) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
+func (x *DiagramParticipant) GetActor() bool {
+	if x != nil {
+		return x.Actor
+	}
+	return false
+}
+
+func (x *DiagramParticipant) GetHighlighted() bool {
+	if x != nil {
+		return x.Highlighted
+	}
+	return false
+}
+
+// DiagramStep is one step of a sequence diagram: a message or a note.
+type DiagramStep struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Step:
+	//
+	//	*DiagramStep_Message
+	//	*DiagramStep_Note
+	Step          isDiagramStep_Step `protobuf_oneof:"step"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DiagramStep) Reset() {
+	*x = DiagramStep{}
+	mi := &file_hubloo_v1_cards_diagram_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DiagramStep) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DiagramStep) ProtoMessage() {}
+
+func (x *DiagramStep) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_cards_diagram_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DiagramStep.ProtoReflect.Descriptor instead.
+func (*DiagramStep) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_diagram_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *DiagramStep) GetStep() isDiagramStep_Step {
+	if x != nil {
+		return x.Step
+	}
+	return nil
+}
+
+func (x *DiagramStep) GetMessage() *DiagramMessage {
+	if x != nil {
+		if x, ok := x.Step.(*DiagramStep_Message); ok {
+			return x.Message
+		}
+	}
+	return nil
+}
+
+func (x *DiagramStep) GetNote() *DiagramNote {
+	if x != nil {
+		if x, ok := x.Step.(*DiagramStep_Note); ok {
+			return x.Note
+		}
+	}
+	return nil
+}
+
+type isDiagramStep_Step interface {
+	isDiagramStep_Step()
+}
+
+type DiagramStep_Message struct {
+	// A message from a participant to another, or to itself.
+	Message *DiagramMessage `protobuf:"bytes,1,opt,name=message,proto3,oneof"`
+}
+
+type DiagramStep_Note struct {
+	// A note beside or over participants.
+	Note *DiagramNote `protobuf:"bytes,2,opt,name=note,proto3,oneof"`
+}
+
+func (*DiagramStep_Message) isDiagramStep_Step() {}
+
+func (*DiagramStep_Note) isDiagramStep_Step() {}
+
+// DiagramMessage is a message of a sequence diagram.
+type DiagramMessage struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The index in the participants of the one that sends the message.
+	From uint32 `protobuf:"varint,1,opt,name=from,proto3" json:"from,omitempty"`
+	// The index in the participants of the one that receives it, the same as from for a message to
+	// itself.
+	To uint32 `protobuf:"varint,2,opt,name=to,proto3" json:"to,omitempty"`
+	// The text of the message, empty for none.
+	Text string `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"`
+	// How the line of the message is drawn: solid for a call, dotted for a reply.
+	Line DiagramLine `protobuf:"varint,4,opt,name=line,proto3,enum=hubloo.v1.DiagramLine" json:"line,omitempty"`
+	// Where the arrowheads of the message stand.
+	Arrow         DiagramArrow `protobuf:"varint,5,opt,name=arrow,proto3,enum=hubloo.v1.DiagramArrow" json:"arrow,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DiagramMessage) Reset() {
+	*x = DiagramMessage{}
+	mi := &file_hubloo_v1_cards_diagram_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DiagramMessage) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DiagramMessage) ProtoMessage() {}
+
+func (x *DiagramMessage) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_cards_diagram_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DiagramMessage.ProtoReflect.Descriptor instead.
+func (*DiagramMessage) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_diagram_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *DiagramMessage) GetFrom() uint32 {
+	if x != nil {
+		return x.From
+	}
+	return 0
+}
+
+func (x *DiagramMessage) GetTo() uint32 {
+	if x != nil {
+		return x.To
+	}
+	return 0
+}
+
+func (x *DiagramMessage) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *DiagramMessage) GetLine() DiagramLine {
+	if x != nil {
+		return x.Line
+	}
+	return DiagramLine_DIAGRAM_LINE_UNSPECIFIED
+}
+
+func (x *DiagramMessage) GetArrow() DiagramArrow {
+	if x != nil {
+		return x.Arrow
+	}
+	return DiagramArrow_DIAGRAM_ARROW_UNSPECIFIED
+}
+
+// DiagramNote is a note of a sequence diagram.
+type DiagramNote struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The index in the participants of the first one the note stands by.
+	From uint32 `protobuf:"varint,1,opt,name=from,proto3" json:"from,omitempty"`
+	// The index in the participants of the last one the note spans, the same as from for one.
+	To uint32 `protobuf:"varint,2,opt,name=to,proto3" json:"to,omitempty"`
+	// Where the note stands.
+	Place DiagramNotePlace `protobuf:"varint,3,opt,name=place,proto3,enum=hubloo.v1.DiagramNotePlace" json:"place,omitempty"`
+	// The text of the note.
+	Text          string `protobuf:"bytes,4,opt,name=text,proto3" json:"text,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DiagramNote) Reset() {
+	*x = DiagramNote{}
+	mi := &file_hubloo_v1_cards_diagram_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DiagramNote) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DiagramNote) ProtoMessage() {}
+
+func (x *DiagramNote) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_cards_diagram_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DiagramNote.ProtoReflect.Descriptor instead.
+func (*DiagramNote) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_diagram_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *DiagramNote) GetFrom() uint32 {
+	if x != nil {
+		return x.From
+	}
+	return 0
+}
+
+func (x *DiagramNote) GetTo() uint32 {
+	if x != nil {
+		return x.To
+	}
+	return 0
+}
+
+func (x *DiagramNote) GetPlace() DiagramNotePlace {
+	if x != nil {
+		return x.Place
+	}
+	return DiagramNotePlace_DIAGRAM_NOTE_PLACE_UNSPECIFIED
+}
+
+func (x *DiagramNote) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
 var File_hubloo_v1_cards_diagram_proto protoreflect.FileDescriptor
 
 const file_hubloo_v1_cards_diagram_proto_rawDesc = "" +
 	"\n" +
-	"\x1dhubloo/v1/cards/diagram.proto\x12\thubloo.v1\"\r\n" +
-	"\vDiagramCardB\x9c\x01\n" +
+	"\x1dhubloo/v1/cards/diagram.proto\x12\thubloo.v1\"\xa7\x01\n" +
+	"\vDiagramCard\x12\x16\n" +
+	"\x06source\x18\x01 \x01(\tR\x06source\x12;\n" +
+	"\tflowchart\x18\x02 \x01(\v2\x1b.hubloo.v1.DiagramFlowchartH\x00R\tflowchart\x128\n" +
+	"\bsequence\x18\x03 \x01(\v2\x1a.hubloo.v1.DiagramSequenceH\x00R\bsequenceB\t\n" +
+	"\adiagram\"\xa9\x01\n" +
+	"\x10DiagramFlowchart\x129\n" +
+	"\tdirection\x18\x01 \x01(\x0e2\x1b.hubloo.v1.DiagramDirectionR\tdirection\x12,\n" +
+	"\x05nodes\x18\x02 \x03(\v2\x16.hubloo.v1.DiagramNodeR\x05nodes\x12,\n" +
+	"\x05edges\x18\x03 \x03(\v2\x16.hubloo.v1.DiagramEdgeR\x05edges\"t\n" +
+	"\vDiagramNode\x12\x14\n" +
+	"\x05label\x18\x01 \x01(\tR\x05label\x12-\n" +
+	"\x05shape\x18\x02 \x01(\x0e2\x17.hubloo.v1.DiagramShapeR\x05shape\x12 \n" +
+	"\vhighlighted\x18\x03 \x01(\bR\vhighlighted\"\xa2\x01\n" +
+	"\vDiagramEdge\x12\x12\n" +
+	"\x04from\x18\x01 \x01(\rR\x04from\x12\x0e\n" +
+	"\x02to\x18\x02 \x01(\rR\x02to\x12\x14\n" +
+	"\x05label\x18\x03 \x01(\tR\x05label\x12*\n" +
+	"\x04line\x18\x04 \x01(\x0e2\x16.hubloo.v1.DiagramLineR\x04line\x12-\n" +
+	"\x05arrow\x18\x05 \x01(\x0e2\x17.hubloo.v1.DiagramArrowR\x05arrow\"\x82\x01\n" +
+	"\x0fDiagramSequence\x12A\n" +
+	"\fparticipants\x18\x01 \x03(\v2\x1d.hubloo.v1.DiagramParticipantR\fparticipants\x12,\n" +
+	"\x05steps\x18\x02 \x03(\v2\x16.hubloo.v1.DiagramStepR\x05steps\"b\n" +
+	"\x12DiagramParticipant\x12\x14\n" +
+	"\x05label\x18\x01 \x01(\tR\x05label\x12\x14\n" +
+	"\x05actor\x18\x02 \x01(\bR\x05actor\x12 \n" +
+	"\vhighlighted\x18\x03 \x01(\bR\vhighlighted\"z\n" +
+	"\vDiagramStep\x125\n" +
+	"\amessage\x18\x01 \x01(\v2\x19.hubloo.v1.DiagramMessageH\x00R\amessage\x12,\n" +
+	"\x04note\x18\x02 \x01(\v2\x16.hubloo.v1.DiagramNoteH\x00R\x04noteB\x06\n" +
+	"\x04step\"\xa3\x01\n" +
+	"\x0eDiagramMessage\x12\x12\n" +
+	"\x04from\x18\x01 \x01(\rR\x04from\x12\x0e\n" +
+	"\x02to\x18\x02 \x01(\rR\x02to\x12\x12\n" +
+	"\x04text\x18\x03 \x01(\tR\x04text\x12*\n" +
+	"\x04line\x18\x04 \x01(\x0e2\x16.hubloo.v1.DiagramLineR\x04line\x12-\n" +
+	"\x05arrow\x18\x05 \x01(\x0e2\x17.hubloo.v1.DiagramArrowR\x05arrow\"x\n" +
+	"\vDiagramNote\x12\x12\n" +
+	"\x04from\x18\x01 \x01(\rR\x04from\x12\x0e\n" +
+	"\x02to\x18\x02 \x01(\rR\x02to\x121\n" +
+	"\x05place\x18\x03 \x01(\x0e2\x1b.hubloo.v1.DiagramNotePlaceR\x05place\x12\x12\n" +
+	"\x04text\x18\x04 \x01(\tR\x04text*\xbd\x01\n" +
+	"\x10DiagramDirection\x12!\n" +
+	"\x1dDIAGRAM_DIRECTION_UNSPECIFIED\x10\x00\x12 \n" +
+	"\x1cDIAGRAM_DIRECTION_TOP_BOTTOM\x10\x01\x12 \n" +
+	"\x1cDIAGRAM_DIRECTION_BOTTOM_TOP\x10\x02\x12 \n" +
+	"\x1cDIAGRAM_DIRECTION_LEFT_RIGHT\x10\x03\x12 \n" +
+	"\x1cDIAGRAM_DIRECTION_RIGHT_LEFT\x10\x04*\xec\x01\n" +
+	"\fDiagramShape\x12\x1d\n" +
+	"\x19DIAGRAM_SHAPE_UNSPECIFIED\x10\x00\x12\x1b\n" +
+	"\x17DIAGRAM_SHAPE_RECTANGLE\x10\x01\x12\x19\n" +
+	"\x15DIAGRAM_SHAPE_ROUNDED\x10\x02\x12\x19\n" +
+	"\x15DIAGRAM_SHAPE_STADIUM\x10\x03\x12\x18\n" +
+	"\x14DIAGRAM_SHAPE_CIRCLE\x10\x04\x12\x19\n" +
+	"\x15DIAGRAM_SHAPE_DIAMOND\x10\x05\x12\x19\n" +
+	"\x15DIAGRAM_SHAPE_HEXAGON\x10\x06\x12\x1a\n" +
+	"\x16DIAGRAM_SHAPE_CYLINDER\x10\a*t\n" +
+	"\vDiagramLine\x12\x1c\n" +
+	"\x18DIAGRAM_LINE_UNSPECIFIED\x10\x00\x12\x16\n" +
+	"\x12DIAGRAM_LINE_SOLID\x10\x01\x12\x17\n" +
+	"\x13DIAGRAM_LINE_DOTTED\x10\x02\x12\x16\n" +
+	"\x12DIAGRAM_LINE_THICK\x10\x03*\x8d\x01\n" +
+	"\fDiagramArrow\x12\x1d\n" +
+	"\x19DIAGRAM_ARROW_UNSPECIFIED\x10\x00\x12\x15\n" +
+	"\x11DIAGRAM_ARROW_END\x10\x01\x12\x16\n" +
+	"\x12DIAGRAM_ARROW_NONE\x10\x02\x12\x16\n" +
+	"\x12DIAGRAM_ARROW_BOTH\x10\x03\x12\x17\n" +
+	"\x13DIAGRAM_ARROW_CROSS\x10\x04*\x8e\x01\n" +
+	"\x10DiagramNotePlace\x12\"\n" +
+	"\x1eDIAGRAM_NOTE_PLACE_UNSPECIFIED\x10\x00\x12\x1b\n" +
+	"\x17DIAGRAM_NOTE_PLACE_OVER\x10\x01\x12\x1b\n" +
+	"\x17DIAGRAM_NOTE_PLACE_LEFT\x10\x02\x12\x1c\n" +
+	"\x18DIAGRAM_NOTE_PLACE_RIGHT\x10\x03B\x9c\x01\n" +
 	"\rcom.hubloo.v1B\fDiagramProtoP\x01Z8github.com/hubloo/hubloo/internal/gen/hubloo/v1;hubloov1\xa2\x02\x03HXX\xaa\x02\tHubloo.V1\xca\x02\tHubloo\\V1\xe2\x02\x15Hubloo\\V1\\GPBMetadata\xea\x02\n" +
 	"Hubloo::V1b\x06proto3"
 
@@ -79,16 +1093,45 @@ func file_hubloo_v1_cards_diagram_proto_rawDescGZIP() []byte {
 	return file_hubloo_v1_cards_diagram_proto_rawDescData
 }
 
-var file_hubloo_v1_cards_diagram_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
+var file_hubloo_v1_cards_diagram_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
+var file_hubloo_v1_cards_diagram_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_hubloo_v1_cards_diagram_proto_goTypes = []any{
-	(*DiagramCard)(nil), // 0: hubloo.v1.DiagramCard
+	(DiagramDirection)(0),      // 0: hubloo.v1.DiagramDirection
+	(DiagramShape)(0),          // 1: hubloo.v1.DiagramShape
+	(DiagramLine)(0),           // 2: hubloo.v1.DiagramLine
+	(DiagramArrow)(0),          // 3: hubloo.v1.DiagramArrow
+	(DiagramNotePlace)(0),      // 4: hubloo.v1.DiagramNotePlace
+	(*DiagramCard)(nil),        // 5: hubloo.v1.DiagramCard
+	(*DiagramFlowchart)(nil),   // 6: hubloo.v1.DiagramFlowchart
+	(*DiagramNode)(nil),        // 7: hubloo.v1.DiagramNode
+	(*DiagramEdge)(nil),        // 8: hubloo.v1.DiagramEdge
+	(*DiagramSequence)(nil),    // 9: hubloo.v1.DiagramSequence
+	(*DiagramParticipant)(nil), // 10: hubloo.v1.DiagramParticipant
+	(*DiagramStep)(nil),        // 11: hubloo.v1.DiagramStep
+	(*DiagramMessage)(nil),     // 12: hubloo.v1.DiagramMessage
+	(*DiagramNote)(nil),        // 13: hubloo.v1.DiagramNote
 }
 var file_hubloo_v1_cards_diagram_proto_depIdxs = []int32{
-	0, // [0:0] is the sub-list for method output_type
-	0, // [0:0] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	6,  // 0: hubloo.v1.DiagramCard.flowchart:type_name -> hubloo.v1.DiagramFlowchart
+	9,  // 1: hubloo.v1.DiagramCard.sequence:type_name -> hubloo.v1.DiagramSequence
+	0,  // 2: hubloo.v1.DiagramFlowchart.direction:type_name -> hubloo.v1.DiagramDirection
+	7,  // 3: hubloo.v1.DiagramFlowchart.nodes:type_name -> hubloo.v1.DiagramNode
+	8,  // 4: hubloo.v1.DiagramFlowchart.edges:type_name -> hubloo.v1.DiagramEdge
+	1,  // 5: hubloo.v1.DiagramNode.shape:type_name -> hubloo.v1.DiagramShape
+	2,  // 6: hubloo.v1.DiagramEdge.line:type_name -> hubloo.v1.DiagramLine
+	3,  // 7: hubloo.v1.DiagramEdge.arrow:type_name -> hubloo.v1.DiagramArrow
+	10, // 8: hubloo.v1.DiagramSequence.participants:type_name -> hubloo.v1.DiagramParticipant
+	11, // 9: hubloo.v1.DiagramSequence.steps:type_name -> hubloo.v1.DiagramStep
+	12, // 10: hubloo.v1.DiagramStep.message:type_name -> hubloo.v1.DiagramMessage
+	13, // 11: hubloo.v1.DiagramStep.note:type_name -> hubloo.v1.DiagramNote
+	2,  // 12: hubloo.v1.DiagramMessage.line:type_name -> hubloo.v1.DiagramLine
+	3,  // 13: hubloo.v1.DiagramMessage.arrow:type_name -> hubloo.v1.DiagramArrow
+	4,  // 14: hubloo.v1.DiagramNote.place:type_name -> hubloo.v1.DiagramNotePlace
+	15, // [15:15] is the sub-list for method output_type
+	15, // [15:15] is the sub-list for method input_type
+	15, // [15:15] is the sub-list for extension type_name
+	15, // [15:15] is the sub-list for extension extendee
+	0,  // [0:15] is the sub-list for field type_name
 }
 
 func init() { file_hubloo_v1_cards_diagram_proto_init() }
@@ -96,18 +1139,27 @@ func file_hubloo_v1_cards_diagram_proto_init() {
 	if File_hubloo_v1_cards_diagram_proto != nil {
 		return
 	}
+	file_hubloo_v1_cards_diagram_proto_msgTypes[0].OneofWrappers = []any{
+		(*DiagramCard_Flowchart)(nil),
+		(*DiagramCard_Sequence)(nil),
+	}
+	file_hubloo_v1_cards_diagram_proto_msgTypes[6].OneofWrappers = []any{
+		(*DiagramStep_Message)(nil),
+		(*DiagramStep_Note)(nil),
+	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hubloo_v1_cards_diagram_proto_rawDesc), len(file_hubloo_v1_cards_diagram_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   1,
+			NumEnums:      5,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
 		GoTypes:           file_hubloo_v1_cards_diagram_proto_goTypes,
 		DependencyIndexes: file_hubloo_v1_cards_diagram_proto_depIdxs,
+		EnumInfos:         file_hubloo_v1_cards_diagram_proto_enumTypes,
 		MessageInfos:      file_hubloo_v1_cards_diagram_proto_msgTypes,
 	}.Build()
 	File_hubloo_v1_cards_diagram_proto = out.File

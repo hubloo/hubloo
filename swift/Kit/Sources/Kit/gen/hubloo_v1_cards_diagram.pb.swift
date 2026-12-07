@@ -20,11 +20,533 @@ fileprivate nonisolated struct _GeneratedWithProtocGenSwiftVersion: SwiftProtobu
   typealias Version = _2
 }
 
-/// DiagramCard is the card the tool show_diagram shows.
+/// DiagramDirection is the way the ranks of a flowchart run.
+public nonisolated enum Hubloo_V1_DiagramDirection: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+
+  /// From top to bottom, as DIAGRAM_DIRECTION_TOP_BOTTOM.
+  case unspecified // = 0
+
+  /// From top to bottom: TB or TD.
+  case topBottom // = 1
+
+  /// From bottom to top: BT.
+  case bottomTop // = 2
+
+  /// From left to right: LR.
+  case leftRight // = 3
+
+  /// From right to left: RL.
+  case rightLeft // = 4
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .topBottom
+    case 2: self = .bottomTop
+    case 3: self = .leftRight
+    case 4: self = .rightLeft
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .topBottom: return 1
+    case .bottomTop: return 2
+    case .leftRight: return 3
+    case .rightLeft: return 4
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Hubloo_V1_DiagramDirection] = [
+    .unspecified,
+    .topBottom,
+    .bottomTop,
+    .leftRight,
+    .rightLeft,
+  ]
+
+}
+
+/// DiagramShape is the outline of a node of a flowchart.
+public nonisolated enum Hubloo_V1_DiagramShape: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+
+  /// A rectangle, as DIAGRAM_SHAPE_RECTANGLE.
+  case unspecified // = 0
+
+  /// A rectangle: A[text].
+  case rectangle // = 1
+
+  /// A rectangle with round corners: A(text).
+  case rounded // = 2
+
+  /// A rectangle with round ends: A([text]).
+  case stadium // = 3
+
+  /// A circle: A((text)).
+  case circle // = 4
+
+  /// A rhombus, a decision: A{text}.
+  case diamond // = 5
+
+  /// A hexagon: A{{text}}.
+  case hexagon // = 6
+
+  /// A cylinder, a store of data: A[(text)].
+  case cylinder // = 7
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .rectangle
+    case 2: self = .rounded
+    case 3: self = .stadium
+    case 4: self = .circle
+    case 5: self = .diamond
+    case 6: self = .hexagon
+    case 7: self = .cylinder
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .rectangle: return 1
+    case .rounded: return 2
+    case .stadium: return 3
+    case .circle: return 4
+    case .diamond: return 5
+    case .hexagon: return 6
+    case .cylinder: return 7
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Hubloo_V1_DiagramShape] = [
+    .unspecified,
+    .rectangle,
+    .rounded,
+    .stadium,
+    .circle,
+    .diamond,
+    .hexagon,
+    .cylinder,
+  ]
+
+}
+
+/// DiagramLine is how a line of a diagram is drawn.
+public nonisolated enum Hubloo_V1_DiagramLine: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+
+  /// A solid line, as DIAGRAM_LINE_SOLID.
+  case unspecified // = 0
+
+  /// A solid line: --> or ->>.
+  case solid // = 1
+
+  /// A dotted line: -.-> or -->>.
+  case dotted // = 2
+
+  /// A thick line: ==>.
+  case thick // = 3
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .solid
+    case 2: self = .dotted
+    case 3: self = .thick
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .solid: return 1
+    case .dotted: return 2
+    case .thick: return 3
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Hubloo_V1_DiagramLine] = [
+    .unspecified,
+    .solid,
+    .dotted,
+    .thick,
+  ]
+
+}
+
+/// DiagramArrow is where the arrowheads of a line of a diagram stand.
+public nonisolated enum Hubloo_V1_DiagramArrow: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+
+  /// One arrowhead, at the end the line reaches, as DIAGRAM_ARROW_END.
+  case unspecified // = 0
+
+  /// One arrowhead, at the end the line reaches: -->.
+  case end // = 1
+
+  /// No arrowhead: ---.
+  case none // = 2
+
+  /// An arrowhead at each end: <-->.
+  case both // = 3
+
+  /// A cross at the end the line reaches, for what is refused or lost: --x.
+  case cross // = 4
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .end
+    case 2: self = .none
+    case 3: self = .both
+    case 4: self = .cross
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .end: return 1
+    case .none: return 2
+    case .both: return 3
+    case .cross: return 4
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Hubloo_V1_DiagramArrow] = [
+    .unspecified,
+    .end,
+    .none,
+    .both,
+    .cross,
+  ]
+
+}
+
+/// DiagramNotePlace is where a note of a sequence diagram stands.
+public nonisolated enum Hubloo_V1_DiagramNotePlace: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+
+  /// Over the participants, as DIAGRAM_NOTE_PLACE_OVER.
+  case unspecified // = 0
+
+  /// Over the participants, spanning them.
+  case over // = 1
+
+  /// On the left of the participant.
+  case left // = 2
+
+  /// On the right of the participant.
+  case right // = 3
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .over
+    case 2: self = .left
+    case 3: self = .right
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .over: return 1
+    case .left: return 2
+    case .right: return 3
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Hubloo_V1_DiagramNotePlace] = [
+    .unspecified,
+    .over,
+    .left,
+    .right,
+  ]
+
+}
+
+/// DiagramCard is the card the tool show_diagram shows: a diagram the agent wrote in Mermaid, which
+/// the service parsed into the subset the app draws natively. It holds the diagram as a graph, never
+/// as an image.
 public nonisolated struct Hubloo_V1_DiagramCard: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
+
+  /// The Mermaid the agent wrote, as it wrote it, which the reader copies.
+  public var source: String = String()
+
+  /// The diagram, by its type. None is set for a type this app does not know: it draws the fallback
+  /// text of the card.
+  public var diagram: Hubloo_V1_DiagramCard.OneOf_Diagram? = nil
+
+  /// A flowchart: nodes and the edges between them.
+  public var flowchart: Hubloo_V1_DiagramFlowchart {
+    get {
+      if case .flowchart(let v)? = diagram {return v}
+      return Hubloo_V1_DiagramFlowchart()
+    }
+    set {diagram = .flowchart(newValue)}
+  }
+
+  /// A sequence diagram: participants and the messages between them, in order.
+  public var sequence: Hubloo_V1_DiagramSequence {
+    get {
+      if case .sequence(let v)? = diagram {return v}
+      return Hubloo_V1_DiagramSequence()
+    }
+    set {diagram = .sequence(newValue)}
+  }
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  /// The diagram, by its type. None is set for a type this app does not know: it draws the fallback
+  /// text of the card.
+  public nonisolated enum OneOf_Diagram: Equatable, Sendable {
+    /// A flowchart: nodes and the edges between them.
+    case flowchart(Hubloo_V1_DiagramFlowchart)
+    /// A sequence diagram: participants and the messages between them, in order.
+    case sequence(Hubloo_V1_DiagramSequence)
+
+  }
+
+  public init() {}
+}
+
+/// DiagramFlowchart is a flowchart: nodes, and the edges between them, laid out in ranks along its
+/// direction.
+public nonisolated struct Hubloo_V1_DiagramFlowchart: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The way the ranks run, from the first node to the last.
+  public var direction: Hubloo_V1_DiagramDirection = .unspecified
+
+  /// The nodes, in the order the agent first named them.
+  public var nodes: [Hubloo_V1_DiagramNode] = []
+
+  /// The edges, in the order the agent wrote them.
+  public var edges: [Hubloo_V1_DiagramEdge] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// DiagramNode is a node of a flowchart.
+public nonisolated struct Hubloo_V1_DiagramNode: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The text of the node, its lines split by a line feed.
+  public var label: String = String()
+
+  /// The outline of the node.
+  public var shape: Hubloo_V1_DiagramShape = .unspecified
+
+  /// Whether the agent points the reader at the node.
+  public var highlighted: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// DiagramEdge is an edge of a flowchart, from one node to another.
+public nonisolated struct Hubloo_V1_DiagramEdge: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The index in the nodes of the flowchart of the node the edge leaves.
+  public var from: UInt32 = 0
+
+  /// The index in the nodes of the flowchart of the node the edge reaches.
+  public var to: UInt32 = 0
+
+  /// The text along the edge, empty for none.
+  public var label: String = String()
+
+  /// How the line of the edge is drawn.
+  public var line: Hubloo_V1_DiagramLine = .unspecified
+
+  /// Where the arrowheads of the edge stand.
+  public var arrow: Hubloo_V1_DiagramArrow = .unspecified
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// DiagramSequence is a sequence diagram: participants side by side, and the steps between them
+/// from top to bottom.
+public nonisolated struct Hubloo_V1_DiagramSequence: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The participants, from left to right.
+  public var participants: [Hubloo_V1_DiagramParticipant] = []
+
+  /// The messages and the notes, in the order they happen.
+  public var steps: [Hubloo_V1_DiagramStep] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// DiagramParticipant is a participant of a sequence diagram.
+public nonisolated struct Hubloo_V1_DiagramParticipant: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The name of the participant, its lines split by a line feed.
+  public var label: String = String()
+
+  /// Whether the participant is a person, drawn as a figure rather than a box.
+  public var actor: Bool = false
+
+  /// Whether the agent points the reader at the participant.
+  public var highlighted: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// DiagramStep is one step of a sequence diagram: a message or a note.
+public nonisolated struct Hubloo_V1_DiagramStep: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var step: Hubloo_V1_DiagramStep.OneOf_Step? = nil
+
+  /// A message from a participant to another, or to itself.
+  public var message: Hubloo_V1_DiagramMessage {
+    get {
+      if case .message(let v)? = step {return v}
+      return Hubloo_V1_DiagramMessage()
+    }
+    set {step = .message(newValue)}
+  }
+
+  /// A note beside or over participants.
+  public var note: Hubloo_V1_DiagramNote {
+    get {
+      if case .note(let v)? = step {return v}
+      return Hubloo_V1_DiagramNote()
+    }
+    set {step = .note(newValue)}
+  }
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public nonisolated enum OneOf_Step: Equatable, Sendable {
+    /// A message from a participant to another, or to itself.
+    case message(Hubloo_V1_DiagramMessage)
+    /// A note beside or over participants.
+    case note(Hubloo_V1_DiagramNote)
+
+  }
+
+  public init() {}
+}
+
+/// DiagramMessage is a message of a sequence diagram.
+public nonisolated struct Hubloo_V1_DiagramMessage: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The index in the participants of the one that sends the message.
+  public var from: UInt32 = 0
+
+  /// The index in the participants of the one that receives it, the same as from for a message to
+  /// itself.
+  public var to: UInt32 = 0
+
+  /// The text of the message, empty for none.
+  public var text: String = String()
+
+  /// How the line of the message is drawn: solid for a call, dotted for a reply.
+  public var line: Hubloo_V1_DiagramLine = .unspecified
+
+  /// Where the arrowheads of the message stand.
+  public var arrow: Hubloo_V1_DiagramArrow = .unspecified
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// DiagramNote is a note of a sequence diagram.
+public nonisolated struct Hubloo_V1_DiagramNote: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The index in the participants of the first one the note stands by.
+  public var from: UInt32 = 0
+
+  /// The index in the participants of the last one the note spans, the same as from for one.
+  public var to: UInt32 = 0
+
+  /// Where the note stands.
+  public var place: Hubloo_V1_DiagramNotePlace = .unspecified
+
+  /// The text of the note.
+  public var text: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -35,20 +557,460 @@ public nonisolated struct Hubloo_V1_DiagramCard: Sendable {
 
 fileprivate nonisolated let _protobuf_package = "hubloo.v1"
 
+nonisolated extension Hubloo_V1_DiagramDirection: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0DIAGRAM_DIRECTION_UNSPECIFIED\0\u{1}DIAGRAM_DIRECTION_TOP_BOTTOM\0\u{1}DIAGRAM_DIRECTION_BOTTOM_TOP\0\u{1}DIAGRAM_DIRECTION_LEFT_RIGHT\0\u{1}DIAGRAM_DIRECTION_RIGHT_LEFT\0")
+}
+
+nonisolated extension Hubloo_V1_DiagramShape: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0DIAGRAM_SHAPE_UNSPECIFIED\0\u{1}DIAGRAM_SHAPE_RECTANGLE\0\u{1}DIAGRAM_SHAPE_ROUNDED\0\u{1}DIAGRAM_SHAPE_STADIUM\0\u{1}DIAGRAM_SHAPE_CIRCLE\0\u{1}DIAGRAM_SHAPE_DIAMOND\0\u{1}DIAGRAM_SHAPE_HEXAGON\0\u{1}DIAGRAM_SHAPE_CYLINDER\0")
+}
+
+nonisolated extension Hubloo_V1_DiagramLine: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0DIAGRAM_LINE_UNSPECIFIED\0\u{1}DIAGRAM_LINE_SOLID\0\u{1}DIAGRAM_LINE_DOTTED\0\u{1}DIAGRAM_LINE_THICK\0")
+}
+
+nonisolated extension Hubloo_V1_DiagramArrow: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0DIAGRAM_ARROW_UNSPECIFIED\0\u{1}DIAGRAM_ARROW_END\0\u{1}DIAGRAM_ARROW_NONE\0\u{1}DIAGRAM_ARROW_BOTH\0\u{1}DIAGRAM_ARROW_CROSS\0")
+}
+
+nonisolated extension Hubloo_V1_DiagramNotePlace: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0DIAGRAM_NOTE_PLACE_UNSPECIFIED\0\u{1}DIAGRAM_NOTE_PLACE_OVER\0\u{1}DIAGRAM_NOTE_PLACE_LEFT\0\u{1}DIAGRAM_NOTE_PLACE_RIGHT\0")
+}
+
 nonisolated extension Hubloo_V1_DiagramCard: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".DiagramCard"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}source\0\u{1}flowchart\0\u{1}sequence\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
-    // Load everything into unknown fields
-    while try decoder.nextFieldNumber() != nil {}
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.source) }()
+      case 2: try {
+        var v: Hubloo_V1_DiagramFlowchart?
+        var hadOneofValue = false
+        if let current = self.diagram {
+          hadOneofValue = true
+          if case .flowchart(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.diagram = .flowchart(v)
+        }
+      }()
+      case 3: try {
+        var v: Hubloo_V1_DiagramSequence?
+        var hadOneofValue = false
+        if let current = self.diagram {
+          hadOneofValue = true
+          if case .sequence(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.diagram = .sequence(v)
+        }
+      }()
+      default: break
+      }
+    }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if !self.source.isEmpty {
+      try visitor.visitSingularStringField(value: self.source, fieldNumber: 1)
+    }
+    switch self.diagram {
+    case .flowchart?: try {
+      guard case .flowchart(let v)? = self.diagram else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+    }()
+    case .sequence?: try {
+      guard case .sequence(let v)? = self.diagram else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
+    }()
+    case nil: break
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Hubloo_V1_DiagramCard, rhs: Hubloo_V1_DiagramCard) -> Bool {
+    if lhs.source != rhs.source {return false}
+    if lhs.diagram != rhs.diagram {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_DiagramFlowchart: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".DiagramFlowchart"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}direction\0\u{1}nodes\0\u{1}edges\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularEnumField(value: &self.direction) }()
+      case 2: try { try decoder.decodeRepeatedMessageField(value: &self.nodes) }()
+      case 3: try { try decoder.decodeRepeatedMessageField(value: &self.edges) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.direction != .unspecified {
+      try visitor.visitSingularEnumField(value: self.direction, fieldNumber: 1)
+    }
+    if !self.nodes.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.nodes, fieldNumber: 2)
+    }
+    if !self.edges.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.edges, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_DiagramFlowchart, rhs: Hubloo_V1_DiagramFlowchart) -> Bool {
+    if lhs.direction != rhs.direction {return false}
+    if lhs.nodes != rhs.nodes {return false}
+    if lhs.edges != rhs.edges {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_DiagramNode: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".DiagramNode"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}label\0\u{1}shape\0\u{1}highlighted\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.label) }()
+      case 2: try { try decoder.decodeSingularEnumField(value: &self.shape) }()
+      case 3: try { try decoder.decodeSingularBoolField(value: &self.highlighted) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.label.isEmpty {
+      try visitor.visitSingularStringField(value: self.label, fieldNumber: 1)
+    }
+    if self.shape != .unspecified {
+      try visitor.visitSingularEnumField(value: self.shape, fieldNumber: 2)
+    }
+    if self.highlighted != false {
+      try visitor.visitSingularBoolField(value: self.highlighted, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_DiagramNode, rhs: Hubloo_V1_DiagramNode) -> Bool {
+    if lhs.label != rhs.label {return false}
+    if lhs.shape != rhs.shape {return false}
+    if lhs.highlighted != rhs.highlighted {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_DiagramEdge: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".DiagramEdge"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}from\0\u{1}to\0\u{1}label\0\u{1}line\0\u{1}arrow\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt32Field(value: &self.from) }()
+      case 2: try { try decoder.decodeSingularUInt32Field(value: &self.to) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.label) }()
+      case 4: try { try decoder.decodeSingularEnumField(value: &self.line) }()
+      case 5: try { try decoder.decodeSingularEnumField(value: &self.arrow) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.from != 0 {
+      try visitor.visitSingularUInt32Field(value: self.from, fieldNumber: 1)
+    }
+    if self.to != 0 {
+      try visitor.visitSingularUInt32Field(value: self.to, fieldNumber: 2)
+    }
+    if !self.label.isEmpty {
+      try visitor.visitSingularStringField(value: self.label, fieldNumber: 3)
+    }
+    if self.line != .unspecified {
+      try visitor.visitSingularEnumField(value: self.line, fieldNumber: 4)
+    }
+    if self.arrow != .unspecified {
+      try visitor.visitSingularEnumField(value: self.arrow, fieldNumber: 5)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_DiagramEdge, rhs: Hubloo_V1_DiagramEdge) -> Bool {
+    if lhs.from != rhs.from {return false}
+    if lhs.to != rhs.to {return false}
+    if lhs.label != rhs.label {return false}
+    if lhs.line != rhs.line {return false}
+    if lhs.arrow != rhs.arrow {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_DiagramSequence: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".DiagramSequence"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}participants\0\u{1}steps\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedMessageField(value: &self.participants) }()
+      case 2: try { try decoder.decodeRepeatedMessageField(value: &self.steps) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.participants.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.participants, fieldNumber: 1)
+    }
+    if !self.steps.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.steps, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_DiagramSequence, rhs: Hubloo_V1_DiagramSequence) -> Bool {
+    if lhs.participants != rhs.participants {return false}
+    if lhs.steps != rhs.steps {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_DiagramParticipant: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".DiagramParticipant"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}label\0\u{1}actor\0\u{1}highlighted\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.label) }()
+      case 2: try { try decoder.decodeSingularBoolField(value: &self.actor) }()
+      case 3: try { try decoder.decodeSingularBoolField(value: &self.highlighted) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.label.isEmpty {
+      try visitor.visitSingularStringField(value: self.label, fieldNumber: 1)
+    }
+    if self.actor != false {
+      try visitor.visitSingularBoolField(value: self.actor, fieldNumber: 2)
+    }
+    if self.highlighted != false {
+      try visitor.visitSingularBoolField(value: self.highlighted, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_DiagramParticipant, rhs: Hubloo_V1_DiagramParticipant) -> Bool {
+    if lhs.label != rhs.label {return false}
+    if lhs.actor != rhs.actor {return false}
+    if lhs.highlighted != rhs.highlighted {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_DiagramStep: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".DiagramStep"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}message\0\u{1}note\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try {
+        var v: Hubloo_V1_DiagramMessage?
+        var hadOneofValue = false
+        if let current = self.step {
+          hadOneofValue = true
+          if case .message(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.step = .message(v)
+        }
+      }()
+      case 2: try {
+        var v: Hubloo_V1_DiagramNote?
+        var hadOneofValue = false
+        if let current = self.step {
+          hadOneofValue = true
+          if case .note(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.step = .note(v)
+        }
+      }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    switch self.step {
+    case .message?: try {
+      guard case .message(let v)? = self.step else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
+    }()
+    case .note?: try {
+      guard case .note(let v)? = self.step else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+    }()
+    case nil: break
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_DiagramStep, rhs: Hubloo_V1_DiagramStep) -> Bool {
+    if lhs.step != rhs.step {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_DiagramMessage: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".DiagramMessage"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}from\0\u{1}to\0\u{1}text\0\u{1}line\0\u{1}arrow\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt32Field(value: &self.from) }()
+      case 2: try { try decoder.decodeSingularUInt32Field(value: &self.to) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.text) }()
+      case 4: try { try decoder.decodeSingularEnumField(value: &self.line) }()
+      case 5: try { try decoder.decodeSingularEnumField(value: &self.arrow) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.from != 0 {
+      try visitor.visitSingularUInt32Field(value: self.from, fieldNumber: 1)
+    }
+    if self.to != 0 {
+      try visitor.visitSingularUInt32Field(value: self.to, fieldNumber: 2)
+    }
+    if !self.text.isEmpty {
+      try visitor.visitSingularStringField(value: self.text, fieldNumber: 3)
+    }
+    if self.line != .unspecified {
+      try visitor.visitSingularEnumField(value: self.line, fieldNumber: 4)
+    }
+    if self.arrow != .unspecified {
+      try visitor.visitSingularEnumField(value: self.arrow, fieldNumber: 5)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_DiagramMessage, rhs: Hubloo_V1_DiagramMessage) -> Bool {
+    if lhs.from != rhs.from {return false}
+    if lhs.to != rhs.to {return false}
+    if lhs.text != rhs.text {return false}
+    if lhs.line != rhs.line {return false}
+    if lhs.arrow != rhs.arrow {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_DiagramNote: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".DiagramNote"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}from\0\u{1}to\0\u{1}place\0\u{1}text\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt32Field(value: &self.from) }()
+      case 2: try { try decoder.decodeSingularUInt32Field(value: &self.to) }()
+      case 3: try { try decoder.decodeSingularEnumField(value: &self.place) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.text) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.from != 0 {
+      try visitor.visitSingularUInt32Field(value: self.from, fieldNumber: 1)
+    }
+    if self.to != 0 {
+      try visitor.visitSingularUInt32Field(value: self.to, fieldNumber: 2)
+    }
+    if self.place != .unspecified {
+      try visitor.visitSingularEnumField(value: self.place, fieldNumber: 3)
+    }
+    if !self.text.isEmpty {
+      try visitor.visitSingularStringField(value: self.text, fieldNumber: 4)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_DiagramNote, rhs: Hubloo_V1_DiagramNote) -> Bool {
+    if lhs.from != rhs.from {return false}
+    if lhs.to != rhs.to {return false}
+    if lhs.place != rhs.place {return false}
+    if lhs.text != rhs.text {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
