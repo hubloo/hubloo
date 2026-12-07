@@ -162,8 +162,8 @@ type SessionService interface {
 	// state is right; the following of the sessions and the start of their agents run in the
 	// background, a command on a session waiting for the recovery of its own.
 	Resume(ctx context.Context) error
-	// Shutdown stops every agent, leaving their sessions as they are so that Resume finds them, and
-	// cancels the background work of Resume and the work left behind the answers; it waits for all
-	// of it until ctx is done.
+	// Shutdown stops every agent, leaving their sessions as they are so that Resume finds them, the
+	// cards that wait still waiting, and cancels the background work of Resume and the work left
+	// behind the answers; it waits for all of it until ctx is done.
 	Shutdown(ctx context.Context) error
 }
