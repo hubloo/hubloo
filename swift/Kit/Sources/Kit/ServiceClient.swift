@@ -21,6 +21,14 @@ public struct APIError: Error, Equatable {
         self.code = code
         self.message = message
     }
+
+    /// The error a failed answer carries in its protobuf envelope, UNKNOWN when it carries none.
+    init(_ response: HTTPResponse) {
+        // An empty body decodes as an empty envelope: its code is empty rather than missing.
+        let envelope = try? Hubloo_V1_Error(serializedBytes: response.body)
+        let code = envelope?.code ?? ""
+        self.init(status: response.status, code: code.isEmpty ? "UNKNOWN" : code, message: envelope?.message ?? "")
+    }
 }
 
 /// The client of the API of one machine. It asks for binary protobuf, the fastest encoding.
@@ -44,6 +52,9 @@ public struct ServiceClient: Sendable {
         return response.machine
     }
 
+    /// The media type of binary protobuf.
+    static let protobuf = "application/x-protobuf"
+
     /// Sends a GET and decodes the answer as Answer, or throws the error the API answered.
     func get<Answer: SwiftProtobuf.Message>(_ path: String) async throws -> Answer {
         try await call("GET", path)
@@ -54,24 +65,15 @@ public struct ServiceClient: Sendable {
     func call<Answer: SwiftProtobuf.Message>(
         _ method: String, _ path: String, body: (any SwiftProtobuf.Message)? = nil, timeout: Duration? = nil
     ) async throws -> Answer {
-        var headers = ["Accept": protobuf]
+        var headers = ["Accept": Self.protobuf]
         var data = Data()
         if let body {
-            headers["Content-Type"] = protobuf
+            headers["Content-Type"] = Self.protobuf
             data = try body.serializedData()
         }
         let response = try await transport.send(
             HTTPRequest(method: method, path: path, headers: headers, body: data, timeout: timeout))
-        guard (200..<300).contains(response.status) else {
-            // An empty body decodes as an empty envelope: its code is empty rather than missing.
-            let envelope = try? Hubloo_V1_Error(serializedBytes: response.body)
-            let code = envelope?.code ?? ""
-            throw APIError(
-                status: response.status, code: code.isEmpty ? "UNKNOWN" : code, message: envelope?.message ?? "")
-        }
+        guard (200..<300).contains(response.status) else { throw APIError(response) }
         return try Answer(serializedBytes: response.body)
     }
 }
-
-/// The media type of binary protobuf.
-private let protobuf = "application/x-protobuf"

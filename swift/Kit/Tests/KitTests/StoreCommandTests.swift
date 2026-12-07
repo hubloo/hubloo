@@ -161,6 +161,32 @@ extension StoreTests {
         await store.disconnect(machine: "m1")
     }
 
+    @Test func answersDeclinesAndActsOnACardOfTheSession() async throws {
+        let store = await storeWithSession()
+        http.on("POST", "/v1/sessions/ses_1/cards/crd_1/answer", answer: Hubloo_V1_AnswerCardResponse())
+        http.on("POST", "/v1/sessions/ses_1/cards/crd_2/answer", answer: Hubloo_V1_AnswerCardResponse())
+        http.on("POST", "/v1/sessions/ses_1/cards/crd_3/actions/deploy", answer: Hubloo_V1_ActOnCardResponse())
+        let answer = Hubloo_V1_CardAnswer.with { $0.approval = Hubloo_V1_ApprovalAnswer() }
+
+        try await store.answerCard("ses_1", cardID: "crd_1", answer: answer)
+        try await store.declineCard("ses_1", cardID: "crd_2", comment: "not now")
+        try await store.actOnCard("ses_1", cardID: "crd_3", actionID: "deploy")
+
+        let bodies = http.requests.map(\.body)
+        let answered = try Hubloo_V1_AnswerCardRequest(serializedBytes: bodies[0])
+        #expect(answered.answer == answer)
+        #expect(!answered.decline)
+        #expect(answered.commandID == "msg_1")
+        let declined = try Hubloo_V1_AnswerCardRequest(serializedBytes: bodies[1])
+        #expect(declined.decline)
+        #expect(declined.answer.comment == "not now")
+        #expect(try Hubloo_V1_ActOnCardRequest(serializedBytes: bodies[2]).actionID == "deploy")
+        await #expect(throws: StoreError.unknownSession("ses_9")) {
+            try await store.answerCard("ses_9", cardID: "crd_1", answer: answer)
+        }
+        await store.disconnect(machine: "m1")
+    }
+
     @Test func sendsACommandAgainUnderTheSameIdentifierWhenItsAnswerIsLost() async throws {
         let ids = Mutex(0)
         let slept = Mutex<[Duration]>([])

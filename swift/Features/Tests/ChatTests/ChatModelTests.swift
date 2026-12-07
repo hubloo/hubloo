@@ -56,6 +56,9 @@ final class NoCommands: SessionCommands {
         if let title { titles.append(title) }
     }
     func reconnectNow(machine machineID: String) async {}
+    func answerCard(sessionID: String, cardID: String, answer: Hubloo_V1_CardAnswer) async throws {}
+    func declineCard(sessionID: String, cardID: String, comment: String) async throws {}
+    func actOnCard(sessionID: String, cardID: String, actionID: String) async throws {}
 }
 
 @MainActor

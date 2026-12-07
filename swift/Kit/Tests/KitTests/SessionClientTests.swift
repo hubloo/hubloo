@@ -291,3 +291,81 @@ import Testing
         }
     }
 }
+
+/// The cards the agent shows, and their assets.
+extension SessionClientTests {
+    @Test func answerCardPostsTheAnswer() async throws {
+        transport.on("POST", "/v1/sessions/s/cards/c/answer", answer: Hubloo_V1_AnswerCardResponse())
+        let answer = Hubloo_V1_CardAnswer.with {
+            $0.text = "the second one"
+            $0.comment = "typed in the composer"
+        }
+
+        try await client.answerCard("s", cardID: "c", answer: answer, commandID: "cmd_1")
+
+        let request = try #require(transport.requests.first)
+        #expect(request.method == "POST")
+        #expect(request.path == "/v1/sessions/s/cards/c/answer")
+        #expect(request.headers["Content-Type"] == "application/x-protobuf")
+        let body = try Hubloo_V1_AnswerCardRequest(serializedBytes: request.body)
+        #expect(body.sessionID == "s")
+        #expect(body.cardID == "c")
+        #expect(body.answer == answer)
+        #expect(!body.decline)
+        #expect(body.commandID == "cmd_1")
+    }
+
+    @Test func declineCardPostsADeclineWithItsReason() async throws {
+        transport.on("POST", "/v1/sessions/s/cards/c/answer", answer: Hubloo_V1_AnswerCardResponse())
+
+        try await client.declineCard("s", cardID: "c", comment: "not now", commandID: "cmd_1")
+
+        let body = try Hubloo_V1_AnswerCardRequest(serializedBytes: try #require(transport.requests.first).body)
+        #expect(body.decline)
+        #expect(body.answer.answer == nil)
+        #expect(body.answer.comment == "not now")
+        #expect(body.cardID == "c")
+        #expect(body.commandID == "cmd_1")
+    }
+
+    @Test func actOnCardPostsTheAction() async throws {
+        transport.on("POST", "/v1/sessions/s/cards/c/actions/a%20b", answer: Hubloo_V1_ActOnCardResponse())
+
+        try await client.actOnCard("s", cardID: "c", actionID: "a b", commandID: "cmd_1")
+
+        let request = try #require(transport.requests.first)
+        #expect(request.path == "/v1/sessions/s/cards/c/actions/a%20b")
+        let body = try Hubloo_V1_ActOnCardRequest(serializedBytes: request.body)
+        #expect(body.sessionID == "s")
+        #expect(body.cardID == "c")
+        #expect(body.actionID == "a b")
+        #expect(body.commandID == "cmd_1")
+    }
+
+    @Test func assetReturnsTheBytesAndTheirType() async throws {
+        transport.on("GET", "/v1/sessions/s/assets/ast_1") { _ in
+            HTTPResponse(status: 200, headers: ["content-type": "image/png"], body: Data([1, 2, 3]))
+        }
+
+        let asset = try await client.asset("s", assetID: "ast_1")
+
+        #expect(asset.data == Data([1, 2, 3]))
+        #expect(asset.mediaType == "image/png")
+        let request = try #require(transport.requests.first)
+        #expect(request.method == "GET")
+        #expect(request.body.isEmpty)
+        #expect(request.headers["Accept"] == "application/x-protobuf", "an error comes back in protobuf")
+    }
+
+    @Test func assetThrowsTheErrorTheServiceAnswered() async throws {
+        var envelope = Hubloo_V1_Error()
+        envelope.code = "NOT_FOUND"
+        envelope.message = "no asset"
+        let body = try envelope.serializedData()
+        transport.on("GET", "/v1/sessions/s/assets/ast_9") { _ in HTTPResponse(status: 404, headers: [:], body: body) }
+
+        await #expect(throws: APIError(status: 404, code: "NOT_FOUND", message: "no asset")) {
+            try await client.asset("s", assetID: "ast_9")
+        }
+    }
+}

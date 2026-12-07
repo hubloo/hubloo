@@ -16,6 +16,9 @@ final class RecordingCommands: SessionCommands {
         case planBack(requestID: String, feedback: String)
         case update(title: String?, model: String?, effort: String?, mode: String?)
         case reconnect(machine: String)
+        case answerCard(cardID: String, answer: Hubloo_V1_CardAnswer)
+        case declineCard(cardID: String, comment: String)
+        case actOnCard(cardID: String, actionID: String)
     }
 
     struct Failure: Error {}
@@ -117,6 +120,18 @@ final class RecordingCommands: SessionCommands {
 
     func reconnectNow(machine machineID: String) async {
         commands.append(.reconnect(machine: machineID))
+    }
+
+    func answerCard(sessionID: String, cardID: String, answer: Hubloo_V1_CardAnswer) async throws {
+        commands.append(.answerCard(cardID: cardID, answer: answer))
+    }
+
+    func declineCard(sessionID: String, cardID: String, comment: String) async throws {
+        commands.append(.declineCard(cardID: cardID, comment: comment))
+    }
+
+    func actOnCard(sessionID: String, cardID: String, actionID: String) async throws {
+        commands.append(.actOnCard(cardID: cardID, actionID: actionID))
     }
 }
 
