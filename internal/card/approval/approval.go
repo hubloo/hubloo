@@ -29,8 +29,6 @@ const (
 	MaxDetailTextLength = 200
 	// MaxCommandLength is the most characters the command holds.
 	MaxCommandLength = 2000
-	// MaxConfirmLabelLength is the most characters the text of the approving button holds.
-	MaxConfirmLabelLength = card.MaxActionLabelLength
 )
 
 // New returns the tool request_approval, which asks through cards.
@@ -40,11 +38,11 @@ func New(cards card.Cards) agenttools.Tool {
 
 // input is what the agent gives request_approval.
 type input struct {
-	Action       string   `json:"action"`
-	Details      []detail `json:"details"`
-	Command      string   `json:"command"`
-	Destructive  bool     `json:"destructive"`
-	ConfirmLabel string   `json:"confirm_label"`
+	Action      string   `json:"action"`
+	Details     []detail `json:"details"`
+	Command     string   `json:"command"`
+	Destructive bool     `json:"destructive"`
+	Verb        string   `json:"verb"`
 }
 
 // detail is one fact of the input.
@@ -80,7 +78,9 @@ func (kind) Tool() card.Tool {
 			`"required":["label","value"],"additionalProperties":false}},` +
 			`"command":{"type":"string","description":"The command the action runs, when it runs one.","maxLength":2000},` +
 			`"destructive":{"type":"boolean","description":"Whether the action cannot be undone."},` +
-			`"confirm_label":{"type":"string","description":"The text of the approving button: a short verb phrase naming the action, such as Delete database, in Latin letters. It must not name a refusal, a negation or a deferral, such as Cancel or Not now. Required when destructive.","maxLength":24}},` +
+			`"verb":{"type":"string","description":"The verb of the button that approves, which the app words: ` +
+			`approve when omitted. It is never text of yours.","enum":["approve","delete","deploy","publish","release",` +
+			`"push","force_push","merge","run","send","overwrite","reset","restart","install","migrate","remove"]}},` +
 			`"required":["action"],"additionalProperties":false}`),
 	}
 }
@@ -90,16 +90,12 @@ func (kind) Build(_ context.Context, _ card.Site, in input) (card.Draft, error) 
 	if err != nil {
 		return card.Draft{}, err
 	}
-	confirm := strings.TrimSpace(in.ConfirmLabel)
-	if confirm != "" {
-		if confirm, err = card.ActionLabel("confirm_label", confirm); err != nil {
-			return card.Draft{}, err
-		}
+	verb, err := parseVerb(in.Verb)
+	if err != nil {
+		return card.Draft{}, err
 	}
 	command := strings.TrimSpace(in.Command)
 	switch {
-	case in.Destructive && confirm == "":
-		return card.Draft{}, card.Invalid("a destructive action needs a confirm_label naming it, such as Delete database")
 	case !text.Fits(command, MaxCommandLength):
 		return card.Draft{}, card.Invalid("the command has more than %d characters", MaxCommandLength)
 	case len(in.Details) > MaxDetails:
@@ -122,6 +118,9 @@ func (kind) Build(_ context.Context, _ card.Site, in input) (card.Draft, error) 
 	if command != "" {
 		lines = append(lines, command)
 	}
+	if verb != hubloov1.ApprovalVerb_APPROVAL_VERB_UNSPECIFIED {
+		lines = append(lines, "Approve with: "+strings.ToLower(strings.ReplaceAll(in.Verb, "_", " ")))
+	}
 	symbol := "shield"
 	if in.Destructive {
 		symbol = "exclamationmark.triangle"
@@ -131,11 +130,11 @@ func (kind) Build(_ context.Context, _ card.Site, in input) (card.Draft, error) 
 		Fallback: strings.Join(lines, "\n"),
 		Symbol:   symbol,
 		Body: card.Body{Approval: &hubloov1.ApprovalCard{
-			Action:       action,
-			Details:      details,
-			Command:      command,
-			Destructive:  in.Destructive,
-			ConfirmLabel: confirm,
+			Action:      action,
+			Details:     details,
+			Command:     command,
+			Destructive: in.Destructive,
+			Verb:        verb,
 		}},
 	}, nil
 }
@@ -147,4 +146,37 @@ func (kind) Reply(_ context.Context, c *hubloov1.Card, a *hubloov1.CardAnswer) (
 		return "", fmt.Errorf("%w: an approval card takes an approval", card.ErrInvalidAnswer)
 	}
 	return "The user approved: " + c.GetTitle(), nil
+}
+
+// verbs are the verbs the agent names, by the verb of the button they stand for. The app words
+// them, so the text of the agent never labels the button that approves.
+var verbs = map[string]hubloov1.ApprovalVerb{
+	"approve":    hubloov1.ApprovalVerb_APPROVAL_VERB_UNSPECIFIED,
+	"delete":     hubloov1.ApprovalVerb_APPROVAL_VERB_DELETE,
+	"deploy":     hubloov1.ApprovalVerb_APPROVAL_VERB_DEPLOY,
+	"publish":    hubloov1.ApprovalVerb_APPROVAL_VERB_PUBLISH,
+	"release":    hubloov1.ApprovalVerb_APPROVAL_VERB_RELEASE,
+	"push":       hubloov1.ApprovalVerb_APPROVAL_VERB_PUSH,
+	"force_push": hubloov1.ApprovalVerb_APPROVAL_VERB_FORCE_PUSH,
+	"merge":      hubloov1.ApprovalVerb_APPROVAL_VERB_MERGE,
+	"run":        hubloov1.ApprovalVerb_APPROVAL_VERB_RUN,
+	"send":       hubloov1.ApprovalVerb_APPROVAL_VERB_SEND,
+	"overwrite":  hubloov1.ApprovalVerb_APPROVAL_VERB_OVERWRITE,
+	"reset":      hubloov1.ApprovalVerb_APPROVAL_VERB_RESET,
+	"restart":    hubloov1.ApprovalVerb_APPROVAL_VERB_RESTART,
+	"install":    hubloov1.ApprovalVerb_APPROVAL_VERB_INSTALL,
+	"migrate":    hubloov1.ApprovalVerb_APPROVAL_VERB_MIGRATE,
+	"remove":     hubloov1.ApprovalVerb_APPROVAL_VERB_REMOVE,
+}
+
+// parseVerb returns the verb named by name, unspecified for an empty one or approve.
+func parseVerb(name string) (hubloov1.ApprovalVerb, error) {
+	if name == "" {
+		return hubloov1.ApprovalVerb_APPROVAL_VERB_UNSPECIFIED, nil
+	}
+	verb, ok := verbs[name]
+	if !ok {
+		return 0, card.Invalid("the verb is not one the app words: use one of the verbs of the schema, or leave it out")
+	}
+	return verb, nil
 }
