@@ -14,6 +14,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/hubloo/hubloo/internal/bus/memory"
+	"github.com/hubloo/hubloo/internal/card"
 	"github.com/hubloo/hubloo/internal/database/sqlite/sqlitetest"
 	"github.com/hubloo/hubloo/internal/executor"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
@@ -224,7 +225,7 @@ func serviceWithOpener(t *testing.T, db *sql.DB, opener serverkey.Opener) sessio
 	svc := sessionservice.NewSessionService(storesqlite.New(db, zerolog.Nop()), memory.New(memory.Buffer), sessionsqlite.New(db),
 		itemsqlite.New(db, zerolog.Nop()), usersqlite.New(db), executor.NewRegistry(nil), fakeMachine{}, opener,
 		&fakeWatcher{live: map[string]bool{}}, newFakeInspector(), newFakeTracker(), sessionservice.NewCompletions(),
-		menusqlite.New(db), &fakeClaims{}, newFakeSites(), zerolog.Nop())
+		card.NewWaits(), menusqlite.New(db), &fakeClaims{}, newFakeSites(), zerolog.Nop())
 	t.Cleanup(func() { _ = svc.Shutdown(context.Background()) })
 	return svc
 }

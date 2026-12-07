@@ -20,10 +20,10 @@ import (
 
 // Module provides the SessionService, which resumes the sessions that were running when the
 // service starts, in the background once their state is right, and stops their agents when it
-// stops, and the SessionUpdater of the tools of the
-// agent. It resolves once the folders of the sessions made before the service resolved them.
+// stops, and the SessionUpdater and the Cards of the tools of the agent. It resolves once the
+// folders of the sessions made before the service resolved them.
 var Module = fx.Module("sessionservice",
-	fx.Provide(NewSessionService, NewSessionUpdater, NewCompletions),
+	fx.Provide(NewSessionService, NewSessionUpdater, NewCompletions, NewCards),
 	fx.Invoke(func(lc fx.Lifecycle, s SessionService) {
 		lc.Append(fx.Hook{OnStart: s.Resume, OnStop: s.Shutdown})
 	}),

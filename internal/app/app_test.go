@@ -23,6 +23,7 @@ import (
 
 	"github.com/hubloo/hubloo/internal/agenttools"
 	"github.com/hubloo/hubloo/internal/app"
+	"github.com/hubloo/hubloo/internal/card"
 	"github.com/hubloo/hubloo/internal/compat"
 	"github.com/hubloo/hubloo/internal/config"
 	"github.com/hubloo/hubloo/internal/datadir"
@@ -234,6 +235,17 @@ func TestModulesProvideTheSessionServiceAndItsExecutors(t *testing.T) {
 
 	err := fx.ValidateApp(app.Modules(config.Config{DataDir: dataDir(t)}, zerolog.Nop()),
 		fx.Populate(&sessions, &executors, &tools))
+
+	require.NoError(t, err)
+}
+
+func TestModulesProvideTheCards(t *testing.T) {
+	var (
+		cards card.Cards
+		waits *card.Waits
+	)
+
+	err := fx.ValidateApp(app.Modules(config.Config{DataDir: dataDir(t)}, zerolog.Nop()), fx.Populate(&cards, &waits))
 
 	require.NoError(t, err)
 }

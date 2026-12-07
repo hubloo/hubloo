@@ -1,0 +1,270 @@
+package sessionservice
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"image"
+	_ "image/gif"  // registers the GIF format with image.DecodeConfig
+	_ "image/jpeg" // registers the JPEG format with image.DecodeConfig
+	_ "image/png"  // registers the PNG format with image.DecodeConfig
+	"io"
+	"io/fs"
+	"math"
+	"mime"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+
+	_ "golang.org/x/image/webp" // registers the WebP format with image.DecodeConfig
+
+	"github.com/hubloo/hubloo/internal/agenttools"
+	"github.com/hubloo/hubloo/internal/card"
+	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/store"
+	"github.com/hubloo/hubloo/internal/workspace"
+	"github.com/hubloo/hubloo/pkg/kit/id"
+)
+
+// mediaTypes are the media types of the assets the app draws.
+var mediaTypes = map[string]bool{
+	"image/png": true, "image/jpeg": true, "image/heic": true, "image/gif": true, "image/webp": true,
+	"image/svg+xml": true, "application/pdf": true, "video/mp4": true, "video/quicktime": true,
+	"font/ttf": true, "font/otf": true, "font/woff2": true,
+}
+
+// The media types the content of a file cannot tell: the sniffing of net/http reads HEIC and
+// QuickTime as bytes, and SVG as text.
+const (
+	mediaHEIC      = "image/heic"
+	mediaQuickTime = "video/quicktime"
+	mediaSVG       = "image/svg+xml"
+)
+
+// byExtension are the media types the content cannot tell, by the extension of their files.
+var byExtension = map[string]string{".heic": mediaHEIC, ".mov": mediaQuickTime, ".svg": mediaSVG}
+
+// site is the worksite of a session as its cards read it: the folder its agent works in, which
+// holds every path it is given.
+type site struct {
+	cards             *cards
+	userID, sessionID string
+	// folder is the folder the agent of the session works in, as the session names it.
+	folder string
+}
+
+func (s *site) Read(ctx context.Context, path string, limit int64) ([]byte, error) {
+	return s.read(ctx, path, capped(card.MaxReadBytes, limit))
+}
+
+func (s *site) Asset(ctx context.Context, path string, limit int64) (*hubloov1.CardAsset, error) {
+	data, err := s.read(ctx, path, capped(card.MaxAssetBytes, limit))
+	if err != nil {
+		return nil, err
+	}
+	mediaType, err := mediaTypeOf(path, data)
+	if err != nil {
+		return nil, err
+	}
+	assetID, err := id.New("ast")
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the error of the kit
+	}
+	sum := sha256.Sum256(data)
+	a := card.Asset{
+		ID: assetID, MediaType: mediaType, Name: filepath.Base(path), SHA256: hex.EncodeToString(sum[:]),
+		Size: int64(len(data)),
+	}
+	a.Width, a.Height = dimensions(data)
+	most := s.cards.sessionAssetBytes
+	err = s.cards.journal.store.WithTx(ctx, func(ctx context.Context, tx store.Tx) error {
+		used, err := tx.Cards().AssetBytes(ctx, s.userID, s.sessionID)
+		if err != nil {
+			return err //nolint:wrapcheck // the error of the repository
+		}
+		if used+a.Size > most {
+			return fmt.Errorf("%w: the assets of the session would weigh more than %d bytes", card.ErrAssetTooLarge, most)
+		}
+		return tx.Cards().PutAsset(ctx, s.userID, s.sessionID, a, data) //nolint:wrapcheck // the error of the repository
+	})
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the error of the unit of work
+	}
+	return &hubloov1.CardAsset{
+		AssetId: a.ID, MediaType: a.MediaType, SizeBytes: a.Size, Width: a.Width, Height: a.Height, Name: a.Name,
+	}, nil
+}
+
+// Diff gives the changes of the folder of the worksite, which may lie deep in its repository: the
+// paths it is given and the paths of the changes are relative to the folder, as for Read, while
+// the unified diff of each names its files from the root of the repository, as git writes it.
+func (s *site) Diff(ctx context.Context, paths ...string) ([]card.FileChange, error) {
+	for _, p := range paths {
+		if !filepath.IsLocal(p) {
+			return nil, outside(p)
+		}
+	}
+	root, err := s.root()
+	if err != nil {
+		return nil, err
+	}
+	located, err := s.cards.git.Locate(ctx, root)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the error of git, which says what failed
+	}
+	if !located.IsRepo {
+		return nil, fmt.Errorf("read the changes of the worksite: %w", workspace.ErrNotARepository)
+	}
+	prefix, err := filepath.Rel(located.Root, root)
+	if err != nil || !filepath.IsLocal(prefix) {
+		return nil, fmt.Errorf("place the worksite in its repository: %w", workspace.ErrNotARepository)
+	}
+	spec := make([]string, 0, len(paths))
+	for _, p := range paths {
+		spec = append(spec, filepath.ToSlash(filepath.Join(prefix, p)))
+	}
+	prefix = filepath.ToSlash(prefix)
+	if len(spec) == 0 && prefix != "." {
+		spec = append(spec, prefix)
+	}
+	changes, err := s.cards.git.Changes(ctx, root, spec...)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the error of git, which says what failed
+	}
+	out := make([]card.FileChange, 0, len(changes))
+	for _, c := range changes {
+		rel, ok := c.Path, true
+		if prefix != "." {
+			rel, ok = strings.CutPrefix(c.Path, prefix+"/")
+		}
+		if !ok {
+			continue
+		}
+		out = append(out, card.FileChange{Path: rel, Status: c.Status, Added: c.Added, Removed: c.Removed, Diff: c.Diff})
+	}
+	return out, nil
+}
+
+// read returns the content of the file at path, of at most most bytes.
+func (s *site) read(ctx context.Context, path string, most int64) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("read the file: %w", err)
+	}
+	full, err := s.resolve(path)
+	if err != nil {
+		return nil, err
+	}
+	f, err := os.Open(full) //nolint:gosec // a file of the worksite, resolved within it
+	if err != nil {
+		return nil, fmt.Errorf("open the file: %w", err)
+	}
+	defer func() { _ = f.Close() }()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, fmt.Errorf("read the file: %w", err)
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%w: %q is not a file", agenttools.ErrInvalidInput, path)
+	}
+	if info.Size() > most {
+		return nil, tooLarge(info.Size(), most)
+	}
+	// The file may grow between its size and its read.
+	data, err := io.ReadAll(io.LimitReader(f, most+1))
+	if err != nil {
+		return nil, fmt.Errorf("read the file: %w", err)
+	}
+	if int64(len(data)) > most {
+		return nil, tooLarge(int64(len(data)), most)
+	}
+	return data, nil
+}
+
+// resolve returns where the file at path in the worksite lies, through its symbolic links. A path
+// that leaves the worksite fails with ErrOutsideSite: an absolute one, one that climbs above it,
+// or one through a link that points outside it.
+func (s *site) resolve(path string) (string, error) {
+	if !filepath.IsLocal(path) {
+		return "", outside(path)
+	}
+	root, err := s.root()
+	if err != nil {
+		return "", err
+	}
+	full, err := filepath.EvalSymlinks(filepath.Join(root, path))
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", fmt.Errorf("%w: no file %q in the worksite", agenttools.ErrInvalidInput, path)
+	}
+	if err != nil {
+		return "", fmt.Errorf("find the file: %w", err)
+	}
+	if rel, err := filepath.Rel(root, full); err != nil || !filepath.IsLocal(rel) {
+		return "", outside(path)
+	}
+	return full, nil
+}
+
+// root returns the folder of the worksite through its symbolic links, as git names it too.
+func (s *site) root() (string, error) {
+	// An empty folder would read the paths from the folder of the service.
+	if !filepath.IsAbs(s.folder) {
+		return "", errors.New("the session works in no folder")
+	}
+	root, err := filepath.EvalSymlinks(s.folder)
+	if err != nil {
+		return "", fmt.Errorf("open the worksite: %w", err)
+	}
+	return root, nil
+}
+
+// capped is the cap of a read whose base caps it at most and whose kind asks for limit: a limit
+// lowers the cap of the base, never raises it.
+func capped(most, limit int64) int64 {
+	if limit > 0 && limit < most {
+		return limit
+	}
+	return most
+}
+
+func outside(path string) error {
+	return fmt.Errorf("%w: %q leaves the worksite", card.ErrOutsideSite, path)
+}
+
+func tooLarge(size, most int64) error {
+	return fmt.Errorf("%w: the file weighs %d bytes, past %d", card.ErrAssetTooLarge, size, most)
+}
+
+// mediaTypeOf returns the media type of the file at path whose content is data, among those the
+// app draws: the one its content tells, else, for a type its content cannot tell, the one its
+// extension names, when its content is of no other type.
+func mediaTypeOf(path string, data []byte) (string, error) {
+	sniffed, _, err := mime.ParseMediaType(http.DetectContentType(data))
+	if err == nil && mediaTypes[sniffed] {
+		return sniffed, nil
+	}
+	named := byExtension[strings.ToLower(filepath.Ext(path))]
+	switch {
+	case named == mediaSVG && strings.HasPrefix(sniffed, "text/") && bytes.Contains(data, []byte("<svg")):
+		return named, nil
+	case (named == mediaHEIC || named == mediaQuickTime) && sniffed == "application/octet-stream":
+		return named, nil
+	}
+	return "", fmt.Errorf("%w: %s", card.ErrUnsupportedMedia, sniffed)
+}
+
+// dimensions returns the size in pixels of an image the service decodes (PNG, JPEG, GIF, WebP),
+// zero for any other file.
+func dimensions(data []byte) (width, height int32) {
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return 0, 0
+	}
+	if cfg.Width < 0 || cfg.Width > math.MaxInt32 || cfg.Height < 0 || cfg.Height > math.MaxInt32 {
+		return 0, 0
+	}
+	return int32(cfg.Width), int32(cfg.Height)
+}
