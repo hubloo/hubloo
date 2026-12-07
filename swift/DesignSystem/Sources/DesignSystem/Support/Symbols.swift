@@ -82,6 +82,7 @@ public enum Symbol: String, CaseIterable, Sendable {
     case leaveGroup = "rectangle.portrait.and.arrow.right"
     case shield
     case card = "text.rectangle"
+    case play = "play.circle.fill"
     // The symbols of the elements of the cards, by the name of their element, which a card names
     // by its raw value; the image takes `photo`, the timeline `clock`, the approval `shield` or
     // `warning`.
