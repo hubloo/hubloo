@@ -1653,8 +1653,33 @@ components:
       description: Command is what the user can type after a slash in the composer.
     hubloo.v1.CompareCard:
       type: object
-      properties: {}
-      description: CompareCard is the card the tool compare_images shows.
+      properties:
+        before:
+          allOf:
+            - $ref: '#/components/schemas/hubloo.v1.CompareImage'
+          description: The image the change starts from, drawn first.
+        after:
+          allOf:
+            - $ref: '#/components/schemas/hubloo.v1.CompareImage'
+          description: The image the change gives, drawn second.
+        caption:
+          type: string
+          description: What changed between the two, in plain text; empty for none.
+      description: |-
+        CompareCard is the card the tool compare_images shows: two images of the same size side by side,
+         what a change starts from and what it gives, for the user to judge the change at a glance.
+    hubloo.v1.CompareImage:
+      type: object
+      properties:
+        asset_id:
+          type: string
+          description: The asset of the card that holds the image.
+        label:
+          type: string
+          description: |-
+            What the image shows, in a few words, such as main or the name of a branch; empty, the app
+             names it Before or After in the language of the user.
+      description: CompareImage is one of the two images of a CompareCard.
     hubloo.v1.CompleteSessionRequest:
       type: object
       properties:
