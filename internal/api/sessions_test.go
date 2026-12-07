@@ -208,6 +208,18 @@ func TestAStopCarriesTheMessagesTheAppShowedWaiting(t *testing.T) {
 	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 }
 
+func TestAMessageCarriesTheCardsTheAppShowedWaiting(t *testing.T) {
+	a := newSessionAPI(t)
+	a.sessions.EXPECT().Send(mock.Anything, owner, mock.MatchedBy(func(r *hubloov1.SendMessageRequest) bool {
+		return r.GetSessionId() == "ses_1" && slices.Equal(r.GetAnswersCardIds(), []string{"crd_1", "crd_2"})
+	})).Return(nil)
+
+	rec := a.do(t, http.MethodPost, "/v1/sessions/ses_1/messages",
+		`{"client_message_id":"msg_1","text":"Not now","answers_card_ids":["crd_1","crd_2"]}`)
+
+	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+}
+
 func TestListSessionsReadsTheQuery(t *testing.T) {
 	a := newSessionAPI(t)
 	a.sessions.EXPECT().List(mock.Anything, owner, mock.MatchedBy(func(r *hubloov1.ListSessionsRequest) bool {

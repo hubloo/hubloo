@@ -745,19 +745,38 @@ func TestAClickWhileACardWaitsIsQueuedAndAnswersNothing(t *testing.T) {
 	assert.True(t, proto.Equal(approved(), got.card.GetAnswer()), "the card takes the answer the user gave it")
 }
 
-func TestAMessageWhileCardsWaitAnswersThemAll(t *testing.T) {
+// askAnother asks the user with a second approval card in the background, while a first waits,
+// and returns the id of the card once it waits and where the end of the call comes.
+func (e *env) askAnother(t *testing.T, sessionID, first string) (string, <-chan asked) {
+	t.Helper()
+	ended := make(chan asked, 1)
+	go func() {
+		c, err := e.cards.Ask(t.Context(), e.invocation(sessionID, "request_approval"), approvalDraft(), approvals)
+		ended <- asked{card: c, err: err}
+	}()
+	var second string
+	require.Eventually(t, func() bool {
+		for _, cardID := range e.waits.Waiting(sessionID) {
+			if cardID != first {
+				second = cardID
+				return true
+			}
+		}
+		return false
+	}, waitFor, time.Millisecond)
+	return second, ended
+}
+
+func TestAMessageWhileCardsWaitAnswersThoseItNames(t *testing.T) {
 	e := newEnv(t)
 	s, run := e.create(t)
 	run.emit(executor.StateChanged{State: working})
 	e.session(t, s.GetId(), inState(working))
-	_, firstEnded := e.ask(t.Context(), t, s.GetId())
-	secondEnded := make(chan asked, 1)
-	go func() {
-		c, err := e.cards.Ask(t.Context(), e.invocation(s.GetId(), "request_approval"), approvalDraft(), approvals)
-		secondEnded <- asked{card: c, err: err}
-	}()
-	require.Eventually(t, func() bool { return len(e.waits.Waiting(s.GetId())) == 2 }, waitFor, time.Millisecond)
-	words := &hubloov1.SendMessageRequest{SessionId: s.GetId(), ClientMessageId: "msg_words", Text: "Deploy it on Monday"}
+	first, firstEnded := e.ask(t.Context(), t, s.GetId())
+	second, secondEnded := e.askAnother(t, s.GetId(), first)
+	words := &hubloov1.SendMessageRequest{
+		SessionId: s.GetId(), ClientMessageId: "msg_words", Text: "Deploy it on Monday", AnswersCardIds: []string{first, second},
+	}
 
 	require.NoError(t, e.service.Send(t.Context(), e.owner, words))
 	require.NoError(t, e.service.Send(t.Context(), e.owner, words), "a repeat changes nothing")
@@ -791,6 +810,68 @@ func TestAMessageWhileCardsWaitAnswersThemAll(t *testing.T) {
 		"a message while no card waits goes to the agent")
 }
 
+func TestAMessageAnswersOnlyTheWaitingCardsItNames(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	first, firstEnded := e.ask(t.Context(), t, s.GetId())
+	second, secondEnded := e.askAnother(t, s.GetId(), first)
+
+	require.NoError(t, e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{
+		SessionId: s.GetId(), ClientMessageId: "msg_words", Text: "Only the first",
+		AnswersCardIds: []string{"crd_never", first, first},
+	}))
+
+	got := end(t, firstEnded)
+	require.NoError(t, got.err)
+	typed := &hubloov1.CardAnswer{Answer: &hubloov1.CardAnswer_Text{Text: "Only the first"}}
+	assert.True(t, proto.Equal(typed, got.card.GetAnswer()), "answer %v", got.card.GetAnswer())
+	assert.Equal(t, []string{second}, e.waits.Waiting(s.GetId()), "a card the message does not name keeps waiting")
+	assert.Equal(t, []sent{{id: "msg_1", text: "hello"}}, run.messages(), "the message answers the card it names")
+	require.NoError(t, e.service.AnswerCard(t.Context(), e.owner, answer(s.GetId(), second, approved())))
+	got = end(t, secondEnded)
+	require.NoError(t, got.err)
+	assert.True(t, proto.Equal(approved(), got.card.GetAnswer()), "the card takes the answer the user gave it")
+}
+
+func TestAMessageSentBeforeTheCardAppearedAnswersNothing(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	run.emit(executor.StateChanged{State: working})
+	e.session(t, s.GetId(), inState(working))
+	cardID, ended := e.ask(t.Context(), t, s.GetId())
+
+	// The app had not shown the card yet: the message names none.
+	require.NoError(t, e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{
+		SessionId: s.GetId(), ClientMessageId: "msg_early", Text: "go ahead and deploy too",
+	}))
+
+	assert.Equal(t, []sent{{id: "msg_1", text: "hello"}, {id: "msg_early", text: "go ahead and deploy too"}}, run.messages(),
+		"the agent is given the message, queued behind its card")
+	assert.Equal(t, []string{cardID}, e.waits.Waiting(s.GetId()), "the card still waits")
+	assert.Equal(t, hubloov1.CardState_CARD_STATE_WAITING, e.cardRecord(t, s.GetId(), cardID).State)
+	e.session(t, s.GetId(), inState(waiting))
+	require.NoError(t, e.service.AnswerCard(t.Context(), e.owner, answer(s.GetId(), cardID, approved())))
+	got := end(t, ended)
+	require.NoError(t, got.err)
+	assert.True(t, proto.Equal(approved(), got.card.GetAnswer()), "the card takes the answer the user gave it")
+}
+
+func TestAMessageNamingCardsThatEndedGoesToTheAgent(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	cardID, ended := e.ask(ctx, t, s.GetId())
+	cancel()
+	require.NoError(t, end(t, ended).err)
+
+	require.NoError(t, e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{
+		SessionId: s.GetId(), ClientMessageId: "msg_late", Text: "yes", AnswersCardIds: []string{cardID},
+	}))
+
+	assert.Equal(t, []sent{{id: "msg_1", text: "hello"}, {id: "msg_late", text: "yes"}}, run.messages())
+	assert.Equal(t, hubloov1.CardState_CARD_STATE_CANCELLED, e.cardRecord(t, s.GetId(), cardID).State)
+}
+
 func TestAMessageWithImagesAnswersNoCard(t *testing.T) {
 	for _, tc := range []struct{ name, text string }{
 		{name: "with words", text: "Like this"},
@@ -804,7 +885,7 @@ func TestAMessageWithImagesAnswersNoCard(t *testing.T) {
 			cardID, ended := e.ask(t.Context(), t, s.GetId())
 
 			require.NoError(t, e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{
-				SessionId: s.GetId(), ClientMessageId: "msg_shot", Text: tc.text,
+				SessionId: s.GetId(), ClientMessageId: "msg_shot", Text: tc.text, AnswersCardIds: []string{cardID},
 				Images: []*hubloov1.ImageAttachment{screenshot(t, 4, 4)},
 			}))
 

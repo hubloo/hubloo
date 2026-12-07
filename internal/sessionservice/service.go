@@ -657,10 +657,10 @@ func (s *service) Send(ctx context.Context, userID string, req *hubloov1.SendMes
 		m := &hubloov1.UserMessage{
 			ClientMessageId: req.GetClientMessageId(), Text: req.GetText(), Images: previews(images),
 		}
-		// Images answer no card: the message goes to the agent, queued behind its cards unless it is
-		// sent now.
-		if len(images) == 0 {
-			answered, err := s.answerCards(ctx, userID, req.GetSessionId(), m)
+		// A message answers only the cards the user saw waiting as they sent it, and images answer
+		// none: any other message goes to the agent, queued behind its cards unless it is sent now.
+		if len(images) == 0 && len(req.GetAnswersCardIds()) > 0 {
+			answered, err := s.answerCards(ctx, userID, req.GetSessionId(), req.GetAnswersCardIds(), m)
 			if err != nil || answered {
 				return err
 			}
@@ -715,16 +715,21 @@ func (s *service) deliver(
 	return nil
 }
 
-// answerCards answers every card of a session that waits with the message m of the user, in the
-// user's own words, and tells whether one was: the message is then kept in the conversation and
-// given to no agent, whose tools return it. The cards are answered before the message is kept, so
-// that a message whose cards all ended meanwhile goes to the agent; the agent writes nothing after
-// it before the model has answered its tool. A call that ends just as its card is answered, as the
-// agent is interrupted, keeps the answer on the card all the same, but returns it to no agent.
-func (s *service) answerCards(ctx context.Context, userID, sessionID string, m *hubloov1.UserMessage) (bool, error) {
+// answerCards answers the cards cardIDs of a session that still wait with the message m of the
+// user, in the user's own words, and tells whether one was: the message is then kept in the
+// conversation and given to no agent, whose tools return it. Only the cards the user saw are
+// named, so a message sent before a card reached the app never answers it. The cards are answered
+// before the message is kept, so that a message whose cards all ended meanwhile goes to the agent;
+// the agent writes nothing after it before the model has answered its tool. A call that ends just
+// as its card is answered, as the agent is interrupted, keeps the answer on the card all the
+// same, but returns it to no agent.
+func (s *service) answerCards(
+	ctx context.Context, userID, sessionID string, cardIDs []string, m *hubloov1.UserMessage,
+) (bool, error) {
 	answered := 0
-	for _, cardID := range s.waits.Waiting(sessionID) {
-		// A typed answer passes every check: only a card that ended since it was listed refuses it.
+	for _, cardID := range cardIDs {
+		// A typed answer passes every check: only a card that does not wait, as one that ended or
+		// another session's, refuses it.
 		if s.waits.Resolve(sessionID, cardID, card.Outcome{
 			State:  hubloov1.CardState_CARD_STATE_ANSWERED,
 			Answer: &hubloov1.CardAnswer{Answer: &hubloov1.CardAnswer_Text{Text: m.GetText()}},

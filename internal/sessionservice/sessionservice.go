@@ -89,10 +89,11 @@ type SessionService interface {
 	// session, the message kept in its conversation with the notice of the failure: the message is
 	// sent, and a repeat of it changes nothing. A failure that cannot be recorded, or a running
 	// agent that cannot take the message, refuses it with ErrUnavailable, the message kept nowhere.
-	// While cards of the session wait, a message without images answers them all instead, in the
-	// words of the user: it is kept in the conversation and given to no agent. A message with
-	// images answers none: it goes to the agent, queued behind its cards, or cancels them first
-	// when it is sent now.
+	// A message without images that names cards of the session still waiting
+	// (req.AnswersCardIds, the cards the app showed waiting as the user sent it) answers those
+	// instead, in the words of the user: it is kept in the conversation and given to no agent.
+	// Any other message answers none, so that one sent before a card reached the app never answers
+	// it: it goes to the agent, queued behind its cards, or cancels them first when it is sent now.
 	Send(ctx context.Context, userID string, req *hubloov1.SendMessageRequest) error
 	// Withdraw takes a message of the user out of the queue before the agent takes it, its item
 	// withdrawn, and tells whether it did: false when the agent took it first, or no agent runs.
