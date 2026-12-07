@@ -142,12 +142,20 @@ func TestOneMarkIsCountedInTheSingular(t *testing.T) {
 }
 
 func TestAPhotoTurnedByItsOrientationIsMarkedUpAsItShows(t *testing.T) {
-	// The asset gives the stored 400 by 300 pixels; the photo shows 300 wide and 400 tall.
-	out, err := kind{}.Reply(t.Context(), annotated(),
-		answer(mark(box, "", point(10, 20), point(290, 390)), mark(words, "Here", point(250, 380))))
+	// The photo stores 400 by 300 pixels, and shows 300 wide and 400 tall.
+	photo := &kindtest.FakeSite{Files: map[string][]byte{"shots/photo.jpg": kindtest.JPEG(t, 400, 300, 6)}}
+	d, err := kind{}.Build(t.Context(), photo, input{Path: "shots/photo.jpg", Prompt: "Circle the glare"})
+	require.NoError(t, err)
+	c, err := d.Card()
+	require.NoError(t, err)
 
+	out, err := kind{}.Reply(t.Context(), c,
+		answer(mark(box, "", point(10, 20), point(290, 390)), mark(words, "Here", point(250, 380))))
 	require.NoError(t, err)
 	assert.Contains(t, out, "\n1. A box from (10, 20) to (290, 390)\n2. Words written at (250, 380): Here")
+
+	_, err = kind{}.Reply(t.Context(), c, answer(mark(box, "", point(10, 20), point(390, 290))))
+	require.ErrorIs(t, err, card.ErrInvalidAnswer, "a mark that fits the stored pixels alone leaves the photo as it shows")
 }
 
 func TestTheNoteOfAMarkStaysOnItsLine(t *testing.T) {

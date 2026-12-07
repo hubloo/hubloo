@@ -23,6 +23,7 @@ import (
 	"github.com/hubloo/hubloo/internal/card"
 	"github.com/hubloo/hubloo/internal/card/annotation"
 	imagecard "github.com/hubloo/hubloo/internal/card/image"
+	"github.com/hubloo/hubloo/internal/card/kindtest"
 	"github.com/hubloo/hubloo/internal/database/sqlite/sqlitetest"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/sessionservice"
@@ -261,6 +262,29 @@ func TestSiteAssetGivesImageDimensions(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "application/pdf", pdf.GetMediaType())
 	assert.Zero(t, pdf.GetHeight())
+}
+
+func TestSiteAssetGivesAPhotoTheSizeItShowsWith(t *testing.T) {
+	e := newEnv(t)
+	folder := t.TempDir()
+	write(t, folder, "upright.jpg", kindtest.JPEG(t, 4, 2, 6))
+	write(t, folder, "level.jpg", kindtest.JPEG(t, 4, 2, 1))
+	site, sessionID := e.siteIn(t, folder)
+
+	upright, err := site.Asset(t.Context(), "upright.jpg", 0)
+	require.NoError(t, err)
+	level, err := site.Asset(t.Context(), "level.jpg", 0)
+	require.NoError(t, err)
+
+	assert.Equal(t, [2]int32{2, 4}, [2]int32{upright.GetWidth(), upright.GetHeight()}, "its orientation turns it a quarter")
+	assert.Equal(t, [2]int32{4, 2}, [2]int32{level.GetWidth(), level.GetHeight()})
+	var stored card.Asset
+	require.NoError(t, e.store.Read(t.Context(), func(ctx context.Context, tx store.Tx) error {
+		var err error
+		stored, _, err = tx.Cards().Asset(ctx, e.owner, sessionID, upright.GetAssetId())
+		return err
+	}))
+	assert.Equal(t, [2]int32{2, 4}, [2]int32{stored.Width, stored.Height})
 }
 
 func TestSiteAssetTakesAnSVGOnlyWhenItIsOne(t *testing.T) {

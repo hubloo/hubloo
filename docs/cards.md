@@ -152,7 +152,10 @@ agent reads to fix its call. Any other failure reads "the tool failed".
   SVG is sniffed strictly: a well-formed XML document whose root is `svg` (a leading HTML comment or
   DTD entities are refused).
 - **Sizes in pixels.** `CardAsset.width` and `height` are set for PNG, JPEG, GIF and WebP only: they
-  are zero for HEIC, SVG and videos, which an element sizes otherwise.
+  are zero for HEIC, SVG and videos, which an element sizes otherwise. They are the size of the
+  image as it shows, its EXIF orientation applied (`card.ImageSize`, which reads the headers
+  alone): a photo whose orientation, 5 to 8, turns it a quarter has the width and the height of
+  its stored pixels swapped, as the app draws it.
 - **Snapshots.** `Site.Asset` copies the file when the card is shown: the agent may change or delete
   it afterwards. `Site.Read` content is embedded in the body, not an asset. Assets are stored once
   per distinct content of a user (`card_blobs`) and once per use in a session (`card_assets`); a
@@ -268,9 +271,10 @@ What each element must know:
   the element reads it from the bytes in the app.
 - **file_preview**: a thumbnail made in the app, Quick Look on a click (`context.quickLook`). It
   refuses an SVG, as image does: the agent renders it to a PDF or a PNG first.
-- **annotation**: the answer carries the marks (box, arrow, pen, text) in image pixels and the notes,
-  and the agent reads them as text from `Reply`. The base gives no write into the worksite, so the
-  annotated image is not written there in this release.
+- **annotation**: the answer carries the marks (box, arrow, pen, text) in pixels of the image as it
+  shows, within the size its asset gives, and the notes, and the agent reads them as text from
+  `Reply`. The base gives no write into the worksite, so the annotated image is not written there
+  in this release.
 - **deck**: one slide in the thread and the deck full screen in a window of its own; slides in
   Markdown with a few layouts, speaker notes.
 

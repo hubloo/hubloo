@@ -8,13 +8,8 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
-	"image"
-	_ "image/gif"  // registers the GIF format with image.DecodeConfig
-	_ "image/jpeg" // registers the JPEG format with image.DecodeConfig
-	_ "image/png"  // registers the PNG format with image.DecodeConfig
 	"io"
 	"io/fs"
-	"math"
 	"mime"
 	"net/http"
 	"os"
@@ -22,8 +17,6 @@ import (
 	"slices"
 	"strings"
 	"syscall"
-
-	_ "golang.org/x/image/webp" // registers the WebP format with image.DecodeConfig
 
 	"github.com/hubloo/hubloo/internal/agenttools"
 	"github.com/hubloo/hubloo/internal/card"
@@ -90,7 +83,7 @@ func (s *site) Asset(ctx context.Context, path string, limit int64) (*hubloov1.C
 		ID: assetID, MediaType: mediaType, Name: filepath.Base(path), SHA256: hex.EncodeToString(sum[:]),
 		Size: int64(len(data)),
 	}
-	a.Width, a.Height = dimensions(data)
+	a.Width, a.Height = card.ImageSize(data)
 	most := s.cards.sessionAssetBytes
 	err = s.cards.journal.store.WithTx(ctx, func(ctx context.Context, tx store.Tx) error {
 		used, err := tx.Cards().AssetBytes(ctx, s.userID, s.sessionID)
@@ -323,17 +316,4 @@ func isSVG(data []byte) bool {
 			}
 		}
 	}
-}
-
-// dimensions returns the size in pixels of an image the service decodes (PNG, JPEG, GIF, WebP),
-// zero for any other file.
-func dimensions(data []byte) (width, height int32) {
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil {
-		return 0, 0
-	}
-	if cfg.Width < 0 || cfg.Width > math.MaxInt32 || cfg.Height < 0 || cfg.Height > math.MaxInt32 {
-		return 0, 0
-	}
-	return int32(cfg.Width), int32(cfg.Height)
 }

@@ -270,7 +270,8 @@ type Site interface {
 	// Asset copies the file at path into the storage of the service and returns it, so that the
 	// card shows the file as it is now: a new asset at every call, even of a file copied before. A
 	// file that would take the assets of the session past MaxSessionAssetBytes also fails with
-	// ErrAssetTooLarge; a media type the app does not draw fails with ErrUnsupportedMedia.
+	// ErrAssetTooLarge; a media type the app does not draw fails with ErrUnsupportedMedia. An image
+	// has its size as it shows, ImageSize.
 	Asset(ctx context.Context, path string, limit int64) (*hubloov1.CardAsset, error)
 	// Diff returns the changes of the worksite file by file, those at or under paths when some are
 	// given: its commits since the default branch of its origin, and what is not committed. A
