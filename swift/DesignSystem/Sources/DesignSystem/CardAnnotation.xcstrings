@@ -130,6 +130,17 @@
         }
       }
     },
+    "Mark up the image" : {
+      "comment" : "What VoiceOver calls the image of an annotation card waiting for marks, whose click opens its editor.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Annoter l’image"
+          }
+        }
+      }
+    },
     "Note on this mark" : {
       "comment" : "The placeholder of the field of the annotation editor where the user writes the note of the mark selected.",
       "localizations" : {

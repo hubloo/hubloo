@@ -1,10 +1,12 @@
 import AppKit
+import ImageIO
 import Testing
 
 @testable import DesignSystem
 
-/// The annotation card: its image and the marks drawn on it, the notes under it, its footer, the
-/// line it folds into once answered, and what VoiceOver says of it.
+/// The annotation card: its image as it shows and the marks drawn on it, the notes under it, the
+/// height of its editor, its buttons, the line it folds into once answered, and what VoiceOver says
+/// of it.
 @Suite struct CardAnnotationTests {
     private let width: CGFloat = 466
     private let english = Locale(identifier: "en")
@@ -57,9 +59,45 @@ import Testing
 
             #expect(ConversationLayouts.annotationPixelBound(wide) == 932, "twice its points")
             #expect(
-                ConversationLayouts.annotationEditorHeight(pixelSize: pixelSize, width: width)
+                ConversationLayouts.annotationEditorHeight(pixelSize: pixelSize, width: width, readingSize: .medium)
                     == 291 + Spacing.s + Size.control)
         }
+    }
+
+    @Test func theEditorGrowsWithTheReadingSize() {
+        Zoom.with(.actualSize) {
+            let heights = ReadingSize.allCases.map {
+                ConversationLayouts.annotationEditorHeight(pixelSize: pixelSize, width: width, readingSize: $0)
+            }
+            #expect(heights == heights.sorted(), "never shorter at a larger reading size")
+            #expect(ConversationLayouts.annotationControlHeight(readingSize: .small) == Size.control)
+            let font = NativeFont.reading(.text, at: .large)
+            let line = ceil(font.ascender - font.descender + font.leading) + Spacing.xxs * 2
+            #expect(ConversationLayouts.annotationControlHeight(readingSize: .large) == max(Size.control, line))
+        }
+    }
+
+    @Test func aPhotoTakenUprightIsMarkedUpAsItShows() throws {
+        let stored = CGSize(width: 60, height: 40)
+        let turned = CGSize(width: 40, height: 60)
+        let pixels = try image(width: 60, height: 40).image
+
+        for (orientation, shows) in [(1, stored), (3, stored), (6, turned), (8, turned)] {
+            let data = NSMutableData()
+            let destination = try #require(
+                CGImageDestinationCreateWithData(data as CFMutableData, "public.jpeg" as CFString, 1, nil))
+            CGImageDestinationAddImage(destination, pixels, [kCGImagePropertyOrientation: orientation] as CFDictionary)
+            #expect(CGImageDestinationFinalize(destination))
+
+            #expect(
+                ConversationLayouts.annotationOrientedSize(stored, data: data as Data) == shows, "\(orientation)")
+            let decoded = try #require(RowImage.decode(data as Data, maxPixelSize: 100, mediaType: "image/jpeg"))
+            #expect(
+                CGSize(width: decoded.image.width, height: decoded.image.height) == shows,
+                "the image decodes turned as its marks are placed")
+        }
+        #expect(ConversationLayouts.annotationOrientedSize(stored, data: nil) == stored, "before the bytes come")
+        #expect(ConversationLayouts.annotationOrientedSize(stored, data: Data("no image".utf8)) == stored)
     }
 
     @Test func aWaitingCardShowsItsImageAndSaysHowToStart() throws {
@@ -150,23 +188,32 @@ import Testing
         }
     }
 
-    @Test func aWaitingCardCancelsOrSends() throws {
-        let footer = ConversationLayouts.annotationFooter(locale: english)
+    @Test func aWaitingCardCancelsOrSendsItsMarks() throws {
+        let buttons = ConversationLayouts.annotationButtons(hasMarks: true, locale: english)
 
-        #expect(footer.decline == .cancel(locale: english))
-        #expect(footer.decline?.command == CardCommand.decline, "Cancel declines at once")
-        #expect(footer.buttons == [CardFooterButton(title: "Send", command: CardCommand.answer, style: .primary)])
-        let layout = ConversationLayouts.card(
-            header: header, state: .waiting, isOpen: false, footer: footer, width: 512, locale: english
-        ) {
-            ConversationLayouts.annotationBody(
-                AnnotationCardContent(pixelSize: pixelSize, invitesMarks: true), width: $0, locale: english)
+        #expect(buttons == [CardFooterButton(title: "Send", command: CardCommand.answer, style: .primary)])
+        #expect(ConversationLayouts.annotationButtons(hasMarks: false, locale: english).map(\.isEnabled) == [false])
+        func layout(hasMarks: Bool) -> RowLayout {
+            ConversationLayouts.card(
+                header: header, state: .waiting(decline: .cancel(locale: english)), isOpen: false, isSending: false,
+                buttons: ConversationLayouts.annotationButtons(hasMarks: hasMarks, locale: english), actions: [],
+                width: 512, locale: english
+            ) {
+                ConversationLayouts.annotationBody(
+                    AnnotationCardContent(pixelSize: pixelSize, invitesMarks: true), width: $0, locale: english)
+            }
         }
-        let cancel = try #require(layout.hits.first { $0.action == .command(CardCommand.decline) })
-        let send = try #require(layout.hits.first { $0.action == .command(CardCommand.answer) })
+        let marked = layout(hasMarks: true)
+        let cancel = try #require(marked.hits.first { $0.action == .command(CardCommand.decline) })
+        let send = try #require(marked.hits.first { $0.action == .command(CardCommand.answer) })
+        #expect(cancel.label == "Cancel", "Cancel declines at once")
         #expect(cancel.frame.maxX < send.frame.minX && send.label == "Send")
-        let french = ConversationLayouts.annotationFooter(locale: self.french)
-        #expect(french.decline?.label == "Annuler" && french.buttons.map(\.title) == ["Envoyer"])
+        let empty = layout(hasMarks: false)
+        #expect(empty.hits.first { $0.action == .command(CardCommand.answer) } == nil, "nothing to send yet")
+        #expect(empty.texts.contains { $0.block.text.string == "Send" }, "dimmed, not gone")
+        #expect(ConversationLayouts.annotationButtons(hasMarks: true, locale: french).map(\.title) == ["Envoyer"])
+        #expect(ConversationLayouts.annotationActivateLabel(locale: english) == "Mark up the image")
+        #expect(ConversationLayouts.annotationActivateLabel(locale: french) == "Annoter l’image")
     }
 
     @Test func anAnsweredCardSaysHowManyMarks() {
@@ -177,8 +224,8 @@ import Testing
 
         let summary = ConversationLayouts.annotationSummary(markCount: 3, locale: english)
         let line = ConversationLayouts.card(
-            header: header, state: .answered(summary: summary, time: "14:02"), isOpen: false, footer: nil,
-            width: 512, locale: english
+            header: header, state: .answered(summary: summary, time: "14:02"), isOpen: false, isSending: false,
+            buttons: [], actions: [], width: 512, locale: english
         ) {
             ConversationLayouts.annotationBody(AnnotationCardContent(pixelSize: pixelSize), width: $0, locale: english)
         }
