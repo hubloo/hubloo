@@ -15,7 +15,8 @@
                     symbol: .deck, title: "What changed this week",
                     tag: ConversationLayouts.deckTag(content, locale: .current),
                     trailing: ConversationLayouts.deckButtons(content, locale: .current)),
-                state: .shown, isOpen: false, footer: nil, width: width, locale: .current
+                state: .shown, isOpen: false, isSending: false, buttons: [], actions: [], width: width,
+                locale: .current
             ) { ConversationLayouts.deckBody(content, width: $0, locale: .current) }
         }
 
