@@ -38,7 +38,7 @@ func Invalid(format string, args ...any) error {
 }
 
 // Link is the helper every element makes the link of a card with. Its address opens only over http
-// or https, with a host, so that a card never carries a link to a script or a local file; its
+// or https, with a host and no user information, so that a card never carries a link to a script or a local file; its
 // label is required. The errors wrap agenttools.ErrInvalidInput.
 func Link(label, address string) (*hubloov1.CardLink, error) {
 	label, err := Required("link label", label, MaxLinkLabelLength)
@@ -49,8 +49,8 @@ func Link(label, address string) (*hubloov1.CardLink, error) {
 		return nil, Invalid("a link address has more than %d characters", MaxLinkURLLength)
 	}
 	u, err := url.Parse(address)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return nil, Invalid("the link address %q is not an http or https address", address)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil {
+		return nil, Invalid("the link address %q is not an http or https address without user information", address)
 	}
 	return &hubloov1.CardLink{Label: label, Url: address}, nil
 }
