@@ -31,11 +31,15 @@ which every command of `remember` honours:
   private to the account of the service (`0700`), made private again when found otherwise.
 
 The service runs `remember` for the user a request acts for, or the user of a session whose agent
-starts, and for nobody else: a request that names no user runs it for nobody. Only `hubloo doctor`, run from a shell of the Mac, looks at the
-remember of the user of that shell, the default user (`remember.NewForShell`).
+starts, and for nobody else but in two runs behind the starts (Each session): the warm of the
+default user as the service starts, and, once `remember` is updated, the re-ask of each user it told
+joined it who still exists, from their home alone (`remember status --json --local`, then
+`remember plug`), never their server. A request that names no user runs it for nobody. Only `hubloo doctor`, run from a shell of the Mac,
+looks at the remember of the user of that shell, the default user (`remember.NewForShell`).
 
-A user removed keeps their home on the disk, as their conversations: Remember forgets the machine on
-their server only when it is removed there.
+A user removed keeps their home on the disk, as their conversations, which the service no longer
+runs `remember` in nor touches: Remember forgets the machine on their server only when it is removed
+there.
 
 ## Finding Remember
 
@@ -51,7 +55,8 @@ Its state is what `remember status --json` prints, run in the home of the asking
 seconds; `remember` gives its server 3 seconds to answer, and says so when it does not. The status
 is one JSON object, printed whatever the state of the home: the version of `remember`, whether the
 home is paired, the address of the server and the name it knows the user by, whether it answers,
-and its problem, if any. The tool tells:
+and its problem, if any. The row of the tool and `hubloo doctor` show it; the start of a session
+asks the local status alone, which never waits for the server (Each session). The tool tells:
 
 | `remember status --json`                                   | The tool                                               |
 | ---------------------------------------------------------- | ------------------------------------------------------ |
@@ -149,7 +154,7 @@ runner lays it into the options of the SDK it starts the agent with: no file is 
   `remember` refuses a home that is not an absolute path, and the hooks and the MCP server of
   Remember do nothing under `REMEMBER_INTERNAL`, so the session writes into no memory.
 - **A user who joined.** At each start of the agent of a session whose user has joined Remember on
-  the machine (`remember` found, its status paired), the executor plugs in what
+  the machine (`remember` found, its local status paired), the executor plugs in what
   `remember plug claude-code --json` prints, run in the home of the user, with the
   `CLAUDE_CONFIG_DIR` of the session when it has one, where the plug reads the settings of the user:
   - the `env` of the plug, which turns the own memory of Claude Code off, over the variables of the
@@ -176,17 +181,39 @@ runner lays it into the options of the SDK it starts the agent with: no file is 
   machine, or a machine without `remember`, runs the session as before, but for the home of another
   user.
 
-A start never waits long for `remember`:
+A start never waits long for `remember`, and never for the server of the user:
 
+- Whether the user joined is what `remember status --json --local` tells, run in their home within 5
+  seconds: it reads the home alone and never calls the server. It prints the `version`, `paired`,
+  `server`, `person`, `machine`, `queued` and `problem` of the full status, its problem only
+  `NOT_PAIRED` or a home it cannot read, never `UNREACHABLE`, and leaves out what only the server
+  tells (`answers`, `server_version`, `api`, `credentials`). A user whose home is paired, but for
+  `NOT_PAIRED`, joined, whether their server answers or not: the hooks of Remember bear with a server
+  out of reach, queueing what they send and giving the recap they kept. The row of the tool and
+  `hubloo doctor` keep the full status, which asks the server.
+- A `remember` older than `--local` refuses it with `unknown flag: --local`: a start then asks its
+  full status, which waits for the server, and keeps, until the executable of `remember` changes,
+  that it knows no `--local`, logged once with the code `REMEMBER_NO_LOCAL_STATUS`.
+- A start finds `remember`, and runs its local status and its plug, in the environment of the agents
+  known then (config.md), never waiting for the login shell to resolve it: the last one the shell
+  gave, whatever its age, else the environment of the service with the folders of tools first.
 - What `remember status` and `remember plug` told for a user who joined serves, per home and per
   folder of the settings of Claude Code, until the executable of `remember` changes (its path or its
   stamp, as an update does). Once a minute old, the next start asks again behind it, without
   waiting: a user who left is no longer plugged from the start after; a look that fails keeps what
   was told before, and a plug that fails keeps the plug the same `remember` told before.
 - What it told for a user who has not joined is not kept: each start asks again, so that a user who
-  joins is plugged from their next session. A home without a pairing has no server to wait for.
+  joins is plugged from their next session.
+- As the service starts, it asks behind what `remember` tells of the default user, as a start of
+  theirs does, once the login shell resolved the environment of the agents, for the folder of
+  settings of that environment. Then it looks at the executable of `remember` every minute and, once
+  it changed, asks the new one again for each user it told joined it who still exists, from the
+  local status alone, never their server: their next start finds what it told, and waits for
+  nothing. A user removed is forgotten, their home left as it is; a new `remember` that knows no
+  `--local` is asked nothing more, and the next start of each user asks it.
 - A start waits 2 seconds at most for a look; past them, its session starts without Remember, and
   the look, which goes on, serves the next start. Starts that come together wait for the same look.
+- The credentials go to the server behind the start, which never waits for them (below).
 - A failure is logged by its stable code alone, never by what `remember` printed.
 
 ## The credentials
