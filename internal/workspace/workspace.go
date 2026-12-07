@@ -77,6 +77,27 @@ type Commit struct {
 	Time time.Time
 }
 
+// FileChange is what changed in one file of a folder.
+type FileChange struct {
+	// Path is the file, relative to the root of the repository; the new path of a renamed file.
+	Path string
+	// Status is one of added, modified, deleted, renamed and untracked.
+	Status string
+	// Added and Removed are the lines the change adds and removes; zero for a binary file.
+	Added, Removed int
+	// Diff is the change as a unified diff; empty for a binary file.
+	Diff string
+}
+
+// The statuses of a FileChange.
+const (
+	StatusAdded     = "added"
+	StatusModified  = "modified"
+	StatusDeleted   = "deleted"
+	StatusRenamed   = "renamed"
+	StatusUntracked = "untracked"
+)
+
 // GitRepository reads the git state of folders.
 type GitRepository interface {
 	// State returns the git state of dir. A folder outside any repository is no error: its
@@ -97,6 +118,12 @@ type GitRepository interface {
 	// limit of them (all when limit is zero or less). An empty base returns the history of
 	// HEAD.
 	Commits(ctx context.Context, dir, base string, limit int) ([]Commit, error)
+	// Changes returns the files of the repository of folder that differ from where the branch
+	// left the default branch of origin, or from HEAD without origin: the commits of the
+	// branch, the uncommitted changes and the untracked files, in the order of their paths.
+	// When paths are given, only the files at or under them (relative to the root of the
+	// repository) are returned.
+	Changes(ctx context.Context, folder string, paths ...string) ([]FileChange, error)
 }
 
 // Change is a new git state of a watched folder.

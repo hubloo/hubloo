@@ -107,6 +107,11 @@ func (r *fakeRepo) Origin(context.Context, string) (string, error) {
 	return "", nil
 }
 
+// Changes is never asked by the tracker.
+func (r *fakeRepo) Changes(context.Context, string, ...string) ([]workspace.FileChange, error) {
+	return nil, nil
+}
+
 func (r *fakeRepo) Commits(_ context.Context, _, base string, limit int) ([]workspace.Commit, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

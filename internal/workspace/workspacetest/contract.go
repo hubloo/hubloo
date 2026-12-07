@@ -16,31 +16,34 @@ import (
 func Run(t *testing.T, open func(t *testing.T) workspace.GitRepository) {
 	t.Helper()
 	tests := map[string]func(contract, *testing.T){
-		"a folder outside any repository":          contract.notARepository,
-		"a folder that does not exist":             contract.missingFolder,
-		"the git directory of a repository":        contract.insideGitDir,
-		"a repository before its first commit":     contract.unborn,
-		"a clean repository without remote":        contract.clean,
-		"a subfolder of a repository":              contract.subfolder,
-		"a link to a subfolder of a repository":    contract.linkToSubfolder,
-		"uncommitted lines, untracked included":    contract.uncommitted,
-		"a detached head":                          contract.detached,
-		"a branch ahead and behind its upstream":   contract.upstream,
-		"a branch without upstream":                contract.noUpstream,
-		"a linked worktree":                        contract.worktree,
-		"a remote added by hand":                   contract.remoteAddedByHand,
-		"a remote that is no hosting server":       contract.localRemote,
-		"the commits of a branch":                  contract.commits,
-		"the commits of a branch, limited":         contract.commitsLimited,
-		"the whole history without base":           contract.commitsWithoutBase,
-		"no commits before the first commit":       contract.commitsUnborn,
-		"commits against an unknown base":          contract.commitsUnknownBase,
-		"commits of a folder outside a repository": contract.commitsNotARepository,
-		"where a folder lies in git":               contract.locate,
-		"the branch of a folder where it lies":     contract.locateBranch,
-		"the URL of origin":                        contract.origin,
-		"no origin":                                contract.noOrigin,
-		"no origin outside a repository":           contract.originNotARepository,
+		"a folder outside any repository":                         contract.notARepository,
+		"a folder that does not exist":                            contract.missingFolder,
+		"the git directory of a repository":                       contract.insideGitDir,
+		"a repository before its first commit":                    contract.unborn,
+		"a clean repository without remote":                       contract.clean,
+		"a subfolder of a repository":                             contract.subfolder,
+		"a link to a subfolder of a repository":                   contract.linkToSubfolder,
+		"uncommitted lines, untracked included":                   contract.uncommitted,
+		"a detached head":                                         contract.detached,
+		"a branch ahead and behind its upstream":                  contract.upstream,
+		"a branch without upstream":                               contract.noUpstream,
+		"a linked worktree":                                       contract.worktree,
+		"a remote added by hand":                                  contract.remoteAddedByHand,
+		"a remote that is no hosting server":                      contract.localRemote,
+		"the commits of a branch":                                 contract.commits,
+		"the commits of a branch, limited":                        contract.commitsLimited,
+		"the whole history without base":                          contract.commitsWithoutBase,
+		"no commits before the first commit":                      contract.commitsUnborn,
+		"commits against an unknown base":                         contract.commitsUnknownBase,
+		"commits of a folder outside a repository":                contract.commitsNotARepository,
+		"the changes of a branch, a worktree and untracked files": contract.changesListsCommittedUncommittedAndUntracked,
+		"the changes without origin compare with head":            contract.changesWithoutOriginComparesWithHead,
+		"the changes filtered by path":                            contract.changesFiltersByPath,
+		"where a folder lies in git":                              contract.locate,
+		"the branch of a folder where it lies":                    contract.locateBranch,
+		"the URL of origin":                                       contract.origin,
+		"no origin":                                               contract.noOrigin,
+		"no origin outside a repository":                          contract.originNotARepository,
 	}
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -399,4 +402,83 @@ func (c contract) originNotARepository(t *testing.T) {
 	_, err := c.repo.Origin(t.Context(), Dir(t))
 
 	assert.ErrorIs(t, err, workspace.ErrNotARepository)
+}
+
+// withOrigin returns a clone of a bare remote whose main holds a.txt and b.txt.
+func withOrigin(t *testing.T) *Repo {
+	t.Helper()
+	remote := NewBare(t)
+	seed := Clone(t, remote)
+	seed.Commit("a.txt", "1\n2\n", "start")
+	seed.Commit("b.txt", "1\n", "second")
+	seed.Git("push", "--quiet", "origin", "main")
+	return Clone(t, remote)
+}
+
+func (c contract) changesListsCommittedUncommittedAndUntracked(t *testing.T) {
+	r := withOrigin(t)
+	r.Git("switch", "--quiet", "--create", "feat")
+	r.Commit("c.txt", "1\n2\n3\n", "add c")
+	r.Write("a.txt", "1\nchanged\n3\n")
+	r.Write("new.txt", "x\ny\n")
+
+	got, err := c.repo.Changes(t.Context(), r.Dir)
+
+	require.NoError(t, err)
+	require.Len(t, got, 3)
+	byPath := map[string]workspace.FileChange{}
+	for _, change := range got {
+		byPath[change.Path] = change
+	}
+	assert.Equal(t, "added", byPath["c.txt"].Status)
+	assert.Equal(t, 3, byPath["c.txt"].Added)
+	assert.Equal(t, 0, byPath["c.txt"].Removed)
+	assert.Contains(t, byPath["c.txt"].Diff, "+3")
+	assert.Equal(t, "modified", byPath["a.txt"].Status)
+	assert.Equal(t, 2, byPath["a.txt"].Added)
+	assert.Equal(t, 1, byPath["a.txt"].Removed)
+	assert.Contains(t, byPath["a.txt"].Diff, "-2")
+	assert.Contains(t, byPath["a.txt"].Diff, "+changed")
+	assert.Equal(t, "untracked", byPath["new.txt"].Status)
+	assert.Equal(t, 2, byPath["new.txt"].Added)
+	assert.Contains(t, byPath["new.txt"].Diff, "+y")
+	assert.Contains(t, byPath["new.txt"].Diff, "new file mode 100644\n--- /dev/null\n+++ b/new.txt\n@@ -0,0 +1,2 @@\n")
+}
+
+func (c contract) changesWithoutOriginComparesWithHead(t *testing.T) {
+	r := NewRepo(t)
+	r.Commit("a.txt", "1\n2\n", "start")
+	r.Commit("gone.txt", "1\n", "second")
+	r.Git("switch", "--quiet", "--create", "feat")
+	r.Commit("c.txt", "1\n", "committed, not a change")
+	r.Git("rm", "--quiet", "gone.txt")
+	r.Git("mv", "a.txt", "moved.txt")
+
+	got, err := c.repo.Changes(t.Context(), r.Dir)
+
+	require.NoError(t, err)
+	statuses := map[string]string{}
+	for _, change := range got {
+		statuses[change.Path] = change.Status
+	}
+	assert.Equal(t, map[string]string{"gone.txt": "deleted", "moved.txt": "renamed"}, statuses)
+}
+
+func (c contract) changesFiltersByPath(t *testing.T) {
+	r := NewRepo(t)
+	r.Commit("a.txt", "1\n", "start")
+	r.Commit("dir/b.txt", "1\n", "second")
+	r.Write("a.txt", "2\n")
+	r.Write("dir/b.txt", "2\n")
+	r.Write("dir/new.txt", "n\n")
+	r.Write("other.txt", "o\n")
+
+	got, err := c.repo.Changes(t.Context(), r.Dir, "a.txt", "dir")
+
+	require.NoError(t, err)
+	var paths []string
+	for _, change := range got {
+		paths = append(paths, change.Path)
+	}
+	assert.ElementsMatch(t, []string{"a.txt", "dir/b.txt", "dir/new.txt"}, paths)
 }
