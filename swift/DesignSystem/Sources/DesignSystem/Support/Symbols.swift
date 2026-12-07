@@ -82,6 +82,25 @@ public enum Symbol: String, CaseIterable, Sendable {
     case leaveGroup = "rectangle.portrait.and.arrow.right"
     case shield
     case card = "text.rectangle"
+    // The symbols of the elements of the cards, by the name of their element, which a card names
+    // by its raw value; the image takes `photo`, the timeline `clock`, the approval `shield` or
+    // `warning`.
+    case annotation = "pencil.tip.crop.circle"
+    case chart = "chart.xyaxis.line"
+    case choice = "questionmark.circle"
+    case codeTour = "map"
+    case compare = "square.split.2x1"
+    case deck = "play.rectangle"
+    case diagram = "point.3.connected.trianglepath.dotted"
+    case diff = "plusminus"
+    case filePreview = "doc.richtext"
+    case form = "list.bullet.rectangle"
+    case metrics = "gauge.with.dots.needle.33percent"
+    case moduleView = "rectangle.3.group"
+    case openApp = "arrow.up.forward.app"
+    case recording = "film"
+    case summary = "flag.checkered"
+    case table = "tablecells"
 }
 
 extension Image {
