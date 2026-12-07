@@ -20,9 +20,11 @@ type input struct {
 	Name string `json:"name"`
 }
 
-// toy is a kind that shows a timeline titled with the name of its input.
+// toy is a kind that shows a timeline titled with the name of its input, or a card without body
+// when bodiless.
 type toy struct {
-	err error
+	err      error
+	bodiless bool
 }
 
 func (toy) Tool() card.Tool {
@@ -37,18 +39,26 @@ func (k toy) Build(_ context.Context, _ card.Site, in input) (card.Draft, error)
 	if k.err != nil {
 		return card.Draft{}, k.err
 	}
-	return card.Draft{
+	d := card.Draft{
 		Key:      "toy",
 		Title:    in.Name,
 		Fallback: "A toy named " + in.Name + ".",
 		Body:     card.Body{Timeline: &hubloov1.TimelineCard{}},
-	}, nil
+	}
+	if k.bodiless {
+		d.Body = card.Body{}
+	}
+	return d, nil
 }
 
-// question is a kind that asks the user to approve the action its input names.
+// question is a kind that asks the user to approve the action its input names, or asks with a
+// card without body when bodiless.
 type question struct {
-	key string
+	key      string
+	bodiless bool
 }
+
+var _ card.Asking[input] = question{}
 
 func (question) Tool() card.Tool {
 	return card.Tool{
@@ -59,12 +69,16 @@ func (question) Tool() card.Tool {
 }
 
 func (q question) Build(_ context.Context, _ card.Site, in input) (card.Draft, error) {
-	return card.Draft{
+	d := card.Draft{
 		Key:      q.key,
 		Title:    in.Name,
 		Fallback: "Approve " + in.Name + "?",
 		Body:     card.Body{Approval: &hubloov1.ApprovalCard{Action: in.Name}},
-	}, nil
+	}
+	if q.bodiless {
+		d.Body = card.Body{}
+	}
+	return d, nil
 }
 
 func (question) Reply(_ context.Context, c *hubloov1.Card, a *hubloov1.CardAnswer) (string, error) {
@@ -195,6 +209,22 @@ func TestToolsKeepTheirOtherFailuresFromTheAgent(t *testing.T) {
 			require.NotErrorIs(t, err, agenttools.ErrInvalidInput, tool.Name())
 		}
 	}
+}
+
+func TestToolsRefuseADraftWithoutBodyBeforeShowingIt(t *testing.T) {
+	cards := &fakeCards{ended: ended(hubloov1.CardState_CARD_STATE_ANSWERED, approval())}
+
+	for _, tool := range []agenttools.Tool{
+		card.AsTool[input](toy{bodiless: true}, cards),
+		card.AsTool[input](question{bodiless: true}, cards),
+	} {
+		_, err := call(t, tool, `{"name":"a"}`)
+
+		require.Error(t, err, tool.Name())
+		require.NotErrorIs(t, err, agenttools.ErrInvalidInput, tool.Name())
+	}
+	assert.Empty(t, cards.shown)
+	assert.Empty(t, cards.asked)
 }
 
 func TestToolsPassOnTheInputErrorsOfTheKind(t *testing.T) {

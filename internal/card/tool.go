@@ -34,21 +34,26 @@ func (t *kindTool[In]) Description() string { return t.tool.Description }
 
 func (t *kindTool[In]) InputSchema() json.RawMessage { return t.tool.InputSchema }
 
-// draft decodes the input of inv and builds the card of the kind.
-func (t *kindTool[In]) draft(ctx context.Context, inv agenttools.Invocation) (Draft, error) {
+// draft decodes the input of inv and builds the card of the kind: the draft, and the card it
+// describes, which checks its body before the card is shown.
+func (t *kindTool[In]) draft(ctx context.Context, inv agenttools.Invocation) (Draft, *hubloov1.Card, error) {
 	var in In
 	if err := agenttools.DecodeInput(inv, &in); err != nil {
-		return Draft{}, err
+		return Draft{}, nil, err
 	}
 	site, err := t.cards.Site(ctx, inv)
 	if err != nil {
-		return Draft{}, forAgent("open the worksite", err)
+		return Draft{}, nil, forAgent("open the worksite", err)
 	}
 	d, err := t.kind.Build(ctx, site, in)
 	if err != nil {
-		return Draft{}, forAgent("build the card", err)
+		return Draft{}, nil, forAgent("build the card", err)
 	}
-	return d, nil
+	c, err := d.Card()
+	if err != nil {
+		return Draft{}, nil, fmt.Errorf("build the card: %w", err)
+	}
+	return d, c, nil
 }
 
 // forAgent wraps in agenttools.ErrInvalidInput the errors of the site the agent can fix by changing
@@ -71,7 +76,7 @@ type showTool[In any] struct {
 }
 
 func (t *showTool[In]) Call(ctx context.Context, inv agenttools.Invocation) (agenttools.Result, error) {
-	d, err := t.draft(ctx, inv)
+	d, _, err := t.draft(ctx, inv)
 	if err != nil {
 		return agenttools.Result{}, err
 	}
@@ -90,17 +95,13 @@ type askTool[In any] struct {
 func (t *askTool[In]) WaitsForUser() bool { return true }
 
 func (t *askTool[In]) Call(ctx context.Context, inv agenttools.Invocation) (agenttools.Result, error) {
-	d, err := t.draft(ctx, inv)
+	d, asked, err := t.draft(ctx, inv)
 	if err != nil {
 		return agenttools.Result{}, err
 	}
 	// A key would let a later card replace this one while the agent waits for its answer.
 	if d.Key != "" {
 		return agenttools.Result{}, fmt.Errorf("%w: a card that asks takes no key", agenttools.ErrInvalidInput)
-	}
-	asked, err := d.Card()
-	if err != nil {
-		return agenttools.Result{}, fmt.Errorf("build the card: %w", err)
 	}
 	check := func(a *hubloov1.CardAnswer) error {
 		_, err := t.asking.Reply(ctx, asked, a)
