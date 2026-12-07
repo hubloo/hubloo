@@ -38,8 +38,9 @@ service SessionService {
   }
   // SendMessage gives the agent of a session a message of the user; while the agent works, the
   // message waits in the queue until the agent takes it, in between two steps of its turn or once
-  // the turn ends. While cards of the session wait, a message without images answers every one of
-  // them instead, in the words of the user: the conversation keeps it, and no agent is given it.
+  // the turn ends. A message without images that names cards still waiting (answers_card_ids)
+  // answers them instead, in the words of the user: the conversation keeps it, and no agent is
+  // given it.
   rpc SendMessage(SendMessageRequest) returns (SendMessageResponse) {
     option (google.api.http) = {
       post: "/v1/sessions/{session_id}/messages"
@@ -495,6 +496,11 @@ message SendMessageRequest {
   // The images given with the text, in the order the user attached them. The conversation keeps
   // a preview of each (UserMessage.images), never the image itself.
   repeated ImageAttachment images = 6;
+  // The cards the message answers: those the conversation showed waiting when the user sent it.
+  // The ones that still wait are answered in the words of the message, which then goes to no
+  // agent; the others are passed over. A message that names none, or none still waiting, or that
+  // carries images, answers no card and goes to the agent, queued behind its cards.
+  repeated string answers_card_ids = 7;
 }
 
 message SendMessageResponse {}
