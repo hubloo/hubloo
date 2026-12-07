@@ -42,7 +42,7 @@ const pending = `SELECT EXISTS (SELECT 1 FROM sessions WHERE purge = 1) OR EXIST
 type purgeStep func(ctx context.Context, tx database.Conn, spent func() bool) (int64, bool, error)
 
 // purgeSteps are the steps of a batch of the purge, in order. The items and the touched paths of
-// the sessions go first, and the events of the sessions deleted are erased; a session deleted goes
+// the sessions go first, then their cards and assets and the bytes no asset holds any more, and the events of the sessions deleted are erased; a session deleted goes
 // once it holds none, no event names it and it has no sub-agent left, and a session cleared is no
 // longer marked once it hides none. The log reads the events of a session as deleted only while
 // its row says so: the row outlives them. The items of a session cleared are looked up below its
@@ -62,10 +62,24 @@ var purgeSteps = []purgeStep{
 		WHERE s.purge = 1 AND s.deleted = 1
 		LIMIT ?`,
 		`DELETE FROM session_paths WHERE rid = ?`, "a touched path"),
+	byRid(`SELECT c.rid FROM sessions s CROSS JOIN cards c ON c.session_id = s.id
+		WHERE s.purge = 1 AND s.deleted = 1
+		LIMIT ?`,
+		`DELETE FROM cards WHERE rid = ?`, "a card"),
+	byRid(`SELECT a.rid FROM sessions s CROSS JOIN card_assets a ON a.session_id = s.id
+		WHERE s.purge = 1 AND s.deleted = 1
+		LIMIT ?`,
+		`DELETE FROM card_assets WHERE rid = ?`, "an asset of a card"),
+	byRid(`SELECT b.rid FROM card_blobs b
+		WHERE NOT EXISTS (SELECT 1 FROM card_assets a WHERE a.user_id = b.user_id AND a.sha256 = b.sha256)
+		LIMIT ?`,
+		`DELETE FROM card_blobs WHERE rid = ?`, "the bytes of an asset"),
 	eraseEvents,
 	once("delete the sessions deleted", `DELETE FROM sessions WHERE purge = 1 AND deleted = 1
 		AND NOT EXISTS (SELECT 1 FROM items i WHERE i.session_id = sessions.id)
 		AND NOT EXISTS (SELECT 1 FROM session_paths p WHERE p.session_id = sessions.id)
+		AND NOT EXISTS (SELECT 1 FROM cards c WHERE c.session_id = sessions.id)
+		AND NOT EXISTS (SELECT 1 FROM card_assets a WHERE a.session_id = sessions.id)
 		AND NOT EXISTS (SELECT 1 FROM events e WHERE e.user_id = sessions.user_id AND e.session_id = sessions.id)
 		AND NOT EXISTS (SELECT 1 FROM sessions c WHERE c.parent_session_id = sessions.id)`),
 	once("unmark the sessions cleared", `UPDATE sessions SET purge = 0 WHERE purge = 1 AND deleted = 0

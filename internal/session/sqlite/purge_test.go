@@ -16,6 +16,8 @@ import (
 	"go.uber.org/fx"
 	"go.uber.org/fx/fxtest"
 
+	"github.com/hubloo/hubloo/internal/card"
+	cardsqlite "github.com/hubloo/hubloo/internal/card/sqlite"
 	"github.com/hubloo/hubloo/internal/event"
 	"github.com/hubloo/hubloo/internal/event/eventtest"
 	eventsqlite "github.com/hubloo/hubloo/internal/event/sqlite"
@@ -386,4 +388,51 @@ func TestTheModulePurgesInTheBackground(t *testing.T) {
 	assert.Eventually(t, func() bool {
 		return count(t, db, "SELECT count(*) FROM sessions") == 0
 	}, 5*time.Second, 10*time.Millisecond)
+}
+
+func TestThePurgeRemovesTheCardsAndAssetsOfADeletedSession(t *testing.T) {
+	db, repo, owner := setUp(t)
+	cards := cardsqlite.New(db)
+	gone, kept := sessiontest.Full(), sessiontest.Full()
+	require.NoError(t, repo.Create(t.Context(), owner, gone))
+	require.NoError(t, repo.Create(t.Context(), owner, kept))
+	for _, s := range []string{gone.GetId(), kept.GetId()} {
+		require.NoError(t, cards.Put(t.Context(), owner, card.Record{SessionID: s, CardID: "crd_1", ItemID: "itm_1", State: hubloov1.CardState_CARD_STATE_SHOWN}))
+		require.NoError(t, cards.PutAsset(t.Context(), owner, s, card.Asset{ID: "ast_1", SHA256: "aa", Size: 3}, []byte("png")))
+	}
+	require.NoError(t, cards.PutAsset(t.Context(), owner, gone.GetId(), card.Asset{ID: "ast_2", SHA256: "bb", Size: 3}, []byte("pdf")))
+	_, err := repo.Delete(t.Context(), owner, gone.GetId())
+	require.NoError(t, err)
+
+	_, err = sqlite.Purge(t.Context(), db, zerolog.Nop())
+
+	require.NoError(t, err)
+	assert.Zero(t, count(t, db, "SELECT count(*) FROM cards WHERE session_id = ?", gone.GetId()))
+	assert.Zero(t, count(t, db, "SELECT count(*) FROM card_assets WHERE session_id = ?", gone.GetId()))
+	assert.Equal(t, 1, count(t, db, "SELECT count(*) FROM cards WHERE session_id = ?", kept.GetId()))
+	assert.Equal(t, 1, count(t, db, "SELECT count(*) FROM card_assets WHERE session_id = ?", kept.GetId()))
+	assert.Equal(t, 1, count(t, db, "SELECT count(*) FROM card_blobs"), "the blob nothing refers to goes")
+	assert.Zero(t, count(t, db, "SELECT count(*) FROM sessions WHERE id = ?", gone.GetId()))
+}
+
+func TestThePurgeKeepsABlobAForkStillUses(t *testing.T) {
+	db, repo, owner := setUp(t)
+	cards := cardsqlite.New(db)
+	origin, fork := sessiontest.Full(), sessiontest.Full()
+	require.NoError(t, repo.Create(t.Context(), owner, origin))
+	require.NoError(t, repo.Create(t.Context(), owner, fork))
+	require.NoError(t, cards.Put(t.Context(), owner, card.Record{SessionID: origin.GetId(), CardID: "crd_1", ItemID: "itm_1", State: hubloov1.CardState_CARD_STATE_SHOWN}))
+	require.NoError(t, cards.PutAsset(t.Context(), owner, origin.GetId(), card.Asset{ID: "ast_1", SHA256: "aa", Size: 3}, []byte("png")))
+	require.NoError(t, cards.Copy(t.Context(), owner, origin.GetId(), fork.GetId(), []string{"crd_1"}))
+	_, err := repo.Delete(t.Context(), owner, origin.GetId())
+	require.NoError(t, err)
+
+	_, err = sqlite.Purge(t.Context(), db, zerolog.Nop())
+
+	require.NoError(t, err)
+	_, data, err := cards.Asset(t.Context(), owner, fork.GetId(), "ast_1")
+	require.NoError(t, err)
+	assert.Equal(t, []byte("png"), data)
+	assert.Equal(t, 1, count(t, db, "SELECT count(*) FROM card_blobs"))
+	assert.Zero(t, count(t, db, "SELECT count(*) FROM cards WHERE session_id = ?", origin.GetId()))
 }
