@@ -2,8 +2,21 @@
   "cardId": "crd_06filepreview",
   "toolName": "preview_file",
   "title": "Release notes, v1.8.2",
-  "fallbackText": "release-notes.pdf, 3 pages, 214 KB.",
+  "fallbackText": "docs/release-notes-1.8.2.pdf, page 2",
+  "symbol": "doc.richtext",
   "state": "CARD_STATE_SHOWN",
   "componentVersion": 1,
-  "filePreview": {}
+  "assets": [
+    {
+      "assetId": "ast_01kc8rfz2w9q4m7v3n5t6y8x0e",
+      "mediaType": "application/pdf",
+      "sizeBytes": "3609",
+      "name": "release-notes-1.8.2.pdf"
+    }
+  ],
+  "filePreview": {
+    "path": "docs/release-notes-1.8.2.pdf",
+    "assetId": "ast_01kc8rfz2w9q4m7v3n5t6y8x0e",
+    "page": 2
+  }
 }
