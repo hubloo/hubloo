@@ -127,7 +127,7 @@ func (c *cards) Ask(
 	endCard(asked, o)
 	// The card ends even once the call is cancelled.
 	err = c.journal.run(context.WithoutCancel(ctx), inv.UserID, func(w *work) error {
-		if _, err := w.putCard(&rec, asked); err != nil {
+		if err := w.putEnded(&rec, asked); err != nil {
 			return err
 		}
 		// The agent goes on with its turn once the user answered, which its executor still reports
@@ -249,6 +249,22 @@ func (w *work) putCard(rec *card.Record, c *hubloov1.Card) (int64, error) {
 		return 0, err //nolint:wrapcheck // the error of the repository
 	}
 	return w.item(it)
+}
+
+// putEnded keeps how a card that asked ended: as the content of its item, and in its index. An
+// item a rewind withdrew while the card waited stays withdrawn, the card ending in its index alone;
+// an item gone with its session fails with item.ErrNotFound.
+func (w *work) putEnded(rec *card.Record, c *hubloov1.Card) error {
+	it, err := w.tx.Items().Get(w.ctx, w.userID, rec.ItemID)
+	if err != nil {
+		return err //nolint:wrapcheck // the error of the repository
+	}
+	if it.GetContent() == nil {
+		rec.State = c.GetState()
+		return w.tx.Cards().Put(w.ctx, w.userID, *rec) //nolint:wrapcheck // the error of the repository
+	}
+	_, err = w.putCard(rec, c)
+	return err
 }
 
 // backToWork sets a session waiting back to work once no card of its waits, nor any question of its
