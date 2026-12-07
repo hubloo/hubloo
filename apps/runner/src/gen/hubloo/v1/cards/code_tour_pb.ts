@@ -10,14 +10,22 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file hubloo/v1/cards/code_tour.proto.
  */
 export const file_hubloo_v1_cards_code_tour: GenFile = /*@__PURE__*/
-  fileDesc("Ch9odWJsb28vdjEvY2FyZHMvY29kZV90b3VyLnByb3RvEglodWJsb28udjEiDgoMQ29kZVRvdXJDYXJkQp0BCg1jb20uaHVibG9vLnYxQg1Db2RlVG91clByb3RvUAFaOGdpdGh1Yi5jb20vaHVibG9vL2h1Ymxvby9pbnRlcm5hbC9nZW4vaHVibG9vL3YxO2h1Ymxvb3YxogIDSFhYqgIJSHVibG9vLlYxygIJSHVibG9vXFYx4gIVSHVibG9vXFYxXEdQQk1ldGFkYXRh6gIKSHVibG9vOjpWMWIGcHJvdG8z");
+  fileDesc("Ch9odWJsb28vdjEvY2FyZHMvY29kZV90b3VyLnByb3RvEglodWJsb28udjEiNgoMQ29kZVRvdXJDYXJkEiYKBXN0ZXBzGAEgAygLMhcuaHVibG9vLnYxLkNvZGVUb3VyU3RlcCKCAQoMQ29kZVRvdXJTdGVwEg0KBXRpdGxlGAEgASgJEgwKBHBhdGgYAiABKAkSEgoKc3RhcnRfbGluZRgDIAEoBRIQCghlbmRfbGluZRgEIAEoBRIMCgRub3RlGAUgASgJEg0KBWxpbmVzGAYgAygJEhIKCmZpcnN0X2xpbmUYByABKAVCnQEKDWNvbS5odWJsb28udjFCDUNvZGVUb3VyUHJvdG9QAVo4Z2l0aHViLmNvbS9odWJsb28vaHVibG9vL2ludGVybmFsL2dlbi9odWJsb28vdjE7aHVibG9vdjGiAgNIWFiqAglIdWJsb28uVjHKAglIdWJsb29cVjHiAhVIdWJsb29cVjFcR1BCTWV0YWRhdGHqAgpIdWJsb286OlYxYgZwcm90bzM");
 
 /**
- * CodeTourCard is the card the tool code_tour shows.
+ * CodeTourCard is the card the tool code_tour shows: a walk through code, one step at a time. Each
+ * step points at lines of a file of the worksite, read when the card was shown, and says what they
+ * do. Which step the reader is on is state of the app, never of the card.
  *
  * @generated from message hubloo.v1.CodeTourCard
  */
 export type CodeTourCard = Message<"hubloo.v1.CodeTourCard"> & {
+  /**
+   * The steps, in the order the tour takes them.
+   *
+   * @generated from field: repeated hubloo.v1.CodeTourStep steps = 1;
+   */
+  steps: CodeTourStep[];
 };
 
 /**
@@ -26,4 +34,69 @@ export type CodeTourCard = Message<"hubloo.v1.CodeTourCard"> & {
  */
 export const CodeTourCardSchema: GenMessage<CodeTourCard> = /*@__PURE__*/
   messageDesc(file_hubloo_v1_cards_code_tour, 0);
+
+/**
+ * CodeTourStep is one step of a CodeTourCard.
+ *
+ * @generated from message hubloo.v1.CodeTourStep
+ */
+export type CodeTourStep = Message<"hubloo.v1.CodeTourStep"> & {
+  /**
+   * What the step shows, in a few words: its line in the list of the steps.
+   *
+   * @generated from field: string title = 1;
+   */
+  title: string;
+
+  /**
+   * The path of the file, relative to the worksite, with forward slashes.
+   *
+   * @generated from field: string path = 2;
+   */
+  path: string;
+
+  /**
+   * The first line the step points at, counted from 1.
+   *
+   * @generated from field: int32 start_line = 3;
+   */
+  startLine: number;
+
+  /**
+   * The last line the step points at: start_line or a later one.
+   *
+   * @generated from field: int32 end_line = 4;
+   */
+  endLine: number;
+
+  /**
+   * What those lines do, in plain text.
+   *
+   * @generated from field: string note = 5;
+   */
+  note: string;
+
+  /**
+   * The lines the step shows, as the file held them when the card was shown: those it points at
+   * and a few around them, without their line feeds. A line too long to show is cut, and ends
+   * with an ellipsis.
+   *
+   * @generated from field: repeated string lines = 6;
+   */
+  lines: string[];
+
+  /**
+   * The number of the first of lines, counted from 1.
+   *
+   * @generated from field: int32 first_line = 7;
+   */
+  firstLine: number;
+};
+
+/**
+ * Describes the message hubloo.v1.CodeTourStep.
+ * Use `create(CodeTourStepSchema)` to create a new message.
+ */
+export const CodeTourStepSchema: GenMessage<CodeTourStep> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_cards_code_tour, 1);
 

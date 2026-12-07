@@ -1686,8 +1686,49 @@ components:
          button that approves an action.
     hubloo.v1.CodeTourCard:
       type: object
-      properties: {}
-      description: CodeTourCard is the card the tool code_tour shows.
+      properties:
+        steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.CodeTourStep'
+          description: The steps, in the order the tour takes them.
+      description: |-
+        CodeTourCard is the card the tool code_tour shows: a walk through code, one step at a time. Each
+         step points at lines of a file of the worksite, read when the card was shown, and says what they
+         do. Which step the reader is on is state of the app, never of the card.
+    hubloo.v1.CodeTourStep:
+      type: object
+      properties:
+        title:
+          type: string
+          description: 'What the step shows, in a few words: its line in the list of the steps.'
+        path:
+          type: string
+          description: The path of the file, relative to the worksite, with forward slashes.
+        start_line:
+          type: integer
+          description: The first line the step points at, counted from 1.
+          format: int32
+        end_line:
+          type: integer
+          description: 'The last line the step points at: start_line or a later one.'
+          format: int32
+        note:
+          type: string
+          description: What those lines do, in plain text.
+        lines:
+          type: array
+          items:
+            type: string
+          description: |-
+            The lines the step shows, as the file held them when the card was shown: those it points at
+             and a few around them, without their line feeds. A line too long to show is cut, and ends
+             with an ellipsis.
+        first_line:
+          type: integer
+          description: The number of the first of lines, counted from 1.
+          format: int32
+      description: CodeTourStep is one step of a CodeTourCard.
     hubloo.v1.CollapsibleList:
       type: object
       properties:
