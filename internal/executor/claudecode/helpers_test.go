@@ -36,8 +36,11 @@ func agentEvent(json string) *runnerv1.Event {
 
 func newTestTranslator() (*translator, *clock) {
 	c := &clock{t: epoch}
-	hidden := map[string]bool{"mcp__hubloo__set_title": true, "mcp__hubloo__complete_session": true}
-	return newTranslator(testSession, c.now, sequentialIDs(), 30*time.Second, hidden), c
+	hidden := map[string]bool{
+		"mcp__hubloo__set_title": true, "mcp__hubloo__complete_session": true, "mcp__hubloo__request_approval": true,
+	}
+	waiting := map[string]bool{"mcp__hubloo__request_approval": true}
+	return newTranslator(testSession, c.now, sequentialIDs(), 30*time.Second, hidden, waiting), c
 }
 
 // feed gives the translator every message of a fixture, one per line.

@@ -143,3 +143,45 @@ func TestStartRefusesAToolTheRunnerCannotOffer(t *testing.T) {
 	require.ErrorIs(t, err, agenttools.ErrInvalidInputSchema)
 	assert.Nil(t, l.start, "no runner is launched")
 }
+
+// blocking is a tool whose calls wait until their context ends, as a question nobody answers; ended
+// receives the input of each call once its context ended.
+type blocking struct {
+	tool
+	ended chan string
+}
+
+func (b *blocking) Call(ctx context.Context, inv agenttools.Invocation) (agenttools.Result, error) {
+	b.calls <- inv
+	<-ctx.Done()
+	b.ended <- string(inv.Input)
+	return agenttools.Result{}, ctx.Err()
+}
+
+func TestAToolCancelledByTheRunnerEndsItsCall(t *testing.T) {
+	ask := &blocking{tool: tool{name: "ask", calls: make(chan agenttools.Invocation, 2)}, ended: make(chan string, 2)}
+	registry, err := agenttools.NewRegistryOf(ask)
+	require.NoError(t, err)
+	h := startRunWith(t, executor.Spec{SessionID: "ses_1"}, registry)
+	for _, id := range []string{"inv_1", "inv_2"} {
+		h.process.events <- &runnerv1.Event{Event: &runnerv1.Event_ToolInvocation{ToolInvocation: &runnerv1.ToolInvocation{
+			InvocationId: id, Name: "ask", InputJson: `{"id":"` + id + `"}`,
+		}}}
+		<-ask.calls
+	}
+
+	h.process.events <- &runnerv1.Event{Event: &runnerv1.Event_ToolCancelled{
+		ToolCancelled: &runnerv1.ToolCancelled{InvocationId: "inv_1"},
+	}}
+
+	select {
+	case input := <-ask.ended:
+		assert.JSONEq(t, `{"id":"inv_1"}`, input)
+	case <-time.After(testTimeout):
+		require.FailNow(t, "the call cancelled still runs")
+	}
+	assert.Never(t, func() bool { return len(ask.ended) > 0 }, 50*time.Millisecond, time.Millisecond,
+		"the other call goes on")
+	require.NoError(t, h.run.Stop(t.Context()))
+	assert.JSONEq(t, `{"id":"inv_2"}`, <-ask.ended, "the end of the run ends the other call")
+}

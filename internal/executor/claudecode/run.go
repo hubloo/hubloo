@@ -25,6 +25,10 @@ type run struct {
 	ctx    context.Context //nolint:containedctx // the lifetime of the run, not of a call
 	cancel context.CancelFunc
 	calls  sync.WaitGroup
+	// calling holds the cancel of each call of a tool under way, by invocation id: the runner may
+	// abandon one while the others go on.
+	callingMu sync.Mutex
+	calling   map[string]context.CancelFunc
 
 	// provider serves the models of the agent, as the environment of the session says; empty
 	// when the identifiers of the models tell.
@@ -74,6 +78,7 @@ func startRun(
 		provider:    provider,
 		exitWait:    exitWait,
 		t:           t,
+		calling:     map[string]context.CancelFunc{},
 		replies:     map[string]chan *runnerv1.Reply{},
 		rewinds:     map[string]executor.Rewound{},
 		wake:        make(chan struct{}, 1),
@@ -110,6 +115,9 @@ func (r *run) loop(ticks <-chan time.Time, stopTicks func()) {
 			}
 			if inv := ev.GetToolInvocation(); inv != nil {
 				r.callTool(inv)
+			}
+			if c := ev.GetToolCancelled(); c != nil {
+				r.endCall(c.GetInvocationId())
 			}
 			if reply := ev.GetReply(); reply != nil {
 				r.resolve(reply)
@@ -149,10 +157,28 @@ func (r *run) loop(ticks <-chan time.Time, stopTicks func()) {
 // callTool runs a tool of hubloo away from the loop, which goes on reading the runner meanwhile, and
 // answers the runner with its result.
 func (r *run) callTool(inv *runnerv1.ToolInvocation) {
+	id := inv.GetInvocationId()
+	ctx, cancel := context.WithCancel(r.ctx)
+	r.callingMu.Lock()
+	r.calling[id] = cancel
+	r.callingMu.Unlock()
 	r.calls.Go(func() {
-		// A runner that exited meanwhile needs no answer.
-		_ = r.command(r.ctx, r.caller.call(r.ctx, inv))
+		defer r.endCall(id)
+		// A runner that exited meanwhile needs no answer; one that abandoned the call ignores it.
+		_ = r.command(r.ctx, r.caller.call(ctx, inv))
 	})
+}
+
+// endCall cancels the call of a tool invocationID names and forgets it, once the call returned or
+// the runner abandoned it: a tool that waits for the user stops waiting.
+func (r *run) endCall(invocationID string) {
+	r.callingMu.Lock()
+	cancel, ok := r.calling[invocationID]
+	delete(r.calling, invocationID)
+	r.callingMu.Unlock()
+	if ok {
+		cancel()
+	}
 }
 
 // exitStatus says how a runner that closed its output without a word exited, waiting a little for

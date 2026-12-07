@@ -63,7 +63,7 @@ func (historyTranslator) Translate(sessionID string, entries []history.Entry, op
 		created++
 		return newItemPrefix + strconv.Itoa(created)
 	}
-	t := newTranslator(sessionID, func() time.Time { return at }, newID, 0, nil)
+	t := newTranslator(sessionID, func() time.Time { return at }, newID, 0, nil, nil)
 	for toolUseID, item := range open {
 		t.tools[toolUseID] = item
 		// A call still running that started a sub-agent in the background names its agent in its
