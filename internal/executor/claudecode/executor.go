@@ -16,6 +16,7 @@ import (
 	"github.com/hubloo/hubloo/internal/compat"
 	"github.com/hubloo/hubloo/internal/executor"
 	runnerv1 "github.com/hubloo/hubloo/internal/gen/hubloo/runner/v1"
+	"github.com/hubloo/hubloo/internal/remember"
 	"github.com/hubloo/hubloo/internal/worksite/colony"
 	"github.com/hubloo/hubloo/pkg/kit/id"
 )
@@ -58,6 +59,9 @@ type Options struct {
 	// LookupTimeout bounds the search of the conversation an agent resumes, which a projects folder
 	// on a sleeping mount may hold; DefaultLookupTimeout by default.
 	LookupTimeout time.Duration
+	// Remember plugs Remember into the agents of the users who joined it on the machine
+	// (docs/remember.md); nil plugs nothing.
+	Remember remember.Plugger
 }
 
 // DefaultLookupTimeout bounds the search of the conversation an agent resumes.
@@ -74,9 +78,13 @@ type claudeCode struct {
 
 // NewExecutor returns the executor of Claude Code on runners started by launcher, whose agents may
 // call the tools of registry and run the claude checker finds, whose conversations live in the
-// projects folder of cfg.
-func NewExecutor(launcher Launcher, registry agenttools.Registry, checker compat.Checker, cfg config.Config) executor.Executor {
-	return NewExecutorWithOptions(launcher, registry, Options{Checker: checker, ProjectsDir: cfg.ClaudeProjectsDir})
+// projects folder of cfg, and into which plugger plugs Remember.
+func NewExecutor(
+	launcher Launcher, registry agenttools.Registry, checker compat.Checker, cfg config.Config, plugger remember.Plugger,
+) executor.Executor {
+	return NewExecutorWithOptions(launcher, registry, Options{
+		Checker: checker, ProjectsDir: cfg.ClaudeProjectsDir, Remember: plugger,
+	})
 }
 
 // NewExecutorWithOptions is NewExecutor tuned by options.
@@ -134,9 +142,13 @@ func (c *claudeCode) Start(ctx context.Context, spec executor.Spec) (executor.Ru
 	if err != nil {
 		return nil, err
 	}
-	if start.ClaudePath, err = c.claude(ctx); err != nil {
+	claudeVersion := ""
+	if start.ClaudePath, claudeVersion, err = c.claude(ctx); err != nil {
 		return nil, err
 	}
+	plugged := c.plugged(ctx, spec, claudeVersion)
+	start.Env = agentEnv(spec, plugged)
+	start.Plug = plugOf(plugged)
 	// A launcher ties the runner to the context it is given; the run lasts until Stop instead.
 	process, err := c.launcher.Launch(context.WithoutCancel(ctx), start)
 	if err != nil {
@@ -165,21 +177,21 @@ func (c *claudeCode) Describe(ctx context.Context) (string, error) {
 	return report.ClaudePath + " " + report.ClaudeVersion, nil
 }
 
-// claude returns the claude executable an agent runs: the one of the options, or the one the
-// checker finds, refused when it is missing or too old. A claude newer than the runner was tested
-// with is allowed.
-func (c *claudeCode) claude(ctx context.Context) (string, error) {
+// claude returns the claude executable an agent runs and its version: the one of the options, of
+// an unknown version, or the one the checker finds, refused when it is missing or too old. A claude
+// newer than the runner was tested with is allowed.
+func (c *claudeCode) claude(ctx context.Context) (string, string, error) {
 	if c.options.ClaudePath != "" || c.options.Checker == nil {
-		return c.options.ClaudePath, nil
+		return c.options.ClaudePath, "", nil
 	}
 	report, err := c.options.Checker.Check(ctx)
 	if err != nil {
-		return "", fmt.Errorf("check claude: %w", err)
+		return "", "", fmt.Errorf("check claude: %w", err)
 	}
 	if err := report.Err(); err != nil {
-		return "", fmt.Errorf("check claude: %w", err)
+		return "", "", fmt.Errorf("check claude: %w", err)
 	}
-	return report.ClaudePath, nil
+	return report.ClaudePath, report.ClaudeVersion, nil
 }
 
 // hiddenTools are the names under which the agent calls the tools of hubloo, which act on the
@@ -214,11 +226,30 @@ func (c *claudeCode) start(ctx context.Context, spec executor.Spec) (*runnerv1.S
 		Model:              settings.GetModel(),
 		Effort:             settings.GetEffort(),
 		PermissionMode:     settings.GetPermissionMode(),
-		Env:                agentEnv(spec),
+		Env:                settings.GetEnv(),
 		SystemPromptAppend: prompt,
 		ClaudeSettingsJson: settings.GetClaudeSettingsJson(),
 		Tools:              tools,
 	}, nil
+}
+
+// plugged returns what plugs Remember into the agent of spec, which runs the claude of
+// claudeVersion: for an agent aside, the home of its user alone.
+func (c *claudeCode) plugged(ctx context.Context, spec executor.Spec, claudeVersion string) remember.Plugged {
+	if c.options.Remember == nil {
+		return remember.Plugged{}
+	}
+	return c.options.Remember.ClaudeCode(ctx, remember.Session{
+		UserID: spec.UserID, Env: spec.Settings.GetEnv(), ClaudeVersion: claudeVersion, Aside: spec.Aside,
+	})
+}
+
+// plugOf is the plug the runner lays into the settings of the agent; nil when nothing is plugged.
+func plugOf(plugged remember.Plugged) *runnerv1.Plug {
+	if plugged.Hooks == nil && plugged.MCPServers == nil {
+		return nil
+	}
+	return &runnerv1.Plug{HooksJson: string(plugged.Hooks), McpServersJson: string(plugged.MCPServers)}
 }
 
 // ColonyEnvironmentVariable names, in the environment of the agent, the environment of Colony it
@@ -226,17 +257,22 @@ func (c *claudeCode) start(ctx context.Context, spec executor.Spec) (*runnerv1.S
 // set (docs/colony.md).
 const ColonyEnvironmentVariable = "HUBLOO_COLONY_ENVIRONMENT"
 
-// agentEnv is the environment the session gives its agent, with the environment of Colony it works
-// in, over the variables of the settings: the service decides the variables of hubloo.
-func agentEnv(spec executor.Spec) map[string]string {
+// agentEnv is the environment the session gives its agent, with what plugs Remember into it and the
+// environment of Colony it works in, over the variables of the settings: the service decides the
+// variables of hubloo, and Remember turns off the memory of Claude Code it replaces.
+func agentEnv(spec executor.Spec, plugged remember.Plugged) map[string]string {
 	env := spec.Settings.GetEnv()
-	if spec.Worksite.Provider != colony.Name || spec.Worksite.Name == "" {
+	inColony := spec.Worksite.Provider == colony.Name && spec.Worksite.Name != ""
+	if !inColony && len(plugged.Env) == 0 {
 		return env
 	}
 	env = maps.Clone(env)
 	if env == nil {
 		env = map[string]string{}
 	}
-	env[ColonyEnvironmentVariable] = spec.Worksite.Name
+	maps.Copy(env, plugged.Env)
+	if inColony {
+		env[ColonyEnvironmentVariable] = spec.Worksite.Name
+	}
 	return env
 }

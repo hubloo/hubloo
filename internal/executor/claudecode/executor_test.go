@@ -25,6 +25,7 @@ import (
 	"github.com/hubloo/hubloo/internal/executor/claudecode"
 	runnerv1 "github.com/hubloo/hubloo/internal/gen/hubloo/runner/v1"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/remember"
 	"github.com/hubloo/hubloo/internal/runner"
 	runnermocks "github.com/hubloo/hubloo/internal/runner/mocks"
 	"github.com/hubloo/hubloo/internal/worksite"
@@ -193,7 +194,7 @@ var found = &checker{report: compat.Report{ClaudePath: "/opt/homebrew/bin/claude
 func TestStartGivesTheRunnerTheClaudeTheCheckerFinds(t *testing.T) {
 	c := &checker{report: compat.Report{ClaudePath: "/Users/me/.local/bin/claude", Status: compat.StatusNewer}}
 	l := &launcher{process: newProcess()}
-	exec := claudecode.NewExecutor(l, newTools(t), c, config.Config{})
+	exec := claudecode.NewExecutor(l, newTools(t), c, config.Config{}, nil)
 
 	run, err := exec.Start(t.Context(), executor.Spec{})
 	require.NoError(t, err)
@@ -215,7 +216,7 @@ func TestStartRefusesAMissingOrTooOldClaude(t *testing.T) {
 	for name, c := range cases {
 		l := &launcher{process: newProcess()}
 
-		_, err := claudecode.NewExecutor(l, newTools(t), c.checker, config.Config{}).Start(t.Context(), executor.Spec{})
+		_, err := claudecode.NewExecutor(l, newTools(t), c.checker, config.Config{}, nil).Start(t.Context(), executor.Spec{})
 
 		require.ErrorIs(t, err, c.want, name)
 		assert.Nil(t, l.start, name)
@@ -223,7 +224,7 @@ func TestStartRefusesAMissingOrTooOldClaude(t *testing.T) {
 }
 
 func TestANewSessionIDIsAUUID(t *testing.T) {
-	exec := claudecode.NewExecutor(&launcher{}, newTools(t), found, config.Config{})
+	exec := claudecode.NewExecutor(&launcher{}, newTools(t), found, config.Config{}, nil)
 
 	first, err := exec.NewSessionID()
 	require.NoError(t, err)
@@ -238,7 +239,7 @@ func TestStartGivesANewSessionItsIdentifierAndResumesWithoutIt(t *testing.T) {
 	for _, c := range []struct{ resume, want string }{{"", "9d3c2b1a-4e5f-4a6b-8c7d-1e2f3a4b5c6d"}, {"claude-1", ""}} {
 		l := &launcher{process: newProcess()}
 
-		run, err := claudecode.NewExecutor(l, newTools(t), found, config.Config{}).Start(t.Context(), executor.Spec{
+		run, err := claudecode.NewExecutor(l, newTools(t), found, config.Config{}, nil).Start(t.Context(), executor.Spec{
 			Resume: c.resume, AgentSessionID: "9d3c2b1a-4e5f-4a6b-8c7d-1e2f3a4b5c6d",
 		})
 		require.NoError(t, err)
@@ -281,7 +282,7 @@ func TestAClaimedSessionWhoseConversationExistsIsResumed(t *testing.T) {
 		"00000000-0000-4000-8000-000000000001": "",
 	} {
 		l := &launcher{process: newProcess()}
-		exec := claudecode.NewExecutor(l, newTools(t), found, config.Config{ClaudeProjectsDir: projects})
+		exec := claudecode.NewExecutor(l, newTools(t), found, config.Config{ClaudeProjectsDir: projects}, nil)
 
 		run, err := exec.Start(t.Context(), executor.Spec{AgentSessionID: id})
 		require.NoError(t, err)
@@ -297,7 +298,7 @@ func TestAClaimedSessionWhoseConversationExistsIsResumed(t *testing.T) {
 }
 
 func TestKindIsClaudeCode(t *testing.T) {
-	assert.Equal(t, "claude_code", claudecode.NewExecutor(&launcher{}, newTools(t), found, config.Config{}).Kind())
+	assert.Equal(t, "claude_code", claudecode.NewExecutor(&launcher{}, newTools(t), found, config.Config{}, nil).Kind())
 }
 
 func TestStartGivesTheRunnerTheSpec(t *testing.T) {
@@ -372,10 +373,106 @@ func TestStartGivesTheRunnerTheEnvironmentOfColony(t *testing.T) {
 		"the settings of the session are left as they are")
 }
 
+// plugger plugs what the test sets into every agent, and records the sessions it was asked about.
+type plugger struct {
+	plugged remember.Plugged
+
+	mu       sync.Mutex
+	sessions []remember.Session
+}
+
+func (p *plugger) ClaudeCode(_ context.Context, session remember.Session) remember.Plugged {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.sessions = append(p.sessions, session)
+	return p.plugged
+}
+
+func (p *plugger) Close() {}
+
+func TestStartPlugsRememberIntoTheAgentOfAUserWhoJoinedIt(t *testing.T) {
+	hooks := `{"SessionStart":[{"hooks":[{"type":"command","command":"/go/bin/remember hook session-start"}]}]}`
+	servers := `{"remember":{"type":"stdio","command":"/go/bin/remember","args":["mcp"]}}`
+	settings := &hubloov1.SessionSettings{
+		Env: map[string]string{
+			"ANTHROPIC_API_KEY": "sk-key", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "0",
+			claudecode.ColonyEnvironmentVariable: "chosen-by-the-user",
+		},
+		ClaudeSettingsJson: `{"model":"claude-opus-5-5"}`,
+	}
+	p := &plugger{plugged: remember.Plugged{
+		Env: map[string]string{
+			"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", remember.HomeVariable: "/data/remember/usr_1",
+			claudecode.ColonyEnvironmentVariable: "from-the-plug",
+		},
+		Hooks: []byte(hooks), MCPServers: []byte(servers),
+	}}
+	l := &launcher{process: newProcess()}
+	claude := &checker{report: compat.Report{ClaudePath: "/opt/homebrew/bin/claude", ClaudeVersion: "2.1.332", Status: compat.StatusOK}}
+	exec := claudecode.NewExecutor(l, newTools(t), claude, config.Config{}, p)
+
+	run, err := exec.Start(t.Context(), executor.Spec{
+		UserID: "usr_1", Settings: settings, Worksite: worksite.Site{Provider: colony.Name, Name: "ses-one"},
+	})
+
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{
+		"ANTHROPIC_API_KEY": "sk-key", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
+		remember.HomeVariable: "/data/remember/usr_1", claudecode.ColonyEnvironmentVariable: "ses-one",
+	}, l.start.GetEnv())
+	assert.JSONEq(t, hooks, l.start.GetPlug().GetHooksJson())
+	assert.JSONEq(t, servers, l.start.GetPlug().GetMcpServersJson())
+	assert.JSONEq(t, `{"model":"claude-opus-5-5"}`, l.start.GetClaudeSettingsJson(), "the settings of the user stay theirs")
+	assert.Equal(t, []remember.Session{{UserID: "usr_1", Env: settings.GetEnv(), ClaudeVersion: "2.1.332"}}, p.sessions,
+		"the plugger is told the credentials of the session and the claude it runs")
+	assert.Equal(t, "0", settings.GetEnv()["CLAUDE_CODE_DISABLE_AUTO_MEMORY"], "the settings of the session are left as they are")
+	require.NoError(t, run.Stop(t.Context()))
+}
+
+func TestStartPlugsTheVariablesAloneWhenTheSettingsOfClaudeCodeHoldRemember(t *testing.T) {
+	p := &plugger{plugged: remember.Plugged{Env: map[string]string{"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}}}
+	l := &launcher{process: newProcess()}
+	exec := claudecode.NewExecutorWithOptions(l, newTools(t), claudecode.Options{ClaudePath: "/usr/local/bin/claude", Remember: p})
+
+	run, err := exec.Start(t.Context(), executor.Spec{UserID: "usr_1"})
+
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}, l.start.GetEnv())
+	assert.Nil(t, l.start.GetPlug())
+	require.NoError(t, run.Stop(t.Context()))
+}
+
+func TestStartTellsThePluggerOfAnAgentAside(t *testing.T) {
+	env := map[string]string{"ANTHROPIC_API_KEY": "sk-key"}
+	p := &plugger{plugged: remember.Plugged{Env: map[string]string{remember.HomeVariable: "/data/remember/usr_1"}}}
+	l := &launcher{process: newProcess()}
+	exec := claudecode.NewExecutorWithOptions(l, newTools(t), claudecode.Options{ClaudePath: "/usr/local/bin/claude", Remember: p})
+
+	run, err := exec.Start(t.Context(), executor.Spec{UserID: "usr_1", Aside: true, Settings: &hubloov1.SessionSettings{Env: env}})
+
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"ANTHROPIC_API_KEY": "sk-key", remember.HomeVariable: "/data/remember/usr_1"},
+		l.start.GetEnv(), "the agent aside keeps to the home of its user")
+	assert.Nil(t, l.start.GetPlug())
+	assert.Equal(t, []remember.Session{{UserID: "usr_1", Env: env, Aside: true}}, p.sessions)
+	require.NoError(t, run.Stop(t.Context()))
+}
+
+func TestStartAsksThePluggerNothingWhenTheAgentCannotStart(t *testing.T) {
+	p := &plugger{}
+	tooOld := &checker{report: compat.Report{ClaudePath: "/c", ClaudeVersion: "1.0", Status: compat.StatusTooOld}}
+
+	_, err := claudecode.NewExecutor(&launcher{process: newProcess()}, newTools(t), tooOld, config.Config{}, p).
+		Start(t.Context(), executor.Spec{UserID: "usr_1"})
+
+	require.ErrorIs(t, err, compat.ErrClaudeTooOld)
+	assert.Empty(t, p.sessions, "no credentials go to remember for an agent that does not start")
+}
+
 func TestStartNeverGivesTheRunnerTheCredentials(t *testing.T) {
 	l := &launcher{process: newProcess()}
 
-	run, err := claudecode.NewExecutor(l, newTools(t), found, config.Config{}).Start(t.Context(), executor.Spec{
+	run, err := claudecode.NewExecutor(l, newTools(t), found, config.Config{}, nil).Start(t.Context(), executor.Spec{
 		Settings: &hubloov1.SessionSettings{
 			Model:              "claude-opus-5-5",
 			Env:                map[string]string{"ANTHROPIC_BASE_URL": "https://gateway"},
@@ -406,7 +503,7 @@ func TestTheRunnerLauncherStartsTheRunnersOfTheSupervisor(t *testing.T) {
 func TestStartWithoutExtraPromptGivesTheOwnOnly(t *testing.T) {
 	l := &launcher{process: newProcess()}
 
-	run, err := claudecode.NewExecutor(l, newTools(t), found, config.Config{}).Start(t.Context(), executor.Spec{})
+	run, err := claudecode.NewExecutor(l, newTools(t), found, config.Config{}, nil).Start(t.Context(), executor.Spec{})
 
 	require.NoError(t, err)
 	assert.Equal(t, claudecode.SystemPrompt(), l.start.GetSystemPromptAppend())
@@ -415,14 +512,14 @@ func TestStartWithoutExtraPromptGivesTheOwnOnly(t *testing.T) {
 }
 
 func TestStartFailsWhenTheRunnerDoesNotLaunch(t *testing.T) {
-	_, err := claudecode.NewExecutor(&launcher{err: errors.New("no claude")}, newTools(t), found, config.Config{}).Start(t.Context(), executor.Spec{})
+	_, err := claudecode.NewExecutor(&launcher{err: errors.New("no claude")}, newTools(t), found, config.Config{}, nil).Start(t.Context(), executor.Spec{})
 
 	require.ErrorContains(t, err, "launch the runner: no claude")
 }
 
 func TestTheDefaultIdentifiersAreItemTypeIDs(t *testing.T) {
 	p := newProcess()
-	run, err := claudecode.NewExecutor(&launcher{process: p}, newTools(t), found, config.Config{}).Start(t.Context(), executor.Spec{})
+	run, err := claudecode.NewExecutor(&launcher{process: p}, newTools(t), found, config.Config{}, nil).Start(t.Context(), executor.Spec{})
 	require.NoError(t, err)
 	<-run.Updates()
 
@@ -805,6 +902,7 @@ func TestModuleContributesTheExecutor(t *testing.T) {
 		fx.Provide(func() compat.Checker { return found }),
 		fx.Supply(config.Config{}),
 		fx.Provide(func() agenttools.Registry { return newTools(t) }),
+		fx.Provide(func() remember.Plugger { return &plugger{} }),
 		fx.Populate(&registry),
 	)
 	app.RequireStart().RequireStop()
@@ -819,7 +917,7 @@ func TestTheRunOutlivesTheContextOfStart(t *testing.T) {
 	l := &launcher{process: newProcess()}
 	ctx, cancel := context.WithCancel(t.Context())
 
-	run, err := claudecode.NewExecutor(l, newTools(t), found, config.Config{}).Start(ctx, executor.Spec{})
+	run, err := claudecode.NewExecutor(l, newTools(t), found, config.Config{}, nil).Start(ctx, executor.Spec{})
 	cancel()
 
 	require.NoError(t, err)
@@ -829,13 +927,13 @@ func TestTheRunOutlivesTheContextOfStart(t *testing.T) {
 
 func TestTheExecutorDescribesTheClaudeItWouldRun(t *testing.T) {
 	c := &checker{report: compat.Report{ClaudePath: "/Users/me/.local/bin/claude", ClaudeVersion: "2.1.332", Status: compat.StatusOK}}
-	describer, ok := claudecode.NewExecutor(&launcher{}, newTools(t), c, config.Config{}).(executor.Describer)
+	describer, ok := claudecode.NewExecutor(&launcher{}, newTools(t), c, config.Config{}, nil).(executor.Describer)
 	require.True(t, ok)
 	described, err := describer.Describe(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, "/Users/me/.local/bin/claude 2.1.332", described)
 
-	broken, ok := claudecode.NewExecutor(&launcher{}, newTools(t), &checker{err: compat.ErrVersionUnreadable}, config.Config{}).(executor.Describer)
+	broken, ok := claudecode.NewExecutor(&launcher{}, newTools(t), &checker{err: compat.ErrVersionUnreadable}, config.Config{}, nil).(executor.Describer)
 	require.True(t, ok)
 	_, err = broken.Describe(t.Context())
 	require.ErrorIs(t, err, compat.ErrVersionUnreadable)
