@@ -57,4 +57,5 @@ output swift-generated '^(proto/|buf\.gen\.swift\.yaml$|scripts/ci-swift-tools\.
 output features '^(swift/|proto/|buf\.|scripts/swift-test\.sh$|scripts/ci-env\.sh$)'
 output packages '^(swift/(DesignSystem|Kit)/|apps/mac/(ServiceSetup|Notifications)/|proto/|buf\.|scripts/swift-test\.sh$|scripts/ci-env\.sh$)'
 output kit '^(swift/Kit/|proto/|buf\.|scripts/ci-env\.sh$)'
-output scripts '^scripts/release-'
+# The tests of the scripts: the publication of a release and the checks of the string catalogs.
+output scripts '^scripts/(release-|check-string)'

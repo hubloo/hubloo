@@ -625,8 +625,9 @@ jobs:
           path: swift/Kit/.build
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
-  # The tests of the publication of a release, against fakes of the tools it drives: a macOS job
-  # only when the release scripts change, so that it seldom takes one of the five macOS runners.
+  # The tests of the publication of a release and of the checks of the string catalogs, against
+  # fakes of the tools they drive: a macOS job only when those scripts change, so that it seldom
+  # takes one of the five macOS runners.
   scripts:
     name: scripts (release)
     needs: changes
