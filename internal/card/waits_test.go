@@ -93,6 +93,20 @@ func TestResolveAfterCloseIsNotWaiting(t *testing.T) {
 	assert.Empty(t, waits.Waiting("ses_1"))
 }
 
+func TestResolveIsNotWaitingOnceTheWaitClosesDuringTheCheck(t *testing.T) {
+	waits := card.NewWaits()
+	outcomes := waits.Open("ses_1", "crd_1", func(*hubloov1.CardAnswer) error {
+		waits.Close("ses_1", "crd_1")
+		return nil
+	})
+
+	err := waits.Resolve("ses_1", "crd_1", card.Outcome{State: hubloov1.CardState_CARD_STATE_ANSWERED, Answer: approval()})
+
+	require.ErrorIs(t, err, card.ErrCardNotWaiting)
+	assert.False(t, released(outcomes))
+	assert.Empty(t, waits.Waiting("ses_1"))
+}
+
 func TestResolveReleasesOnlyOnce(t *testing.T) {
 	waits := card.NewWaits()
 	waits.Open("ses_1", "crd_1", nil)

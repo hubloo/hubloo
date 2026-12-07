@@ -13,6 +13,16 @@ import (
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 )
 
+const (
+	// MaxAssetBytes is the most bytes one asset holds: Site.Asset caps its limit there.
+	MaxAssetBytes = 25 << 20
+	// MaxSessionAssetBytes is the most bytes the assets of one session hold together.
+	MaxSessionAssetBytes = 250 << 20
+	// MaxReadBytes is the most bytes Site.Read returns, embedded in the card: it caps its limit
+	// there.
+	MaxReadBytes = 1 << 20
+)
+
 var (
 	// ErrCardNotFound is returned for a card the session does not hold.
 	ErrCardNotFound = errors.New("CARD_NOT_FOUND")
@@ -39,11 +49,16 @@ type Kind[In any] interface {
 	Build(ctx context.Context, site Site, in In) (Draft, error)
 }
 
-// Asking is a Kind whose card asks the user, and whose tool waits for the answer.
+// Asking is a Kind whose card asks the user, and whose tool waits for the answer. AsTool finds it
+// by a type assertion, so a Reply of the wrong signature would silently make a tool that only
+// shows: every asking kind asserts it implements Asking, as var _ card.Asking[input] = kind{}.
 type Asking[In any] interface {
 	Kind[In]
 	// Reply checks the answer the user gave the card c, refusing one of another kind or one c does
-	// not offer, and writes what the agent reads of it.
+	// not offer, and writes what the agent reads of it. It runs twice for one answer: as the check
+	// of the answer, against c as drafted, without id, state or answer, its text discarded; then for
+	// the text the agent reads, against c as it ended. So it is pure and reads only the body of c
+	// and a.
 	Reply(ctx context.Context, c *hubloov1.Card, a *hubloov1.CardAnswer) (string, error)
 }
 
@@ -94,27 +109,46 @@ func (d Draft) Card() (*hubloov1.Card, error) {
 }
 
 // Body is the content of a card: the message of its kind, set in the one field named after it, as
-// Body{Timeline: &hubloov1.TimelineCard{…}}.
+// Body{Timeline: &hubloov1.TimelineCard{…}}. Draft.Card fails when none or several are set.
 type Body struct {
-	Image       *hubloov1.ImageCard
-	Compare     *hubloov1.CompareCard
-	Recording   *hubloov1.RecordingCard
+	// Image is the body of the card of show_image: an image or a gallery.
+	Image *hubloov1.ImageCard
+	// Compare is the body of the card of compare_images: two images side by side.
+	Compare *hubloov1.CompareCard
+	// Recording is the body of the card of show_recording: a video.
+	Recording *hubloov1.RecordingCard
+	// FilePreview is the body of the card of preview_file: a PDF, an SVG or a font.
 	FilePreview *hubloov1.FilePreviewCard
-	View        *hubloov1.ViewCard
-	Metrics     *hubloov1.MetricsCard
-	Chart       *hubloov1.ChartCard
-	Table       *hubloov1.TableCard
-	Diagram     *hubloov1.DiagramCard
-	CodeTour    *hubloov1.CodeTourCard
-	Diff        *hubloov1.DiffCard
-	Timeline    *hubloov1.TimelineCard
-	Approval    *hubloov1.ApprovalCard
-	Choice      *hubloov1.ChoiceCard
-	Form        *hubloov1.FormCard
-	Annotation  *hubloov1.AnnotationCard
-	Deck        *hubloov1.DeckCard
-	Summary     *hubloov1.SummaryCard
-	Open        *hubloov1.OpenCard
+	// View is the body of the card of show_view: a view of the catalogue.
+	View *hubloov1.ViewCard
+	// Metrics is the body of the card of show_metrics: a few figures.
+	Metrics *hubloov1.MetricsCard
+	// Chart is the body of the card of show_chart: lines or bars.
+	Chart *hubloov1.ChartCard
+	// Table is the body of the card of show_table: rows and columns.
+	Table *hubloov1.TableCard
+	// Diagram is the body of the card of show_diagram: a diagram.
+	Diagram *hubloov1.DiagramCard
+	// CodeTour is the body of the card of code_tour: steps through code.
+	CodeTour *hubloov1.CodeTourCard
+	// Diff is the body of the card of show_diff: changes of the worksite.
+	Diff *hubloov1.DiffCard
+	// Timeline is the body of the card of show_timeline: events in the order they happened.
+	Timeline *hubloov1.TimelineCard
+	// Approval is the body of the card of request_approval: an action the user approves.
+	Approval *hubloov1.ApprovalCard
+	// Choice is the body of the card of ask_choice: options the user picks from.
+	Choice *hubloov1.ChoiceCard
+	// Form is the body of the card of ask_form: fields the user fills in.
+	Form *hubloov1.FormCard
+	// Annotation is the body of the card of annotate_image: an image the user marks up.
+	Annotation *hubloov1.AnnotationCard
+	// Deck is the body of the card of present: slides.
+	Deck *hubloov1.DeckCard
+	// Summary is the body of the card of complete_session: what the session did.
+	Summary *hubloov1.SummaryCard
+	// Open is the body of the card of open: things the app opens.
+	Open *hubloov1.OpenCard
 }
 
 // put sets the body of c to the one field of b that is set.
@@ -197,14 +231,17 @@ type FileChange struct {
 
 // Site is what a Kind may read of the worksite of the session. Every path is relative to the
 // worksite; one that leaves it, even through a symbolic link, fails with ErrOutsideSite.
+//
+// The limit of Read and Asset caps the size of the file, in bytes: a limit of zero or less means
+// the cap of the base (MaxReadBytes for Read, MaxAssetBytes for Asset), and a positive limit lowers
+// that cap, never raises it. A larger file fails with ErrAssetTooLarge.
 type Site interface {
-	// Read returns the content of the file at path, which the card embeds; a file of more than
-	// limit bytes fails with ErrAssetTooLarge.
+	// Read returns the content of the file at path, which the card embeds.
 	Read(ctx context.Context, path string, limit int64) ([]byte, error)
 	// Asset copies the file at path into the storage of the service and returns it, so that the
-	// card shows the file as it is now. A file of more than limit bytes, or of more than the
-	// service keeps for one asset or for the assets of the session, fails with ErrAssetTooLarge;
-	// a media type the app does not draw with ErrUnsupportedMedia.
+	// card shows the file as it is now. A file that would take the assets of the session past
+	// MaxSessionAssetBytes also fails with ErrAssetTooLarge; a media type the app does not draw
+	// fails with ErrUnsupportedMedia.
 	Asset(ctx context.Context, path string, limit int64) (*hubloov1.CardAsset, error)
 	// Diff returns the changes of the worksite file by file, those of paths when some are given:
 	// its commits since the default branch of its origin, and what is not committed.
@@ -219,8 +256,9 @@ type Cards interface {
 	// there is one, and returns it.
 	Show(ctx context.Context, inv agenttools.Invocation, d Draft) (*hubloov1.Card, error)
 	// Ask shows the card of d in the session of inv and waits until it ends: answered, declined,
-	// or cancelled when ctx ends or the agent stops. It returns the card as it ended, with the
-	// answer, whose comment holds the reason of a decline. check runs on every answer but one the
+	// cancelled when ctx ends or the agent stops, or lost. Every end returns the card in its final
+	// state and a nil error, with its answer, whose comment holds the reason of a decline; an
+	// error means the card could not be shown or stored. check runs on every answer but one the
 	// user typed, before it ends the card: an answer it refuses is refused to the user, and the
 	// card keeps waiting.
 	Ask(ctx context.Context, inv agenttools.Invocation, d Draft, check func(*hubloov1.CardAnswer) error) (*hubloov1.Card, error)
