@@ -2,5 +2,181 @@ syntax = "proto3";
 
 package hubloo.v1;
 
-// DiagramCard is the card the tool show_diagram shows.
-message DiagramCard {}
+// DiagramCard is the card the tool show_diagram shows: a diagram the agent wrote in Mermaid, which
+// the service parsed into the subset the app draws natively. It holds the diagram as a graph, never
+// as an image.
+message DiagramCard {
+  // The Mermaid the agent wrote, as it wrote it, which the reader copies.
+  string source = 1;
+  // The diagram, by its type. None is set for a type this app does not know: it draws the fallback
+  // text of the card.
+  oneof diagram {
+    // A flowchart: nodes and the edges between them.
+    DiagramFlowchart flowchart = 2;
+    // A sequence diagram: participants and the messages between them, in order.
+    DiagramSequence sequence = 3;
+  }
+}
+
+// DiagramFlowchart is a flowchart: nodes, and the edges between them, laid out in ranks along its
+// direction.
+message DiagramFlowchart {
+  // The way the ranks run, from the first node to the last.
+  DiagramDirection direction = 1;
+  // The nodes, in the order the agent first named them.
+  repeated DiagramNode nodes = 2;
+  // The edges, in the order the agent wrote them.
+  repeated DiagramEdge edges = 3;
+}
+
+// DiagramDirection is the way the ranks of a flowchart run.
+enum DiagramDirection {
+  // From top to bottom, as DIAGRAM_DIRECTION_TOP_BOTTOM.
+  DIAGRAM_DIRECTION_UNSPECIFIED = 0;
+  // From top to bottom: TB or TD.
+  DIAGRAM_DIRECTION_TOP_BOTTOM = 1;
+  // From bottom to top: BT.
+  DIAGRAM_DIRECTION_BOTTOM_TOP = 2;
+  // From left to right: LR.
+  DIAGRAM_DIRECTION_LEFT_RIGHT = 3;
+  // From right to left: RL.
+  DIAGRAM_DIRECTION_RIGHT_LEFT = 4;
+}
+
+// DiagramNode is a node of a flowchart.
+message DiagramNode {
+  // The text of the node, its lines split by a line feed.
+  string label = 1;
+  // The outline of the node.
+  DiagramShape shape = 2;
+  // Whether the agent points the reader at the node.
+  bool highlighted = 3;
+}
+
+// DiagramShape is the outline of a node of a flowchart.
+enum DiagramShape {
+  // A rectangle, as DIAGRAM_SHAPE_RECTANGLE.
+  DIAGRAM_SHAPE_UNSPECIFIED = 0;
+  // A rectangle: A[text].
+  DIAGRAM_SHAPE_RECTANGLE = 1;
+  // A rectangle with round corners: A(text).
+  DIAGRAM_SHAPE_ROUNDED = 2;
+  // A rectangle with round ends: A([text]).
+  DIAGRAM_SHAPE_STADIUM = 3;
+  // A circle: A((text)).
+  DIAGRAM_SHAPE_CIRCLE = 4;
+  // A rhombus, a decision: A{text}.
+  DIAGRAM_SHAPE_DIAMOND = 5;
+  // A hexagon: A{{text}}.
+  DIAGRAM_SHAPE_HEXAGON = 6;
+  // A cylinder, a store of data: A[(text)].
+  DIAGRAM_SHAPE_CYLINDER = 7;
+}
+
+// DiagramEdge is an edge of a flowchart, from one node to another.
+message DiagramEdge {
+  // The index in the nodes of the flowchart of the node the edge leaves.
+  uint32 from = 1;
+  // The index in the nodes of the flowchart of the node the edge reaches.
+  uint32 to = 2;
+  // The text along the edge, empty for none.
+  string label = 3;
+  // How the line of the edge is drawn.
+  DiagramLine line = 4;
+  // Where the arrowheads of the edge stand.
+  DiagramArrow arrow = 5;
+}
+
+// DiagramLine is how a line of a diagram is drawn.
+enum DiagramLine {
+  // A solid line, as DIAGRAM_LINE_SOLID.
+  DIAGRAM_LINE_UNSPECIFIED = 0;
+  // A solid line: --> or ->>.
+  DIAGRAM_LINE_SOLID = 1;
+  // A dotted line: -.-> or -->>.
+  DIAGRAM_LINE_DOTTED = 2;
+  // A thick line: ==>.
+  DIAGRAM_LINE_THICK = 3;
+}
+
+// DiagramArrow is where the arrowheads of a line of a diagram stand.
+enum DiagramArrow {
+  // One arrowhead, at the end the line reaches, as DIAGRAM_ARROW_END.
+  DIAGRAM_ARROW_UNSPECIFIED = 0;
+  // One arrowhead, at the end the line reaches: -->.
+  DIAGRAM_ARROW_END = 1;
+  // No arrowhead: ---.
+  DIAGRAM_ARROW_NONE = 2;
+  // An arrowhead at each end: <-->.
+  DIAGRAM_ARROW_BOTH = 3;
+  // A cross at the end the line reaches, for what is refused or lost: --x.
+  DIAGRAM_ARROW_CROSS = 4;
+}
+
+// DiagramSequence is a sequence diagram: participants side by side, and the steps between them
+// from top to bottom.
+message DiagramSequence {
+  // The participants, from left to right.
+  repeated DiagramParticipant participants = 1;
+  // The messages and the notes, in the order they happen.
+  repeated DiagramStep steps = 2;
+}
+
+// DiagramParticipant is a participant of a sequence diagram.
+message DiagramParticipant {
+  // The name of the participant, its lines split by a line feed.
+  string label = 1;
+  // Whether the participant is a person, drawn as a figure rather than a box.
+  bool actor = 2;
+  // Whether the agent points the reader at the participant.
+  bool highlighted = 3;
+}
+
+// DiagramStep is one step of a sequence diagram: a message or a note.
+message DiagramStep {
+  oneof step {
+    // A message from a participant to another, or to itself.
+    DiagramMessage message = 1;
+    // A note beside or over participants.
+    DiagramNote note = 2;
+  }
+}
+
+// DiagramMessage is a message of a sequence diagram.
+message DiagramMessage {
+  // The index in the participants of the one that sends the message.
+  uint32 from = 1;
+  // The index in the participants of the one that receives it, the same as from for a message to
+  // itself.
+  uint32 to = 2;
+  // The text of the message, empty for none.
+  string text = 3;
+  // How the line of the message is drawn: solid for a call, dotted for a reply.
+  DiagramLine line = 4;
+  // Where the arrowheads of the message stand.
+  DiagramArrow arrow = 5;
+}
+
+// DiagramNote is a note of a sequence diagram.
+message DiagramNote {
+  // The index in the participants of the first one the note stands by.
+  uint32 from = 1;
+  // The index in the participants of the last one the note spans, the same as from for one.
+  uint32 to = 2;
+  // Where the note stands.
+  DiagramNotePlace place = 3;
+  // The text of the note.
+  string text = 4;
+}
+
+// DiagramNotePlace is where a note of a sequence diagram stands.
+enum DiagramNotePlace {
+  // Over the participants, as DIAGRAM_NOTE_PLACE_OVER.
+  DIAGRAM_NOTE_PLACE_UNSPECIFIED = 0;
+  // Over the participants, spanning them.
+  DIAGRAM_NOTE_PLACE_OVER = 1;
+  // On the left of the participant.
+  DIAGRAM_NOTE_PLACE_LEFT = 2;
+  // On the right of the participant.
+  DIAGRAM_NOTE_PLACE_RIGHT = 3;
+}
