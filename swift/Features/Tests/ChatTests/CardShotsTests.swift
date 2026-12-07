@@ -19,9 +19,12 @@ import UniformTypeIdentifiers
 /// `<element>-<case>.json`. The assets it lists are read from the files next to it,
 /// `<fixture>.<asset name>`, as the chat holds them once fetched, and the context of the card gives
 /// those files to an element that asks for the file of an asset; one without its file draws
-/// missing. A card that waits is drawn answered too, `<fixture>-answered`, with the answer and the
-/// time its fixture carries; a card that hosts a view is drawn active too, `<fixture>-active`, its
-/// view rendered into its slot.
+/// missing. A card is laid out on a machine of no folder, unless its fixture lists, beside the
+/// fields of its card, the files of a worksite (`"worksite": ["src/main.go", "build/"]`, a folder
+/// ending with a slash): it is then laid out on this Mac, in a temporary folder `hubloo` holding
+/// those files, empty. A card that waits is drawn answered too, `<fixture>-answered`, with the
+/// answer and the time its fixture carries; a card that hosts a view is drawn active too,
+/// `<fixture>-active`, its view rendered into its slot.
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["HUBLOO_CARD_SHOTS_DIR"] != nil))
 struct CardShotsTests {
     private static let environment = ProcessInfo.processInfo.environment
@@ -51,11 +54,13 @@ struct CardShotsTests {
     @Test(arguments: elements)
     func cardRendersToLightAndDark(element: String) async throws {
         let folder = try #require(Self.environment["HUBLOO_CARD_SHOTS_DIR"])
-        let data = try Data(contentsOf: Self.fixtures.appendingPathComponent("\(element).json"))
-        var card = try Hubloo_V1_Card(jsonUTF8Data: data)
+        let fixture = try Self.fixture(element)
+        var card = fixture.card
         try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        let local = try fixture.worksite.map(Self.worksite)
+        defer { if let local { try? FileManager.default.removeItem(at: local.deletingLastPathComponent()) } }
         let commands = ShotCommands()
-        let context = try Self.context(of: card, element: element, commands: commands)
+        let context = try Self.context(of: card, element: element, worksite: local, commands: commands)
 
         try await write(card, name: element, context: context, commands: commands, to: folder)
         let active = CardRowState(isActive: true)
@@ -67,11 +72,43 @@ struct CardShotsTests {
         }
     }
 
+    /// The card of the fixture of element, and the files of the worksite the fixture lists beside the
+    /// fields of its card; nil for a card laid out on a machine of no folder.
+    private static func fixture(_ element: String) throws -> (card: Hubloo_V1_Card, worksite: [String]?) {
+        let data = try Data(contentsOf: fixtures.appendingPathComponent("\(element).json"))
+        var object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any], "\(element)")
+        var worksite: [String]?
+        if let listed = object.removeValue(forKey: "worksite") {
+            worksite = try #require(listed as? [String], "the worksite of \(element) lists paths")
+        }
+        let card = try Hubloo_V1_Card(jsonUTF8Data: JSONSerialization.data(withJSONObject: object))
+        return (card, worksite)
+    }
+
+    /// A folder `hubloo` in a temporary folder of its own, holding the files and the folders paths
+    /// name, relative to it, empty; a path ending with a slash is a folder.
+    private static func worksite(_ paths: [String]) throws -> URL {
+        let manager = FileManager.default
+        let root = manager.temporaryDirectory.appendingPathComponent("card-shots-\(UUID().uuidString)")
+            .appendingPathComponent("hubloo", isDirectory: true)
+        try manager.createDirectory(at: root, withIntermediateDirectories: true)
+        for path in paths {
+            let url = root.appendingPathComponent(path)
+            if path.hasSuffix("/") {
+                try manager.createDirectory(at: url, withIntermediateDirectories: true)
+            } else {
+                try manager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try Data().write(to: url)
+            }
+        }
+        return root
+    }
+
     /// The context of the card of element, with the assets it lists read from the files next to its
     /// fixture, which it also gives an element that asks for the file of an asset, and the commands
-    /// the element runs told to commands.
+    /// the element runs told to commands. It is on this Mac, in worksite, when there is one.
     private static func context(
-        of card: Hubloo_V1_Card, element: String, commands: ShotCommands
+        of card: Hubloo_V1_Card, element: String, worksite: URL?, commands: ShotCommands
     ) throws -> CardContext {
         let sessionID = "ses_\(element)"
         var ready: [String: Data] = [:]
@@ -89,8 +126,8 @@ struct CardShotsTests {
         let assets = CardAssets(ready: ready, failed: failed, machineID: machineID, sessionID: sessionID)
         let assetFiles = files
         return CardContext(
-            machineID: machineID, sessionID: sessionID, assets: assets, perform: { commands.record($0) },
-            file: { assetFiles[$0] })
+            machineID: machineID, sessionID: sessionID, folder: worksite?.path(percentEncoded: false) ?? "",
+            isLocal: worksite != nil, assets: assets, perform: { commands.record($0) }, file: { assetFiles[$0] })
     }
 
     /// Whether the element of card reads the file of one of its assets as it lays it out, the first

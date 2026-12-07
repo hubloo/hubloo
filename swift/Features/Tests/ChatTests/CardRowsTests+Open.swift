@@ -1,9 +1,7 @@
 import AppKit
 import DesignSystem
 import Foundation
-import ImageIO
 import Testing
-import UniformTypeIdentifiers
 
 @testable import Chat
 @testable import Kit
@@ -187,59 +185,5 @@ extension CardRowsTests {
 
         #expect(commands.cards.isEmpty, "opening is local to the app")
         #expect(model.cardState(entry.id) == CardRowState(), "the card stays as it was")
-    }
-}
-
-/// The open card drawn on this Mac, where its buttons open, after a message of the user and a tool
-/// row, beside the shots of every card, which lay a card out on no machine: `open-local-light.png`
-/// and `open-local-dark.png`.
-@Suite(.enabled(if: ProcessInfo.processInfo.environment["HUBLOO_CARD_SHOTS_DIR"] != nil))
-struct OpenCardShotsTests {
-    @MainActor
-    @Test func theOpenCardRendersOnThisMac() throws {
-        let environment = ProcessInfo.processInfo.environment
-        let only = environment["HUBLOO_CARD_SHOTS_ONLY"] ?? ""
-        guard only.isEmpty || only == "open" else { return }
-        let folder = try #require(environment["HUBLOO_CARD_SHOTS_DIR"])
-        let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .appendingPathComponent("Cards/open.json")
-        let card = try Hubloo_V1_Card(jsonUTF8Data: Data(contentsOf: fixture))
-        let entry = CardEntry(id: "itm_shots", sessionID: "ses_open", card: card)
-        let strip = Self.strip(entry, context: CardContext(folder: "/Users/you/hubloo", isLocal: true))
-        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-        for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
-            let named = try #require(NSAppearance(named: appearance))
-            let image = try #require(RowSnapshot.image(of: strip, appearance: named, scale: 2, background: .surface))
-            let url = URL(fileURLWithPath: folder).appendingPathComponent("open-local-\(suffix).png")
-            let destination = try #require(
-                CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil))
-            CGImageDestinationAddImage(destination, image, nil)
-            #expect(CGImageDestinationFinalize(destination))
-        }
-    }
-
-    /// The card of entry laid out after a message of the user and a tool row, as the shots of every
-    /// card lay it out.
-    private static func strip(_ entry: CardEntry, context: CardContext) -> RowLayout {
-        Zoom.with(.actualSize) { () -> RowLayout in
-            let width = Size.chat - Spacing.chatSide * 2
-            var builder = ItemBuilder()
-            builder.user("Build the widget and give me what to look at.")
-            builder.tool("Bash", input: #"{"command":"make widget"}"#)
-            let around = TranscriptBuilder().rows(for: builder.items).filter { $0.id.hasPrefix("itm_") }
-            let rowContext = RowContext.background(width: width, readingSize: .medium, zoom: .actualSize)
-            let card = CardRows.layout(
-                entry, state: CardRowState(), context: context, width: width, locale: Locale(identifier: "en"))
-            let rows = around.map { NativeRows.layout($0, state: RowState(), in: rowContext) } + [card]
-            let side = Spacing.chatSide
-            var sheet = RowLayout(width: width + side * 2, height: side)
-            for (index, row) in rows.enumerated() {
-                if index > 0 { sheet.height += Spacing.l }
-                sheet.append(row.offset(right: side, down: sheet.height))
-                sheet.height += row.height
-            }
-            sheet.height += side
-            return sheet
-        }
     }
 }
