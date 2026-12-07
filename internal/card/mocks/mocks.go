@@ -500,7 +500,7 @@ func (_c *Site_Asset_Call) RunAndReturn(run func(ctx context.Context, path strin
 }
 
 // Diff provides a mock function for the type Site
-func (_mock *Site) Diff(ctx context.Context, paths ...string) ([]card.FileChange, error) {
+func (_mock *Site) Diff(ctx context.Context, paths ...string) (card.Changes, error) {
 	var tmpRet mock.Arguments
 	if len(paths) > 0 {
 		tmpRet = _mock.Called(ctx, paths)
@@ -513,17 +513,15 @@ func (_mock *Site) Diff(ctx context.Context, paths ...string) ([]card.FileChange
 		panic("no return value specified for Diff")
 	}
 
-	var r0 []card.FileChange
+	var r0 card.Changes
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, ...string) ([]card.FileChange, error)); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, ...string) (card.Changes, error)); ok {
 		return returnFunc(ctx, paths...)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, ...string) []card.FileChange); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, ...string) card.Changes); ok {
 		r0 = returnFunc(ctx, paths...)
 	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]card.FileChange)
-		}
+		r0 = ret.Get(0).(card.Changes)
 	}
 	if returnFunc, ok := ret.Get(1).(func(context.Context, ...string) error); ok {
 		r1 = returnFunc(ctx, paths...)
@@ -566,12 +564,12 @@ func (_c *Site_Diff_Call) Run(run func(ctx context.Context, paths ...string)) *S
 	return _c
 }
 
-func (_c *Site_Diff_Call) Return(fileChanges []card.FileChange, err error) *Site_Diff_Call {
-	_c.Call.Return(fileChanges, err)
+func (_c *Site_Diff_Call) Return(changes card.Changes, err error) *Site_Diff_Call {
+	_c.Call.Return(changes, err)
 	return _c
 }
 
-func (_c *Site_Diff_Call) RunAndReturn(run func(ctx context.Context, paths ...string) ([]card.FileChange, error)) *Site_Diff_Call {
+func (_c *Site_Diff_Call) RunAndReturn(run func(ctx context.Context, paths ...string) (card.Changes, error)) *Site_Diff_Call {
 	_c.Call.Return(run)
 	return _c
 }
