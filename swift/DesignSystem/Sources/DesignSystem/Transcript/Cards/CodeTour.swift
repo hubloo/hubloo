@@ -25,9 +25,13 @@ public struct CodeTourCardContent: Sendable, Hashable {
         public var lines: [String]
         /// The number of the first of lines.
         public var firstLine: Int
+        /// Whether a click on its path opens its file, which only a file of the worksite on this
+        /// Mac does: the path is then drawn as a link.
+        public var opensFile: Bool
 
         public init(
-            title: String, path: String, startLine: Int, endLine: Int, note: String, lines: [String], firstLine: Int
+            title: String, path: String, startLine: Int, endLine: Int, note: String, lines: [String], firstLine: Int,
+            opensFile: Bool = false
         ) {
             self.title = title
             self.path = path
@@ -36,6 +40,7 @@ public struct CodeTourCardContent: Sendable, Hashable {
             self.note = note
             self.lines = lines
             self.firstLine = firstLine
+            self.opensFile = opensFile
         }
     }
 
@@ -45,33 +50,58 @@ public struct CodeTourCardContent: Sendable, Hashable {
     public var current: Int
     /// Whether the list of the steps shows in place of the current step.
     public var showsSteps: Bool
+    /// Whether the current step shows all its lines, past the first a step shows folded.
+    public var showsAllLines: Bool
 
-    public init(steps: [Step], current: Int = 0, showsSteps: Bool = false) {
+    public init(steps: [Step], current: Int = 0, showsSteps: Bool = false, showsAllLines: Bool = false) {
         self.steps = steps
         self.current = steps.isEmpty ? 0 : min(max(current, 0), steps.count - 1)
         self.showsSteps = showsSteps
+        self.showsAllLines = showsAllLines
     }
+
+    /// Whether there is a step before the current one.
+    public var hasPrevious: Bool { current > 0 }
+
+    /// Whether there is a step after the current one.
+    public var hasNext: Bool { current < steps.count - 1 }
 }
 
-/// CodeTourCommand names the commands of a code tour card, which its header and its list of steps
-/// run and the chat hands to the element: they start with the prefix of the commands of the cards.
+/// CodeTourCommand names the commands of a code tour card, which its header, its list of steps and
+/// its body run and the chat hands to the element: they start with the prefix of the commands of
+/// the cards.
 public enum CodeTourCommand {
-    /// Goes to the next step, from the last back to the first, as a search goes to its next match.
+    /// Goes to the next step; nothing on the last.
     public static let next = "card/code-tour/next"
-    /// Goes to the step before, from the first to the last.
+    /// Goes to the step before; nothing on the first.
     public static let previous = "card/code-tour/previous"
     /// Shows the list of the steps in place of the step, or the step again.
     public static let toggleSteps = "card/code-tour/steps"
+    /// Shows all the lines of a long step, or folds them again.
+    public static let fold = "card/code-tour/fold"
 
     private static let stepPrefix = "card/code-tour/step/"
+    private static let openPrefix = "card/code-tour/open/"
 
     /// Goes to the step at index, closing the list of the steps.
     public static func step(_ index: Int) -> String { "\(stepPrefix)\(index)" }
 
     /// The index the command of a step names; nil for another command.
     public static func stepIndex(of command: String) -> Int? {
-        guard command.hasPrefix(stepPrefix) else { return nil }
-        return Int(command.dropFirst(stepPrefix.count))
+        index(in: command, after: stepPrefix)
+    }
+
+    /// Opens the file of the step at index.
+    public static func open(_ index: Int) -> String { "\(openPrefix)\(index)" }
+
+    /// The index of the step whose file the command opens; nil for another command.
+    public static func openIndex(of command: String) -> Int? {
+        index(in: command, after: openPrefix)
+    }
+
+    private static func index(in command: String, after prefix: String) -> Int? {
+        guard command.hasPrefix(prefix) else { return nil }
+        return Int(command.dropFirst(prefix.count))
     }
 }
 
@@ -119,13 +149,18 @@ extension CodeTourCardContent.Step {
         /// The body of a code tour card: the step the reader is on, or the list of the steps while
         /// the reader shows it. A step is its title, the path of its file and the lines it points
         /// at in grey, its code in the faint well with the numbers of its lines, then its note. The
-        /// lines it points at are colored by the language of the file, a bar beside their numbers,
-        /// the lines around them grey. The list is a line per step, its number, its title and the
-        /// name of its file, the current step in bold; a click on a line goes to its step.
+        /// path is a link that opens the file when the step says it can. The lines it points at
+        /// are colored by the language of the file, a bar beside their numbers, the lines around
+        /// them grey; a long step shows its first lines, folded as a long block of code, until the
+        /// reader shows them all. The list is a line per step, its number, its title and the name
+        /// of its file, the current step in bold; a click on a line goes to its step.
         public static func codeTourBody(_ content: CodeTourCardContent, width: CGFloat, locale: Locale) -> RowLayout {
             guard content.steps.indices.contains(content.current) else { return .empty(width: width) }
             if content.showsSteps { return CodeTourListLayout(content, width: width, locale: locale).layout() }
-            return CodeTourStepLayout(content.steps[content.current], width: width, locale: locale).layout()
+            return CodeTourStepLayout(
+                content.steps[content.current], index: content.current, showsAllLines: content.showsAllLines,
+                width: width, locale: locale
+            ).layout()
         }
 
         /// The grey tag after the title of a code tour card: "Step 2 of 5"; nil for a tour of one
@@ -139,9 +174,8 @@ extension CodeTourCardContent.Step {
         }
 
         /// The buttons of the header of a code tour card: the list of the steps, the step before
-        /// and the next one; none for a tour of one step. The two arrows never stop: past the last
-        /// step comes the first, as a search goes round its matches, so no button ever does
-        /// nothing.
+        /// and the next one; none for a tour of one step. The arrows stop at the ends of the tour:
+        /// the step before does nothing on the first step, the next one nothing on the last.
         public static func codeTourButtons(_ content: CodeTourCardContent, locale: Locale) -> [CardHeaderButton] {
             guard content.steps.count > 1 else { return [] }
             let list =
@@ -165,13 +199,23 @@ extension CodeTourCardContent.Step {
     /// and its note, one under the other.
     private struct CodeTourStepLayout {
         let step: CodeTourCardContent.Step
+        let index: Int
+        let showsAllLines: Bool
         let width: CGFloat
         let locale: Locale
+        /// The lines it draws: all of them, or the first of a long step folded.
+        let lines: [String]
 
-        init(_ step: CodeTourCardContent.Step, width: CGFloat, locale: Locale) {
+        /// The lines a long step shows folded, as many as a diff of a file shows.
+        static let foldedLines = 20
+
+        init(_ step: CodeTourCardContent.Step, index: Int, showsAllLines: Bool, width: CGFloat, locale: Locale) {
             self.step = step
+            self.index = index
+            self.showsAllLines = showsAllLines
             self.width = width
             self.locale = locale
+            lines = showsAllLines ? step.lines : Array(step.lines.prefix(Self.foldedLines))
         }
 
         func layout() -> RowLayout {
@@ -179,18 +223,19 @@ extension CodeTourCardContent.Step {
             let title = TextBlock(NativeText.label(step.title, style: .text), width: width)
             result.items.append(.text(title, origin: .zero, clip: nil))
             var top = title.size.height + Spacing.xxxs
-            // The path gives way from its start, so the name of the file and the lines stay.
-            let place = NSMutableAttributedString(
-                attributedString: NativeText.label(step.path, style: .mono, color: .textSecondary))
-            place.append(NativeText.label(" · \(step.place(locale: locale))", style: .subtitle, color: .textSecondary))
-            let placeBlock = TextBlock(place, width: width, maximumLines: 1, lineBreak: .byTruncatingHead)
-            result.items.append(.text(placeBlock, origin: CGPoint(x: 0, y: top), clip: nil))
-            top += placeBlock.size.height
-            if !step.lines.isEmpty {
+            let place = self.place()
+            result.append(place.offset(down: top))
+            top += place.height
+            if !lines.isEmpty {
                 top += Spacing.xs
                 let well = CardBody.well(code(width: ConversationLayouts.wellBodyWidth(width)), width: width)
                 result.append(well.offset(down: top))
                 top += well.height
+                let fold = CardBody.fold(
+                    shown: Self.foldedLines, total: step.lines.count, unit: .lines, isOpen: showsAllLines,
+                    command: CodeTourCommand.fold, width: width, locale: locale)
+                result.append(fold.offset(down: top))
+                top += fold.height
             }
             let note = step.note.trimmingCharacters(in: .whitespacesAndNewlines)
             if !note.isEmpty {
@@ -204,10 +249,34 @@ extension CodeTourCardContent.Step {
             return result
         }
 
-        /// What VoiceOver says of the step: its title and where it points, the lines it points at,
-        /// then its note.
+        /// The line under the title: the path of the file, then the lines the step points at, on one
+        /// line. The path gives way from its start, so the name of the file and the lines stay. A
+        /// path that opens its file is drawn as a link of a message, and a click on it opens the
+        /// file.
+        private func place() -> RowLayout {
+            let path = NativeText.label(step.path, style: .mono, color: step.opensFile ? .accentText : .textSecondary)
+            let suffix = NativeText.label(" · \(step.place(locale: locale))", style: .subtitle, color: .textSecondary)
+            let text = NSMutableAttributedString(attributedString: path)
+            text.append(suffix)
+            let block = TextBlock(text, width: width, maximumLines: 1, lineBreak: .byTruncatingHead)
+            var result = RowLayout(
+                width: width, height: block.size.height, items: [.text(block, origin: .zero, clip: nil)])
+            guard step.opensFile else { return result }
+            // The path takes what the lines leave of the line, as far as it reaches.
+            let pathWidth = TextBlock(path, width: width, maximumLines: 1).usedWidth
+            let suffixWidth = TextBlock(suffix, width: width, maximumLines: 1).usedWidth
+            let frame = CGRect(
+                x: 0, y: 0, width: max(min(pathWidth, block.usedWidth - suffixWidth), 0), height: block.size.height)
+            let label = LocalizedStringResource("Open \(step.fileName)", table: "CardCodeTour", bundle: #bundle)
+            result.hits.append(
+                RowHit(frame, action: .command(CodeTourCommand.open(index)), label: label.string(in: locale)))
+            return result
+        }
+
+        /// What VoiceOver says of the step: its title and where it points, the lines it draws that
+        /// it points at, then its note.
         private func spokenText(note: String) -> String {
-            let pointed = step.lines.enumerated().filter { step.points(at: step.firstLine + $0.offset) }.map(\.element)
+            let pointed = lines.enumerated().filter { step.points(at: step.firstLine + $0.offset) }.map(\.element)
             let heading = AccessibilityText.sentence([step.title, step.path, step.spokenPlace(locale: locale)])
             return ([heading] + pointed + [note]).filter { !$0.isEmpty }.joined(separator: "\n")
         }
@@ -216,7 +285,7 @@ extension CodeTourCardContent.Step {
         /// those the step points at, and the code, a long line wrapping under itself.
         private func code(width: CGFloat) -> RowLayout {
             var result = RowLayout(width: width, height: 0)
-            let numbers = step.lines.indices.map { step.firstLine + $0 }
+            let numbers = lines.indices.map { step.firstLine + $0 }
             let numberBlocks = numbers.map { number in
                 TextBlock(
                     NativeText.label(
@@ -247,7 +316,7 @@ extension CodeTourCardContent.Step {
         /// them grey. A tab takes four columns, and a line too long for width wraps under itself
         /// past its own indentation, so its rest never reads as a line of its own.
         private func colored(width: CGFloat) -> NSAttributedString {
-            let code = step.lines.joined(separator: "\n")
+            let code = lines.joined(separator: "\n")
             let font = NativeFont.style(.mono)
             // Every character of the font takes the width of a digit.
             let digits = String(repeating: "0", count: 10)
@@ -268,13 +337,13 @@ extension CodeTourCardContent.Step {
                     range: NSRange(location: offsets[lower], length: offsets[upper] - offsets[lower]))
             }
             var start = 0
-            for (index, line) in step.lines.enumerated() {
+            for (index, line) in lines.enumerated() {
                 let length = (line as NSString).length
                 let paragraph = NSMutableParagraphStyle()
                 paragraph.tabStops = []
                 paragraph.defaultTabInterval = column * CGFloat(Self.tabColumns)
                 paragraph.headIndent = min(CGFloat(Self.indentation(of: line) + 2) * column, width / 2)
-                let isLast = index == step.lines.count - 1
+                let isLast = index == lines.count - 1
                 text.addAttribute(
                     .paragraphStyle, value: paragraph,
                     range: NSRange(location: start, length: isLast ? length : length + 1))
@@ -309,10 +378,10 @@ extension CodeTourCardContent.Step {
         private func lineFrames(in block: TextBlock) -> [(top: CGFloat, bottom: CGFloat)] {
             var frames: [(top: CGFloat, bottom: CGFloat)] = []
             var start = 0
-            for (index, line) in step.lines.enumerated() {
+            for (index, line) in lines.enumerated() {
                 let length = (line as NSString).length
                 // The line feed closing a line stands on its last line, so an empty line has one.
-                let isLast = index == step.lines.count - 1
+                let isLast = index == lines.count - 1
                 let rects = block.rects(for: NSRange(location: start, length: isLast ? length : length + 1))
                 let previous = frames.last?.bottom ?? 0
                 if let top = rects.map(\.minY).min(), let bottom = rects.map(\.maxY).max() {

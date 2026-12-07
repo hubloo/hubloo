@@ -25,7 +25,8 @@
                 tag: ConversationLayouts.codeTourTag(content, locale: .current),
                 trailing: ConversationLayouts.codeTourButtons(content, locale: .current))
             return ConversationLayouts.card(
-                header: header, state: .shown, isOpen: false, footer: nil, width: width, locale: .current
+                header: header, state: .shown, isOpen: false, isSending: false, buttons: [], actions: [], width: width,
+                locale: .current
             ) { ConversationLayouts.codeTourBody(content, width: $0, locale: .current) }
         }
 
@@ -49,7 +50,7 @@
                     "}",
                     "",
                     "// kindTool is what the tools of every kind share: their description, and the draft of a call.",
-                ], firstLine: 14),
+                ], firstLine: 14, opensFile: true),
             .init(
                 title: "The tool refuses a key, then asks", path: "internal/card/tool.go", startLine: 102,
                 endLine: 113,
@@ -72,7 +73,7 @@
                     "\t}",
                     "\tout, err := t.reply(ctx, c)",
                     "\tif err != nil {",
-                ], firstLine: 100),
+                ], firstLine: 100, opensFile: true),
             .init(
                 title: "The answer is checked before the wait ends", path: "internal/card/waits.go",
                 startLine: 83, endLine: 93,
@@ -94,7 +95,7 @@
                     "\t}",
                     "\tw.mu.Lock()",
                     "\tdefer w.mu.Unlock()",
-                ], firstLine: 81),
+                ], firstLine: 81, opensFile: true),
             .init(
                 title: "The outcome reaches the tool", path: "internal/card/waits.go", startLine: 96, endLine: 102,
                 note: "The channel holds one outcome, so Resolve never blocks on a tool that stopped listening.",
@@ -110,7 +111,7 @@
                     "\treturn nil",
                     "}",
                     "",
-                ], firstLine: 94),
+                ], firstLine: 94, opensFile: true),
         ]
     }
 

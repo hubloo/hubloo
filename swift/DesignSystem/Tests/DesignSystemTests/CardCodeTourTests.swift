@@ -171,9 +171,82 @@ import Testing
         #expect(inFrench.hits[1].label == "2, The input is read, input.go, étape en cours")
     }
 
-    @Test func theHeaderSaysTheStepAndItsArrowsGoRoundTheTour() {
+    @Test func aLongStepFoldsUnderItsFirstLines() throws {
+        let numbered = (1...34).map { "line \($0)" }
+        let long = CodeTourCardContent.Step(
+            title: "Long", path: "a.go", startLine: 3, endLine: 32, note: "What it does.", lines: numbered,
+            firstLine: 1)
+
+        let folded = ConversationLayouts.codeTourBody(CodeTourCardContent(steps: [long]), width: width, locale: english)
+
+        let shown = numbered.prefix(20).joined(separator: "\n")
+        let code = try text(shown, in: folded)
+        #expect(folded.texts.contains { $0.block.text.string == "20" })
+        #expect(!folded.texts.contains { $0.block.text.string == "21" }, "the first 20 lines alone")
+        let fold = try #require(folded.hits.first)
+        #expect(folded.hits.count == 1)
+        #expect(fold.action == .command(CodeTourCommand.fold) && fold.label == "Show all 34 lines")
+        #expect(fold.isExpanded == false)
+        let well = try #require(fills(folded).first { $0.color == .fill }?.frame)
+        #expect(well.maxY >= code.origin.y + code.block.size.height && fold.frame.minY >= well.maxY)
+        let note = try text("What it does.", in: folded)
+        #expect(note.origin.y >= fold.frame.maxY, "the note under the fold")
+        #expect(!folded.spokenText.contains("line 21"), "VoiceOver reads the lines drawn")
+
+        let open = ConversationLayouts.codeTourBody(
+            CodeTourCardContent(steps: [long], showsAllLines: true), width: width, locale: english)
+        _ = try text(numbered.joined(separator: "\n"), in: open)
+        #expect(open.texts.contains { $0.block.text.string == "34" })
+        #expect(open.hits.first?.label == "Show less" && open.hits.first?.isExpanded == true)
+        #expect(open.height > folded.height)
+
+        let inFrench = ConversationLayouts.codeTourBody(
+            CodeTourCardContent(steps: [long]), width: width, locale: french)
+        #expect(inFrench.hits.first?.label.contains("34") == true)
+        // A step of 20 lines shows them all, without a fold.
+        let twenty = CodeTourCardContent.Step(
+            title: "Twenty", path: "a.go", startLine: 1, endLine: 1, note: "", lines: Array(numbered.prefix(20)),
+            firstLine: 1)
+        let whole = ConversationLayouts.codeTourBody(
+            CodeTourCardContent(steps: [twenty]), width: width, locale: english)
+        #expect(whole.hits.isEmpty)
+    }
+
+    @Test func aPathThatOpensItsFileIsALink() throws {
+        var local = step
+        local.opensFile = true
+
+        let layout = ConversationLayouts.codeTourBody(
+            CodeTourCardContent(steps: [step, local], current: 1), width: width, locale: english)
+
+        let place = try text("internal/agenttools/agenttools.go · lines 12–14", in: layout)
+        #expect(color(of: place.block.text, at: 0) == NativeColor.accentText.nsColor, "the color of a link")
+        let suffix = (place.block.text.string as NSString).range(of: " · ")
+        #expect(color(of: place.block.text, at: suffix.location + 1) == NativeColor.textSecondary.nsColor)
+        let hit = try #require(layout.hits.first)
+        #expect(layout.hits.count == 1)
+        #expect(hit.action == .command(CodeTourCommand.open(1)), "the file of its own step")
+        #expect(hit.label == "Open agenttools.go" && hit.hoverFill == nil)
+        let lines = try #require(place.block.rects(for: suffix).first)
+        #expect(hit.frame.minX == 0 && abs(hit.frame.maxX - lines.minX) < 1, "the path alone")
+        #expect(hit.frame.minY == place.origin.y && hit.frame.height == place.block.size.height)
+
+        let inFrench = ConversationLayouts.codeTourBody(
+            CodeTourCardContent(steps: [local]), width: width, locale: french)
+        #expect(inFrench.hits.first?.label == "Ouvrir agenttools.go")
+        // Cut from its start, the path keeps its click on what shows of it.
+        let narrow = ConversationLayouts.codeTourBody(CodeTourCardContent(steps: [local]), width: 160, locale: english)
+        let cut = try #require(narrow.texts.first { $0.block.text.string.hasSuffix("lines 12–14") })
+        let narrowHit = try #require(narrow.hits.first)
+        #expect(narrowHit.frame.width > 0 && narrowHit.frame.maxX < cut.block.usedWidth)
+    }
+
+    @Test func theHeaderSaysTheStepAndItsArrowsMoveThroughTheTour() {
         let content = tour(current: 2)
 
+        #expect(!tour(current: 0).hasPrevious && tour(current: 0).hasNext, "the first step")
+        #expect(tour(current: 1).hasPrevious && tour(current: 1).hasNext)
+        #expect(content.hasPrevious && !content.hasNext, "the last step")
         #expect(ConversationLayouts.codeTourTag(content, locale: english) == "Step 3 of 3")
         #expect(ConversationLayouts.codeTourTag(content, locale: french) == "Étape 3 sur 3")
         let buttons = ConversationLayouts.codeTourButtons(content, locale: english)
@@ -196,7 +269,8 @@ import Testing
             symbol: .codeTour, title: "How a tool is called",
             tag: ConversationLayouts.codeTourTag(content, locale: english), trailing: buttons)
         let card = ConversationLayouts.card(
-            header: header, state: .shown, isOpen: false, footer: nil, width: 512, locale: english
+            header: header, state: .shown, isOpen: false, isSending: false, buttons: [], actions: [], width: 512,
+            locale: english
         ) { ConversationLayouts.codeTourBody(content, width: $0, locale: english) }
         #expect(card.hits.map(\.action) == buttons.map { .command($0.command) })
         #expect(card.spokenText.hasPrefix("How a tool is called, Step 3 of 3\nThe title is set, Makefile, line 1"))
@@ -204,14 +278,18 @@ import Testing
 
     @Test func theCommandsOfTheTourAreThoseOfACard() {
         let commands = [
-            CodeTourCommand.next, CodeTourCommand.previous, CodeTourCommand.toggleSteps, CodeTourCommand.step(4),
+            CodeTourCommand.next, CodeTourCommand.previous, CodeTourCommand.toggleSteps, CodeTourCommand.fold,
+            CodeTourCommand.step(4), CodeTourCommand.open(4),
         ]
 
         #expect(commands.allSatisfy { $0.hasPrefix("card/") })
         #expect(Set(commands).count == commands.count)
         #expect(CodeTourCommand.stepIndex(of: CodeTourCommand.step(4)) == 4)
         #expect(CodeTourCommand.stepIndex(of: CodeTourCommand.next) == nil)
+        #expect(CodeTourCommand.stepIndex(of: CodeTourCommand.open(4)) == nil)
         #expect(CodeTourCommand.stepIndex(of: "card/code-tour/step/x") == nil)
+        #expect(CodeTourCommand.openIndex(of: CodeTourCommand.open(4)) == 4)
+        #expect(CodeTourCommand.openIndex(of: CodeTourCommand.step(4)) == nil)
     }
 
     @Test func theCurrentStepStaysWithinTheTour() {
