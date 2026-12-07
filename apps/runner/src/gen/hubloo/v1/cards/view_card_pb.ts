@@ -4,20 +4,33 @@
 
 import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
+import type { View } from "../view_pb.js";
+import { file_hubloo_v1_view } from "../view_pb.js";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file hubloo/v1/cards/view_card.proto.
  */
 export const file_hubloo_v1_cards_view_card: GenFile = /*@__PURE__*/
-  fileDesc("Ch9odWJsb28vdjEvY2FyZHMvdmlld19jYXJkLnByb3RvEglodWJsb28udjEiCgoIVmlld0NhcmRCnQEKDWNvbS5odWJsb28udjFCDVZpZXdDYXJkUHJvdG9QAVo4Z2l0aHViLmNvbS9odWJsb28vaHVibG9vL2ludGVybmFsL2dlbi9odWJsb28vdjE7aHVibG9vdjGiAgNIWFiqAglIdWJsb28uVjHKAglIdWJsb29cVjHiAhVIdWJsb29cVjFcR1BCTWV0YWRhdGHqAgpIdWJsb286OlYxYgZwcm90bzM");
+  fileDesc("Ch9odWJsb28vdjEvY2FyZHMvdmlld19jYXJkLnByb3RvEglodWJsb28udjEiKQoIVmlld0NhcmQSHQoEdmlldxgBIAEoCzIPLmh1Ymxvby52MS5WaWV3Qp0BCg1jb20uaHVibG9vLnYxQg1WaWV3Q2FyZFByb3RvUAFaOGdpdGh1Yi5jb20vaHVibG9vL2h1Ymxvby9pbnRlcm5hbC9nZW4vaHVibG9vL3YxO2h1Ymxvb3YxogIDSFhYqgIJSHVibG9vLlYxygIJSHVibG9vXFYx4gIVSHVibG9vXFYxXEdQQk1ldGFkYXRh6gIKSHVibG9vOjpWMWIGcHJvdG8z", [file_hubloo_v1_view]);
 
 /**
- * ViewCard is the card the tool show_view shows.
+ * ViewCard is the card the tool show_view shows: a view the agent composes from the catalogue of
+ * components the modules draw the inspector with, such as the progress of a long task it updates
+ * in place. The buttons of the card are its actions (Card.actions), whose click sends the agent a
+ * message.
  *
  * @generated from message hubloo.v1.ViewCard
  */
 export type ViewCard = Message<"hubloo.v1.ViewCard"> & {
+  /**
+   * The view: a Stack of its blocks, top to bottom, each node stamped with the version of the
+   * catalogue it needs. It holds no ActionButton, which runs an action of a module: an app hides
+   * one it finds there.
+   *
+   * @generated from field: hubloo.v1.View view = 1;
+   */
+  view?: View | undefined;
 };
 
 /**

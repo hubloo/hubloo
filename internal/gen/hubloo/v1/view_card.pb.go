@@ -21,9 +21,16 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// ViewCard is the card the tool show_view shows.
+// ViewCard is the card the tool show_view shows: a view the agent composes from the catalogue of
+// components the modules draw the inspector with, such as the progress of a long task it updates
+// in place. The buttons of the card are its actions (Card.actions), whose click sends the agent a
+// message.
 type ViewCard struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The view: a Stack of its blocks, top to bottom, each node stamped with the version of the
+	// catalogue it needs. It holds no ActionButton, which runs an action of a module: an app hides
+	// one it finds there.
+	View          *View `protobuf:"bytes,1,opt,name=view,proto3" json:"view,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -58,13 +65,20 @@ func (*ViewCard) Descriptor() ([]byte, []int) {
 	return file_hubloo_v1_cards_view_card_proto_rawDescGZIP(), []int{0}
 }
 
+func (x *ViewCard) GetView() *View {
+	if x != nil {
+		return x.View
+	}
+	return nil
+}
+
 var File_hubloo_v1_cards_view_card_proto protoreflect.FileDescriptor
 
 const file_hubloo_v1_cards_view_card_proto_rawDesc = "" +
 	"\n" +
-	"\x1fhubloo/v1/cards/view_card.proto\x12\thubloo.v1\"\n" +
-	"\n" +
-	"\bViewCardB\x9d\x01\n" +
+	"\x1fhubloo/v1/cards/view_card.proto\x12\thubloo.v1\x1a\x14hubloo/v1/view.proto\"/\n" +
+	"\bViewCard\x12#\n" +
+	"\x04view\x18\x01 \x01(\v2\x0f.hubloo.v1.ViewR\x04viewB\x9d\x01\n" +
 	"\rcom.hubloo.v1B\rViewCardProtoP\x01Z8github.com/hubloo/hubloo/internal/gen/hubloo/v1;hubloov1\xa2\x02\x03HXX\xaa\x02\tHubloo.V1\xca\x02\tHubloo\\V1\xe2\x02\x15Hubloo\\V1\\GPBMetadata\xea\x02\n" +
 	"Hubloo::V1b\x06proto3"
 
@@ -83,13 +97,15 @@ func file_hubloo_v1_cards_view_card_proto_rawDescGZIP() []byte {
 var file_hubloo_v1_cards_view_card_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
 var file_hubloo_v1_cards_view_card_proto_goTypes = []any{
 	(*ViewCard)(nil), // 0: hubloo.v1.ViewCard
+	(*View)(nil),     // 1: hubloo.v1.View
 }
 var file_hubloo_v1_cards_view_card_proto_depIdxs = []int32{
-	0, // [0:0] is the sub-list for method output_type
-	0, // [0:0] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	1, // 0: hubloo.v1.ViewCard.view:type_name -> hubloo.v1.View
+	1, // [1:1] is the sub-list for method output_type
+	1, // [1:1] is the sub-list for method input_type
+	1, // [1:1] is the sub-list for extension type_name
+	1, // [1:1] is the sub-list for extension extendee
+	0, // [0:1] is the sub-list for field type_name
 }
 
 func init() { file_hubloo_v1_cards_view_card_proto_init() }
@@ -97,6 +113,7 @@ func file_hubloo_v1_cards_view_card_proto_init() {
 	if File_hubloo_v1_cards_view_card_proto != nil {
 		return
 	}
+	file_hubloo_v1_view_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
