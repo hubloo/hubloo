@@ -76,5 +76,5 @@ func joinError(err error) error {
 	if runErr.ExitCode == joinExitRefused {
 		return &tool.RefusedError{Code: "JOIN_REFUSED"}
 	}
-	return fmt.Errorf("join remember: remember join exited with code %d", runErr.ExitCode)
+	return fmt.Errorf("join remember: %w", runErr)
 }
