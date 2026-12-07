@@ -105,16 +105,22 @@ import Testing
         #expect(texts(layout) == ["Incident of December 3", "· 18 min"])
     }
 
-    @Test func aWaitingCardTakesTheAccentSymbolAndNoFillNorOutline() throws {
+    @Test func aWaitingCardIsToldByItsButtonsAlone() throws {
         let layout = card(.waiting, footer: footer)
+        let shown = card(.shown)
 
         #expect(fills(layout).first?.color == .surfaceSecondary, "the group of a card that shows")
-        #expect(!fills(layout).contains { $0.color == .groupShownFill })
         let strokes = layout.items.filter { item in
             if case .stroke = item { true } else { false }
         }
         #expect(strokes.isEmpty)
-        #expect(symbols(layout).contains { $0.symbol == .clock && $0.color == .accent })
+        // Its symbol is grey as the icons of the tools, as on a card that shows.
+        #expect(symbols(layout).map(\.color) == [.textSecondary, .textSecondary])
+        #expect(symbols(layout).map(\.color) == symbols(shown).map(\.color))
+        // The accent is the default button's alone.
+        let approve = try hit(CardCommand.answer, in: layout)
+        #expect(fills(layout).filter { $0.color == .accentFill }.map(\.frame) == [approve.frame])
+        #expect(!symbols(layout).contains { $0.color == .accent || $0.color == .accentText })
         // No word says it waits: the texts are the card's own and its buttons.
         #expect(Set(texts(layout)) == ["Incident of December 3", "· 18 min", "Refuse", "Approve"])
     }

@@ -26,8 +26,6 @@
         case danger
         case accent
         case attention
-        /// The faint accent fill of what the window shows, as the block of a group of chats.
-        case groupShownFill
         /// The fill of the button of the answer a card proposes, under a label in onAccent.
         case accentFill
         /// The fill of the button of an answer that cannot be undone, under a label in onAccent.
@@ -82,7 +80,6 @@
             case .danger: palette.danger
             case .accent: palette.accent
             case .attention: palette.attention
-            case .groupShownFill: palette.groupShownFill
             case .accentFill: palette.accentFill
             case .dangerFill: palette.dangerFill
             case .onAccent: palette.onAccent

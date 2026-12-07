@@ -19,12 +19,13 @@
         // swiftlint:disable function_parameter_count
         /// The card of an element of the agent, on the one chrome every card shares: one grey group,
         /// as the card of a file, holding its header, a line of tools with its title, the body the
-        /// element lays out under the title at `cardBodyWidth`, then its push buttons at its end. A
-        /// card waiting on the user takes its symbol in the accent, never a fill, an outline nor a
-        /// word. A card whose question is settled folds into one grey line of tools, out of any
-        /// group, its state an icon after its answer, which the reader opens to the whole card with
-        /// `CardCommand.open`: isOpen tells it opened, and means nothing to a card that shows or
-        /// waits, which always shows whole. Its footer goes with its question.
+        /// element lays out under the title at `cardBodyWidth`, then its push buttons at its end. Its
+        /// symbol is grey as the icons of the tools, whatever its state: a card waiting on the user
+        /// is told by its buttons alone, never a color, a fill, an outline nor a word. A card whose
+        /// question is settled folds into one grey line of tools, out of any group, its state an
+        /// icon after its answer, which the reader opens to the whole card with `CardCommand.open`:
+        /// isOpen tells it opened, and means nothing to a card that shows or waits, which always
+        /// shows whole. Its footer goes with its question.
         public static func card(
             header: CardHeader, state: CardDisplayState, isOpen: Bool, footer: CardFooter?, width: CGFloat,
             locale: Locale, body: (CGFloat) -> RowLayout
@@ -132,7 +133,6 @@
     /// state after them, as the outcome of a tool, and the time at the end.
     private struct CardHeaderLine {
         let symbol: Symbol
-        let symbolColor: NativeColor
         let title: String
         let tag: String?
         let summary: String?
@@ -144,7 +144,6 @@
 
         init(_ header: CardHeader, state: CardDisplayState, showsButtons: Bool) {
             symbol = header.symbol
-            symbolColor = state == .waiting ? .accent : .textSecondary
             title = header.title
             buttons = showsButtons ? Array(header.trailing.prefix(CardHeader.maximumButtons)) : []
             tag = state.isSettled ? nil : header.tag
@@ -176,7 +175,7 @@
             let height = ConversationLayouts.cardHeaderHeight
             var result = RowLayout(width: width, height: height)
             let icon = CGRect(x: Spacing.sm, y: 0, width: IconSize.medium.slot, height: height)
-            result.items.append(.symbol(symbol, frame: icon, size: .medium, color: symbolColor, rotation: 0))
+            result.items.append(.symbol(symbol, frame: icon, size: .medium, color: .textSecondary, rotation: 0))
             var right = width - Spacing.sm
             if !buttons.isEmpty {
                 let laid = buttonsLayout(right: width - Spacing.xs, height: height)
