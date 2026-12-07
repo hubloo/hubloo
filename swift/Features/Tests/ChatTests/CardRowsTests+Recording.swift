@@ -95,12 +95,37 @@ extension CardRowsTests {
         }
         #expect(state == before)
 
-        #expect(
-            await CardRows.perform(CardRows.recordingPosterRead, entry: entry, state: &state, context: CardContext()))
-        #expect(state.element["poster"] == "read", "the frame read lays the card out again")
+        for count in ["1", "2"] {
+            #expect(
+                await CardRows.perform(
+                    CardRows.recordingPosterRead, entry: entry, state: &state, context: CardContext()))
+            #expect(state.element["posters"] == count, "each frame read lays the card out again")
+        }
+        #expect(await !CardRows.perform(CardKey.digit(1), entry: entry, state: &state, context: CardContext()))
     }
 
-    @Test func aRecordingHostsNoPlayerWithoutItsFileAndSendsNoAnswer() {
+    @Test func aRecordingReadsItsFirstFrameFromTheFileOfItsAssetOnceItIsFetched() async {
+        let events = AsyncStream.makeStream(of: String.self)
+        let context = CardContext(
+            machineID: "m", sessionID: "ses_\(UUID().uuidString)",
+            assets: CardAssets(ready: ["ast_1": Data("not a movie".utf8)]),
+            perform: { events.continuation.yield($0) },
+            file: { assetID in
+                events.continuation.yield("file \(assetID)")
+                return nil
+            })
+
+        let coming = recordingLayout(Self.signup, context: context)
+
+        #expect(coming.items.contains { if case .spinner = $0 { true } else { false } })
+        var seen = events.stream.makeAsyncIterator()
+        #expect(await seen.next() == "file ast_1")
+        #expect(await seen.next() == CardRows.recordingPosterRead, "the read lays the card out again")
+        let missing = recordingLayout(Self.signup, context: context)
+        #expect(texts(missing).contains("Couldn’t load the video."), "a video whose file does not come")
+    }
+
+    @Test func aRecordingHostsNoPlayerBeforeItsFirstFrameAndSendsNoAnswer() {
         let entry = Self.entry(Self.signup)
         let active = CardRowState(isActive: true)
 
