@@ -6,8 +6,9 @@ import Testing
 @testable import Chat
 @testable import Kit
 
-/// The images of the assets of the cards whose bytes never decode: the chat tells them once and lays
-/// their rows out again, and every element draws them as an asset it could not fetch.
+/// The images of the assets of the cards whose bytes never decode, as bytes of another type than
+/// their card declares: the chat tells them once and lays their rows out again, and every element
+/// draws them as an asset it could not fetch.
 extension CardRowsTests {
     @Test func anImageThatNeverDecodesIsToldAndItsRowLaidOutAgain() async throws {
         var shot = Self.migration
@@ -36,6 +37,36 @@ extension CardRowsTests {
         let told = try #require(controller.infos["itm_1"]?.state.cardContext.assets)
         #expect(told != arrived)
         #expect(await Task.detached { told.image("ast_garbled", maxPixelSize: 8) }.value == nil, "nor off it")
+        model.close()
+    }
+
+    @Test func anImageDecodesOnlyAsTheMediaTypeItsCardDeclares() async throws {
+        var shot = Self.migration
+        shot.assets = [("ast_declared_jpeg", "image/jpeg"), ("ast_declared_png", "image/png")].map { asset in
+            .with {
+                $0.assetID = asset.0
+                $0.mediaType = asset.1
+            }
+        }
+        var builder = ItemBuilder()
+        builder.card(shot)
+        let (model, _) = model(builder.items)
+        let fetches = AssetFetches()
+        model.fetchAsset = { try await fetches.fetch($0, $1) }
+        let controller = controller(of: model)
+        let coming = try #require(controller.infos["itm_1"]?.state.cardContext.assets)
+        #expect(coming.image("ast_declared_jpeg", maxPixelSize: 8) == nil, "asked before it comes")
+        #expect(coming.image("ast_declared_png", maxPixelSize: 8) == nil)
+
+        fetches.release()
+        await eventually("the bytes of a PNG arrive for both") {
+            controller.infos["itm_1"]?.state.cardContext.assets.ready == ["ast_declared_jpeg", "ast_declared_png"]
+        }
+
+        let assets = try #require(controller.infos["itm_1"]?.state.cardContext.assets)
+        #expect(assets.undecodable == ["ast_declared_jpeg"], "a PNG declared a JPEG never decodes")
+        #expect(assets.image("ast_declared_jpeg", maxPixelSize: 8) == nil)
+        #expect(assets.image("ast_declared_png", maxPixelSize: 8) != nil, "a PNG declared a PNG decodes")
         model.close()
     }
 
