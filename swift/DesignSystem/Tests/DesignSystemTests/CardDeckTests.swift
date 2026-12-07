@@ -201,7 +201,7 @@ import Testing
             header: CardHeader(
                 symbol: .deck, title: "Review", tag: ConversationLayouts.deckTag(deck, locale: english),
                 trailing: ConversationLayouts.deckButtons(deck, locale: english)),
-            state: .shown, isOpen: false, footer: nil, width: width, locale: english
+            state: .shown, isOpen: false, isSending: false, buttons: [], actions: [], width: width, locale: english
         ) { ConversationLayouts.deckBody(deck, width: $0, locale: english) }
 
         let commands = card.hits.compactMap { hit in
