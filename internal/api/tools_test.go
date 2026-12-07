@@ -88,12 +88,17 @@ func TestListToolsGivesTheInstalledTools(t *testing.T) {
 	assert.True(t, proto.Equal(want, &got), "%v", &got)
 }
 
-func TestListToolsGivesTheAccountOfAToolPerUser(t *testing.T) {
+func TestListToolsGivesTheAccountOfAToolPerUserToItsUser(t *testing.T) {
 	tools := toolmocks.NewTools(t)
-	tools.EXPECT().Statuses(mock.Anything).Return([]tool.Status{{
-		Name: "remember", Title: "Remember", Installed: true, Version: "v0.2.0", Path: "/Users/ada/go/bin/remember",
-		Account: &tool.Account{Server: "https://100.96.140.41:7444", Name: "ada"},
-	}})
+	tools.EXPECT().Statuses(mock.Anything).RunAndReturn(func(ctx context.Context) []tool.Status {
+		userID, err := identity.UserFrom(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, "usr_1", userID, "a tool per user answers for the user of the request")
+		return []tool.Status{{
+			Name: "remember", Title: "Remember", Installed: true, Version: "v0.2.0", Path: "/Users/ada/go/bin/remember",
+			Account: &tool.Account{Server: "https://100.96.140.41:7444", Name: "ada"},
+		}}
+	})
 
 	rec := serveTools(t, tools, theUser(t), "")
 
@@ -195,6 +200,9 @@ func TestJoinToolAnswersEachFailureWithItsStatusAndNeverTheCode(t *testing.T) {
 		{&tool.RefusedError{Code: "PAIRING_REFUSED"}, http.StatusBadRequest, "PAIRING_REFUSED"},
 		{fmt.Errorf("join remember: %w", tool.ErrNotInstalled), http.StatusConflict, "TOOL_NOT_INSTALLED"},
 		{fmt.Errorf("join remember: %w", tool.ErrUnreachable), http.StatusServiceUnavailable, "TOOL_UNREACHABLE"},
+		{fmt.Errorf("join remember: %w", tool.ErrOutdated), http.StatusConflict, "TOOL_OUTDATED"},
+		{fmt.Errorf("join remember: %w", tool.ErrIncompatible), http.StatusConflict, "TOOL_INCOMPATIBLE"},
+		{&tool.MachineError{Code: "INVALID_HOME"}, http.StatusConflict, "INVALID_HOME"},
 		{errors.New("remember exited with code 1"), http.StatusInternalServerError, "INTERNAL"},
 	} {
 		tools := toolmocks.NewTools(t)

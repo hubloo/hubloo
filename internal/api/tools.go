@@ -62,7 +62,11 @@ func handleJoinTool(tools tool.Tools, enc encoder) http.HandlerFunc {
 			Name: name, UserID: userID, SealedCode: req.GetSealedCode(), Code: req.GetCode(),
 		})
 		if refused, ok := errors.AsType[*tool.RefusedError](err); ok {
-			enc.error(w, r, http.StatusBadRequest, refused.Code, "the server of the tool refuses the code")
+			enc.error(w, r, http.StatusBadRequest, refused.Code, "the tool, or its server, refuses the code")
+			return
+		}
+		if problem, ok := errors.AsType[*tool.MachineError](err); ok {
+			enc.error(w, r, http.StatusConflict, problem.Code, "a problem of the machine keeps the tool from joining")
 			return
 		}
 		switch {
@@ -72,6 +76,10 @@ func handleJoinTool(tools tool.Tools, enc encoder) http.HandlerFunc {
 			enc.error(w, r, http.StatusBadRequest, tool.ErrInvalidArgument.Error(), "the code cannot be read")
 		case errors.Is(err, tool.ErrNotInstalled):
 			enc.error(w, r, http.StatusConflict, tool.ErrNotInstalled.Error(), "the tool is not installed on the machine")
+		case errors.Is(err, tool.ErrOutdated):
+			enc.error(w, r, http.StatusConflict, tool.ErrOutdated.Error(), "the tool is too old to join: update it")
+		case errors.Is(err, tool.ErrIncompatible):
+			enc.error(w, r, http.StatusConflict, tool.ErrIncompatible.Error(), "the tool and its server speak no common API")
 		case errors.Is(err, tool.ErrUnreachable):
 			enc.error(w, r, http.StatusServiceUnavailable, tool.ErrUnreachable.Error(), "the server of the tool does not answer")
 		case err != nil:
