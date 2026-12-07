@@ -9,7 +9,6 @@
             rowLayout.spokenText
         }
 
-        /// The actions of the row, and the links of its texts, each an element of its own.
         /// The text selected in the row. Its range is not given: the value VoiceOver reads of a row
         /// is its label, not the texts the selection counts in.
         public override func accessibilitySelectedText() -> String? {
@@ -17,6 +16,9 @@
             return SelectionText.text(of: rowLayout, ranges: selectedRanges)
         }
 
+        /// The actions of the row and the links of its texts, each an element of its own, then the
+        /// views it holds in its slots, as the open detail of a tool or the hosted body of a card,
+        /// which VoiceOver reaches as it would anywhere else.
         public override func accessibilityChildren() -> [Any]? {
             let origin = contentOrigin
             let buttons: [Any] = rowLayout.hits.indices.map { index in
@@ -25,7 +27,7 @@
                     canvas: self, index: index, label: hit.label, isExpanded: hit.isExpanded,
                     frame: hit.frame.offsetBy(dx: origin.x, dy: origin.y))
             }
-            return buttons + links(from: origin)
+            return buttons + links(from: origin) + NSAccessibility.unignoredChildren(from: hostedViews)
         }
 
         private func links(from origin: CGPoint) -> [Any] {

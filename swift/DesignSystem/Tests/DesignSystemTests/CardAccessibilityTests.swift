@@ -101,4 +101,33 @@ import Testing
             AccessibilityText.card(title: "Push?", state: waiting, locale: Locale(identifier: "fr"))
                 == "Push?, attend ta réponse")
     }
+
+    @MainActor @Test func theViewHostedInARowIsAmongItsElements() throws {
+        let canvas = RowCanvas(frame: CGRect(x: 0, y: 0, width: width, height: 200))
+        let poster = RowLayout(width: width, height: 80)
+        canvas.rowLayout = ConversationLayouts.card(
+            header: header, state: waiting, isOpen: false, isSending: false, buttons: approve, actions: [],
+            width: width, locale: english
+        ) {
+            CardBody.slot(
+                entryID: "itm_1", height: 80, poster: poster, isActive: true, activateLabel: "Fill in", width: $0)
+        }
+        let slot = try #require(canvas.rowLayout.slots.first)
+        // The view of the form, as the chat hosts it in the slot of the card.
+        let form = HostedForm(frame: slot.frame)
+        canvas.addSubview(form)
+
+        let children = try #require(canvas.accessibilityChildren())
+
+        // The buttons of the row first, then the view its slot holds.
+        #expect(children.last as? HostedForm === form)
+        #expect(children.compactMap { $0 as? RowAccessibilityButton }.count == canvas.rowLayout.hits.count)
+        #expect(!children.contains { $0 is RowBand }, "the bands are drawings, not elements")
+    }
+}
+
+/// HostedForm stands for a view a card hosts, an element of VoiceOver of its own.
+private final class HostedForm: NSView {
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityRole() -> NSAccessibility.Role? { .group }
 }
