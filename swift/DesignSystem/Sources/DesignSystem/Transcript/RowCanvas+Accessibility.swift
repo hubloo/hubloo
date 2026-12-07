@@ -33,8 +33,8 @@
             for (block, point) in rowLayout.texts {
                 let text = block.text
                 text.enumerateAttribute(.link, in: NSRange(location: 0, length: text.length)) { value, range, _ in
-                    let url = (value as? URL) ?? (value as? String).flatMap(URL.init(string:))
-                    guard let url else { return }
+                    // A link that opens nothing is not offered.
+                    guard let url = TextBlock.safeLink(value) else { return }
                     let frame = block.rects(for: range).reduce(CGRect.null) { $0.union($1) }
                     links.append(
                         RowAccessibilityLink(
