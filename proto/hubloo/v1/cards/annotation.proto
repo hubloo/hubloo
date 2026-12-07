@@ -2,8 +2,54 @@ syntax = "proto3";
 
 package hubloo.v1;
 
-// AnnotationCard is the card the tool annotate_image shows.
-message AnnotationCard {}
+// AnnotationCard is the card the tool annotate_image shows: an image of the worksite the agent asks
+// the user to mark up, to point at what words would describe poorly. The agent waits for the marks.
+message AnnotationCard {
+  // The asset of the card that holds the image, by its asset_id: a PNG, a JPEG, a GIF or a WebP,
+  // whose width and height the asset gives, in pixels.
+  string asset_id = 1;
+  // The path of the image in the worksite, relative to it, as the agent gave it: the text the agent
+  // reads of the marks names the image by it.
+  string path = 2;
+}
 
-// AnnotationAnswer is what the user answered a AnnotationCard.
-message AnnotationAnswer {}
+// AnnotationAnswer is what the user answered an AnnotationCard: the marks they drew on its image,
+// one at least, in the order they drew them, which numbers them from 1. A refusal is a decline.
+// The agent reads the marks and their notes as text, the place of each in pixels of the image: the
+// service draws no annotated copy of the image and writes no file.
+message AnnotationAnswer {
+  // The marks, in the order they were drawn.
+  repeated AnnotationMark marks = 1;
+}
+
+// AnnotationMark is one mark the user drew on the image of an AnnotationCard.
+message AnnotationMark {
+  // What the mark draws.
+  AnnotationShape shape = 1;
+  // Where the mark lies, in pixels of the image, within its width and height: two opposite corners
+  // for a box, its tail then its head for an arrow, the points of the line in the order they were
+  // drawn for a pen, and the top left corner of its words for a text.
+  repeated AnnotationPoint points = 2;
+  // What the user wrote: the words a text writes on the image, which it never lacks, and what the
+  // user says of the zone of any other mark, empty for nothing.
+  string note = 3;
+}
+
+// AnnotationShape is what a mark of an AnnotationCard draws.
+enum AnnotationShape {
+  ANNOTATION_SHAPE_UNSPECIFIED = 0;
+  // A rectangle around a zone.
+  ANNOTATION_SHAPE_BOX = 1;
+  // An arrow that points at a place.
+  ANNOTATION_SHAPE_ARROW = 2;
+  // A line drawn by hand.
+  ANNOTATION_SHAPE_PEN = 3;
+  // Words written on the image.
+  ANNOTATION_SHAPE_TEXT = 4;
+}
+
+// AnnotationPoint is a point of the image of an AnnotationCard, in pixels from its top left corner.
+message AnnotationPoint {
+  int32 x = 1;
+  int32 y = 2;
+}
