@@ -52,7 +52,7 @@ func (c *cli) Join(ctx context.Context, userID, code string) (tool.Status, error
 	if err != nil {
 		return tool.Status{}, err
 	}
-	status, err := c.StatusOf(ctx, userID)
+	status, err := c.StatusOf(ctx, path, userID)
 	return toolStatus(path, home, status, err), nil
 }
 

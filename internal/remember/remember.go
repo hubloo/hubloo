@@ -34,7 +34,9 @@ const HomeVariable = "REMEMBER_HOME"
 // puts it.
 var ErrNotFound = errors.New("REMEMBER_NOT_FOUND")
 
-// Status is what remember status --json tells of the home of one user.
+// Status is what remember status --json tells of the home of one user. Its local status, with
+// --local, tells only what the home holds: whether the server answers, its version and API, and the
+// credentials it uses are left empty, and its problem is never UNREACHABLE.
 type Status struct {
 	// Version is the version of the remember that answered.
 	Version string `json:"version"`
@@ -118,18 +120,26 @@ type CLI interface {
 	// Find returns the remember of the machine, its links resolved: the first of the PATH of the
 	// agents, then of where go install puts it; false when there is none.
 	Find(ctx context.Context) (string, bool)
+	// FindNow is Find in the environment of the agents known now, which it never waits for the
+	// login shell of the user to resolve: the start of a session asks it.
+	FindNow(ctx context.Context) (string, bool)
 	// Home returns the home of userID on this machine, made private to the account of the service
 	// for a user other than the default one.
 	Home(ctx context.Context, userID string) (Home, error)
 	// Run runs remember for userID, in its home, and returns what it printed on stdout:
 	// ErrNotFound when there is none, a *RunError when it fails.
 	Run(ctx context.Context, userID string, cmd Command) ([]byte, error)
-	// StatusOf returns what remember status --json tells for userID.
-	StatusOf(ctx context.Context, userID string) (Status, error)
+	// StatusOf returns what remember status --json tells for userID, which asks their server. It,
+	// LocalStatusOf and Plug run the remember at path, one Find or FindNow found, in the environment
+	// of the agents known now: what it tells is that remember's.
+	StatusOf(ctx context.Context, path, userID string) (Status, error)
+	// LocalStatusOf returns what remember status --json --local tells for userID from their home
+	// alone, never asking their server; ErrNoLocalStatus when remember knows no --local.
+	LocalStatusOf(ctx context.Context, path, userID string) (Status, error)
 	// Plug returns what remember plug claude-code --json tells to plug into a session of Claude
 	// Code of userID whose settings are in claudeConfigDir, the CLAUDE_CONFIG_DIR of the session;
 	// empty for the one of the environment of the agents.
-	Plug(ctx context.Context, userID, claudeConfigDir string) (Plug, error)
+	Plug(ctx context.Context, path, userID, claudeConfigDir string) (Plug, error)
 	// SetCredentials gives the server of userID the credentials of Claude Code it works for them
 	// with, the key on the input of remember, and tells whether the server holds other ones since.
 	SetCredentials(ctx context.Context, userID string, creds Credentials) (bool, error)
@@ -141,6 +151,9 @@ type CLI interface {
 type Options struct {
 	// StatusTimeout bounds a run of remember status; DefaultStatusTimeout by default.
 	StatusTimeout time.Duration
+	// LocalStatusTimeout bounds a run of remember status --local; DefaultLocalStatusTimeout by
+	// default.
+	LocalStatusTimeout time.Duration
 	// JoinTimeout bounds a run of remember join; DefaultJoinTimeout by default.
 	JoinTimeout time.Duration
 	// PlugTimeout bounds a run of remember plug; DefaultPlugTimeout by default.
@@ -187,6 +200,9 @@ func NewWithOptions(
 ) CLI {
 	if opts.StatusTimeout <= 0 {
 		opts.StatusTimeout = DefaultStatusTimeout
+	}
+	if opts.LocalStatusTimeout <= 0 {
+		opts.LocalStatusTimeout = DefaultLocalStatusTimeout
 	}
 	if opts.JoinTimeout <= 0 {
 		opts.JoinTimeout = DefaultJoinTimeout

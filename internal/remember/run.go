@@ -43,7 +43,9 @@ type RunError struct {
 	// Outdated tells that remember knows no command or flag it was given, as a remember older than
 	// what the service asks of it.
 	Outdated bool
-	err      error
+	// UnknownFlags are the flags it was given that remember says it does not know.
+	UnknownFlags []string
+	err          error
 }
 
 // Error says how remember ended, and the codes it printed.
@@ -88,6 +90,11 @@ func (e *RunError) machineCode() string {
 // Find returns the first remember of the PATH of the agents, then of where go install puts it.
 func (c *cli) Find(ctx context.Context) (string, bool) {
 	return userenv.FindInstalled(c.sys, c.env.Environ(ctx), c.home, executable)
+}
+
+// FindNow is Find in the environment of the agents known now.
+func (c *cli) FindNow(context.Context) (string, bool) {
+	return userenv.FindInstalled(c.sys, c.env.EnvironNow(), c.home, executable)
 }
 
 // Home returns the home of userID: the one of a shell for the default user, else a folder of the
@@ -165,6 +172,25 @@ func (c *cli) Run(ctx context.Context, userID string, cmd Command) ([]byte, erro
 	if !found {
 		return nil, ErrNotFound
 	}
+	return runIn(ctx, path, home, environ, cmd)
+}
+
+// runAt runs the remember at path for userID, in its home, with the environment of the agents
+// known now, which never waits for the login shell of the user: the caller found that remember,
+// and keeps what it tells against it.
+func (c *cli) runAt(ctx context.Context, path, userID string, cmd Command) ([]byte, error) {
+	if path == "" {
+		return nil, ErrNotFound
+	}
+	home, err := c.Home(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	return runIn(ctx, path, home, c.env.EnvironNow(), cmd)
+}
+
+// runIn runs the remember at path in home, with environ.
+func runIn(ctx context.Context, path string, home Home, environ []string, cmd Command) ([]byte, error) {
 	vars := maps.Clone(cmd.Env)
 	if vars == nil {
 		vars = map[string]string{}
@@ -191,7 +217,8 @@ func run(ctx context.Context, path string, environ []string, cmd Command) ([]byt
 			err = fmt.Errorf("%w: %w", ctxErr, err)
 		}
 		return stdout.Bytes(), &RunError{
-			ExitCode: exitCode, Codes: codesIn(stderr.Bytes()), Outdated: unknownIn(stderr.Bytes()), err: err,
+			ExitCode: exitCode, Codes: codesIn(stderr.Bytes()), Outdated: unknownIn(stderr.Bytes()),
+			UnknownFlags: unknownFlagsIn(stderr.Bytes(), cmd.Args), err: err,
 		}
 	}
 	return stdout.Bytes(), nil
@@ -221,6 +248,37 @@ var unknownPhrases = []string{"unknown command", "unknown flag", "unknown shorth
 // unknownIn tells whether text says that remember knows no command or flag it was given.
 func unknownIn(text []byte) bool {
 	return slices.ContainsFunc(unknownPhrases, func(phrase string) bool { return bytes.Contains(text, []byte(phrase)) })
+}
+
+// unknownFlag is what the command line of remember prints before a flag it does not know.
+const unknownFlag = "unknown flag: "
+
+// unknownFlagsIn returns the flags of args that text says remember does not know, each named whole:
+// remember that knows no --local says so of --local, not of --localized.
+func unknownFlagsIn(text []byte, args []string) []string {
+	var flags []string
+	for _, arg := range args {
+		if !strings.HasPrefix(arg, "--") {
+			continue
+		}
+		for rest := text; ; {
+			at := bytes.Index(rest, []byte(unknownFlag+arg))
+			if at < 0 {
+				break
+			}
+			rest = rest[at+len(unknownFlag)+len(arg):]
+			if len(rest) == 0 || !partOfFlag(rest[0]) {
+				flags = append(flags, arg)
+				break
+			}
+		}
+	}
+	return flags
+}
+
+// partOfFlag tells whether b may continue the name of a flag.
+func partOfFlag(b byte) bool {
+	return b == '-' || b == '_' || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9'
 }
 
 // withVariables returns environ with the variables of vars set over it.

@@ -39,8 +39,18 @@ const joined = `{"version":"v0.2.0","paired":true,"server":"https://100.96.140.4
 	`"machine":"Studio de Ada","answers":true,"server_version":"v0.2.0","api":"v1","queued":0,` +
 	`"credentials":{"claude-code":"own"},"problem":""}`
 
+// patience bounds a run of the fake remember that ends on its own, long enough for a busy machine to
+// assess and run its new script.
+const patience = 20 * time.Second
+
+// joinedLocally is what remember status --json --local prints for a home joined to a server, which
+// it does not ask.
+const joinedLocally = `{"version":"v0.3.0","paired":true,"server":"https://100.96.140.41:7444","person":"ada",` +
+	`"machine":"Studio de Ada","queued":2,"problem":""}`
+
 // fake is a remember of a temporary folder, a script that records each run and answers what its
-// files say: <command>.out on stdout, <command>.err on stderr, and the exit code <command>.code.
+// files say: <command>.out on stdout, <command>.err on stderr, and the exit code <command>.code; the
+// command of remember status --local is status.local.
 type fake struct {
 	dir string
 }
@@ -51,11 +61,13 @@ const script = `#!/bin/sh
 dir=${0%/*}
 printf '%s\n' "$*" >> "$dir/calls"
 printf '%s\n' "${REMEMBER_HOME-unset}" >> "$dir/homes"
-/bin/cat > "$dir/$1.in"
-[ -f "$dir/$1.sleep" ] && /bin/sleep "$(/bin/cat "$dir/$1.sleep")"
-[ -f "$dir/$1.out" ] && /bin/cat "$dir/$1.out"
-[ -f "$dir/$1.err" ] && /bin/cat "$dir/$1.err" >&2
-[ -f "$dir/$1.code" ] && exit "$(/bin/cat "$dir/$1.code")"
+name=$1
+for arg; do [ "$arg" = --local ] && name=$1.local; done
+/bin/cat > "$dir/$name.in"
+[ -f "$dir/$name.sleep" ] && /bin/sleep "$(/bin/cat "$dir/$name.sleep")"
+[ -f "$dir/$name.out" ] && /bin/cat "$dir/$name.out"
+[ -f "$dir/$name.err" ] && /bin/cat "$dir/$name.err" >&2
+[ -f "$dir/$name.code" ] && exit "$(/bin/cat "$dir/$name.code")"
 exit 0
 `
 
@@ -66,6 +78,7 @@ func newFake(t *testing.T) *fake {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "remember"), []byte(script), 0o700)) //nolint:gosec // an executable
 	f := &fake{dir: dir}
 	f.answer(t, "status", joined, "", 0)
+	f.answer(t, "status.local", joinedLocally, "", 0)
 	return f
 }
 
@@ -115,6 +128,22 @@ type environ []string
 
 func (e environ) Environ(context.Context) []string { return e }
 
+func (e environ) EnvironNow() []string { return e }
+
+// slowShell is the environment of the agents of a machine whose login shell does not resolve it in
+// time: Environ waits for it as long as its context lets it, EnvironNow gives the one known.
+type slowShell []string
+
+func (s slowShell) Environ(ctx context.Context) []string {
+	select {
+	case <-ctx.Done():
+	case <-time.After(time.Minute):
+	}
+	return s
+}
+
+func (s slowShell) EnvironNow() []string { return s }
+
 // rig is a machine of a test: its fake remember in the PATH of the agents, its data directory, and
 // the CLI that runs it.
 type rig struct {
@@ -133,9 +162,12 @@ func newRig(t *testing.T, opts ...func(*rigOptions)) *rig {
 	}
 	f := newFake(t)
 	r := &rig{fake: f, dataDir: t.TempDir(), lookups: &atomic.Int32{}}
-	env := environ{"PATH=" + f.dir, "LANG=C"}
-	if o.env != nil {
+	var env userenv.Environment = environ{"PATH=" + f.dir, "LANG=C"}
+	switch {
+	case o.env != nil:
 		env = o.env
+	case o.slowShell:
+		env = slowShell{"PATH=" + f.dir, "LANG=C"}
 	}
 	defaultID := func(context.Context) (string, error) {
 		r.lookups.Add(1)
@@ -148,6 +180,7 @@ func newRig(t *testing.T, opts ...func(*rigOptions)) *rig {
 
 type rigOptions struct {
 	env        environ
+	slowShell  bool
 	defaultErr error
 	machines   machine.MachineService
 	options    remember.Options
@@ -155,6 +188,12 @@ type rigOptions struct {
 
 func withEnv(env ...string) func(*rigOptions) {
 	return func(o *rigOptions) { o.env = env }
+}
+
+// withSlowShell gives the rig a login shell that takes its whole time to resolve the environment of
+// the agents.
+func withSlowShell() func(*rigOptions) {
+	return func(o *rigOptions) { o.slowShell = true }
 }
 
 func withMachines(machines machine.MachineService) func(*rigOptions) {
@@ -294,7 +333,7 @@ func TestStatusOfReadsWhatRememberTellsOfTheHomeOfTheUser(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 
-	status, err := r.cli.StatusOf(t.Context(), "usr_ada")
+	status, err := r.cli.StatusOf(t.Context(), r.fake.path(), "usr_ada")
 
 	require.NoError(t, err)
 	assert.Equal(t, remember.Status{
@@ -306,6 +345,59 @@ func TestStatusOfReadsWhatRememberTellsOfTheHomeOfTheUser(t *testing.T) {
 	assert.Equal(t, []string{filepath.Join(r.dataDir, "remember", "usr_ada")}, r.fake.lines(t, "homes"))
 }
 
+func TestLocalStatusOfReadsTheHomeAloneWithoutWaitingForTheLoginShell(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, withSlowShell(), withOptions(remember.Options{LocalStatusTimeout: patience}))
+	r.fake.sleep(t, "status", 60)
+
+	status, err := r.cli.LocalStatusOf(t.Context(), r.fake.path(), "usr_ada")
+
+	require.NoError(t, err, "a run that waits for the login shell runs past its time")
+	assert.Equal(t, remember.Status{
+		Version: "v0.3.0", Paired: true, Server: "https://100.96.140.41:7444", Person: "ada", Machine: "Studio de Ada", Queued: 2,
+	}, status)
+	assert.True(t, status.Joined())
+	assert.Equal(t, []string{"status --json --local"}, r.fake.lines(t, "calls"))
+	assert.Equal(t, []string{filepath.Join(r.dataDir, "remember", "usr_ada")}, r.fake.lines(t, "homes"))
+	path, found := r.cli.FindNow(t.Context())
+	assert.True(t, found)
+	assert.Equal(t, r.fake.path(), path)
+}
+
+func TestARememberOlderThanTheLocalStatusSaysSo(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, withOptions(remember.Options{LocalStatusTimeout: patience}))
+	for errText, older := range map[string]bool{
+		"Error: unknown flag: --local\n":                                       true,
+		"remember: unknown flag: --local\nUsage:\n  remember status [flags]\n": true,
+		"Error: unknown flag: --json\n":                                        false,
+		"Error: unknown flag: --localized\n":                                   false,
+		"remember: the home is refused: INVALID_HOME\n":                        false,
+	} {
+		r.fake.answer(t, "status.local", "", errText, 1)
+
+		_, err := r.cli.LocalStatusOf(t.Context(), r.fake.path(), defaultUser)
+
+		require.Error(t, err)
+		assert.Equal(t, older, errors.Is(err, remember.ErrNoLocalStatus), errText)
+		runErr, ok := errors.AsType[*remember.RunError](err)
+		require.True(t, ok, errText)
+		assert.Equal(t, strings.Contains(errText, "unknown flag"), runErr.Outdated, errText)
+	}
+}
+
+func TestLocalStatusOfIsBounded(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, withOptions(remember.Options{LocalStatusTimeout: 100 * time.Millisecond}))
+	r.fake.sleep(t, "status.local", 5)
+
+	started := time.Now()
+	_, err := r.cli.LocalStatusOf(t.Context(), r.fake.path(), defaultUser)
+
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	assert.Less(t, time.Since(started), 4*time.Second)
+}
+
 func TestTheToolIsTheOneOfTheAskingUser(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
@@ -315,6 +407,7 @@ func TestTheToolIsTheOneOfTheAskingUser(t *testing.T) {
 		Name: "remember", Title: "Remember", Installed: true, Version: "v0.2.0", Path: r.fake.path(),
 		Account: &tool.Account{Server: "https://100.96.140.41:7444", Name: "ada"},
 	}, status)
+	assert.Equal(t, []string{"status --json"}, r.fake.lines(t, "calls"), "the tool asks the server, whose answer it shows")
 
 	r.cli.Status(identity.WithUser(t.Context(), defaultUser))
 	nobody := r.cli.Status(t.Context())
@@ -413,7 +506,7 @@ func TestARememberWithoutTheFlagsOfItsStatusIsOutdated(t *testing.T) {
 	status := r.cli.Status(identity.WithUser(t.Context(), defaultUser))
 
 	assert.Equal(t, tool.ProblemOutdated, status.Problem)
-	_, err := r.cli.StatusOf(t.Context(), defaultUser)
+	_, err := r.cli.StatusOf(t.Context(), r.fake.path(), defaultUser)
 	runErr, ok := errors.AsType[*remember.RunError](err)
 	require.True(t, ok)
 	assert.True(t, runErr.Outdated)
@@ -428,7 +521,7 @@ func TestARememberThatFailsDoesNotAnswer(t *testing.T) {
 	assert.Equal(t, tool.ProblemUnreachable, status.Problem)
 	assert.Contains(t, status.Reason, "remember status failed")
 
-	_, err := r.cli.StatusOf(t.Context(), defaultUser)
+	_, err := r.cli.StatusOf(t.Context(), r.fake.path(), defaultUser)
 	runErr, ok := errors.AsType[*remember.RunError](err)
 	require.True(t, ok)
 	assert.Equal(t, 1, runErr.ExitCode)
