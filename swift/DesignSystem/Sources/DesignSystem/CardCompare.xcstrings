@@ -1,7 +1,50 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-
+    "After" : {
+      "comment" : "The name above the second image of a compare card, the one a change gives, when the agent gave it no label; VoiceOver says it of that image too.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Après"
+          }
+        }
+      }
+    },
+    "Before" : {
+      "comment" : "The name above the first image of a compare card, the one a change starts from, when the agent gave it no label; VoiceOver says it of that image too.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avant"
+          }
+        }
+      }
+    },
+    "Show %@ in Quick Look" : {
+      "comment" : "What VoiceOver says of an image of a compare card, which a click shows in Quick Look; the placeholder is the name above the image, Before, After or the label the agent gave it.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher %@ dans Coup d’œil"
+          }
+        }
+      }
+    },
+    "image not available" : {
+      "comment" : "What VoiceOver says of an image of a compare card the app could not fetch, after its name.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "image indisponible"
+          }
+        }
+      }
+    }
   },
   "version" : "1.0"
 }
