@@ -1,0 +1,9 @@
+{
+  "cardId": "crd_18summary",
+  "toolName": "complete_session",
+  "title": "Idle compaction is done",
+  "fallbackText": "12 files changed (+186 -41). Tests: 1,284 passed. Pull request #418 is open.",
+  "state": "CARD_STATE_SHOWN",
+  "componentVersion": 1,
+  "summary": {}
+}

@@ -1,0 +1,9 @@
+{
+  "cardId": "crd_10table",
+  "toolName": "show_table",
+  "title": "Slowest tests",
+  "fallbackText": "TranscriptScaleTests 4.2 s. SidebarPagerTests 2.9 s. ChatPerformanceTests 2.1 s. WindowBudgetTests 1.4 s.",
+  "state": "CARD_STATE_SHOWN",
+  "componentVersion": 1,
+  "table": {}
+}

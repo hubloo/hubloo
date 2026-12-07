@@ -165,6 +165,18 @@ extra:
     memory: 12g
     timeout: 30m
     inputs: *swift-packages
+  # One element, or all: colony run card-shots -- timeline. It writes the PNGs of the cards to
+  # .build/card-shots, which git ignores.
+  card-shots:
+    run: >-
+      SWIFT_BUILD_PACKAGES="$(sed -n 's/^SWIFT_BUILD_PACKAGES := //p' Makefile)"
+      bash scripts/card-shots.sh "$1" ${cpu}
+    args: required
+    cpu: 8
+    memory: 12g
+    timeout: 30m
+    inputs: *swift-packages
+    cache: false
   test-kit-release:
     run: make test-kit-release
     cpu: 6

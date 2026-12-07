@@ -1,0 +1,9 @@
+{
+  "cardId": "crd_14choice",
+  "toolName": "ask_choice",
+  "title": "Where should the compaction run?",
+  "fallbackText": "Option 1: in the service, on a timer. Option 2: in the runner, after each turn. Option 3: only when the user asks.",
+  "state": "CARD_STATE_SHOWN",
+  "componentVersion": 1,
+  "choice": {}
+}

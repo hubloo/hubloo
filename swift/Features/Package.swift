@@ -22,7 +22,9 @@ let sessionTargets: [Target] = sessionScreens.flatMap { screen -> [Target] in
         .target(name: screen.name, dependencies: screen.dependencies + ["FeatureCore"] + common, resources: strings),
         .testTarget(
             name: "\(screen.name)Tests",
-            dependencies: [.target(name: screen.name), "FeatureCore", "FeatureTesting"] + screen.dependencies + common),
+            dependencies: [.target(name: screen.name), "FeatureCore", "FeatureTesting"] + screen.dependencies + common,
+            // The JSON of the cards the screenshots draw, which the tests read by their path.
+            exclude: screen.name == "Chat" ? ["Cards"] : []),
     ]
 }
 

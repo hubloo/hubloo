@@ -1,0 +1,9 @@
+{
+  "cardId": "crd_12codetour",
+  "toolName": "code_tour",
+  "title": "How idle compaction works",
+  "fallbackText": "Step 1: Compactor.Run picks the idle sessions. Step 2: it asks the runner to compact. Step 3: the result is stored as a notice.",
+  "state": "CARD_STATE_SHOWN",
+  "componentVersion": 1,
+  "codeTour": {}
+}

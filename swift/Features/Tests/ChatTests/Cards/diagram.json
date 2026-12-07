@@ -1,0 +1,9 @@
+{
+  "cardId": "crd_11diagram",
+  "toolName": "show_diagram",
+  "title": "How a prompt reaches the agent",
+  "fallbackText": "The app sends the prompt to the service over the Unix socket; the service hands it to the runner of the session, which streams the answer back.",
+  "state": "CARD_STATE_SHOWN",
+  "componentVersion": 1,
+  "diagram": {}
+}

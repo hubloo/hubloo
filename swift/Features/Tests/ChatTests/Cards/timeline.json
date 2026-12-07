@@ -1,0 +1,41 @@
+{
+  "cardId": "crd_01timeline",
+  "toolName": "show_timeline",
+  "title": "Incident of December 3",
+  "fallbackText": "14:02 Deployment of v1.8.2. 14:05 The 500 errors rise from 0.1% to 6%. 14:11 Rollback to v1.8.1. 14:20 Cause found: a migration that ran twice.",
+  "symbol": "clock",
+  "state": "CARD_STATE_SHOWN",
+  "componentVersion": 1,
+  "timeline": {
+    "events": [
+      {
+        "time": "2026-12-03T14:02:00Z",
+        "title": "Deployment of v1.8.2",
+        "status": "TIMELINE_STATUS_NEUTRAL",
+        "links": [
+          { "label": "a41f9c2", "url": "https://github.com/acme/api/commit/a41f9c2" },
+          { "label": "PR #412", "url": "https://github.com/acme/api/pull/412" }
+        ]
+      },
+      {
+        "time": "2026-12-03T14:05:00Z",
+        "title": "The 500 errors rise from 0.1% to 6%",
+        "detail": "All of them on POST /v1/sessions/:id/prompt",
+        "status": "TIMELINE_STATUS_ATTENTION"
+      },
+      {
+        "time": "2026-12-03T14:11:00Z",
+        "title": "Rollback to v1.8.1",
+        "detail": "The errors fall back in 40 s.",
+        "status": "TIMELINE_STATUS_FAILURE"
+      },
+      {
+        "time": "2026-12-03T14:20:00Z",
+        "title": "Cause found: a migration that ran twice",
+        "detail": "The column compactable already existed.",
+        "status": "TIMELINE_STATUS_SUCCESS",
+        "links": [{ "label": "Proposed fix", "url": "https://github.com/acme/api/pull/415" }]
+      }
+    ]
+  }
+}

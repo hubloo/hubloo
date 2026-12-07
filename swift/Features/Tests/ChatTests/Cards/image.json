@@ -1,0 +1,9 @@
+{
+  "cardId": "crd_03image",
+  "toolName": "show_image",
+  "title": "Settings window after the change",
+  "fallbackText": "Screenshot of the settings window with the new Machines section (1 image).",
+  "state": "CARD_STATE_SHOWN",
+  "componentVersion": 1,
+  "image": {}
+}

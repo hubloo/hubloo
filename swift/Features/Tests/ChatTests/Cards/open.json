@@ -1,0 +1,9 @@
+{
+  "cardId": "crd_19open",
+  "toolName": "open",
+  "title": "Open the result",
+  "fallbackText": "Open internal/session/compact.go in the editor, or the repository in the Finder.",
+  "state": "CARD_STATE_SHOWN",
+  "componentVersion": 1,
+  "open": {}
+}

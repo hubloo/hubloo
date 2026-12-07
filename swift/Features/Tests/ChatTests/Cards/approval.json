@@ -1,0 +1,18 @@
+{
+  "cardId": "crd_02approval",
+  "toolName": "request_approval",
+  "title": "Push the branch and open the PR?",
+  "fallbackText": "Push feat/idle-compaction to origin (4 commits, onto main) and open a pull request: git push -u origin feat/idle-compaction && gh pr create --fill",
+  "symbol": "shield",
+  "state": "CARD_STATE_WAITING",
+  "componentVersion": 1,
+  "approval": {
+    "action": "Push and open the PR",
+    "details": [
+      { "label": "Branch", "value": "feat/idle-compaction", "mono": true },
+      { "label": "Commits", "value": "4 commits, +186 -41" },
+      { "label": "Onto", "value": "main", "mono": true }
+    ],
+    "command": "git push -u origin feat/idle-compaction && gh pr create --fill"
+  }
+}

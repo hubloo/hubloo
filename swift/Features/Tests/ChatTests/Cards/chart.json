@@ -1,0 +1,9 @@
+{
+  "cardId": "crd_09chart",
+  "toolName": "show_chart",
+  "title": "Time to first token, by day",
+  "fallbackText": "Median time to first token over 7 days: 1.9 s, 1.8 s, 1.8 s, 2.4 s, 1.2 s, 1.1 s, 1.1 s.",
+  "state": "CARD_STATE_SHOWN",
+  "componentVersion": 1,
+  "chart": {}
+}
