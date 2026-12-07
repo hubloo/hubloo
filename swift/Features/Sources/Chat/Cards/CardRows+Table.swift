@@ -26,16 +26,16 @@ extension CardRows {
         }
         return ConversationLayouts.card(
             header: header(entry, default: .table, trailing: ConversationLayouts.tableHeaderButtons(locale: locale)),
-            state: displayState(entry, locale: locale), isOpen: state.isOpen, footer: actionsFooter(entry),
-            width: width,
-            locale: locale
+            state: displayState(entry, locale: locale), isOpen: state.isOpen, isSending: false, buttons: [],
+            actions: actionButtons(entry), width: width, locale: locale
         ) { ConversationLayouts.tableBody(content, width: $0, locale: locale) }
     }
 
     /// The columns and rows of a table as the design system draws them, in the order the reader
-    /// sorted them, else the order of the card; nil for a table without a column or a row, which
-    /// draws its fallback. A type this app does not know is text, a cell of neither kind or a
-    /// number that is not one is empty, and a row holds a cell per column.
+    /// sorted them, else the order of the card, a sort by a column the card no longer has being
+    /// none; nil for a table without a column or a row, which draws its fallback. A type this app
+    /// does not know is text, a cell of neither kind or a number that is not one is empty, and a
+    /// row holds a cell per column.
     static func tableContent(_ table: Hubloo_V1_TableCard, state: CardRowState) -> TableCardContent? {
         guard !table.columns.isEmpty, !table.rows.isEmpty else { return nil }
         let columns = table.columns.map { column in
@@ -47,8 +47,9 @@ extension CardRows {
         let cardSort =
             table.hasSort
             ? TableCardContent.Sort(column: Int(table.sort.column), descending: table.sort.descending) : nil
+        let readerSort = tableSort(state).flatMap { columns.indices.contains($0.column) ? $0 : nil }
         return TableCardContent(
-            columns: columns, rows: rows, sort: tableSort(state) ?? cardSort,
+            columns: columns, rows: rows, sort: readerSort ?? cardSort,
             showsAllRows: state.element[TableState.allRows] != nil)
     }
 

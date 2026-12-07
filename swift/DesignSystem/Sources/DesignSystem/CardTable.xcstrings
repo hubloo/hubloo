@@ -45,58 +45,6 @@
         }
       }
     },
-    "Show all %lld rows" : {
-      "comment" : "The grey line under the first rows of a long table card, which shows every row: how many the table holds.",
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Show %lld row"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Show all %lld rows"
-                }
-              }
-            }
-          }
-        },
-        "fr" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Voir %lld ligne"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Voir les %lld lignes"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "Show less" : {
-      "comment" : "The grey line under every row of a long table card, which folds it back to its first rows.",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Réduire"
-          }
-        }
-      }
-    },
     "Sort by %@" : {
       "comment" : "What VoiceOver says of the header of a column of a table card, a click on which sorts the rows by that column.",
       "localizations" : {

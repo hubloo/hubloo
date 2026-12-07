@@ -230,6 +230,28 @@ import Testing
         #expect(cut.count == 4 && cut.allSatisfy { $0.block.size.height < 20 }, "a long cell is cut on one line")
     }
 
+    @Test func aPathTooLongForItsColumnIsCutInItsMiddle() throws {
+        let path = "GET /v1/sessions/:id/assets/:id/thumbnails/:size/download"
+        let rows: [[TableCardContent.Cell]] = [[.text(path), .text(path)]]
+        let content = TableCardContent(
+            columns: [.init(name: "Route", mono: true), .init(name: "Note")], rows: rows)
+
+        let layout = ConversationLayouts.tableBody(content, width: 240, locale: english)
+
+        let cells = layout.texts.filter { $0.block.text.string == path }
+        #expect(cells.count == 2)
+        // The character drawn a few glyphs before the end of the line: of the path's end when it is
+        // cut in its middle, of its start when it is cut at its end.
+        let nearEnds = cells.map { cell in
+            let style = cell.block.text.attributes(at: 0, effectiveRange: nil)
+            let glyph = NSAttributedString(string: "M", attributes: style).size().width
+            let point = CGPoint(x: cell.block.size.width - glyph * 2.5, y: cell.block.size.height / 2)
+            return cell.block.characterIndex(at: point)
+        }
+        #expect(nearEnds[0] >= path.utf16.count - 5, "monospaced, the end of the path shows")
+        #expect(nearEnds[1] < path.utf16.count / 2, "text, its end is cut")
+    }
+
     @Test func aTableSaysItsRowsInEnglishAndFrench() {
         let content = TableCardContent(columns: columns, rows: routes, sort: .init(column: 3, descending: true))
 
@@ -259,8 +281,8 @@ import Testing
 
         // The card reads it after its heading.
         let card = ConversationLayouts.card(
-            header: CardHeader(symbol: .table, title: "Routes"), state: .shown, isOpen: false, footer: nil,
-            width: 512, locale: english
+            header: CardHeader(symbol: .table, title: "Routes"), state: .shown, isOpen: false, isSending: false,
+            buttons: [], actions: [], width: 512, locale: english
         ) { ConversationLayouts.tableBody(content, width: $0, locale: english) }
         #expect(card.spokenText.hasPrefix("Routes") && card.spokenText.hasSuffix("\n" + inEnglish))
     }
