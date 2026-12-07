@@ -31,7 +31,7 @@ extension CardRows {
         let unfolded = viewUnfolded(state)
         return ConversationLayouts.card(
             header: header(entry, default: .moduleView), state: displayState(entry, locale: locale),
-            isOpen: state.isOpen, isSending: false, buttons: [], actions: actionButtons(entry), width: width,
+            isOpen: state.isOpen, isSending: state.isSending, buttons: [], actions: actionButtons(entry), width: width,
             locale: locale
         ) { ConversationLayouts.viewBody(content, unfolded: unfolded, width: $0, locale: locale) }
     }

@@ -19,7 +19,7 @@ extension CardRows {
         }
         return ConversationLayouts.card(
             header: header(entry, default: .metrics, tag: ConversationLayouts.metricsTag(content, locale: locale)),
-            state: displayState(entry, locale: locale), isOpen: state.isOpen, isSending: false, buttons: [],
+            state: displayState(entry, locale: locale), isOpen: state.isOpen, isSending: state.isSending, buttons: [],
             actions: actionButtons(entry), width: width, locale: locale
         ) { ConversationLayouts.metricsBody(content, width: $0, locale: locale) }
     }

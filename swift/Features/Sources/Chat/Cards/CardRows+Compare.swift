@@ -16,7 +16,7 @@ extension CardRows {
         }
         return ConversationLayouts.card(
             header: header(entry, default: .compare), state: displayState(entry, locale: locale), isOpen: state.isOpen,
-            isSending: false, buttons: [], actions: actionButtons(entry), width: width, locale: locale
+            isSending: state.isSending, buttons: [], actions: actionButtons(entry), width: width, locale: locale
         ) { ConversationLayouts.compareBody(content, width: $0, locale: locale) }
     }
 

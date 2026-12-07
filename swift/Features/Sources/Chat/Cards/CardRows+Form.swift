@@ -26,7 +26,7 @@ extension CardRows {
             state: displayState(
                 entry, summary: ConversationLayouts.formSummary(locale: locale), locale: locale,
                 decline: .cancel(locale: locale)),
-            isOpen: state.isOpen, isSending: false,
+            isOpen: state.isOpen, isSending: state.isSending,
             buttons: ConversationLayouts.formButtons(canSend: content.canSend, locale: locale),
             actions: actionButtons(entry), width: width, locale: locale
         ) { inner in

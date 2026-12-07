@@ -17,7 +17,7 @@ extension CardRows {
         guard !content.targets.isEmpty else { return fallback(entry, state: state, width: width, locale: locale) }
         return ConversationLayouts.card(
             header: header(entry, default: .openApp), state: displayState(entry, locale: locale), isOpen: state.isOpen,
-            isSending: false, buttons: [], actions: actionButtons(entry), width: width, locale: locale
+            isSending: state.isSending, buttons: [], actions: actionButtons(entry), width: width, locale: locale
         ) { ConversationLayouts.openBody(content, width: $0, locale: locale) }
     }
 

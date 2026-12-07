@@ -17,7 +17,7 @@ extension CardRows {
         return ConversationLayouts.card(
             header: header(entry, default: .shield),
             state: displayState(entry, summary: ConversationLayouts.approvalSummary(locale: locale), locale: locale),
-            isOpen: state.isOpen, isSending: false,
+            isOpen: state.isOpen, isSending: state.isSending,
             buttons: ConversationLayouts.approvalButtons(content, locale: locale), actions: actionButtons(entry),
             width: width, locale: locale
         ) { ConversationLayouts.approvalBody(content, width: $0, locale: locale) }

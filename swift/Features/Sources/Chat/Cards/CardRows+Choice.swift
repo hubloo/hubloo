@@ -35,7 +35,8 @@ extension CardRows {
             state: displayState(
                 entry, summary: ConversationLayouts.choiceSummary(content, locale: locale), locale: locale,
                 decline: .dismiss(locale: locale)),
-            isOpen: state.isOpen, isSending: false, buttons: buttons, actions: actionButtons(entry), width: width,
+            isOpen: state.isOpen, isSending: state.isSending, buttons: buttons, actions: actionButtons(entry),
+            width: width,
             locale: locale
         ) { ConversationLayouts.choiceBody(content, width: $0, locale: locale) }
     }

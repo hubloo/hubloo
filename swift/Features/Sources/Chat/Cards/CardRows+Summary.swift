@@ -20,7 +20,8 @@ extension CardRows {
             symbol: symbol(of: entry.card, default: .summary), title: ConversationLayouts.summaryTitle(locale: locale))
         let showsAll = state.element[summaryShowsAll] != nil
         return ConversationLayouts.card(
-            header: header, state: displayState(entry, locale: locale), isOpen: state.isOpen, isSending: false,
+            header: header, state: displayState(entry, locale: locale), isOpen: state.isOpen,
+            isSending: state.isSending,
             buttons: [], actions: actionButtons(entry), width: width, locale: locale
         ) { ConversationLayouts.summaryBody(content, showsAll: showsAll, width: $0, locale: locale) }
     }

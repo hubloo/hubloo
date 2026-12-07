@@ -29,7 +29,7 @@ extension CardRows {
             header: header(
                 entry, default: .deck, tag: ConversationLayouts.deckTag(content, locale: locale),
                 trailing: ConversationLayouts.deckButtons(content, locale: locale)),
-            state: displayState(entry, locale: locale), isOpen: state.isOpen, isSending: false, buttons: [],
+            state: displayState(entry, locale: locale), isOpen: state.isOpen, isSending: state.isSending, buttons: [],
             actions: actionButtons(entry), width: width, locale: locale
         ) {
             ConversationLayouts.deckBody(content, width: $0, locale: locale, readingSize: context.readingSize)

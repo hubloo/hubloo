@@ -19,7 +19,8 @@ extension CardRows {
             entry, default: .filePreview, tag: ConversationLayouts.filePreviewTag(content, locale: locale),
             trailing: ConversationLayouts.filePreviewButtons(content, locale: locale))
         return ConversationLayouts.card(
-            header: header, state: displayState(entry, locale: locale), isOpen: state.isOpen, isSending: false,
+            header: header, state: displayState(entry, locale: locale), isOpen: state.isOpen,
+            isSending: state.isSending,
             buttons: [], actions: actionButtons(entry), width: width, locale: locale
         ) { ConversationLayouts.filePreviewBody(content, width: $0, locale: locale) }
     }
