@@ -2,5 +2,30 @@ syntax = "proto3";
 
 package hubloo.v1;
 
-// CodeTourCard is the card the tool code_tour shows.
-message CodeTourCard {}
+// CodeTourCard is the card the tool code_tour shows: a walk through code, one step at a time. Each
+// step points at lines of a file of the worksite, read when the card was shown, and says what they
+// do. Which step the reader is on is state of the app, never of the card.
+message CodeTourCard {
+  // The steps, in the order the tour takes them.
+  repeated CodeTourStep steps = 1;
+}
+
+// CodeTourStep is one step of a CodeTourCard.
+message CodeTourStep {
+  // What the step shows, in a few words: its line in the list of the steps.
+  string title = 1;
+  // The path of the file, relative to the worksite, with forward slashes.
+  string path = 2;
+  // The first line the step points at, counted from 1.
+  int32 start_line = 3;
+  // The last line the step points at: start_line or a later one.
+  int32 end_line = 4;
+  // What those lines do, in plain text.
+  string note = 5;
+  // The lines the step shows, as the file held them when the card was shown: those it points at
+  // and a few around them, without their line feeds. A line too long to show is cut, and ends
+  // with an ellipsis.
+  repeated string lines = 6;
+  // The number of the first of lines, counted from 1.
+  int32 first_line = 7;
+}
