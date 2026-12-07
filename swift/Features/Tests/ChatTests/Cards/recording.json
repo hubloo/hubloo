@@ -1,9 +1,25 @@
 {
   "cardId": "crd_05recording",
   "toolName": "show_recording",
-  "title": "Walkthrough of the new session flow",
-  "fallbackText": "Recording of 1 min 12 s: open the sheet, pick a folder, send the first prompt.",
+  "title": "Reproducing the scroll jump",
+  "fallbackText": "scroll-jump.mov\n0:00 The answer starts streaming\n0:12 The conversation jumps up\n0:19 Back at the bottom",
+  "symbol": "film",
   "state": "CARD_STATE_SHOWN",
   "componentVersion": 1,
-  "recording": {}
+  "assets": [
+    {
+      "assetId": "ast_05scrolljump",
+      "mediaType": "video/quicktime",
+      "sizeBytes": "2481033",
+      "name": "scroll-jump.mov"
+    }
+  ],
+  "recording": {
+    "assetId": "ast_05scrolljump",
+    "chapters": [
+      { "at": "0s", "label": "The answer starts streaming" },
+      { "at": "12.400s", "label": "The conversation jumps up" },
+      { "at": "19s", "label": "Back at the bottom" }
+    ]
+  }
 }
