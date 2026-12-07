@@ -21,9 +21,77 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// DeckCard is the card the tool present shows.
+// DeckLayout is how a slide of a DeckCard lays out its content.
+type DeckLayout int32
+
+const (
+	// The slide reads as a slide of content.
+	DeckLayout_DECK_LAYOUT_UNSPECIFIED DeckLayout = 0
+	// A title slide: its text in the middle of the slide, its first heading large.
+	DeckLayout_DECK_LAYOUT_TITLE DeckLayout = 1
+	// A slide of content: its text from the top of the slide.
+	DeckLayout_DECK_LAYOUT_CONTENT DeckLayout = 2
+	// Two columns: the text on the left, the aside or the image on the right.
+	DeckLayout_DECK_LAYOUT_TWO_COLUMNS DeckLayout = 3
+	// Key figures: the text on top, the figures large under it, side by side.
+	DeckLayout_DECK_LAYOUT_FIGURES DeckLayout = 4
+	// An image: the text on top, the image under it, filling what is left of the slide.
+	DeckLayout_DECK_LAYOUT_IMAGE DeckLayout = 5
+)
+
+// Enum value maps for DeckLayout.
+var (
+	DeckLayout_name = map[int32]string{
+		0: "DECK_LAYOUT_UNSPECIFIED",
+		1: "DECK_LAYOUT_TITLE",
+		2: "DECK_LAYOUT_CONTENT",
+		3: "DECK_LAYOUT_TWO_COLUMNS",
+		4: "DECK_LAYOUT_FIGURES",
+		5: "DECK_LAYOUT_IMAGE",
+	}
+	DeckLayout_value = map[string]int32{
+		"DECK_LAYOUT_UNSPECIFIED": 0,
+		"DECK_LAYOUT_TITLE":       1,
+		"DECK_LAYOUT_CONTENT":     2,
+		"DECK_LAYOUT_TWO_COLUMNS": 3,
+		"DECK_LAYOUT_FIGURES":     4,
+		"DECK_LAYOUT_IMAGE":       5,
+	}
+)
+
+func (x DeckLayout) Enum() *DeckLayout {
+	p := new(DeckLayout)
+	*p = x
+	return p
+}
+
+func (x DeckLayout) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (DeckLayout) Descriptor() protoreflect.EnumDescriptor {
+	return file_hubloo_v1_cards_deck_proto_enumTypes[0].Descriptor()
+}
+
+func (DeckLayout) Type() protoreflect.EnumType {
+	return &file_hubloo_v1_cards_deck_proto_enumTypes[0]
+}
+
+func (x DeckLayout) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use DeckLayout.Descriptor instead.
+func (DeckLayout) EnumDescriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_deck_proto_rawDescGZIP(), []int{0}
+}
+
+// DeckCard is the card the tool present shows: slides the user reads one at a time in the
+// conversation, or presents full screen in a window of their own.
 type DeckCard struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The slides, in the order they are shown.
+	Slides        []*DeckSlide `protobuf:"bytes,1,rep,name=slides,proto3" json:"slides,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -58,13 +126,189 @@ func (*DeckCard) Descriptor() ([]byte, []int) {
 	return file_hubloo_v1_cards_deck_proto_rawDescGZIP(), []int{0}
 }
 
+func (x *DeckCard) GetSlides() []*DeckSlide {
+	if x != nil {
+		return x.Slides
+	}
+	return nil
+}
+
+// DeckSlide is one slide of a DeckCard.
+type DeckSlide struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// How the slide lays out its content.
+	Layout DeckLayout `protobuf:"varint,1,opt,name=layout,proto3,enum=hubloo.v1.DeckLayout" json:"layout,omitempty"`
+	// The text of the slide, in Markdown: headings, paragraphs, lists, emphasis, code and links. It
+	// is empty only on a slide of figures or an image, which may show them alone.
+	Markdown string `protobuf:"bytes,2,opt,name=markdown,proto3" json:"markdown,omitempty"`
+	// The right column of a slide in two columns, in Markdown; empty on any other layout, and on a
+	// slide in two columns whose right column is its image.
+	Aside string `protobuf:"bytes,3,opt,name=aside,proto3" json:"aside,omitempty"`
+	// The figures of a slide of figures, side by side under its text; none on any other layout.
+	Figures []*DeckFigure `protobuf:"bytes,4,rep,name=figures,proto3" json:"figures,omitempty"`
+	// The image of the slide, the asset_id of an asset of the card: the image of a slide of an
+	// image, or the right column of a slide in two columns; empty for none.
+	ImageAssetId string `protobuf:"bytes,5,opt,name=image_asset_id,json=imageAssetId,proto3" json:"image_asset_id,omitempty"`
+	// What the presenter says over the slide, in plain text: the window that presents the deck shows
+	// it to the presenter, and the slide never shows it.
+	Notes         string `protobuf:"bytes,6,opt,name=notes,proto3" json:"notes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeckSlide) Reset() {
+	*x = DeckSlide{}
+	mi := &file_hubloo_v1_cards_deck_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeckSlide) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeckSlide) ProtoMessage() {}
+
+func (x *DeckSlide) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_cards_deck_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeckSlide.ProtoReflect.Descriptor instead.
+func (*DeckSlide) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_deck_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *DeckSlide) GetLayout() DeckLayout {
+	if x != nil {
+		return x.Layout
+	}
+	return DeckLayout_DECK_LAYOUT_UNSPECIFIED
+}
+
+func (x *DeckSlide) GetMarkdown() string {
+	if x != nil {
+		return x.Markdown
+	}
+	return ""
+}
+
+func (x *DeckSlide) GetAside() string {
+	if x != nil {
+		return x.Aside
+	}
+	return ""
+}
+
+func (x *DeckSlide) GetFigures() []*DeckFigure {
+	if x != nil {
+		return x.Figures
+	}
+	return nil
+}
+
+func (x *DeckSlide) GetImageAssetId() string {
+	if x != nil {
+		return x.ImageAssetId
+	}
+	return ""
+}
+
+func (x *DeckSlide) GetNotes() string {
+	if x != nil {
+		return x.Notes
+	}
+	return ""
+}
+
+// DeckFigure is a key figure of a slide: a number drawn large, and what it counts.
+type DeckFigure struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The figure as it reads, such as "−62 %" or "1 284".
+	Value string `protobuf:"bytes,1,opt,name=value,proto3" json:"value,omitempty"`
+	// What the figure counts, in a few words.
+	Label         string `protobuf:"bytes,2,opt,name=label,proto3" json:"label,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeckFigure) Reset() {
+	*x = DeckFigure{}
+	mi := &file_hubloo_v1_cards_deck_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeckFigure) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeckFigure) ProtoMessage() {}
+
+func (x *DeckFigure) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_cards_deck_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeckFigure.ProtoReflect.Descriptor instead.
+func (*DeckFigure) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_deck_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *DeckFigure) GetValue() string {
+	if x != nil {
+		return x.Value
+	}
+	return ""
+}
+
+func (x *DeckFigure) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
 var File_hubloo_v1_cards_deck_proto protoreflect.FileDescriptor
 
 const file_hubloo_v1_cards_deck_proto_rawDesc = "" +
 	"\n" +
-	"\x1ahubloo/v1/cards/deck.proto\x12\thubloo.v1\"\n" +
+	"\x1ahubloo/v1/cards/deck.proto\x12\thubloo.v1\"8\n" +
+	"\bDeckCard\x12,\n" +
+	"\x06slides\x18\x01 \x03(\v2\x14.hubloo.v1.DeckSlideR\x06slides\"\xd9\x01\n" +
+	"\tDeckSlide\x12-\n" +
+	"\x06layout\x18\x01 \x01(\x0e2\x15.hubloo.v1.DeckLayoutR\x06layout\x12\x1a\n" +
+	"\bmarkdown\x18\x02 \x01(\tR\bmarkdown\x12\x14\n" +
+	"\x05aside\x18\x03 \x01(\tR\x05aside\x12/\n" +
+	"\afigures\x18\x04 \x03(\v2\x15.hubloo.v1.DeckFigureR\afigures\x12$\n" +
+	"\x0eimage_asset_id\x18\x05 \x01(\tR\fimageAssetId\x12\x14\n" +
+	"\x05notes\x18\x06 \x01(\tR\x05notes\"8\n" +
 	"\n" +
-	"\bDeckCardB\x99\x01\n" +
+	"DeckFigure\x12\x14\n" +
+	"\x05value\x18\x01 \x01(\tR\x05value\x12\x14\n" +
+	"\x05label\x18\x02 \x01(\tR\x05label*\xa6\x01\n" +
+	"\n" +
+	"DeckLayout\x12\x1b\n" +
+	"\x17DECK_LAYOUT_UNSPECIFIED\x10\x00\x12\x15\n" +
+	"\x11DECK_LAYOUT_TITLE\x10\x01\x12\x17\n" +
+	"\x13DECK_LAYOUT_CONTENT\x10\x02\x12\x1b\n" +
+	"\x17DECK_LAYOUT_TWO_COLUMNS\x10\x03\x12\x17\n" +
+	"\x13DECK_LAYOUT_FIGURES\x10\x04\x12\x15\n" +
+	"\x11DECK_LAYOUT_IMAGE\x10\x05B\x99\x01\n" +
 	"\rcom.hubloo.v1B\tDeckProtoP\x01Z8github.com/hubloo/hubloo/internal/gen/hubloo/v1;hubloov1\xa2\x02\x03HXX\xaa\x02\tHubloo.V1\xca\x02\tHubloo\\V1\xe2\x02\x15Hubloo\\V1\\GPBMetadata\xea\x02\n" +
 	"Hubloo::V1b\x06proto3"
 
@@ -80,16 +324,23 @@ func file_hubloo_v1_cards_deck_proto_rawDescGZIP() []byte {
 	return file_hubloo_v1_cards_deck_proto_rawDescData
 }
 
-var file_hubloo_v1_cards_deck_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
+var file_hubloo_v1_cards_deck_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_hubloo_v1_cards_deck_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
 var file_hubloo_v1_cards_deck_proto_goTypes = []any{
-	(*DeckCard)(nil), // 0: hubloo.v1.DeckCard
+	(DeckLayout)(0),    // 0: hubloo.v1.DeckLayout
+	(*DeckCard)(nil),   // 1: hubloo.v1.DeckCard
+	(*DeckSlide)(nil),  // 2: hubloo.v1.DeckSlide
+	(*DeckFigure)(nil), // 3: hubloo.v1.DeckFigure
 }
 var file_hubloo_v1_cards_deck_proto_depIdxs = []int32{
-	0, // [0:0] is the sub-list for method output_type
-	0, // [0:0] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	2, // 0: hubloo.v1.DeckCard.slides:type_name -> hubloo.v1.DeckSlide
+	0, // 1: hubloo.v1.DeckSlide.layout:type_name -> hubloo.v1.DeckLayout
+	3, // 2: hubloo.v1.DeckSlide.figures:type_name -> hubloo.v1.DeckFigure
+	3, // [3:3] is the sub-list for method output_type
+	3, // [3:3] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_hubloo_v1_cards_deck_proto_init() }
@@ -102,13 +353,14 @@ func file_hubloo_v1_cards_deck_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hubloo_v1_cards_deck_proto_rawDesc), len(file_hubloo_v1_cards_deck_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   1,
+			NumEnums:      1,
+			NumMessages:   3,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
 		GoTypes:           file_hubloo_v1_cards_deck_proto_goTypes,
 		DependencyIndexes: file_hubloo_v1_cards_deck_proto_depIdxs,
+		EnumInfos:         file_hubloo_v1_cards_deck_proto_enumTypes,
 		MessageInfos:      file_hubloo_v1_cards_deck_proto_msgTypes,
 	}.Build()
 	File_hubloo_v1_cards_deck_proto = out.File

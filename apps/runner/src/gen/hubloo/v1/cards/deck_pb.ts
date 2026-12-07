@@ -2,22 +2,29 @@
 // @generated from file hubloo/v1/cards/deck.proto (package hubloo.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file hubloo/v1/cards/deck.proto.
  */
 export const file_hubloo_v1_cards_deck: GenFile = /*@__PURE__*/
-  fileDesc("ChpodWJsb28vdjEvY2FyZHMvZGVjay5wcm90bxIJaHVibG9vLnYxIgoKCERlY2tDYXJkQpkBCg1jb20uaHVibG9vLnYxQglEZWNrUHJvdG9QAVo4Z2l0aHViLmNvbS9odWJsb28vaHVibG9vL2ludGVybmFsL2dlbi9odWJsb28vdjE7aHVibG9vdjGiAgNIWFiqAglIdWJsb28uVjHKAglIdWJsb29cVjHiAhVIdWJsb29cVjFcR1BCTWV0YWRhdGHqAgpIdWJsb286OlYxYgZwcm90bzM");
+  fileDesc("ChpodWJsb28vdjEvY2FyZHMvZGVjay5wcm90bxIJaHVibG9vLnYxIjAKCERlY2tDYXJkEiQKBnNsaWRlcxgBIAMoCzIULmh1Ymxvby52MS5EZWNrU2xpZGUiogEKCURlY2tTbGlkZRIlCgZsYXlvdXQYASABKA4yFS5odWJsb28udjEuRGVja0xheW91dBIQCghtYXJrZG93bhgCIAEoCRINCgVhc2lkZRgDIAEoCRImCgdmaWd1cmVzGAQgAygLMhUuaHVibG9vLnYxLkRlY2tGaWd1cmUSFgoOaW1hZ2VfYXNzZXRfaWQYBSABKAkSDQoFbm90ZXMYBiABKAkiKgoKRGVja0ZpZ3VyZRINCgV2YWx1ZRgBIAEoCRINCgVsYWJlbBgCIAEoCSqmAQoKRGVja0xheW91dBIbChdERUNLX0xBWU9VVF9VTlNQRUNJRklFRBAAEhUKEURFQ0tfTEFZT1VUX1RJVExFEAESFwoTREVDS19MQVlPVVRfQ09OVEVOVBACEhsKF0RFQ0tfTEFZT1VUX1RXT19DT0xVTU5TEAMSFwoTREVDS19MQVlPVVRfRklHVVJFUxAEEhUKEURFQ0tfTEFZT1VUX0lNQUdFEAVCmQEKDWNvbS5odWJsb28udjFCCURlY2tQcm90b1ABWjhnaXRodWIuY29tL2h1Ymxvby9odWJsb28vaW50ZXJuYWwvZ2VuL2h1Ymxvby92MTtodWJsb292MaICA0hYWKoCCUh1Ymxvby5WMcoCCUh1Ymxvb1xWMeICFUh1Ymxvb1xWMVxHUEJNZXRhZGF0YeoCCkh1Ymxvbzo6VjFiBnByb3RvMw");
 
 /**
- * DeckCard is the card the tool present shows.
+ * DeckCard is the card the tool present shows: slides the user reads one at a time in the
+ * conversation, or presents full screen in a window of their own.
  *
  * @generated from message hubloo.v1.DeckCard
  */
 export type DeckCard = Message<"hubloo.v1.DeckCard"> & {
+  /**
+   * The slides, in the order they are shown.
+   *
+   * @generated from field: repeated hubloo.v1.DeckSlide slides = 1;
+   */
+  slides: DeckSlide[];
 };
 
 /**
@@ -26,4 +33,147 @@ export type DeckCard = Message<"hubloo.v1.DeckCard"> & {
  */
 export const DeckCardSchema: GenMessage<DeckCard> = /*@__PURE__*/
   messageDesc(file_hubloo_v1_cards_deck, 0);
+
+/**
+ * DeckSlide is one slide of a DeckCard.
+ *
+ * @generated from message hubloo.v1.DeckSlide
+ */
+export type DeckSlide = Message<"hubloo.v1.DeckSlide"> & {
+  /**
+   * How the slide lays out its content.
+   *
+   * @generated from field: hubloo.v1.DeckLayout layout = 1;
+   */
+  layout: DeckLayout;
+
+  /**
+   * The text of the slide, in Markdown: headings, paragraphs, lists, emphasis, code and links. It
+   * is empty only on a slide of figures or an image, which may show them alone.
+   *
+   * @generated from field: string markdown = 2;
+   */
+  markdown: string;
+
+  /**
+   * The right column of a slide in two columns, in Markdown; empty on any other layout, and on a
+   * slide in two columns whose right column is its image.
+   *
+   * @generated from field: string aside = 3;
+   */
+  aside: string;
+
+  /**
+   * The figures of a slide of figures, side by side under its text; none on any other layout.
+   *
+   * @generated from field: repeated hubloo.v1.DeckFigure figures = 4;
+   */
+  figures: DeckFigure[];
+
+  /**
+   * The image of the slide, the asset_id of an asset of the card: the image of a slide of an
+   * image, or the right column of a slide in two columns; empty for none.
+   *
+   * @generated from field: string image_asset_id = 5;
+   */
+  imageAssetId: string;
+
+  /**
+   * What the presenter says over the slide, in plain text: the window that presents the deck shows
+   * it to the presenter, and the slide never shows it.
+   *
+   * @generated from field: string notes = 6;
+   */
+  notes: string;
+};
+
+/**
+ * Describes the message hubloo.v1.DeckSlide.
+ * Use `create(DeckSlideSchema)` to create a new message.
+ */
+export const DeckSlideSchema: GenMessage<DeckSlide> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_cards_deck, 1);
+
+/**
+ * DeckFigure is a key figure of a slide: a number drawn large, and what it counts.
+ *
+ * @generated from message hubloo.v1.DeckFigure
+ */
+export type DeckFigure = Message<"hubloo.v1.DeckFigure"> & {
+  /**
+   * The figure as it reads, such as "−62 %" or "1 284".
+   *
+   * @generated from field: string value = 1;
+   */
+  value: string;
+
+  /**
+   * What the figure counts, in a few words.
+   *
+   * @generated from field: string label = 2;
+   */
+  label: string;
+};
+
+/**
+ * Describes the message hubloo.v1.DeckFigure.
+ * Use `create(DeckFigureSchema)` to create a new message.
+ */
+export const DeckFigureSchema: GenMessage<DeckFigure> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_cards_deck, 2);
+
+/**
+ * DeckLayout is how a slide of a DeckCard lays out its content.
+ *
+ * @generated from enum hubloo.v1.DeckLayout
+ */
+export enum DeckLayout {
+  /**
+   * The slide reads as a slide of content.
+   *
+   * @generated from enum value: DECK_LAYOUT_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * A title slide: its text in the middle of the slide, its first heading large.
+   *
+   * @generated from enum value: DECK_LAYOUT_TITLE = 1;
+   */
+  TITLE = 1,
+
+  /**
+   * A slide of content: its text from the top of the slide.
+   *
+   * @generated from enum value: DECK_LAYOUT_CONTENT = 2;
+   */
+  CONTENT = 2,
+
+  /**
+   * Two columns: the text on the left, the aside or the image on the right.
+   *
+   * @generated from enum value: DECK_LAYOUT_TWO_COLUMNS = 3;
+   */
+  TWO_COLUMNS = 3,
+
+  /**
+   * Key figures: the text on top, the figures large under it, side by side.
+   *
+   * @generated from enum value: DECK_LAYOUT_FIGURES = 4;
+   */
+  FIGURES = 4,
+
+  /**
+   * An image: the text on top, the image under it, filling what is left of the slide.
+   *
+   * @generated from enum value: DECK_LAYOUT_IMAGE = 5;
+   */
+  IMAGE = 5,
+}
+
+/**
+ * Describes the enum hubloo.v1.DeckLayout.
+ */
+export const DeckLayoutSchema: GenEnum<DeckLayout> = /*@__PURE__*/
+  enumDesc(file_hubloo_v1_cards_deck, 0);
 
