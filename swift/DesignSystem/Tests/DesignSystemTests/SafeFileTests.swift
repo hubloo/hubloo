@@ -40,7 +40,9 @@ import Testing
     @Test func aProgramOfTheWorksiteNeverOpensFromACard() throws {
         defer { try? FileManager.default.removeItem(at: folder) }
 
-        let programs = ["run.command", "build.sh", "x.tool", "shell.terminal", "flow.workflow", "setup.pkg", "a.webloc"]
+        let programs = [
+            "run.command", "build.sh", "x.tool", "shell.terminal", "flow.workflow", "setup.pkg", "a.webloc",
+        ]
         for name in programs {
             #expect(!SafeFile.opens(try file(name)), "\(name)")
         }
