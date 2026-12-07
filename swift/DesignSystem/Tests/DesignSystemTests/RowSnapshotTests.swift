@@ -58,7 +58,7 @@ import Testing
 
         let pixels = try #require(Pixels(snapshot))
         // The ring: on its line at the right, where it starts, and open in its middle.
-        let radius = (10 - SpinnerRing.lineWidth(side: 20)) * 2
+        let radius = SpinnerRing(side: 20).radius * 2
         #expect(pixels.alpha(x: Int(20 + radius), y: 20) > 0, "the ring is drawn")
         #expect(pixels.alpha(x: 20, y: 20) == 0, "open in its middle")
         #expect(try inked(snapshot) > 0)

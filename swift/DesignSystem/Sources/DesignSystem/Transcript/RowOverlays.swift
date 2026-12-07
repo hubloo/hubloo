@@ -100,7 +100,7 @@
                 let ring = CAShapeLayer()
                 ring.fillColor = nil
                 ring.lineCap = .round
-                ring.strokeEnd = SpinnerRing.share
+                ring.strokeEnd = 0.72
                 let turn = CABasicAnimation(keyPath: "transform.rotation.z")
                 turn.fromValue = 0
                 turn.toValue = -2 * CGFloat.pi
@@ -114,7 +114,7 @@
             for (ring, spinner) in zip(rings, spinners) {
                 let rect = spinner.frame
                 let side = min(rect.width, rect.height)
-                let line = SpinnerRing.lineWidth(side: side)
+                let line = side / 7
                 ring.frame = CGRect(
                     x: origin.x + rect.midX - side / 2, y: origin.y + rect.midY - side / 2, width: side, height: side)
                 ring.lineWidth = line

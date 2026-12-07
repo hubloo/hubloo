@@ -53,7 +53,7 @@
                     order += 1
                 }
                 if paint.drawsSpinners, case .spinner(let rect, let color) = item, rect.intersects(dirty) {
-                    SpinnerRing.draw(in: rect, color: color.nsColor, context: context)
+                    Self.drawStill(rect, color: color.nsColor, context: context)
                 } else {
                     Self.draw(item, in: context, dirty: dirty)
                 }
@@ -73,6 +73,21 @@
         private static func isUnderHover(_ item: DrawItem, of frame: CGRect) -> Bool {
             if case .fill(let rect, _, _) = item { return rect.contains(frame) || !rect.intersects(frame) }
             return !item.frame.intersects(frame)
+        }
+
+        /// Draws the ring of a spinner centered in rect, still, as it stands before it turns: the
+        /// geometry of every spinner of the app (`SpinnerRing`), in the rows' y going down.
+        private static func drawStill(_ rect: CGRect, color: NSColor, context: CGContext) {
+            let ring = SpinnerRing(side: min(rect.width, rect.height))
+            guard ring.radius > 0 else { return }
+            context.saveGState()
+            context.translateBy(x: rect.midX - ring.side / 2, y: rect.midY - ring.side / 2)
+            color.setStroke()
+            context.setLineWidth(ring.lineWidth)
+            context.setLineCap(.round)
+            context.addPath(ring.path(yUp: false))
+            context.strokePath()
+            context.restoreGState()
         }
 
         /// Fills the place of a hit under the pointer with its hover fill.
@@ -232,34 +247,6 @@
                 endAngle: 270)
             path.close()
             return path
-        }
-    }
-
-    /// SpinnerRing is the ring of a spinner: an open circle inset by its line, a seventh of its side.
-    /// `RowOverlays` turns it on a layer over the conversation; a snapshot draws it still.
-    enum SpinnerRing {
-        /// The share of the circle the ring draws.
-        static let share: CGFloat = 0.72
-
-        /// The width of the line of a ring side points wide.
-        static func lineWidth(side: CGFloat) -> CGFloat {
-            side / 7
-        }
-
-        /// Draws the ring of a spinner centered in rect, still, as it stands before it turns.
-        static func draw(in rect: CGRect, color: NSColor, context: CGContext) {
-            let side = min(rect.width, rect.height)
-            let line = lineWidth(side: side)
-            guard side / 2 > line else { return }
-            context.saveGState()
-            color.setStroke()
-            context.setLineWidth(line)
-            context.setLineCap(.round)
-            context.addArc(
-                center: CGPoint(x: rect.midX, y: rect.midY), radius: side / 2 - line, startAngle: 0,
-                endAngle: share * 2 * .pi, clockwise: false)
-            context.strokePath()
-            context.restoreGState()
         }
     }
 
