@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"os"
@@ -165,6 +166,40 @@ func (h *harness) start() {
 		defer cancel()
 		_ = stopped.Stop(ctx)
 	})
+}
+
+// crashed returns a harness, not started, over a copy of the data of the running service as it
+// stands: what a service that crashed at this moment would leave behind, since the copy is taken
+// without the stop that ends the work in progress.
+func (h *harness) crashed() *harness {
+	h.t.Helper()
+	dir, err := os.MkdirTemp("/tmp", "e2e")
+	require.NoError(h.t, err)
+	h.t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	require.NoError(h.t, filepath.WalkDir(h.cfg.DataDir, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(h.cfg.DataDir, path)
+		if err != nil {
+			return err
+		}
+		target := filepath.Join(dir, rel)
+		switch {
+		case entry.IsDir():
+			return os.MkdirAll(target, 0o700)
+		case !entry.Type().IsRegular():
+			return nil // the socket of the service
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(target, data, 0o600)
+	}))
+	cfg := h.cfg
+	cfg.DataDir = dir
+	return &harness{t: h.t, cfg: cfg, logs: &syncBuffer{}, seen: &syncBuffer{}}
 }
 
 // stop stops the service and waits for its agents to stop.
