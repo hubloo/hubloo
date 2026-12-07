@@ -964,11 +964,15 @@ func (s *service) Answer(ctx context.Context, userID string, req *hubloov1.Answe
 
 func (s *service) AnswerCard(ctx context.Context, userID string, req *hubloov1.AnswerCardRequest) error {
 	o := card.Outcome{State: hubloov1.CardState_CARD_STATE_ANSWERED, Answer: req.GetAnswer()}
+	_, typed := req.GetAnswer().GetAnswer().(*hubloov1.CardAnswer_Text)
 	switch {
 	case req.GetDecline():
 		o = card.Outcome{State: hubloov1.CardState_CARD_STATE_DECLINED, Comment: req.GetAnswer().GetComment()}
 	case req.GetAnswer().GetAnswer() == nil:
 		return fmt.Errorf("%w: the answer is missing", card.ErrInvalidAnswer)
+	case typed:
+		// Only a message of the composer answers in words (Send), which passes every check.
+		return fmt.Errorf("%w: a card is answered in words by a message", card.ErrInvalidAnswer)
 	}
 	return s.acted(ctx, userID, req.GetSessionId(), req.GetCommandId(), func() error {
 		if err := s.waits.Resolve(req.GetSessionId(), req.GetCardId(), o); err != nil {

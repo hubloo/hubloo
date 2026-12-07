@@ -545,16 +545,30 @@ func TestAnswerCardWithAnAnswerTheKindRefusesKeepsItWaiting(t *testing.T) {
 	assert.Equal(t, []string{cardID}, e.waits.Waiting(s.GetId()))
 	assert.Equal(t, hubloov1.CardState_CARD_STATE_WAITING, e.cardItem(t, s.GetId(), cardID).GetCard().GetState())
 	assert.Equal(t, hubloov1.CardState_CARD_STATE_WAITING, e.cardRecord(t, s.GetId(), cardID).State)
-	select {
-	case <-ended:
-		t.Fatal("the question ended on an answer it refused")
-	default:
-	}
 	req.Answer = approved()
 	require.NoError(t, e.service.AnswerCard(t.Context(), e.owner, req), "the command refused applies once its answer fits")
 	got := end(t, ended)
 	require.NoError(t, got.err)
 	assert.Equal(t, hubloov1.CardState_CARD_STATE_ANSWERED, got.card.GetState())
+	assert.True(t, proto.Equal(approved(), got.card.GetAnswer()), "the card ends on the answer it took, none it refused: %v",
+		got.card.GetAnswer())
+}
+
+func TestAnswerCardRefusesATypedAnswer(t *testing.T) {
+	e := newEnv(t)
+	s, _ := e.create(t)
+	acceptAll := func(*hubloov1.CardAnswer) error { return nil }
+	cardID, ended := e.askWith(t.Context(), t, s.GetId(), approvalDraft(), acceptAll)
+	typed := &hubloov1.CardAnswer{Answer: &hubloov1.CardAnswer_Text{Text: "yes"}}
+
+	err := e.service.AnswerCard(t.Context(), e.owner, answer(s.GetId(), cardID, typed))
+
+	require.ErrorIs(t, err, card.ErrInvalidAnswer, "only a message of the composer answers in words")
+	assert.Equal(t, []string{cardID}, e.waits.Waiting(s.GetId()), "the card still waits")
+	require.NoError(t, e.service.AnswerCard(t.Context(), e.owner, answer(s.GetId(), cardID, approved())))
+	got := end(t, ended)
+	require.NoError(t, got.err)
+	assert.True(t, proto.Equal(approved(), got.card.GetAnswer()), "answer %v", got.card.GetAnswer())
 }
 
 func TestADeclineEndsDeclinedWithItsReason(t *testing.T) {

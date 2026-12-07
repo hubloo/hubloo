@@ -111,8 +111,9 @@ type SessionService interface {
 	// AnswerCard gives a card that asks the answer of the user, or declines it with req.Decline, the
 	// reason in the comment of the answer: the tool that waits for it returns. A card nothing waits
 	// for, as once its agent stopped waiting or the service started again, is refused with
-	// card.ErrCardNotWaiting; an answer the card refuses, or none for a card not declined, with an
-	// error that wraps card.ErrInvalidAnswer, the card still waiting. Neither changes anything.
+	// card.ErrCardNotWaiting; an answer the card refuses, none for a card not declined, or one in
+	// words, which only a message gives (Send), with an error that wraps card.ErrInvalidAnswer, the
+	// card still waiting. Neither changes anything.
 	AnswerCard(ctx context.Context, userID string, req *hubloov1.AnswerCardRequest) error
 	// ActOnCard sends the agent a message for the button of a card the user clicked, as Send sends
 	// one, but for the cards that wait, which it leaves waiting: its text is a sentence in English
