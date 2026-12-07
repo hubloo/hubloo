@@ -21,9 +21,16 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// CompareCard is the card the tool compare_images shows.
+// CompareCard is the card the tool compare_images shows: two images of the same size side by side,
+// what a change starts from and what it gives, for the user to judge the change at a glance.
 type CompareCard struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The image the change starts from, drawn first.
+	Before *CompareImage `protobuf:"bytes,1,opt,name=before,proto3" json:"before,omitempty"`
+	// The image the change gives, drawn second.
+	After *CompareImage `protobuf:"bytes,2,opt,name=after,proto3" json:"after,omitempty"`
+	// What changed between the two, in plain text; empty for none.
+	Caption       string `protobuf:"bytes,3,opt,name=caption,proto3" json:"caption,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -58,12 +65,95 @@ func (*CompareCard) Descriptor() ([]byte, []int) {
 	return file_hubloo_v1_cards_compare_proto_rawDescGZIP(), []int{0}
 }
 
+func (x *CompareCard) GetBefore() *CompareImage {
+	if x != nil {
+		return x.Before
+	}
+	return nil
+}
+
+func (x *CompareCard) GetAfter() *CompareImage {
+	if x != nil {
+		return x.After
+	}
+	return nil
+}
+
+func (x *CompareCard) GetCaption() string {
+	if x != nil {
+		return x.Caption
+	}
+	return ""
+}
+
+// CompareImage is one of the two images of a CompareCard.
+type CompareImage struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The asset of the card that holds the image.
+	AssetId string `protobuf:"bytes,1,opt,name=asset_id,json=assetId,proto3" json:"asset_id,omitempty"`
+	// What the image shows, in a few words, such as main or the name of a branch; empty, the app
+	// names it Before or After in the language of the user.
+	Label         string `protobuf:"bytes,2,opt,name=label,proto3" json:"label,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CompareImage) Reset() {
+	*x = CompareImage{}
+	mi := &file_hubloo_v1_cards_compare_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CompareImage) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CompareImage) ProtoMessage() {}
+
+func (x *CompareImage) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_cards_compare_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CompareImage.ProtoReflect.Descriptor instead.
+func (*CompareImage) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_compare_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *CompareImage) GetAssetId() string {
+	if x != nil {
+		return x.AssetId
+	}
+	return ""
+}
+
+func (x *CompareImage) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
 var File_hubloo_v1_cards_compare_proto protoreflect.FileDescriptor
 
 const file_hubloo_v1_cards_compare_proto_rawDesc = "" +
 	"\n" +
-	"\x1dhubloo/v1/cards/compare.proto\x12\thubloo.v1\"\r\n" +
-	"\vCompareCardB\x9c\x01\n" +
+	"\x1dhubloo/v1/cards/compare.proto\x12\thubloo.v1\"\x87\x01\n" +
+	"\vCompareCard\x12/\n" +
+	"\x06before\x18\x01 \x01(\v2\x17.hubloo.v1.CompareImageR\x06before\x12-\n" +
+	"\x05after\x18\x02 \x01(\v2\x17.hubloo.v1.CompareImageR\x05after\x12\x18\n" +
+	"\acaption\x18\x03 \x01(\tR\acaption\"?\n" +
+	"\fCompareImage\x12\x19\n" +
+	"\basset_id\x18\x01 \x01(\tR\aassetId\x12\x14\n" +
+	"\x05label\x18\x02 \x01(\tR\x05labelB\x9c\x01\n" +
 	"\rcom.hubloo.v1B\fCompareProtoP\x01Z8github.com/hubloo/hubloo/internal/gen/hubloo/v1;hubloov1\xa2\x02\x03HXX\xaa\x02\tHubloo.V1\xca\x02\tHubloo\\V1\xe2\x02\x15Hubloo\\V1\\GPBMetadata\xea\x02\n" +
 	"Hubloo::V1b\x06proto3"
 
@@ -79,16 +169,19 @@ func file_hubloo_v1_cards_compare_proto_rawDescGZIP() []byte {
 	return file_hubloo_v1_cards_compare_proto_rawDescData
 }
 
-var file_hubloo_v1_cards_compare_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
+var file_hubloo_v1_cards_compare_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
 var file_hubloo_v1_cards_compare_proto_goTypes = []any{
-	(*CompareCard)(nil), // 0: hubloo.v1.CompareCard
+	(*CompareCard)(nil),  // 0: hubloo.v1.CompareCard
+	(*CompareImage)(nil), // 1: hubloo.v1.CompareImage
 }
 var file_hubloo_v1_cards_compare_proto_depIdxs = []int32{
-	0, // [0:0] is the sub-list for method output_type
-	0, // [0:0] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	1, // 0: hubloo.v1.CompareCard.before:type_name -> hubloo.v1.CompareImage
+	1, // 1: hubloo.v1.CompareCard.after:type_name -> hubloo.v1.CompareImage
+	2, // [2:2] is the sub-list for method output_type
+	2, // [2:2] is the sub-list for method input_type
+	2, // [2:2] is the sub-list for extension type_name
+	2, // [2:2] is the sub-list for extension extendee
+	0, // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_hubloo_v1_cards_compare_proto_init() }
@@ -102,7 +195,7 @@ func file_hubloo_v1_cards_compare_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hubloo_v1_cards_compare_proto_rawDesc), len(file_hubloo_v1_cards_compare_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   1,
+			NumMessages:   2,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

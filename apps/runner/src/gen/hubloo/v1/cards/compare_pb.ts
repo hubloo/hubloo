@@ -10,14 +10,35 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file hubloo/v1/cards/compare.proto.
  */
 export const file_hubloo_v1_cards_compare: GenFile = /*@__PURE__*/
-  fileDesc("Ch1odWJsb28vdjEvY2FyZHMvY29tcGFyZS5wcm90bxIJaHVibG9vLnYxIg0KC0NvbXBhcmVDYXJkQpwBCg1jb20uaHVibG9vLnYxQgxDb21wYXJlUHJvdG9QAVo4Z2l0aHViLmNvbS9odWJsb28vaHVibG9vL2ludGVybmFsL2dlbi9odWJsb28vdjE7aHVibG9vdjGiAgNIWFiqAglIdWJsb28uVjHKAglIdWJsb29cVjHiAhVIdWJsb29cVjFcR1BCTWV0YWRhdGHqAgpIdWJsb286OlYxYgZwcm90bzM");
+  fileDesc("Ch1odWJsb28vdjEvY2FyZHMvY29tcGFyZS5wcm90bxIJaHVibG9vLnYxIm8KC0NvbXBhcmVDYXJkEicKBmJlZm9yZRgBIAEoCzIXLmh1Ymxvby52MS5Db21wYXJlSW1hZ2USJgoFYWZ0ZXIYAiABKAsyFy5odWJsb28udjEuQ29tcGFyZUltYWdlEg8KB2NhcHRpb24YAyABKAkiLwoMQ29tcGFyZUltYWdlEhAKCGFzc2V0X2lkGAEgASgJEg0KBWxhYmVsGAIgASgJQpwBCg1jb20uaHVibG9vLnYxQgxDb21wYXJlUHJvdG9QAVo4Z2l0aHViLmNvbS9odWJsb28vaHVibG9vL2ludGVybmFsL2dlbi9odWJsb28vdjE7aHVibG9vdjGiAgNIWFiqAglIdWJsb28uVjHKAglIdWJsb29cVjHiAhVIdWJsb29cVjFcR1BCTWV0YWRhdGHqAgpIdWJsb286OlYxYgZwcm90bzM");
 
 /**
- * CompareCard is the card the tool compare_images shows.
+ * CompareCard is the card the tool compare_images shows: two images of the same size side by side,
+ * what a change starts from and what it gives, for the user to judge the change at a glance.
  *
  * @generated from message hubloo.v1.CompareCard
  */
 export type CompareCard = Message<"hubloo.v1.CompareCard"> & {
+  /**
+   * The image the change starts from, drawn first.
+   *
+   * @generated from field: hubloo.v1.CompareImage before = 1;
+   */
+  before?: CompareImage | undefined;
+
+  /**
+   * The image the change gives, drawn second.
+   *
+   * @generated from field: hubloo.v1.CompareImage after = 2;
+   */
+  after?: CompareImage | undefined;
+
+  /**
+   * What changed between the two, in plain text; empty for none.
+   *
+   * @generated from field: string caption = 3;
+   */
+  caption: string;
 };
 
 /**
@@ -26,4 +47,33 @@ export type CompareCard = Message<"hubloo.v1.CompareCard"> & {
  */
 export const CompareCardSchema: GenMessage<CompareCard> = /*@__PURE__*/
   messageDesc(file_hubloo_v1_cards_compare, 0);
+
+/**
+ * CompareImage is one of the two images of a CompareCard.
+ *
+ * @generated from message hubloo.v1.CompareImage
+ */
+export type CompareImage = Message<"hubloo.v1.CompareImage"> & {
+  /**
+   * The asset of the card that holds the image.
+   *
+   * @generated from field: string asset_id = 1;
+   */
+  assetId: string;
+
+  /**
+   * What the image shows, in a few words, such as main or the name of a branch; empty, the app
+   * names it Before or After in the language of the user.
+   *
+   * @generated from field: string label = 2;
+   */
+  label: string;
+};
+
+/**
+ * Describes the message hubloo.v1.CompareImage.
+ * Use `create(CompareImageSchema)` to create a new message.
+ */
+export const CompareImageSchema: GenMessage<CompareImage> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_cards_compare, 1);
 
