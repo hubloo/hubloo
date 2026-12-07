@@ -15,6 +15,9 @@
         let scale: CGFloat
         /// The color space of the window the image shows in.
         let colorSpace: CGColorSpace
+        /// Whether a spinner is drawn, as a still frame of its ring: in a snapshot, which no layer
+        /// turns over. The conversation leaves it to the ring `RowOverlays` turns over its band.
+        var drawsSpinners = false
     }
 
     /// RowPainter draws a row from its layout, on any thread: the bands of a row render it away from
@@ -49,7 +52,11 @@
                     }
                     order += 1
                 }
-                Self.draw(item, in: context, dirty: dirty)
+                if paint.drawsSpinners, case .spinner(let rect, let color) = item, rect.intersects(dirty) {
+                    SpinnerRing.draw(in: rect, color: color.nsColor, context: context)
+                } else {
+                    Self.draw(item, in: context, dirty: dirty)
+                }
             }
             if let hit = hover { Self.fillHover(of: hit) }
             if paint.isHovered {
@@ -225,6 +232,34 @@
                 endAngle: 270)
             path.close()
             return path
+        }
+    }
+
+    /// SpinnerRing is the ring of a spinner: an open circle inset by its line, a seventh of its side.
+    /// `RowOverlays` turns it on a layer over the conversation; a snapshot draws it still.
+    enum SpinnerRing {
+        /// The share of the circle the ring draws.
+        static let share: CGFloat = 0.72
+
+        /// The width of the line of a ring side points wide.
+        static func lineWidth(side: CGFloat) -> CGFloat {
+            side / 7
+        }
+
+        /// Draws the ring of a spinner centered in rect, still, as it stands before it turns.
+        static func draw(in rect: CGRect, color: NSColor, context: CGContext) {
+            let side = min(rect.width, rect.height)
+            let line = lineWidth(side: side)
+            guard side / 2 > line else { return }
+            context.saveGState()
+            color.setStroke()
+            context.setLineWidth(line)
+            context.setLineCap(.round)
+            context.addArc(
+                center: CGPoint(x: rect.midX, y: rect.midY), radius: side / 2 - line, startAngle: 0,
+                endAngle: share * 2 * .pi, clockwise: false)
+            context.strokePath()
+            context.restoreGState()
         }
     }
 
