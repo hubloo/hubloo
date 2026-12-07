@@ -68,6 +68,32 @@ import Testing
         return find(host).sorted { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }
     }
 
+    /// The views that follow the presses in each chat, from left to right.
+    var activations: [ChatActivation.WatcherView] {
+        func find(_ view: NSView) -> [ChatActivation.WatcherView] {
+            (view as? ChatActivation.WatcherView).map { [$0] } ?? view.subviews.flatMap(find)
+        }
+        return find(host).sorted { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }
+    }
+
+    /// A press of the primary button in the middle of view, as the window delivers it.
+    func press(in view: NSView) throws -> NSEvent {
+        try #require(
+            NSEvent.mouseEvent(
+                with: .leftMouseDown,
+                location: view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil),
+                modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+    }
+
+    /// Runs the main run loop until what the presses taken so far left for once a view had them
+    /// ran: it runs in order, before what is left after it.
+    func finishPresses() {
+        let finished = Flag()
+        RunLoop.main.perform(inModes: [.default]) { MainActor.assumeIsolated { finished.isSet = true } }
+        runMainLoop { finished.isSet }
+    }
+
     /// The field of the search of the sidebar, once it shows: the text field on the left.
     var searchField: NSTextField? {
         func find(_ view: NSView) -> [NSTextField] {
@@ -125,4 +151,9 @@ import Testing
 private final class KeyWindow: NSWindow {
     override var isKeyWindow: Bool { true }
     override var canBecomeKey: Bool { true }
+}
+
+/// Flag is set once what a test waits for ran.
+@MainActor private final class Flag {
+    var isSet = false
 }

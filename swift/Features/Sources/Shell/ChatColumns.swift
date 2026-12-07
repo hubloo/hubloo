@@ -10,9 +10,9 @@ import SwiftUI
 /// ChatColumns lays the chats the window shows side by side, each in its card, sharing the centre
 /// equally: the session open alone, or the chats of its group, the active one outlined. A press in a
 /// chat of a group, or the focus landing in it, by a click or a key, makes it the active chat; a
-/// press that leaves the focus out of it gives the focus to its composer. A session dragged onto a
-/// half of a chat lands there (ChatDrop). Each chat tells the service it is shown, and marks its
-/// session read while the window is in front.
+/// press in any chat that leaves the focus out of it gives the focus to its composer. A session
+/// dragged onto a half of a chat lands there (ChatDrop). Each chat tells the service it is shown,
+/// and marks its session read while the window is in front.
 struct ChatColumns<Chat: View, Draft: View>: View {
     /// columns are the chats shown, from left to right.
     let columns: [ChatColumn]
@@ -54,12 +54,12 @@ struct ChatColumns<Chat: View, Draft: View>: View {
             .background { ShownSession(sessionID: id) }
             .background {
                 #if os(macOS)
-                    if isGrouped {
-                        ChatActivation {
-                            navigation.activate(id)
-                        } focusComposer: {
-                            navigation.focusComposer(of: id)
-                        }
+                    // A chat alone is the active one already; a press in it still gives the focus
+                    // back to its composer.
+                    ChatActivation {
+                        if isGrouped { navigation.activate(id) }
+                    } focusComposer: {
+                        navigation.focusComposer(of: id)
                     }
                 #endif
             }
@@ -167,11 +167,11 @@ struct ShownSession: View {
 }
 
 #if os(macOS)
-    /// ChatActivation makes a chat of a group the active one as the user turns to it: a press of the
-    /// mouse in its bounds, before the view under the pointer takes it, or the focus of the keyboard
-    /// landing in it, by a click or a key such as Tab. A press that leaves the focus outside its bounds
-    /// gives the focus to its composer. It lies behind a chat: it draws nothing, is never hit, and lets
-    /// every event through.
+    /// ChatActivation makes a chat the active one as the user turns to it: a press of the mouse in its
+    /// bounds, before the view under the pointer takes it, or the focus of the keyboard landing in it,
+    /// by a click or a key such as Tab. A press that leaves the focus outside its bounds, or with no
+    /// view, as a click in the conversation that selects nothing, gives the focus to its composer. It
+    /// lies behind a chat: it draws nothing, is never hit, and lets every event through.
     struct ChatActivation: NSViewRepresentable {
         let activate: @MainActor () -> Void
         let focusComposer: @MainActor () -> Void
@@ -238,7 +238,8 @@ struct ShownSession: View {
                 responder = nil
             }
 
-            private func take(_ event: NSEvent) {
+            /// take follows a press of the window, as the monitor hands it over before any view has it.
+            func take(_ event: NSEvent) {
                 guard let window, event.window === window,
                     bounds.contains(convert(event.locationInWindow, from: nil))
                 else { return }

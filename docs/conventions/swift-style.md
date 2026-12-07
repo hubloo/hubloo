@@ -240,7 +240,8 @@
   sharing the width equally (`ChatColumns`, `EqualColumns`, which ask the chats for no size). The
   active chat of a group carries a faint accent line (`activeOutline`); no other card is framed. A
   press in a chat makes it active and leaves the focus where the press put it, or gives it to its
-  composer when it went elsewhere; the focus landing in the text of a chat makes it active too,
+  composer when it went elsewhere, as in a chat alone (Keyboard and accessibility); the focus
+  landing in the text of a chat makes it active too,
   not a view that only passes over it hidden, as the field of the search sliding into the sidebar
   (`ChatActivation`). Only the text of the active chat asks for the focus (`isActiveChat`), as it
   shows or when a key or a placement activates it (`Navigation.composerFocusRequest`), and only
@@ -326,6 +327,14 @@
   says. A view that takes the focus from the text keeps it, as the field of the search does on ⌘K
   from a chat, a group or the new session: the text reads whether it holds the focus as it is now,
   never from the last body of its view.
+- A press anywhere in a chat, alone or in a group, leaves the focus where the press put it, or gives
+  it to the composer of the chat when it went elsewhere or nowhere (`ChatActivation`): a click on
+  the header, a row or an empty spot leaves the user typing. The conversation takes the focus only
+  as a press selects text, a drag, a double or a triple click, or Shift extending a selection, so
+  that ⌘C copies it; a press that selects nothing, a click on a link or one that lets go of the
+  selection, leaves it in the composer, or gives up the focus it held, which the composer takes
+  back. The window gives the conversation no focus as a press lands on it
+  (`TranscriptDocument.acceptsFirstResponder`), which Tab still reaches.
 - The text of the composer of the active chat, or of the new session, takes the focus back each time
   its window takes the keys, as the user comes back from another window or another app
   (`regainsFocus`), so they type at once wherever they had clicked before leaving: unless the focus
