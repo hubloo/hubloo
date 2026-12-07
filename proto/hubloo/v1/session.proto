@@ -38,7 +38,8 @@ service SessionService {
   }
   // SendMessage gives the agent of a session a message of the user; while the agent works, the
   // message waits in the queue until the agent takes it, in between two steps of its turn or once
-  // the turn ends.
+  // the turn ends. While cards of the session wait, a message without images answers every one of
+  // them instead, in the words of the user: the conversation keeps it, and no agent is given it.
   rpc SendMessage(SendMessageRequest) returns (SendMessageResponse) {
     option (google.api.http) = {
       post: "/v1/sessions/{session_id}/messages"
@@ -561,7 +562,8 @@ message AnswerCardRequest {
   string session_id = 1;
   string card_id = 2;
   // The answer, required unless the card is declined; a decline may carry its reason in
-  // answer.comment.
+  // answer.comment. An answer in words (text) is refused with INVALID_ANSWER: only a message
+  // answers a card in words (SendMessage).
   CardAnswer answer = 3;
   // Whether the user declines the card instead of answering it.
   bool decline = 4;
