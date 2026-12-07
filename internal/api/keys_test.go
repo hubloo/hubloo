@@ -24,6 +24,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/hubloo/hubloo/internal/api"
+	cardmocks "github.com/hubloo/hubloo/internal/card/mocks"
 	directorymocks "github.com/hubloo/hubloo/internal/directory/mocks"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/identity"
@@ -90,7 +91,7 @@ func newKeysAPI(t *testing.T, userID string) keysAPI {
 	a := keysAPI{keys: usermocks.NewKeyRepository(t), machines: mocks.NewMachineService(t), events: streammocks.NewStream(t)}
 	a.handler = api.NewHandler(a.machines, toolmocks.NewTools(t), a.events, searchmocks.NewSearchIndex(t), local.New(identity.FixedUser(userID)),
 		projectmocks.NewProjectRepository(t), projectmocks.NewFolderInspector(t), sessionmocks.NewSessionService(t), modulemocks.NewRunner(t),
-		inspectormocks.NewInspector(t), importermocks.NewService(t), directorymocks.NewDisk(t), a.keys, zerolog.Nop())
+		inspectormocks.NewInspector(t), importermocks.NewService(t), directorymocks.NewDisk(t), a.keys, cardmocks.NewRepository(t), zerolog.Nop())
 	return a
 }
 
