@@ -41,8 +41,11 @@ extension CardRowsTests {
     ])
 
     /// Runs a command of the code tour card on state, returning whether it changed.
-    func perform(_ command: String, on card: Hubloo_V1_Card = tour, state: inout CardRowState) async -> Bool {
-        await CardRows.perform(command, entry: Self.entry(card), state: &state, context: CardContext())
+    func perform(
+        _ command: String, on card: Hubloo_V1_Card = tour, state: inout CardRowState,
+        context: CardContext = CardContext()
+    ) async -> Bool {
+        await CardRows.perform(command, entry: Self.entry(card), state: &state, context: context)
     }
 
     @Test func aCodeTourMapsItsStepsOntoTheDesignSystem() throws {
@@ -50,9 +53,9 @@ extension CardRowsTests {
         step.endLine = 0
         step.firstLine = 0
         let card = Self.codeTour([Self.tourStep("Declare", path: "s.ts", line: 40), step])
+        let state = CardRowState(element: ["step": "1", "steps": "shown", "lines": "shown"])
 
-        let content = try #require(
-            CardRows.codeTourContent(card.codeTour, state: CardRowState(element: ["step": "1", "steps": "shown"])))
+        let content = try #require(CardRows.codeTourContent(card.codeTour, state: state, context: CardContext()))
 
         #expect(content.steps.map(\.title) == ["Declare", "Find"])
         #expect(content.steps[0].path == "s.ts" && content.steps[0].note == "What Declare does.")
@@ -60,13 +63,22 @@ extension CardRowsTests {
         #expect(content.steps[0].lines == ["before", "line 40", "after"] && content.steps[0].firstLine == 39)
         #expect(content.steps[1].endLine == 12, "an end before the start points at the start")
         #expect(content.steps[1].firstLine == 1, "the lines count from 1")
-        #expect(content.current == 1 && content.showsSteps)
+        #expect(content.current == 1 && content.showsSteps && content.showsAllLines)
+        #expect(content.steps.allSatisfy { !$0.opensFile }, "no worksite on this Mac")
 
-        let start = try #require(CardRows.codeTourContent(card.codeTour, state: CardRowState()))
-        #expect(start.current == 0 && !start.showsSteps, "the first step, the list hidden")
-        let far = try #require(CardRows.codeTourContent(card.codeTour, state: CardRowState(element: ["step": "9"])))
+        let local = CardContext(folder: "/sites/cards", isLocal: true)
+        let outside = Self.tourStep("Leave", path: "../other/a.go", line: 3)
+        let paths = Self.codeTour([step, outside, Self.tourStep("Root", path: "/etc/hosts", line: 1)])
+        let opens = try #require(CardRows.codeTourContent(paths.codeTour, state: CardRowState(), context: local))
+        #expect(opens.steps.map(\.opensFile) == [true, false, false], "a file of the worksite alone")
+
+        let start = try #require(CardRows.codeTourContent(card.codeTour, state: CardRowState(), context: CardContext()))
+        #expect(start.current == 0 && !start.showsSteps && !start.showsAllLines, "the first step, the list hidden")
+        let past = CardRowState(element: ["step": "9"])
+        let far = try #require(CardRows.codeTourContent(card.codeTour, state: past, context: CardContext()))
         #expect(far.current == 1, "a step past the end is the last")
-        #expect(CardRows.codeTourContent(Self.codeTour([]).codeTour, state: CardRowState()) == nil)
+        let none = CardRows.codeTourContent(Self.codeTour([]).codeTour, state: CardRowState(), context: CardContext())
+        #expect(none == nil)
     }
 
     @Test func aCodeTourCardDrawsTheStepTheReaderIsOn() {
@@ -79,6 +91,12 @@ extension CardRowsTests {
         #expect(first.spokenText.hasPrefix("How a tool is called, Step 1 of 3\nDeclare, apps/runner/src/session.ts"))
         let buttons = [CodeTourCommand.toggleSteps, CodeTourCommand.previous, CodeTourCommand.next]
         #expect(buttons.allSatisfy { hit($0, in: first) != nil }, "the header moves through the tour")
+        #expect(hit(CodeTourCommand.open(0), in: first) == nil, "no file to open off the worksite")
+
+        let local = CardRows.layout(
+            Self.entry(Self.tour), state: CardRowState(), context: CardContext(folder: "/sites/cards", isLocal: true),
+            width: 500, locale: Self.english)
+        #expect(hit(CodeTourCommand.open(0), in: local) != nil, "the path opens its file")
 
         let second = cardLayout(Self.tour, state: CardRowState(element: ["step": "1"]))
         #expect(texts(second).contains("Find") && !texts(second).contains("Declare"))
@@ -87,24 +105,58 @@ extension CardRowsTests {
         #expect(texts(list).contains("Declare") && texts(list).contains("Find") && texts(list).contains("Answer"))
         #expect((0..<3).allSatisfy { hit(CodeTourCommand.step($0), in: list) != nil })
 
+        var long = Self.tourStep("Long", path: "a.go", line: 10)
+        long.lines = (1...30).map { "line \($0)" }
+        let folded = cardLayout(Self.codeTour([long]))
+        #expect(hit(CodeTourCommand.fold, in: folded)?.label == "Show all 30 lines")
+
         let empty = cardLayout(Self.codeTour([]))
         #expect(texts(empty).contains(fallback), "no step draws the fallback")
     }
 
-    @Test func theArrowsOfACodeTourGoRoundItsSteps() async {
+    @Test func theArrowsOfACodeTourStopAtItsEnds() async {
         var state = CardRowState()
 
+        #expect(await perform(CodeTourCommand.previous, state: &state) == false, "nothing before the first")
         #expect(await perform(CodeTourCommand.next, state: &state))
         #expect(CardRows.codeTourStep(state) == 1)
         #expect(await perform(CodeTourCommand.next, state: &state))
-        #expect(await perform(CodeTourCommand.next, state: &state))
-        #expect(CardRows.codeTourStep(state) == 0, "past the last step comes the first")
+        #expect(CardRows.codeTourStep(state) == 2)
+        #expect(await perform(CodeTourCommand.next, state: &state) == false, "nothing after the last")
+        #expect(CardRows.codeTourStep(state) == 2)
         #expect(await perform(CodeTourCommand.previous, state: &state))
-        #expect(CardRows.codeTourStep(state) == 2, "before the first comes the last")
+        #expect(CardRows.codeTourStep(state) == 1)
 
         var far = CardRowState(element: ["step": "7"])
+        #expect(await perform(CodeTourCommand.next, state: &far) == false, "a step past the end counts as the last")
         #expect(await perform(CodeTourCommand.previous, state: &far))
-        #expect(CardRows.codeTourStep(far) == 1, "a step past the end counts as the last")
+        #expect(CardRows.codeTourStep(far) == 1)
+    }
+
+    @Test func theKeysOfACodeTourGoToAStep() async {
+        var state = CardRowState(element: ["steps": "shown"])
+
+        #expect(await perform(CardKey.digit(3), state: &state))
+        #expect(CardRows.codeTourStep(state) == 2 && state.element["steps"] == nil, "3 goes to the third step")
+        #expect(await perform(CardKey.digit(4), state: &state) == false, "the tour has three")
+        #expect(await perform(CardKey.digit(0), state: &state) == false)
+        #expect(await perform(CardKey.return, state: &state) == false, "Return stops at the last step")
+        #expect(await perform(CardKey.digit(1), state: &state))
+        #expect(await perform(CardKey.return, state: &state))
+        #expect(CardRows.codeTourStep(state) == 1, "Return goes to the next step")
+        #expect(await perform(CardKey.digit(2), state: &state) == false, "already there")
+    }
+
+    @Test func aLongStepOfACodeTourUnfoldsUntilTheReaderMoves() async {
+        var state = CardRowState()
+
+        #expect(await perform(CodeTourCommand.fold, state: &state))
+        #expect(state.element["lines"] != nil)
+        #expect(await perform(CodeTourCommand.fold, state: &state))
+        #expect(state.element["lines"] == nil)
+        #expect(await perform(CodeTourCommand.fold, state: &state))
+        #expect(await perform(CodeTourCommand.next, state: &state))
+        #expect(state.element["lines"] == nil, "the next step starts folded")
     }
 
     @Test func theListOfACodeTourOpensAndGoesToAStep() async {
@@ -122,6 +174,8 @@ extension CardRowsTests {
         let before = state
         #expect(await perform(CodeTourCommand.step(3), state: &state) == false, "no such step")
         #expect(await perform("card/code-tour/unknown", state: &state) == false)
+        #expect(await perform(CodeTourCommand.open(0), state: &state) == false, "opening a file keeps the state")
+        #expect(await perform(CodeTourCommand.open(5), state: &state) == false)
         #expect(state == before)
         var empty = CardRowState()
         #expect(await perform(CodeTourCommand.next, on: Self.codeTour([]), state: &empty) == false)
