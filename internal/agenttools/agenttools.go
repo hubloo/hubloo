@@ -71,6 +71,13 @@ type Tool interface {
 	Call(ctx context.Context, inv Invocation) (Result, error)
 }
 
+// Waiting is implemented by a Tool whose calls may wait for the user, such as a question the user
+// answers: the runner is told that such a call lasts as long as the user takes.
+type Waiting interface {
+	// WaitsForUser tells whether the calls of the tool wait for the user.
+	WaitsForUser() bool
+}
+
 // Registry holds the tools of the service.
 type Registry interface {
 	// Tools returns the tools, sorted by name.
@@ -131,8 +138,9 @@ func (r *registry) Call(ctx context.Context, name string, inv Invocation) (Resul
 	return t.Call(ctx, inv)
 }
 
-// Definitions describes the tools of r for a runner. It fails on a tool whose input schema is not
-// the JSON schema of an object, the only input the agents take.
+// Definitions describes the tools of r for a runner, marking those whose calls wait for the user
+// (Waiting). It fails on a tool whose input schema is not the JSON schema of an object, the only
+// input the agents take.
 func Definitions(r Registry) ([]*runnerv1.ToolDefinition, error) {
 	tools := r.Tools()
 	definitions := make([]*runnerv1.ToolDefinition, 0, len(tools))
@@ -141,10 +149,12 @@ func Definitions(r Registry) ([]*runnerv1.ToolDefinition, error) {
 		if err := checkObjectSchema(schema); err != nil {
 			return nil, fmt.Errorf("%w: %s: %s", ErrInvalidInputSchema, t.Name(), err.Error())
 		}
+		waiting, ok := t.(Waiting)
 		definitions = append(definitions, &runnerv1.ToolDefinition{
 			Name:            t.Name(),
 			Description:     t.Description(),
 			InputSchemaJson: string(schema),
+			WaitsForUser:    ok && waiting.WaitsForUser(),
 		})
 	}
 	return definitions, nil
