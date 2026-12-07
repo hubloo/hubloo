@@ -9,6 +9,7 @@ import (
 
 	"github.com/hubloo/hubloo/internal/remember"
 	"github.com/hubloo/hubloo/internal/tool"
+	"github.com/hubloo/hubloo/internal/user"
 	mock "github.com/stretchr/testify/mock"
 )
 
@@ -138,6 +139,46 @@ func (_c *Plugger_Close_Call) RunAndReturn(run func()) *Plugger_Close_Call {
 	return _c
 }
 
+// Warm provides a mock function for the type Plugger
+func (_mock *Plugger) Warm(users user.UserRepository) {
+	_mock.Called(users)
+	return
+}
+
+// Plugger_Warm_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Warm'
+type Plugger_Warm_Call struct {
+	*mock.Call
+}
+
+// Warm is a helper method to define mock.On call
+//   - users user.UserRepository
+func (_e *Plugger_Expecter) Warm(users any) *Plugger_Warm_Call {
+	return &Plugger_Warm_Call{Call: _e.mock.On("Warm", users)}
+}
+
+func (_c *Plugger_Warm_Call) Run(run func(users user.UserRepository)) *Plugger_Warm_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 user.UserRepository
+		if args[0] != nil {
+			arg0 = args[0].(user.UserRepository)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *Plugger_Warm_Call) Return() *Plugger_Warm_Call {
+	_c.Call.Return()
+	return _c
+}
+
+func (_c *Plugger_Warm_Call) RunAndReturn(run func(users user.UserRepository)) *Plugger_Warm_Call {
+	_c.Run(run)
+	return _c
+}
+
 // NewCLI creates a new instance of CLI. It also registers a testing interface on the mock and a cleanup function to assert the mocks expectations.
 // The first argument is typically a *testing.T value.
 func NewCLI(t interface {
@@ -230,6 +271,66 @@ func (_c *CLI_Find_Call) Return(s string, b bool) *CLI_Find_Call {
 }
 
 func (_c *CLI_Find_Call) RunAndReturn(run func(ctx context.Context) (string, bool)) *CLI_Find_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// FindNow provides a mock function for the type CLI
+func (_mock *CLI) FindNow(ctx context.Context) (string, bool) {
+	ret := _mock.Called(ctx)
+
+	if len(ret) == 0 {
+		panic("no return value specified for FindNow")
+	}
+
+	var r0 string
+	var r1 bool
+	if returnFunc, ok := ret.Get(0).(func(context.Context) (string, bool)); ok {
+		return returnFunc(ctx)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context) string); ok {
+		r0 = returnFunc(ctx)
+	} else {
+		r0 = ret.Get(0).(string)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context) bool); ok {
+		r1 = returnFunc(ctx)
+	} else {
+		r1 = ret.Get(1).(bool)
+	}
+	return r0, r1
+}
+
+// CLI_FindNow_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'FindNow'
+type CLI_FindNow_Call struct {
+	*mock.Call
+}
+
+// FindNow is a helper method to define mock.On call
+//   - ctx context.Context
+func (_e *CLI_Expecter) FindNow(ctx any) *CLI_FindNow_Call {
+	return &CLI_FindNow_Call{Call: _e.mock.On("FindNow", ctx)}
+}
+
+func (_c *CLI_FindNow_Call) Run(run func(ctx context.Context)) *CLI_FindNow_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *CLI_FindNow_Call) Return(s string, b bool) *CLI_FindNow_Call {
+	_c.Call.Return(s, b)
+	return _c
+}
+
+func (_c *CLI_FindNow_Call) RunAndReturn(run func(ctx context.Context) (string, bool)) *CLI_FindNow_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -372,6 +473,78 @@ func (_c *CLI_Join_Call) RunAndReturn(run func(ctx context.Context, userID strin
 	return _c
 }
 
+// LocalStatusOf provides a mock function for the type CLI
+func (_mock *CLI) LocalStatusOf(ctx context.Context, path string, userID string) (remember.Status, error) {
+	ret := _mock.Called(ctx, path, userID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for LocalStatusOf")
+	}
+
+	var r0 remember.Status
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) (remember.Status, error)); ok {
+		return returnFunc(ctx, path, userID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) remember.Status); ok {
+		r0 = returnFunc(ctx, path, userID)
+	} else {
+		r0 = ret.Get(0).(remember.Status)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = returnFunc(ctx, path, userID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// CLI_LocalStatusOf_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'LocalStatusOf'
+type CLI_LocalStatusOf_Call struct {
+	*mock.Call
+}
+
+// LocalStatusOf is a helper method to define mock.On call
+//   - ctx context.Context
+//   - path string
+//   - userID string
+func (_e *CLI_Expecter) LocalStatusOf(ctx any, path any, userID any) *CLI_LocalStatusOf_Call {
+	return &CLI_LocalStatusOf_Call{Call: _e.mock.On("LocalStatusOf", ctx, path, userID)}
+}
+
+func (_c *CLI_LocalStatusOf_Call) Run(run func(ctx context.Context, path string, userID string)) *CLI_LocalStatusOf_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *CLI_LocalStatusOf_Call) Return(status remember.Status, err error) *CLI_LocalStatusOf_Call {
+	_c.Call.Return(status, err)
+	return _c
+}
+
+func (_c *CLI_LocalStatusOf_Call) RunAndReturn(run func(ctx context.Context, path string, userID string) (remember.Status, error)) *CLI_LocalStatusOf_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Name provides a mock function for the type CLI
 func (_mock *CLI) Name() string {
 	ret := _mock.Called()
@@ -417,8 +590,8 @@ func (_c *CLI_Name_Call) RunAndReturn(run func() string) *CLI_Name_Call {
 }
 
 // Plug provides a mock function for the type CLI
-func (_mock *CLI) Plug(ctx context.Context, userID string, claudeConfigDir string) (remember.Plug, error) {
-	ret := _mock.Called(ctx, userID, claudeConfigDir)
+func (_mock *CLI) Plug(ctx context.Context, path string, userID string, claudeConfigDir string) (remember.Plug, error) {
+	ret := _mock.Called(ctx, path, userID, claudeConfigDir)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Plug")
@@ -426,16 +599,16 @@ func (_mock *CLI) Plug(ctx context.Context, userID string, claudeConfigDir strin
 
 	var r0 remember.Plug
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) (remember.Plug, error)); ok {
-		return returnFunc(ctx, userID, claudeConfigDir)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) (remember.Plug, error)); ok {
+		return returnFunc(ctx, path, userID, claudeConfigDir)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) remember.Plug); ok {
-		r0 = returnFunc(ctx, userID, claudeConfigDir)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) remember.Plug); ok {
+		r0 = returnFunc(ctx, path, userID, claudeConfigDir)
 	} else {
 		r0 = ret.Get(0).(remember.Plug)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
-		r1 = returnFunc(ctx, userID, claudeConfigDir)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, string) error); ok {
+		r1 = returnFunc(ctx, path, userID, claudeConfigDir)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -449,13 +622,14 @@ type CLI_Plug_Call struct {
 
 // Plug is a helper method to define mock.On call
 //   - ctx context.Context
+//   - path string
 //   - userID string
 //   - claudeConfigDir string
-func (_e *CLI_Expecter) Plug(ctx any, userID any, claudeConfigDir any) *CLI_Plug_Call {
-	return &CLI_Plug_Call{Call: _e.mock.On("Plug", ctx, userID, claudeConfigDir)}
+func (_e *CLI_Expecter) Plug(ctx any, path any, userID any, claudeConfigDir any) *CLI_Plug_Call {
+	return &CLI_Plug_Call{Call: _e.mock.On("Plug", ctx, path, userID, claudeConfigDir)}
 }
 
-func (_c *CLI_Plug_Call) Run(run func(ctx context.Context, userID string, claudeConfigDir string)) *CLI_Plug_Call {
+func (_c *CLI_Plug_Call) Run(run func(ctx context.Context, path string, userID string, claudeConfigDir string)) *CLI_Plug_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -469,10 +643,15 @@ func (_c *CLI_Plug_Call) Run(run func(ctx context.Context, userID string, claude
 		if args[2] != nil {
 			arg2 = args[2].(string)
 		}
+		var arg3 string
+		if args[3] != nil {
+			arg3 = args[3].(string)
+		}
 		run(
 			arg0,
 			arg1,
 			arg2,
+			arg3,
 		)
 	})
 	return _c
@@ -483,7 +662,7 @@ func (_c *CLI_Plug_Call) Return(plug remember.Plug, err error) *CLI_Plug_Call {
 	return _c
 }
 
-func (_c *CLI_Plug_Call) RunAndReturn(run func(ctx context.Context, userID string, claudeConfigDir string) (remember.Plug, error)) *CLI_Plug_Call {
+func (_c *CLI_Plug_Call) RunAndReturn(run func(ctx context.Context, path string, userID string, claudeConfigDir string) (remember.Plug, error)) *CLI_Plug_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -743,8 +922,8 @@ func (_c *CLI_Status_Call) RunAndReturn(run func(ctx context.Context) tool.Statu
 }
 
 // StatusOf provides a mock function for the type CLI
-func (_mock *CLI) StatusOf(ctx context.Context, userID string) (remember.Status, error) {
-	ret := _mock.Called(ctx, userID)
+func (_mock *CLI) StatusOf(ctx context.Context, path string, userID string) (remember.Status, error) {
+	ret := _mock.Called(ctx, path, userID)
 
 	if len(ret) == 0 {
 		panic("no return value specified for StatusOf")
@@ -752,16 +931,16 @@ func (_mock *CLI) StatusOf(ctx context.Context, userID string) (remember.Status,
 
 	var r0 remember.Status
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string) (remember.Status, error)); ok {
-		return returnFunc(ctx, userID)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) (remember.Status, error)); ok {
+		return returnFunc(ctx, path, userID)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string) remember.Status); ok {
-		r0 = returnFunc(ctx, userID)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) remember.Status); ok {
+		r0 = returnFunc(ctx, path, userID)
 	} else {
 		r0 = ret.Get(0).(remember.Status)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
-		r1 = returnFunc(ctx, userID)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = returnFunc(ctx, path, userID)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -775,12 +954,13 @@ type CLI_StatusOf_Call struct {
 
 // StatusOf is a helper method to define mock.On call
 //   - ctx context.Context
+//   - path string
 //   - userID string
-func (_e *CLI_Expecter) StatusOf(ctx any, userID any) *CLI_StatusOf_Call {
-	return &CLI_StatusOf_Call{Call: _e.mock.On("StatusOf", ctx, userID)}
+func (_e *CLI_Expecter) StatusOf(ctx any, path any, userID any) *CLI_StatusOf_Call {
+	return &CLI_StatusOf_Call{Call: _e.mock.On("StatusOf", ctx, path, userID)}
 }
 
-func (_c *CLI_StatusOf_Call) Run(run func(ctx context.Context, userID string)) *CLI_StatusOf_Call {
+func (_c *CLI_StatusOf_Call) Run(run func(ctx context.Context, path string, userID string)) *CLI_StatusOf_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -790,9 +970,14 @@ func (_c *CLI_StatusOf_Call) Run(run func(ctx context.Context, userID string)) *
 		if args[1] != nil {
 			arg1 = args[1].(string)
 		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
 		run(
 			arg0,
 			arg1,
+			arg2,
 		)
 	})
 	return _c
@@ -803,7 +988,7 @@ func (_c *CLI_StatusOf_Call) Return(status remember.Status, err error) *CLI_Stat
 	return _c
 }
 
-func (_c *CLI_StatusOf_Call) RunAndReturn(run func(ctx context.Context, userID string) (remember.Status, error)) *CLI_StatusOf_Call {
+func (_c *CLI_StatusOf_Call) RunAndReturn(run func(ctx context.Context, path string, userID string) (remember.Status, error)) *CLI_StatusOf_Call {
 	_c.Call.Return(run)
 	return _c
 }
