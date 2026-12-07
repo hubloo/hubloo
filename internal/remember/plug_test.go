@@ -33,7 +33,7 @@ func TestPlugReadsWhatRememberTellsToPlugIntoASessionOfClaudeCode(t *testing.T) 
 		"later": true
 	}`, "", 0)
 
-	plug, err := r.cli.Plug(t.Context(), "usr_ada", "")
+	plug, err := r.cli.Plug(t.Context(), r.fake.path(), "usr_ada", "")
 
 	require.NoError(t, err)
 	assert.False(t, plug.Present)
@@ -52,7 +52,7 @@ func TestPlugTakesASetupPresentWithoutHooksNorServers(t *testing.T) {
 	r := newRig(t, withOptions(patient))
 	r.fake.answer(t, "plug", `{"present": true, "hooks": null, "env": {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}}`, "", 0)
 
-	plug, err := r.cli.Plug(t.Context(), defaultUser, "")
+	plug, err := r.cli.Plug(t.Context(), r.fake.path(), defaultUser, "")
 
 	require.NoError(t, err)
 	assert.True(t, plug.Present)
@@ -74,9 +74,9 @@ func TestPlugReadsTheSettingsOfClaudeCodeWhereTheSessionKeepsThem(t *testing.T) 
 		func(context.Context) (string, error) { return defaultUser, nil }, nil, zerolog.Nop(), patient,
 	)
 
-	_, err := cli.Plug(t.Context(), "usr_ada", "/work/.claude-work")
+	_, err := cli.Plug(t.Context(), f.path(), "usr_ada", "/work/.claude-work")
 	require.NoError(t, err)
-	_, err = cli.Plug(t.Context(), "usr_ada", "")
+	_, err = cli.Plug(t.Context(), f.path(), "usr_ada", "")
 	require.NoError(t, err)
 
 	assert.Equal(t, []string{"/work/.claude-work", "/agents/.claude"}, f.lines(t, "configs"),
@@ -94,7 +94,7 @@ func TestPlugRefusesWhatTheRunnerCouldNotLayIntoTheSettings(t *testing.T) {
 	} {
 		r.fake.answer(t, "plug", out, "", 0)
 
-		_, err := r.cli.Plug(t.Context(), defaultUser, "")
+		_, err := r.cli.Plug(t.Context(), r.fake.path(), defaultUser, "")
 
 		require.ErrorContains(t, err, "REMEMBER_NO_PLUG", name)
 	}
@@ -105,7 +105,7 @@ func TestPlugFailsWithTheRunOfRemember(t *testing.T) {
 	r := newRig(t, withOptions(patient))
 	r.fake.answer(t, "plug", "", "unknown command \"plug\"", 3)
 
-	_, err := r.cli.Plug(t.Context(), defaultUser, "")
+	_, err := r.cli.Plug(t.Context(), r.fake.path(), defaultUser, "")
 
 	var runErr *remember.RunError
 	require.ErrorAs(t, err, &runErr)
@@ -118,7 +118,7 @@ func TestAPlugThatTakesTooLongIsGivenUp(t *testing.T) {
 	r.fake.sleep(t, "plug", 5)
 
 	started := time.Now()
-	_, err := r.cli.Plug(t.Context(), defaultUser, "")
+	_, err := r.cli.Plug(t.Context(), r.fake.path(), defaultUser, "")
 
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 	assert.Less(t, time.Since(started), 4*time.Second)

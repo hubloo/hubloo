@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/hubloo/hubloo/internal/identity"
@@ -15,14 +16,41 @@ import (
 // and says it does not when it does not.
 const DefaultStatusTimeout = 8 * time.Second
 
+// DefaultLocalStatusTimeout bounds a run of remember status --local, which reads the home alone and
+// never calls the server.
+const DefaultLocalStatusTimeout = 5 * time.Second
+
+// localFlag makes remember status read the home alone, never asking the server.
+const localFlag = "--local"
+
 // StatusOf runs remember status --json for userID, which exits 0 whatever the state of the home.
-func (c *cli) StatusOf(ctx context.Context, userID string) (Status, error) {
+func (c *cli) StatusOf(ctx context.Context, path, userID string) (Status, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.options.StatusTimeout)
 	defer cancel()
-	out, err := c.Run(ctx, userID, Command{Args: []string{"status", "--json"}})
+	out, err := c.runAt(ctx, path, userID, Command{Args: []string{"status", "--json"}})
 	if err != nil {
 		return Status{}, err
 	}
+	return parseStatus(out)
+}
+
+// LocalStatusOf runs remember status --json --local for userID, within the LocalStatusTimeout of
+// the options.
+func (c *cli) LocalStatusOf(ctx context.Context, path, userID string) (Status, error) {
+	ctx, cancel := context.WithTimeout(ctx, c.options.LocalStatusTimeout)
+	defer cancel()
+	out, err := c.runAt(ctx, path, userID, Command{Args: []string{"status", "--json", localFlag}})
+	if runErr, ok := errors.AsType[*RunError](err); ok && slices.Contains(runErr.UnknownFlags, localFlag) {
+		return Status{}, fmt.Errorf("%w: %w", ErrNoLocalStatus, err)
+	}
+	if err != nil {
+		return Status{}, err
+	}
+	return parseStatus(out)
+}
+
+// parseStatus reads what remember status --json printed.
+func parseStatus(out []byte) (Status, error) {
 	var status Status
 	if err := json.Unmarshal(out, &status); err != nil {
 		return Status{}, fmt.Errorf("%w: remember status printed no status: %w", errNoStatus, err)
@@ -33,6 +61,10 @@ func (c *cli) StatusOf(ctx context.Context, userID string) (Status, error) {
 // errNoStatus is returned when remember status exits 0 without printing a status, as a remember
 // older than its --json does.
 var errNoStatus = errors.New("REMEMBER_NO_STATUS")
+
+// ErrNoLocalStatus is returned when remember knows no status --local, as a remember older than it
+// does: only its full status tells whether the user joined it.
+var ErrNoLocalStatus = errors.New("REMEMBER_NO_LOCAL_STATUS")
 
 // Status tells whether remember is installed, and what it is for the user ctx carries. The
 // remember of a shell answers for its user; any other answers a request that names no user without
@@ -59,7 +91,7 @@ func (c *cli) Status(ctx context.Context) tool.Status {
 			Reason: fmt.Sprintf("the home of remember of this user cannot be made: %v", err),
 		}
 	}
-	status, err := c.StatusOf(ctx, userID)
+	status, err := c.StatusOf(ctx, path, userID)
 	return toolStatus(path, home, status, err)
 }
 

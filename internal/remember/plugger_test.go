@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -54,6 +55,10 @@ type gift struct {
 	remove bool
 }
 
+// shellTimeout is how long the login shell of a fake machine may resolve the environment of the
+// agents, as the service gives it.
+const shellTimeout = 5 * time.Second
+
 // fakeCLI is the remember of a machine the test plays: what its status and its plug tell, how long
 // they take, and what it was given. Its executable is a file of the test, whose stamp the test
 // changes as an update of remember does.
@@ -61,17 +66,33 @@ type fakeCLI struct {
 	remember.CLI
 	path string
 
-	mu       sync.Mutex
-	missing  bool
-	status   remember.Status
-	statusFn func(ctx context.Context) error
-	plug     remember.Plug
-	plugErr  error
-	giveErr  error
-	statuses int
-	plugs    int
+	mu      sync.Mutex
+	missing bool
+	// resolved is closed once the login shell resolved the environment of the agents, which Find
+	// waits for, within shellTimeout, and FindNow does not.
+	resolved chan struct{}
+	finds    int
+	// status is what remember tells of the home, from the home alone or asking the server.
+	status remember.Status
+	// localFn runs as remember reads the home, before its local status answers.
+	localFn func(ctx context.Context) error
+	// noLocal plays a remember older than its local status.
+	noLocal bool
+	// serverWait is how long the full status waits for the server, which then does not answer:
+	// none, the server answers.
+	serverWait time.Duration
+	plug       remember.Plug
+	plugErr    error
+	// giveFn runs as remember gives the server the credentials, before it is done.
+	giveFn  func(ctx context.Context)
+	giveErr error
+	locals  int
+	fulls   int
+	plugs   int
 	// claudeConfigs are the folders of the settings of Claude Code each plug was asked with.
 	claudeConfigs []string
+	// ran are the executables each status and plug ran.
+	ran []string
 	gifts         []gift
 	// gave receives each gift, failed or not.
 	gave chan gift
@@ -81,9 +102,14 @@ func newFakeCLI(t *testing.T) *fakeCLI {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "remember")
 	require.NoError(t, os.WriteFile(path, []byte("v1"), 0o700)) //nolint:gosec // an executable of the test
+	resolved := make(chan struct{})
+	close(resolved)
 	return &fakeCLI{
-		path:   path,
-		status: remember.Status{Paired: true, Server: "https://memory.example.com:7444", Person: "ada"},
+		path:     path,
+		resolved: resolved,
+		status:   remember.Status{Paired: true, Server: "https://memory.example.com:7444", Person: "ada"},
+		// The server of the user is far, and does not answer: remember status gives it 3 seconds.
+		serverWait: 3 * time.Second,
 		plug: remember.Plug{
 			Hooks:      []byte(`{"SessionStart":[{"hooks":[{"type":"command","command":"/go/bin/remember hook session-start"}]}]}`),
 			MCPServers: []byte(`{"remember":{"type":"stdio","command":"/go/bin/remember","args":["mcp"]}}`),
@@ -93,7 +119,20 @@ func newFakeCLI(t *testing.T) *fakeCLI {
 	}
 }
 
-func (f *fakeCLI) Find(context.Context) (string, bool) {
+func (f *fakeCLI) Find(ctx context.Context) (string, bool) {
+	f.mu.Lock()
+	f.finds++
+	resolved := f.resolved
+	f.mu.Unlock()
+	select {
+	case <-resolved:
+	case <-ctx.Done():
+	case <-time.After(shellTimeout):
+	}
+	return f.FindNow(ctx)
+}
+
+func (f *fakeCLI) FindNow(context.Context) (string, bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.path, !f.missing
@@ -109,25 +148,59 @@ func (f *fakeCLI) Home(_ context.Context, userID string) (remember.Home, error) 
 	return remember.Home{Dir: "/data/remember/" + userID}, nil
 }
 
-func (f *fakeCLI) StatusOf(ctx context.Context, _ string) (remember.Status, error) {
+func (f *fakeCLI) LocalStatusOf(ctx context.Context, path, _ string) (remember.Status, error) {
 	f.mu.Lock()
-	f.statuses++
-	status, statusFn := f.status, f.statusFn
+	f.locals++
+	f.ran = append(f.ran, path)
+	status, localFn, noLocal := f.status, f.localFn, f.noLocal
 	f.mu.Unlock()
-	if statusFn != nil {
-		if err := statusFn(ctx); err != nil {
+	if noLocal {
+		return remember.Status{}, fmt.Errorf("%w: %w", remember.ErrNoLocalStatus,
+			&remember.RunError{ExitCode: 1, Outdated: true, UnknownFlags: []string{"--local"}})
+	}
+	if localFn != nil {
+		if err := localFn(ctx); err != nil {
 			return remember.Status{}, err
 		}
 	}
 	return status, nil
 }
 
-func (f *fakeCLI) Plug(_ context.Context, _, claudeConfigDir string) (remember.Plug, error) {
+func (f *fakeCLI) StatusOf(ctx context.Context, path, _ string) (remember.Status, error) {
+	f.mu.Lock()
+	f.fulls++
+	f.ran = append(f.ran, path)
+	status, wait := f.status, f.serverWait
+	f.mu.Unlock()
+	if wait == 0 {
+		status.Answers = true
+		return status, nil
+	}
+	select {
+	case <-time.After(wait):
+	case <-ctx.Done():
+		return remember.Status{}, ctx.Err()
+	}
+	if status.Paired {
+		status.Problem = remember.ProblemUnreachable
+	}
+	return status, nil
+}
+
+func (f *fakeCLI) Plug(_ context.Context, path, _, claudeConfigDir string) (remember.Plug, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.plugs++
+	f.ran = append(f.ran, path)
 	f.claudeConfigs = append(f.claudeConfigs, claudeConfigDir)
 	return f.plug, f.plugErr
+}
+
+// programs are the executables each status and plug ran.
+func (f *fakeCLI) programs() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.ran...)
 }
 
 func (f *fakeCLI) configs() []string {
@@ -136,15 +209,21 @@ func (f *fakeCLI) configs() []string {
 	return append([]string(nil), f.claudeConfigs...)
 }
 
-func (f *fakeCLI) SetCredentials(_ context.Context, userID string, creds remember.Credentials) (bool, error) {
-	return true, f.record(gift{userID: userID, creds: creds})
+func (f *fakeCLI) SetCredentials(ctx context.Context, userID string, creds remember.Credentials) (bool, error) {
+	return true, f.record(ctx, gift{userID: userID, creds: creds})
 }
 
-func (f *fakeCLI) RemoveCredentials(_ context.Context, userID string) error {
-	return f.record(gift{userID: userID, remove: true})
+func (f *fakeCLI) RemoveCredentials(ctx context.Context, userID string) error {
+	return f.record(ctx, gift{userID: userID, remove: true})
 }
 
-func (f *fakeCLI) record(g gift) error {
+func (f *fakeCLI) record(ctx context.Context, g gift) error {
+	f.mu.Lock()
+	giveFn := f.giveFn
+	f.mu.Unlock()
+	if giveFn != nil {
+		giveFn(ctx)
+	}
 	f.mu.Lock()
 	f.gifts = append(f.gifts, g)
 	err := f.giveErr
@@ -159,10 +238,25 @@ func (f *fakeCLI) set(change func(f *fakeCLI)) {
 	change(f)
 }
 
-func (f *fakeCLI) counts() (statuses, plugs int) {
+// counts are the looks at the home, from the home alone, and the plugs remember was asked.
+func (f *fakeCLI) counts() (looks, plugs int) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.statuses, f.plugs
+	return f.locals, f.plugs
+}
+
+// asked counts the full statuses remember was asked, which wait for the server.
+func (f *fakeCLI) asked() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.fulls
+}
+
+// found counts the looks for remember that waited for the environment of the agents.
+func (f *fakeCLI) found() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.finds
 }
 
 func (f *fakeCLI) given() []gift {
@@ -171,10 +265,13 @@ func (f *fakeCLI) given() []gift {
 	return append([]gift(nil), f.gifts...)
 }
 
-// update changes the executable of remember, as an update does.
+// update puts a new executable of remember in the place of the old one at once, as an installer
+// that renames a new copy over it does.
 func (f *fakeCLI) update(t *testing.T) {
 	t.Helper()
-	require.NoError(t, os.WriteFile(f.path, []byte("v2, longer"), 0o700)) //nolint:gosec // an executable of the test
+	next := f.path + ".next"
+	require.NoError(t, os.WriteFile(next, []byte("v2, longer"), 0o700)) //nolint:gosec // an executable of the test
+	require.NoError(t, os.Rename(next, f.path))
 }
 
 // next waits for the next gift.
@@ -251,6 +348,123 @@ func TestThePluggerPlugsRememberIntoTheSessionsOfAUserWhoJoinedIt(t *testing.T) 
 	assert.Equal(t, gift{userID: defaultUser, remove: true}, cli.next(t), "a session without a key takes the credentials back")
 }
 
+func TestThePluggerPlugsAUserWhoseServerDoesNotAnswerWithinTheWait(t *testing.T) {
+	cli := newFakeCLI(t)
+	p := newPlugger(t, cli, remember.PluggerOptions{}, nil)
+
+	began := time.Now()
+	plugged := start(t.Context(), p, "usr_ada", session)
+
+	assert.Less(t, time.Since(began), remember.DefaultWait)
+	assert.NotNil(t, plugged.Hooks, "whether the user joined needs nothing of their server, which the hooks bear without")
+	assert.Equal(t, "/data/remember/usr_ada", plugged.Env[remember.HomeVariable])
+	looks, plugs := cli.counts()
+	assert.Equal(t, 1, looks)
+	assert.Equal(t, 1, plugs)
+	assert.Zero(t, cli.asked(), "the server is never asked")
+}
+
+func TestThePluggerNeverWaitsForTheLoginShell(t *testing.T) {
+	cli := newFakeCLI(t)
+	cli.resolved = make(chan struct{})
+	p := newPlugger(t, cli, remember.PluggerOptions{}, nil)
+
+	began := time.Now()
+	plugged := start(t.Context(), p, "usr_ada", session)
+
+	assert.Less(t, time.Since(began), remember.DefaultWait, "remember is found in the environment known now")
+	assert.NotNil(t, plugged.Hooks)
+	assert.Zero(t, cli.found())
+}
+
+// plugOut is what remember plug claude-code --json prints.
+const plugOut = `{"present":false,"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"remember hook session-start"}]}]},` +
+	`"mcp_servers":{"remember":{"type":"stdio","command":"remember","args":["mcp"]}},"env":{"CLAUDE_CODE_DISABLE_AUTO_MEMORY":"1"}}`
+
+func TestThePluggerOfRememberReadsTheHomeAloneAndNeverWaitsForTheLoginShell(t *testing.T) {
+	r := newRig(t, withSlowShell(), withOptions(remember.Options{LocalStatusTimeout: patience, PlugTimeout: patience}))
+	r.fake.answer(t, "plug", plugOut, "", 0)
+	// The server of the user does not answer: remember status waits for it past its time.
+	r.fake.sleep(t, "status", 60)
+	// The start waits as long as a busy machine runs remember: a run that waits for the server or
+	// the login shell fails all the same.
+	p := newPlugger(t, r.cli, remember.PluggerOptions{Wait: 2 * patience}, nil)
+	ctx, cancel := context.WithTimeout(t.Context(), patience)
+	defer cancel()
+
+	plugged := start(ctx, p, "usr_ada", nil)
+
+	require.NotNil(t, plugged.Hooks)
+	assert.NotNil(t, plugged.MCPServers)
+	calls := r.fake.lines(t, "calls")
+	require.GreaterOrEqual(t, len(calls), 2)
+	assert.Equal(t, []string{"status --json --local", "plug claude-code --json"}, calls[:2])
+	assert.NotContains(t, calls, "status --json", "the server is never asked")
+}
+
+func TestThePluggerOfAnOlderRememberAsksItsFullStatus(t *testing.T) {
+	r := newRig(t, withOptions(remember.Options{LocalStatusTimeout: patience, StatusTimeout: patience, PlugTimeout: patience}))
+	r.fake.answer(t, "plug", plugOut, "", 0)
+	r.fake.answer(t, "status.local", "", "Error: unknown flag: --local\n", 1)
+	p := newPlugger(t, r.cli, remember.PluggerOptions{Wait: 2 * patience}, nil)
+
+	plugged := start(t.Context(), p, defaultUser, nil)
+
+	require.NotNil(t, plugged.Hooks)
+	calls := r.fake.lines(t, "calls")
+	require.GreaterOrEqual(t, len(calls), 3)
+	assert.Equal(t, []string{"status --json --local", "status --json", "plug claude-code --json"}, calls[:3])
+}
+
+func TestThePluggerAsksTheFullStatusOfARememberOlderThanItsLocalStatus(t *testing.T) {
+	cli := newFakeCLI(t)
+	cli.noLocal, cli.serverWait = true, 0
+	now := &clock{now: time.Unix(1_800_000_000, 0)}
+	var log syncLog
+	p := newPlugger(t, cli, remember.PluggerOptions{Now: now.Now}, &log)
+
+	plugged := start(t.Context(), p, "usr_ada", session)
+
+	assert.NotNil(t, plugged.Hooks, "an older remember is plugged as it was")
+	assert.Equal(t, 1, cli.asked())
+	assert.Equal(t, []string{cli.path, cli.path, cli.path}, cli.programs(),
+		"the remember found runs, which what it tells is kept against")
+	now.add(time.Minute)
+	start(t.Context(), p, "usr_ada", session)
+	require.Eventually(t, func() bool { return cli.asked() == 2 }, 5*time.Second, time.Millisecond)
+	looks, _ := cli.counts()
+	assert.Equal(t, 1, looks, "a remember without its local status is not asked it again")
+
+	cli.update(t)
+	updated := start(t.Context(), p, "usr_ada", session)
+
+	assert.NotNil(t, updated.Hooks)
+	looks, _ = cli.counts()
+	assert.Equal(t, 2, looks, "a remember updated is asked its local status again")
+	assert.Equal(t, 3, cli.asked())
+	assert.Contains(t, log.String(), `"code":"REMEMBER_NO_LOCAL_STATUS"`)
+}
+
+func TestAStartNeverWaitsForTheCredentials(t *testing.T) {
+	cli := newFakeCLI(t)
+	release := make(chan struct{})
+	cli.giveFn = func(ctx context.Context) {
+		select {
+		case <-release:
+		case <-ctx.Done():
+		}
+	}
+	p := newPlugger(t, cli, remember.PluggerOptions{}, nil)
+
+	began := time.Now()
+	plugged := start(t.Context(), p, "usr_ada", session)
+
+	assert.Less(t, time.Since(began), remember.DefaultWait, "the credentials go to the server behind the start")
+	assert.NotNil(t, plugged.Hooks)
+	close(release)
+	assert.Equal(t, "usr_ada", cli.next(t).userID)
+}
+
 func TestThePluggerAddsNoHookNorServerWhenTheSettingsOfClaudeCodeHoldThem(t *testing.T) {
 	cli := newFakeCLI(t)
 	cli.plug.Present = true
@@ -284,8 +498,8 @@ func TestThePluggerKeepsAnotherUserToTheirHomeWhateverRememberTells(t *testing.T
 	assert.Equal(t, remember.Plugged{Env: adaHome}, start(t.Context(), p, "usr_ada", session),
 		"the hooks the settings of the account may hold write into the home of the user")
 	assert.Equal(t, remember.Plugged{}, start(t.Context(), p, defaultUser, session))
-	statuses, _ := cli.counts()
-	assert.Zero(t, statuses, "remember is not run when it is not there")
+	looks, _ := cli.counts()
+	assert.Zero(t, looks, "remember is not run when it is not there")
 
 	cli.set(func(f *fakeCLI) { f.missing, f.status = false, remember.Status{Problem: remember.ProblemNotPaired} })
 	assert.Equal(t, remember.Plugged{Env: adaHome}, start(t.Context(), p, "usr_ada", session))
@@ -295,8 +509,8 @@ func TestThePluggerKeepsAnotherUserToTheirHomeWhateverRememberTells(t *testing.T
 	plugged := start(t.Context(), p, "usr_ada", session)
 
 	assert.NotNil(t, plugged.Hooks, "a user who just joined is plugged at the next start")
-	statuses, plugs := cli.counts()
-	assert.Equal(t, 2, statuses, "what a user who did not join tells is asked again at each start")
+	looks, plugs := cli.counts()
+	assert.Equal(t, 2, looks, "what a user who did not join tells is asked again at each start")
 	assert.Equal(t, 1, plugs)
 	assert.Equal(t, "usr_ada", cli.next(t).userID)
 	assert.Len(t, cli.given(), 1, "only the user who joined gives credentials")
@@ -311,8 +525,8 @@ func TestThePluggerTurnsRememberOffForAUserWithoutAHome(t *testing.T) {
 		"the hooks the settings of the account may hold write into no home")
 	assert.Equal(t, turnedOff, p.ClaudeCode(t.Context(), remember.Session{Env: session, Aside: true}))
 	p.Close()
-	statuses, _ := cli.counts()
-	assert.Zero(t, statuses)
+	looks, _ := cli.counts()
+	assert.Zero(t, looks)
 	assert.Empty(t, cli.given())
 	assert.Contains(t, log.String(), `"code":"REMEMBER_NO_HOME"`)
 }
@@ -324,8 +538,8 @@ func TestThePluggerKeepsAnAgentAsideToTheHomeOfItsUser(t *testing.T) {
 	aside := p.ClaudeCode(t.Context(), remember.Session{UserID: "usr_ada", Env: session, Aside: true})
 
 	assert.Equal(t, remember.Plugged{Env: adaHome}, aside)
-	statuses, _ := cli.counts()
-	assert.Zero(t, statuses)
+	looks, _ := cli.counts()
+	assert.Zero(t, looks)
 	p.Close()
 	assert.Empty(t, cli.given())
 }
@@ -356,8 +570,8 @@ func TestThePluggerKeepsWhatRememberToldUntilItsExecutableChanges(t *testing.T) 
 	first := start(t.Context(), p, "usr_ada", nil)
 	now.add(time.Second)
 	start(t.Context(), p, "usr_ada", nil)
-	statuses, plugs := cli.counts()
-	assert.Equal(t, 1, statuses)
+	looks, plugs := cli.counts()
+	assert.Equal(t, 1, looks)
 	assert.Equal(t, 1, plugs)
 
 	cli.set(func(f *fakeCLI) { f.plug.Present = true })
@@ -366,8 +580,8 @@ func TestThePluggerKeepsWhatRememberToldUntilItsExecutableChanges(t *testing.T) 
 
 	assert.NotNil(t, first.Hooks)
 	assert.Nil(t, updated.Hooks, "the remember updated is asked again")
-	statuses, plugs = cli.counts()
-	assert.Equal(t, 2, statuses)
+	looks, plugs = cli.counts()
+	assert.Equal(t, 2, looks)
 	assert.Equal(t, 2, plugs)
 }
 
@@ -379,7 +593,7 @@ func TestThePluggerAsksAgainBehindAStartOnceWhatItKnowsIsOld(t *testing.T) {
 	release := make(chan struct{})
 	cli.set(func(f *fakeCLI) {
 		f.plug.Present = true
-		f.statusFn = func(context.Context) error { <-release; return nil }
+		f.localFn = func(context.Context) error { <-release; return nil }
 	})
 	now.add(time.Minute)
 
@@ -391,7 +605,7 @@ func TestThePluggerAsksAgainBehindAStartOnceWhatItKnowsIsOld(t *testing.T) {
 		return start(t.Context(), p, "usr_ada", nil).Hooks == nil
 	}, 5*time.Second, time.Millisecond)
 
-	cli.set(func(f *fakeCLI) { f.status = remember.Status{Problem: remember.ProblemNotPaired}; f.statusFn = nil })
+	cli.set(func(f *fakeCLI) { f.status = remember.Status{Problem: remember.ProblemNotPaired}; f.localFn = nil })
 	now.add(time.Minute)
 	start(t.Context(), p, "usr_ada", nil)
 	require.Eventually(t, func() bool {
@@ -406,7 +620,7 @@ func TestThePluggerKeepsWhatRememberToldWhenItFailsToTellAgain(t *testing.T) {
 	p := newPlugger(t, cli, remember.PluggerOptions{Now: now.Now}, &log)
 	start(t.Context(), p, "usr_ada", nil)
 	cli.set(func(f *fakeCLI) {
-		f.statusFn = func(context.Context) error { return &remember.RunError{ExitCode: 1, Codes: []string{"UNAVAILABLE"}} }
+		f.localFn = func(context.Context) error { return &remember.RunError{ExitCode: 1, Codes: []string{"UNAVAILABLE"}} }
 	})
 	now.add(time.Hour)
 
@@ -416,8 +630,8 @@ func TestThePluggerKeepsWhatRememberToldWhenItFailsToTellAgain(t *testing.T) {
 	p.Close()
 
 	assert.NotNil(t, kept.Hooks)
-	statuses, _ := cli.counts()
-	assert.Equal(t, 2, statuses, "remember is asked again a while later, not at each start")
+	looks, _ := cli.counts()
+	assert.Equal(t, 2, looks, "remember is asked again a while later, not at each start")
 	assert.Contains(t, log.String(), `"code":"UNAVAILABLE"`)
 	assert.Equal(t, remember.Plugged{Env: adaHome}, start(t.Context(), p, "usr_ada", nil),
 		"a closed plugger keeps another user to their home alone")
@@ -435,8 +649,8 @@ func TestThePluggerKeepsWhatRememberPluggedWhenItFailsToPlugAgain(t *testing.T) 
 	require.Eventually(t, func() bool {
 		now.add(time.Minute)
 		start(t.Context(), p, "usr_ada", nil)
-		statuses, _ := cli.counts()
-		return statuses >= 3
+		looks, _ := cli.counts()
+		return looks >= 3
 	}, 5*time.Second, time.Millisecond)
 	kept := start(t.Context(), p, "usr_ada", nil)
 
@@ -446,7 +660,7 @@ func TestThePluggerKeepsWhatRememberPluggedWhenItFailsToPlugAgain(t *testing.T) 
 func TestThePluggerStartsASessionWithoutRememberWhenItDoesNotTellInTime(t *testing.T) {
 	cli := newFakeCLI(t)
 	release := make(chan struct{})
-	cli.statusFn = func(context.Context) error { <-release; return nil }
+	cli.localFn = func(context.Context) error { <-release; return nil }
 	var log syncLog
 	p := newPlugger(t, cli, remember.PluggerOptions{Wait: 10 * time.Millisecond}, &log)
 
@@ -458,13 +672,13 @@ func TestThePluggerStartsASessionWithoutRememberWhenItDoesNotTellInTime(t *testi
 	require.Eventually(t, func() bool {
 		return start(t.Context(), p, defaultUser, session).Hooks != nil
 	}, 5*time.Second, time.Millisecond, "the next start takes what remember told meanwhile")
-	statuses, _ := cli.counts()
-	assert.Equal(t, 1, statuses, "the starts wait for the one look under way")
+	looks, _ := cli.counts()
+	assert.Equal(t, 1, looks, "the starts wait for the one look under way")
 }
 
 func TestThePluggerStopsWaitingAsTheStartIsCancelled(t *testing.T) {
 	cli := newFakeCLI(t)
-	cli.statusFn = func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() }
+	cli.localFn = func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() }
 	p := newPlugger(t, cli, remember.PluggerOptions{Wait: time.Hour}, nil)
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()

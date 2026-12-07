@@ -39,16 +39,16 @@ type Plug struct {
 // remember plug reads the settings of the user there to tell whether they hold Remember.
 const ClaudeConfigVariable = "CLAUDE_CONFIG_DIR"
 
-// Plug runs remember plug claude-code --json for userID, within the PlugTimeout of the options,
-// with the folder of the settings of Claude Code of the session when it has one of its own.
-func (c *cli) Plug(ctx context.Context, userID, claudeConfigDir string) (Plug, error) {
+// Plug runs remember plug claude-code --json for userID, within the PlugTimeout of the options, with
+// the folder of the settings of Claude Code of the session when it has one of its own.
+func (c *cli) Plug(ctx context.Context, path, userID, claudeConfigDir string) (Plug, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.options.PlugTimeout)
 	defer cancel()
 	cmd := Command{Args: []string{"plug", "claude-code", "--json"}}
 	if claudeConfigDir != "" {
 		cmd.Env = map[string]string{ClaudeConfigVariable: claudeConfigDir}
 	}
-	out, err := c.Run(ctx, userID, cmd)
+	out, err := c.runAt(ctx, path, userID, cmd)
 	if err != nil {
 		return Plug{}, err
 	}

@@ -3,6 +3,7 @@ package remember
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"maps"
 	"sync"
 	"time"
@@ -100,12 +101,14 @@ type plugger struct {
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
 
-	// mu guards looks and looking.
+	// mu guards looks, looking and withoutLocal.
 	mu sync.Mutex
 	// looks are what remember told of the homes of the users who joined it.
 	looks map[lookKey]*look
 	// looking holds the look under way at a home, closed once it ended.
 	looking map[lookKey]chan struct{}
+	// withoutLocal are the remembers that know no status --local: their full status tells instead.
+	withoutLocal map[program]bool
 
 	gifts gifts
 }
@@ -163,7 +166,8 @@ func NewPluggerWithOptions(cli CLI, sys system.System, keys keystore.KeyStore, l
 	return &plugger{
 		cli: cli, sys: sys, keys: keys, log: log.With().Str("component", "remember").Logger(), options: opts,
 		ctx: ctx, cancel: cancel, looks: map[lookKey]*look{}, looking: map[lookKey]chan struct{}{},
-		gifts: gifts{given: map[string]gift{}, users: map[string]*sync.Mutex{}},
+		withoutLocal: map[program]bool{},
+		gifts:        gifts{given: map[string]gift{}, users: map[string]*sync.Mutex{}},
 	}
 }
 
@@ -183,27 +187,12 @@ func (p *plugger) ClaudeCode(ctx context.Context, session Session) Plugged {
 	if session.Aside || p.ctx.Err() != nil {
 		return isolated
 	}
-	path, found := p.cli.Find(ctx)
+	exe, found := p.executable(ctx)
 	if !found {
 		return isolated
 	}
-	stamp, err := p.sys.Stat(path)
-	if err != nil {
-		return isolated
-	}
-	exe := program{path: path, stamp: stamp}
 	key := lookKey{home: home.Dir, claudeConfig: session.Env[ClaudeConfigVariable]}
-	p.mu.Lock()
-	last := p.looks[key]
-	if last != nil && last.exe != exe {
-		delete(p.looks, key)
-		last = nil
-	}
-	var looking chan struct{}
-	if last == nil || p.options.Now().Sub(last.at) >= p.options.RefreshAfter {
-		looking = p.lookLocked(session.UserID, key, exe)
-	}
-	p.mu.Unlock()
+	last, looking := p.known(session.UserID, key, exe)
 	if last == nil {
 		last = p.await(ctx, session.UserID, key, looking)
 	}
@@ -215,6 +204,37 @@ func (p *plugger) ClaudeCode(ctx context.Context, session Session) Plugged {
 		return isolated
 	}
 	return plugged(home, last.plug)
+}
+
+// executable returns the remember of the machine in the environment of the agents known now, which
+// the start of a session never waits for the login shell to resolve; false when there is none.
+func (p *plugger) executable(ctx context.Context) (program, bool) {
+	path, found := p.cli.FindNow(ctx)
+	if !found {
+		return program{}, false
+	}
+	stamp, err := p.sys.Stat(path)
+	if err != nil {
+		return program{}, false
+	}
+	return program{path: path, stamp: stamp}, true
+}
+
+// known returns what exe told of the home of key, and asks it again behind when it is old: nil, and
+// the look under way, when it told nothing yet.
+func (p *plugger) known(userID string, key lookKey, exe program) (*look, chan struct{}) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	last := p.looks[key]
+	if last != nil && last.exe != exe {
+		delete(p.looks, key)
+		last = nil
+	}
+	var looking chan struct{}
+	if last == nil || p.options.Now().Sub(last.at) >= p.options.RefreshAfter {
+		looking = p.lookLocked(userID, key, exe)
+	}
+	return last, looking
 }
 
 // runsIn tells whether the hooks of plug run in the claude of session, logging by its code why not:
@@ -312,7 +332,7 @@ func (p *plugger) lookLocked(userID string, key lookKey, exe program) chan struc
 func (p *plugger) look(ctx context.Context, userID string, key lookKey, exe program) (*look, bool) {
 	log := p.log.With().Str("user_id", userID).Logger()
 	at := p.options.Now()
-	status, err := p.cli.StatusOf(ctx, userID)
+	status, err := p.statusOf(ctx, userID, exe)
 	if err != nil {
 		log.Warn().Str("code", codeOf(err)).Msg("ask remember whether the user joined it")
 		return nil, true
@@ -321,7 +341,7 @@ func (p *plugger) look(ctx context.Context, userID string, key lookKey, exe prog
 		return nil, false
 	}
 	looked := &look{exe: exe, at: at, account: account{server: status.Server, person: status.Person}}
-	plug, err := p.cli.Plug(ctx, userID, key.claudeConfig)
+	plug, err := p.cli.Plug(ctx, exe.path, userID, key.claudeConfig)
 	if err != nil {
 		// The user joined: their sessions run with what remember plugged before, or without
 		// Remember until it plugs, and their credentials still go to their server.
@@ -330,6 +350,28 @@ func (p *plugger) look(ctx context.Context, userID string, key lookKey, exe prog
 	}
 	looked.plug = &plug
 	return looked, false
+}
+
+// statusOf tells whether userID joined remember from their home alone: that needs nothing of their
+// server, which a start does not wait for, and the hooks of Remember bear with a server that does
+// not answer. A remember older than its local status tells with its full status, which waits for
+// the server: exe is kept as such until another remember takes its place.
+func (p *plugger) statusOf(ctx context.Context, userID string, exe program) (Status, error) {
+	p.mu.Lock()
+	withoutLocal := p.withoutLocal[exe]
+	p.mu.Unlock()
+	if !withoutLocal {
+		status, err := p.cli.LocalStatusOf(ctx, exe.path, userID)
+		if !errors.Is(err, ErrNoLocalStatus) {
+			return status, err
+		}
+		p.mu.Lock()
+		p.withoutLocal[exe] = true
+		p.mu.Unlock()
+		p.log.Info().Str("code", ErrNoLocalStatus.Error()).
+			Msg("remember is older than its local status: a start waits for its server until it is updated")
+	}
+	return p.cli.StatusOf(ctx, exe.path, userID)
 }
 
 // background runs f behind the start of a session, with the lifetime of the Plugger; false once it
