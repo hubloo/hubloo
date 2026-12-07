@@ -57,6 +57,8 @@ public struct ComposerView: View {
     private let regainsFocus: Bool
     @State private var isImporting = false
     @State private var textFocus = TextFocus()
+    /// The ids of the glass of the pills and the bubble, which their morphs follow.
+    @Namespace private var glass
     @Environment(\.undoManager) private var undoManager
     @Environment(\.isActiveChat) private var isActiveChat
     /// The navigation of the window, absent from a preview.
@@ -73,54 +75,72 @@ public struct ComposerView: View {
     public var body: some View {
         // swiftlint:disable:next redundant_discardable_let
         let _ = BodyCount.record(.composer)
-        VStack(alignment: .leading, spacing: Spacing.s) {
-            let connection = model.connection
-            let activity = model.activity
-            let failure = shownFailure
-            if connection != nil || activity != nil || failure != nil {
-                VStack(alignment: .leading, spacing: Spacing.s) {
-                    // A lost connection takes the place of the activity line, which the model then
-                    // leaves out.
-                    if let connection {
-                        ConnectionLine(reading: connection) { Task { await model.retryConnection() } }
-                    }
-                    if let activity {
-                        // The line counts the seconds from the start of the turn, and those left
-                        // before a retry of the API: it redraws as each one ends.
-                        TimelineView(.periodic(from: activity.tick, by: 1)) { context in
-                            ActivityLine(
-                                phase: activity.phase, elapsed: max(context.date.timeIntervalSince(activity.since), 0),
-                                detail: activity.detail(at: context.date), isStalled: activity.isStalled)
+        let connection = model.connection
+        let activity = model.activity
+        let failure = shownFailure
+        // The pills and the bubble are one group of glass: their spacing is the gap between them,
+        // so they stand apart, and a pill that comes grows out of the bubble, then melts back in.
+        GlassEffectContainer(spacing: Spacing.s) {
+            VStack(alignment: .leading, spacing: Spacing.s) {
+                if connection != nil || activity != nil || failure != nil {
+                    VStack(alignment: .leading, spacing: Spacing.s) {
+                        // A lost connection takes the place of the activity line, which the model
+                        // then leaves out.
+                        if let connection {
+                            GlassPill {
+                                ConnectionLine(reading: connection) { Task { await model.retryConnection() } }
+                            }
+                            .glassEffectID(ComposerGlass.connection, in: glass)
+                        }
+                        if let activity {
+                            GlassPill {
+                                // The line counts the seconds from the start of the turn, and those
+                                // left before a retry of the API: it redraws as each one ends.
+                                TimelineView(.periodic(from: activity.tick, by: 1)) { context in
+                                    ActivityLine(
+                                        phase: activity.phase,
+                                        elapsed: max(context.date.timeIntervalSince(activity.since), 0),
+                                        detail: activity.detail(at: context.date), isStalled: activity.isStalled)
+                                }
+                            }
+                            .glassEffectID(ComposerGlass.activity, in: glass)
+                        }
+                        if let failure {
+                            GlassPill {
+                                // A refused image stays refused: the user takes it out, then sends.
+                                FailureLine(
+                                    failure.text,
+                                    retry: failure == .imageRefused ? nil : { Task { await model.retrySend() } })
+                            }
+                            .glassEffectID(ComposerGlass.failure, in: glass)
                         }
                     }
-                    if let failure {
-                        // A refused image stays refused: the user takes it out, then sends.
-                        FailureLine(
-                            failure.text, retry: failure == .imageRefused ? nil : { Task { await model.retrySend() } }
-                        )
+                    .layoutMark(.composerLines)
+                }
+                Group {
+                    if let dock {
+                        PermissionDock(dock.question, subject: dock.subject, isCode: false, actions: dock.actions)
+                    } else if let prompt = model.prompt, case .questions(let questions) = prompt.kind {
+                        QuestionDock(
+                            questions,
+                            choices: Binding(
+                                get: { model.choices(for: prompt) }, set: { model.setChoices($0, for: prompt) }),
+                            texts: Binding(get: { model.texts(for: prompt) }, set: { model.setTexts($0, for: prompt) }),
+                            isFailed: model.isFailed(prompt), actions: actions(for: prompt))
+                    } else if let prompt = model.prompt {
+                        PermissionDock(
+                            prompt.question, subject: prompt.subject, isCode: prompt.isCode,
+                            actions: actions(for: prompt))
+                    } else {
+                        bubble
                     }
                 }
-                .padding(.leading, Spacing.l)
-                // The room the text of the conversation, cut where the surface of the lines starts,
-                // keeps from theirs.
-                .padding(.top, Spacing.xs)
-                .anchorPreference(key: ComposerLines.self, value: .bounds) { $0 }
-            }
-            if let dock {
-                PermissionDock(dock.question, subject: dock.subject, isCode: false, actions: dock.actions)
-            } else if let prompt = model.prompt, case .questions(let questions) = prompt.kind {
-                QuestionDock(
-                    questions,
-                    choices: Binding(get: { model.choices(for: prompt) }, set: { model.setChoices($0, for: prompt) }),
-                    texts: Binding(get: { model.texts(for: prompt) }, set: { model.setTexts($0, for: prompt) }),
-                    isFailed: model.isFailed(prompt), actions: actions(for: prompt))
-            } else if let prompt = model.prompt {
-                PermissionDock(
-                    prompt.question, subject: prompt.subject, isCode: prompt.isCode, actions: actions(for: prompt))
-            } else {
-                bubble
+                .glassEffectID(ComposerGlass.bubble, in: glass)
             }
         }
+        .animation(
+            Motion.standard, value: ComposerGlass.shown(connection: connection, activity: activity, failure: failure)
+        )
         // The list stands above the composer, over the conversation, and takes none of its room:
         // the conversation, whose bottom inset is that room, stays where it is as the list opens.
         .overlay(alignment: .topLeading) {
@@ -311,17 +331,18 @@ public struct ComposerView: View {
     }
 }
 
-/// ComposerLines carries the bounds of the lines the composer pins above its bubble, the lost
-/// connection of its machine, the activity of the agent and the failure of a send. The conversation
-/// runs under the composer: the chat lays the surface of its card under those lines, which its text
-/// would show through.
-public struct ComposerLines: PreferenceKey {
-    /// defaultValue is no line shown.
-    public static let defaultValue: Anchor<CGRect>? = nil
+/// ComposerGlass names the shapes of glass of the composer: the pill of each line it pins above its
+/// bubble, and the bubble, or the dock that takes its place.
+enum ComposerGlass: Hashable {
+    case connection
+    case activity
+    case failure
+    case bubble
 
-    /// reduce keeps the first lines given: each chat reads those of its own composer.
-    public static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
-        value = value ?? nextValue()
+    /// shown tells which pills show, the value their coming and going animates on: the activity
+    /// changing its phase or its tool moves no glass.
+    static func shown(connection: ConnectionReading?, activity: ActivityReading?, failure: SendFailure?) -> [Bool] {
+        [connection != nil, activity != nil, failure != nil]
     }
 }
 
