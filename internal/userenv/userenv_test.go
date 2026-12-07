@@ -397,6 +397,32 @@ func TestAnAgentWaitsBrieflyForASlowShellThenTakesTheLastEnvironment(t *testing.
 	}, 10*time.Second, 20*time.Millisecond, "the slow resolution lands for the agents after")
 }
 
+func TestTheEnvironmentKnownNowNeverWaitsForTheShell(t *testing.T) {
+	release := filepath.Join(t.TempDir(), "release")
+	shell := countingShell(t, "ok", "slow")
+	// Every run waits until the test releases it, as a slow startup file does.
+	shell.rc = `while [ ! -f ` + release + ` ]; do sleep 0.05; done; ` + shell.rc
+	tools := t.TempDir()
+	f := start(t, shell, userenv.Options{
+		Timeout: time.Minute, MaxAge: time.Nanosecond, StaleWait: time.Millisecond, ToolDirs: []string{tools},
+	})
+
+	began := time.Now()
+	resolving := f.env.EnvironNow()
+
+	assert.Less(t, time.Since(began), time.Second)
+	assert.Equal(t, tools+":/usr/bin:/bin:/usr/sbin:/sbin", value(t, resolving, "PATH"), "the fallback, while the shell resolves")
+	require.NoError(t, os.WriteFile(release, nil, 0o600))
+	assert.Equal(t, "1", value(t, f.env.Environ(t.Context()), "RUN"))
+	assert.Equal(t, "1", value(t, f.env.EnvironNow(), "RUN"), "the last one, whatever its age")
+
+	assert.Equal(t, "1", value(t, f.env.Environ(t.Context()), "RUN"), "an agent past its age starts the slow shell")
+	began = time.Now()
+	assert.Equal(t, "1", value(t, f.env.EnvironNow(), "RUN"))
+	assert.Less(t, time.Since(began), time.Second, "the shell resolving again is not waited for")
+	assert.Eventually(t, func() bool { return value(t, f.env.EnvironNow(), "RUN") == "2" }, 10*time.Second, 20*time.Millisecond)
+}
+
 func TestTheLogsHoldNoValue(t *testing.T) {
 	shell := login{rc: `export GITHUB_TOKEN=ghp_secretvalue PATH="/secret/path:$PATH"`}
 

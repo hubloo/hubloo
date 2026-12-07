@@ -314,6 +314,8 @@ type environ []string
 
 func (e environ) Environ(context.Context) []string { return e }
 
+func (e environ) EnvironNow() []string { return e }
+
 // fakeBin writes a colony executable into a new folder and returns the folder.
 func fakeBin(t *testing.T) string {
 	t.Helper()
