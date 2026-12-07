@@ -53,6 +53,22 @@ message Start {
   // The identifier a new session of the agent takes, a UUID the service gave it before the agent
   // starts; empty lets the agent choose one. Ignored when resume is set.
   string session_id = 11;
+  // What a program of the machine plugs into the agent beside the settings of the user, such as
+  // Remember (docs/remember.md); unset for none. The variables it asks for come in env.
+  Plug plug = 12;
+}
+
+// Plug is what a program of the machine plugs into an agent of Claude Code, in the forms of the
+// settings of Claude Code, so that the program runs in the session without a file of its own.
+message Plug {
+  // The hooks object of a settings.json of Claude Code, a JSON object of the matchers of each
+  // event: laid into the settings of the agent after the hooks of claude_settings_json, which
+  // stay. Empty for none; the runner refuses to start when it is not an object.
+  string hooks_json = 1;
+  // An mcpServers map of Claude Code, a JSON object of the servers by name, given to the agent
+  // beside the server of the tools of the service, which keeps its name. Empty for none; the
+  // runner refuses to start when it is not an object.
+  string mcp_servers_json = 2;
 }
 
 // ToolDefinition describes a tool of the service the agent may call.
