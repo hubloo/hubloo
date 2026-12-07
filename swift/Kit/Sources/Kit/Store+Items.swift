@@ -122,7 +122,7 @@ extension Store {
         }
         for item in fetched where !touched.contains(item.id) {
             items.upsert(item)
-            dropLiveText(of: item)
+            settleLiveText(of: item)
             reconcile(item)
             keepContextWindow(of: item)
         }

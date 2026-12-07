@@ -63,6 +63,12 @@ final class ItemLists {
         }
     }
 
+    /// The item of a list with id, looked for from the newest: the items being written are the last.
+    func item(_ id: String, in list: ItemList) -> Hubloo_V1_Item? {
+        if let held = heldIDs[list], !held.contains(id) { return nil }
+        return lists[list]?.last { $0.id == id }
+    }
+
     /// Inserts an item at its position in a list, or replaces the item of the same id.
     func upsert(_ item: Hubloo_V1_Item, in list: ItemList) {
         let isNew = heldIDs[list, default: Set((lists[list] ?? []).lazy.map(\.id))].insert(item.id).inserted

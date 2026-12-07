@@ -45,13 +45,15 @@ func page(_ items: [Hubloo_V1_Item], hasMore: Bool = false) -> Hubloo_V1_ListIte
     }
 }
 
-func delta(_ text: String, item itemID: String = "itm_1") -> SyncUpdate {
+/// A delta of text the agent wrote into itemID, offset bytes of UTF-8 into the text of the item.
+func delta(_ text: String, at offset: Int, item itemID: String = "itm_1") -> SyncUpdate {
     .live(
         .with {
             $0.sessionID = "ses_1"
             $0.textDelta = .with {
                 $0.itemID = itemID
                 $0.text = text
+                $0.offset = Int64(offset)
             }
         })
 }
@@ -180,16 +182,16 @@ func itemEvent(_ seq: Int64, _ item: Hubloo_V1_Item) -> SyncUpdate {
     @Test func coalescesTheTextDeltasUntilTheNextFrame() async {
         let store = await storeWithSession()
 
-        store.apply(delta("Hel"), from: "m1")
-        store.apply(delta("lo"), from: "m1")
-        store.apply(delta(" world"), from: "m1")
+        store.apply(delta("Hel", at: 0), from: "m1")
+        store.apply(delta("lo", at: 3), from: "m1")
+        store.apply(delta(" world", at: 5), from: "m1")
 
         #expect(store.liveState(for: "ses_1").text.isEmpty)
         await sleeper.fire(.milliseconds(16))
         #expect(sleeper.requested.filter { $0 == .milliseconds(16) }.count == 1)
         await eventually("the flush") { store.liveState(for: "ses_1").text["itm_1"] == "Hello world" }
 
-        store.apply(delta("!"), from: "m1")
+        store.apply(delta("!", at: 11), from: "m1")
         await sleeper.fire(.milliseconds(16))
         await eventually("the second flush") { store.liveState(for: "ses_1").text["itm_1"] == "Hello world!" }
         await store.disconnect(machine: "m1")
@@ -202,7 +204,7 @@ func itemEvent(_ seq: Int64, _ item: Hubloo_V1_Item) -> SyncUpdate {
 
         var shown = ""
         for word in words {
-            store.apply(delta(word), from: "m1")
+            store.apply(delta(word, at: shown.utf8.count), from: "m1")
             shown += word
             await sleeper.fire(.milliseconds(16))
             let expected = shown
@@ -218,9 +220,9 @@ func itemEvent(_ seq: Int64, _ item: Hubloo_V1_Item) -> SyncUpdate {
 
     @Test func dropsTheLiveTextOnceTheItemArrives() async {
         let store = await storeWithSession()
-        store.apply(delta("Hel"), from: "m1")
+        store.apply(delta("Hel", at: 0), from: "m1")
         store.flushLive()
-        store.apply(delta("lo"), from: "m1")
+        store.apply(delta("lo", at: 3), from: "m1")
 
         store.apply(itemEvent(2, item("itm_1", at: 1, text: "Hello")), from: "m1")
         store.flushLive()
@@ -244,7 +246,7 @@ func itemEvent(_ seq: Int64, _ item: Hubloo_V1_Item) -> SyncUpdate {
         } onChange: {
             ownChanged.withLock { $0 = true }
         }
-        store.apply(delta("Hel"), from: "m1")
+        store.apply(delta("Hel", at: 0), from: "m1")
         store.flushLive()
         #expect(ownChanged.withLock { $0 })
         #expect(!otherChanged.withLock { $0 })
@@ -253,7 +255,7 @@ func itemEvent(_ seq: Int64, _ item: Hubloo_V1_Item) -> SyncUpdate {
 
     @Test func aForgottenSessionLeavesNoLiveState() async {
         let store = await storeWithSession()
-        store.apply(delta("Hel"), from: "m1")
+        store.apply(delta("Hel", at: 0), from: "m1")
         store.flushLive()
         #expect(store.liveSessionCount == 1)
         await store.disconnect(machine: "m1")
