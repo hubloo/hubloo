@@ -1181,16 +1181,16 @@ func (_c *Repository_ByKey_Call) RunAndReturn(run func(ctx context.Context, user
 }
 
 // Copy provides a mock function for the type Repository
-func (_mock *Repository) Copy(ctx context.Context, userID string, fromSessionID string, intoSessionID string, cardIDs []string) error {
-	ret := _mock.Called(ctx, userID, fromSessionID, intoSessionID, cardIDs)
+func (_mock *Repository) Copy(ctx context.Context, userID string, fromSessionID string, intoSessionID string, items map[string]string) error {
+	ret := _mock.Called(ctx, userID, fromSessionID, intoSessionID, items)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Copy")
 	}
 
 	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string, []string) error); ok {
-		r0 = returnFunc(ctx, userID, fromSessionID, intoSessionID, cardIDs)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string, map[string]string) error); ok {
+		r0 = returnFunc(ctx, userID, fromSessionID, intoSessionID, items)
 	} else {
 		r0 = ret.Error(0)
 	}
@@ -1207,12 +1207,12 @@ type Repository_Copy_Call struct {
 //   - userID string
 //   - fromSessionID string
 //   - intoSessionID string
-//   - cardIDs []string
-func (_e *Repository_Expecter) Copy(ctx any, userID any, fromSessionID any, intoSessionID any, cardIDs any) *Repository_Copy_Call {
-	return &Repository_Copy_Call{Call: _e.mock.On("Copy", ctx, userID, fromSessionID, intoSessionID, cardIDs)}
+//   - items map[string]string
+func (_e *Repository_Expecter) Copy(ctx any, userID any, fromSessionID any, intoSessionID any, items any) *Repository_Copy_Call {
+	return &Repository_Copy_Call{Call: _e.mock.On("Copy", ctx, userID, fromSessionID, intoSessionID, items)}
 }
 
-func (_c *Repository_Copy_Call) Run(run func(ctx context.Context, userID string, fromSessionID string, intoSessionID string, cardIDs []string)) *Repository_Copy_Call {
+func (_c *Repository_Copy_Call) Run(run func(ctx context.Context, userID string, fromSessionID string, intoSessionID string, items map[string]string)) *Repository_Copy_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -1230,9 +1230,9 @@ func (_c *Repository_Copy_Call) Run(run func(ctx context.Context, userID string,
 		if args[3] != nil {
 			arg3 = args[3].(string)
 		}
-		var arg4 []string
+		var arg4 map[string]string
 		if args[4] != nil {
-			arg4 = args[4].([]string)
+			arg4 = args[4].(map[string]string)
 		}
 		run(
 			arg0,
@@ -1250,7 +1250,7 @@ func (_c *Repository_Copy_Call) Return(err error) *Repository_Copy_Call {
 	return _c
 }
 
-func (_c *Repository_Copy_Call) RunAndReturn(run func(ctx context.Context, userID string, fromSessionID string, intoSessionID string, cardIDs []string) error) *Repository_Copy_Call {
+func (_c *Repository_Copy_Call) RunAndReturn(run func(ctx context.Context, userID string, fromSessionID string, intoSessionID string, items map[string]string) error) *Repository_Copy_Call {
 	_c.Call.Return(run)
 	return _c
 }
