@@ -104,6 +104,10 @@ struct ChatContent: View {
                         }
                     }
                 }
+                // A button of a card that asks first: its own sheet, apart from the alert of a failure.
+                .confirmation(model.pendingCardAction?.confirmation, subject: pendingCardAction) { action in
+                    Task { await model.confirmCardAction(action) }
+                }
         }
         // The title bar overlaps the top of the card: a surface spread over it would paint the card
         // up to the top of the window.
@@ -146,8 +150,9 @@ struct ChatContent: View {
                 Task { await model.performRewind(scope) }
             }
         }
+        let quoted = String(rewind.selected.shownText.prefix(80))
         return DockContent(
-            question: String(localized: "Go back to “\(String(rewind.selected.text.prefix(80)))”", bundle: #bundle),
+            question: String(localized: "Go back to “\(quoted)”", bundle: #bundle),
             actions: scopes + [
                 DockAction(id: "cancel", title: String(localized: "Cancel", bundle: #bundle), key: .escape) {
                     model.cancelRewind()
@@ -166,6 +171,12 @@ struct ChatContent: View {
     /// lets go of it.
     private var failure: Binding<String?> {
         Binding(get: { model.failure }, set: { if $0 == nil { model.dismissFailure() } })
+    }
+
+    /// pendingCardAction is the button of a card whose message the sheet asks to confirm; closing the
+    /// sheet lets go of it.
+    private var pendingCardAction: Binding<PendingCardAction?> {
+        Binding(get: { model.pendingCardAction }, set: { if $0 == nil { model.cancelCardAction() } })
     }
 
     private func rewindKey(_ press: KeyPress) -> KeyPress.Result {

@@ -1,0 +1,71 @@
+import Foundation
+import Kit
+
+/// CardEntry is a card the agent showed, as its row of the conversation holds it: the id of its
+/// item, which names the row, the session it belongs to, which its commands go to, and the card.
+public struct CardEntry: Equatable, Sendable {
+    public let id: String
+    public let sessionID: String
+    public let card: Hubloo_V1_Card
+
+    public init(id: String, sessionID: String, card: Hubloo_V1_Card) {
+        self.id = id
+        self.sessionID = sessionID
+        self.card = card
+    }
+}
+
+/// CardRowState is what the reader did with a card, which its row is laid out in: the chat model
+/// holds it by the id of the entry, so a card changed by the agent, laid out again or shown again
+/// stays as the reader left it.
+public struct CardRowState: Hashable, Sendable {
+    /// Whether a card whose question is settled shows whole rather than as its line.
+    public var isOpen = false
+    /// Whether the body SwiftUI draws stands in place of its poster.
+    public var isActive = false
+    /// What the element of the card keeps, as it chooses: a column sorted by, a step, a slide.
+    public var element: [String: String] = [:]
+
+    public init(isOpen: Bool = false, isActive: Bool = false, element: [String: String] = [:]) {
+        self.isOpen = isOpen
+        self.isActive = isActive
+        self.element = element
+    }
+}
+
+/// CardActionLine is the button of a card a message of the user stands for: the message the user
+/// sent by clicking it, which draws as one grey line naming the button and the card rather than as
+/// a bubble.
+public struct CardActionLine: Equatable, Sendable {
+    public let cardID: String
+    public let actionID: String
+    /// The title of the card, nil while the card is not among the rows, as in a page not loaded.
+    public let cardTitle: String?
+    /// The label of the button, nil while the card is not among the rows or no longer has it.
+    public let label: String?
+
+    public init(cardID: String, actionID: String, cardTitle: String? = nil, label: String? = nil) {
+        self.cardID = cardID
+        self.actionID = actionID
+        self.cardTitle = cardTitle
+        self.label = label
+    }
+
+    /// The button named in its card, when the card is known: nil leaves the line to be named once
+    /// the card comes among the rows.
+    init(_ ref: Hubloo_V1_CardActionRef, in card: Hubloo_V1_Card?) {
+        self.init(
+            cardID: ref.cardID, actionID: ref.actionID, cardTitle: card?.title,
+            label: card?.actions.first { $0.actionID == ref.actionID }?.label)
+    }
+
+    /// Whether the card of the button is known.
+    var isNamed: Bool { cardTitle != nil }
+
+    /// The line, in the language of the app: "Pause · PostgreSQL migration"; nil while the button
+    /// is not named.
+    var line: String? {
+        guard let label, let cardTitle else { return nil }
+        return String(localized: "\(label) · \(cardTitle)", bundle: #bundle)
+    }
+}

@@ -71,6 +71,11 @@ public final class ChatModel {
     @ObservationIgnored private var escapes = EscapeTracker()
     /// What the reader opened of each tool row, one slot a row, which only that row observes.
     @ObservationIgnored var details: [String: DetailSlot] = [:]
+    /// What the reader did with each card, by the id of its entry: the conversation reads it as it
+    /// lays the card out, once told it changed.
+    @ObservationIgnored var cardStates: [String: CardRowState] = [:]
+    /// The button of a card whose message waits for the user to confirm it.
+    public internal(set) var pendingCardAction: PendingCardAction?
     @ObservationIgnored let logger = Logger(subsystem: "com.hubloo.app", category: "chat")
 
     /// The chat of the session sessionID. The commands and the history commands default to the
@@ -345,7 +350,7 @@ public final class ChatModel {
     static var rewindRefused: String { String(localized: "Couldn’t go back to this message.", bundle: #bundle) }
 
     /// run runs a command; when given, refusal is the failure shown if it fails.
-    private func run(refusal: String? = nil, _ command: @MainActor () async throws -> Void) async {
+    func run(refusal: String? = nil, _ command: @MainActor () async throws -> Void) async {
         do {
             try await command()
         } catch {

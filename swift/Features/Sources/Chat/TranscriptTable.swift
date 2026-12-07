@@ -135,6 +135,8 @@ final class TranscriptTableController: NSObject {
     var lastRendered: [String: RenderedMarkdown] = [:]
     var hosted: [String: NSHostingController<AnyView>] = [:]
     var hostedHeights: [String: HostedHeight] = [:]
+    /// The card each view a card hosts was made for, by the key of its slot.
+    var hostedCards: [String: CardEntry] = [:]
 
     /// RowInfo is what a row was laid out from: its content and state, the width, the reading size
     /// and the zoom, and the height the layout took.

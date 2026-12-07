@@ -1,6 +1,17 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ · %@" : {
+      "comment" : "The line of a message the user sent by clicking a button of a card: the label of the button, then the title of the card.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · %2$@"
+          }
+        }
+      }
+    },
     "%lld files read" : {
       "localizations" : {
         "en" : {
@@ -352,6 +363,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Impossible de revenir à ce message."
+          }
+        }
+      }
+    },
+    "Couldn’t send this action to the agent." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible d’envoyer cette action à l’agent."
+          }
+        }
+      }
+    },
+    "Couldn’t send your answer to the agent." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible d’envoyer ta réponse à l’agent."
           }
         }
       }

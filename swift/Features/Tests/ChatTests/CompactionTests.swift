@@ -11,10 +11,26 @@ import Testing
             case .user(let user): "user:\(user.text)"
             case .agentText(_, let text, _): "text:\(text)"
             case .compaction(_, let summary, let idle): idle ? "idle compaction:\(summary)" : "compaction:\(summary)"
+            case .card(let entry): "card:\(entry.card.title)"
             case .streaming: nil
             default: "other"
             }
         }
+    }
+
+    @Test func aCardShownAfterACompactionStandsAfterItsMark() {
+        var builder = ItemBuilder()
+        builder.text("C'est fait.")
+        builder.compaction(summary: "1. L'auth est en middleware.")
+        builder.card(
+            .with {
+                $0.title = "Déploiements"
+                $0.timeline = .init()
+            })
+        #expect(
+            shape(TranscriptBuilder().rows(for: builder.items)) == [
+                "text:C'est fait.", "compaction:1. L'auth est en middleware.", "card:Déploiements",
+            ])
     }
 
     @Test func aCompactionIsAMarkAfterTheRowsItSummarizes() {

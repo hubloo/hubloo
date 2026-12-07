@@ -1,0 +1,33 @@
+import Composer
+import DesignSystem
+import Foundation
+import Kit
+import SwiftUI
+
+/// The card of `open` (`OpenCard`), mapped onto the design system: it draws its fallback, hosts no
+/// view, sends no answer and takes no command of its own.
+extension CardRows {
+    /// The open card laid out at width, in the state the reader left it in.
+    static func open(_ entry: CardEntry, state: CardRowState, width: CGFloat, locale: Locale) -> RowLayout {
+        fallback(entry, width: width)
+    }
+
+    /// The view the open card hosts in its slot: none.
+    @MainActor
+    static func openView(_ entry: CardEntry, commands: any SessionCommands) -> AnyView? {
+        nil
+    }
+
+    /// The answer the open card sends: none.
+    static func openAnswer(for entry: CardEntry) -> Hubloo_V1_CardAnswer? {
+        nil
+    }
+
+    /// Runs a command of the open card: it takes none.
+    @MainActor
+    static func performOpen(
+        _ command: String, entry: CardEntry, state: inout CardRowState, commands: any SessionCommands
+    ) -> Bool {
+        false
+    }
+}
