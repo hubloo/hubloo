@@ -112,6 +112,56 @@ extension CardRowsTests {
         #expect(onMain.image == nil && !onMain.isMissing, "the main thread draws its room until it is decoded")
     }
 
+    /// A deck of count slides, each showing an image of its own, "ast_<index>", and the assets of
+    /// those images, ready, in the session sessionID.
+    static func deckOfImages(_ count: Int, sessionID: String) throws -> (Hubloo_V1_Card, CardAssets) {
+        var card = Self.deck((0..<count).map { Self.slide(.image, "Slide \($0)", image: "ast_\($0)") })
+        card.assets = (0..<count).map { index in
+            .with {
+                $0.assetID = "ast_\(index)"
+                $0.mediaType = "image/png"
+                $0.width = 600
+                $0.height = 300
+            }
+        }
+        let png = try Self.png(width: 600, height: 300)
+        let ready = Dictionary(uniqueKeysWithValues: (0..<count).map { ("ast_\($0)", png) })
+        return (card, CardAssets(ready: ready, sessionID: sessionID))
+    }
+
+    @Test func theCardDecodesTheImagesOfTheSlideShownAndOfItsNeighboursAlone() async throws {
+        let (card, assets) = try Self.deckOfImages(5, sessionID: "ses_deck_window")
+        let state = CardRowState(element: [CardRows.deckSlideKey: "2"])
+
+        let content = try #require(
+            await Task.detached { CardRows.deckContent(card, state: state, assets: assets, pixels: 100) }.value)
+        let bare = try #require(
+            await Task.detached { CardRows.deckContent(card, state: state, assets: assets, pixels: nil) }.value)
+
+        #expect(content.slides.map { $0.picture?.image != nil } == [false, true, true, true, false])
+        #expect(content.slides.allSatisfy { $0.picture?.aspect == 2 }, "every image keeps its shape")
+        #expect(bare.slides.allSatisfy { $0.picture?.image == nil }, "no pixels decode none")
+    }
+
+    @Test func thePresentedDeckDecodesItsImagesAtTheSizeAskedAsItSteps() async throws {
+        let (card, assets) = try Self.deckOfImages(4, sessionID: "ses_deck_presented")
+
+        let images = try #require(CardRows.deckPresentation(card, from: 1, assets: assets, pixels: 200))
+        #expect(images.content.shown == 1 && images.pixels == 200)
+        #expect(images.content.slides.allSatisfy { $0.picture?.image == nil }, "the window decodes them itself")
+        images.show(1)
+        await images.decoded()
+
+        #expect((0..<4).map { images.slide($0)?.picture?.image != nil } == [true, true, true, false])
+        let decoded = try #require(images.slide(1)?.picture?.image)
+        #expect(decoded.image.width == RowImages.bucket(200), "at the size asked, as the images of cards share it")
+        images.show(3)
+        await images.decoded()
+        let held = (0..<4).map { images.slide($0)?.picture?.image != nil }
+        #expect(held == [false, false, true, true], "the slides left behind are let go")
+        #expect(CardRows.deckPresentation(Self.deck([]), from: 0, assets: assets, pixels: 200) == nil)
+    }
+
     @Test func aDeckCardDrawsTheSlideTheReaderIsOn() throws {
         let card = Self.deck([Self.slide(.content, "## First"), Self.slide(.content, "## Second")])
 

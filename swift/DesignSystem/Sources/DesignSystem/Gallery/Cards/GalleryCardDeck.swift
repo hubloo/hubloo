@@ -58,7 +58,7 @@
     }
 
     #Preview("Presenter") {
-        DeckPresenter(GalleryCardDeck.content, close: {})
+        DeckPresenter(DeckPresentedImages(GalleryCardDeck.content, pixels: 1024) { _, _ in nil }, close: {})
             .frame(width: Size.composer, height: Size.editorHeight)
     }
 #endif
