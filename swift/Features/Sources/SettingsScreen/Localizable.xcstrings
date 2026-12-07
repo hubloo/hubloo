@@ -1,6 +1,17 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ on %@" : {
+      "comment" : "Under a tool of a machine, such as Remember: the name its server knows the user by, then the address of that server.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ sur %2$@"
+          }
+        }
+      }
+    },
     "A new key goes to every machine, then the old one is revoked once they all have it. Your other devices get the new key through iCloud." : {
       "comment" : "Asked before the key of the person changes on every machine.",
       "localizations" : {
@@ -178,6 +189,17 @@
         }
       }
     },
+    "Can’t reach this machine." : {
+      "comment" : "Joining a tool: the app does not reach the machine.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de joindre cette machine."
+          }
+        }
+      }
+    },
     "Change Key" : {
       "comment" : "The action that changes the key of the person on every machine.",
       "localizations" : {
@@ -268,6 +290,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copier"
+          }
+        }
+      }
+    },
+    "Couldn’t join its server." : {
+      "comment" : "Joining a tool: anything else went wrong.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de rejoindre son serveur."
           }
         }
       }
@@ -405,6 +438,83 @@
         }
       }
     },
+    "It can’t join from this machine as it stands." : {
+      "comment" : "Joining a tool: its home or its files on the machine need mending.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il ne peut pas rejoindre depuis cette machine en l’état."
+          }
+        }
+      }
+    },
+    "It can’t join from this machine as it stands: run `%@` on it to see why." : {
+      "comment" : "Joining a tool, such as Remember: its home or its files on the machine need mending. The placeholder is a command, such as remember doctor, kept as it is between its backquotes.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il ne peut pas rejoindre depuis cette machine en l’état : lance `%@` dessus pour voir pourquoi."
+          }
+        }
+      }
+    },
+    "Its server at %@ doesn’t answer. Check that it runs and that this machine reaches it." : {
+      "comment" : "Under a tool of a machine, such as Remember, the user joined: its server, whose address is the placeholder, does not answer the machine.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Son serveur sur %@ ne répond pas. Vérifie qu’il tourne et que cette machine l’atteint."
+          }
+        }
+      }
+    },
+    "Its server at %@ speaks another version: update the older of the two." : {
+      "comment" : "Under a tool of a machine, such as Remember, the user joined: its server, whose address is the placeholder, serves no version of its API the tool on the machine speaks.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Son serveur sur %@ parle une autre version : mets à jour le plus ancien des deux."
+          }
+        }
+      }
+    },
+    "Its server doesn’t answer. Check that it runs and that this machine reaches it." : {
+      "comment" : "Joining a tool: its server does not answer the machine.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Son serveur ne répond pas. Vérifie qu’il tourne et que cette machine l’atteint."
+          }
+        }
+      }
+    },
+    "Its server refused the name of this machine: it may be too long, or hold unusual characters." : {
+      "comment" : "Joining a tool, such as Remember: its server refused the name the machine joins under.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Son serveur a refusé le nom de cette machine : il est peut-être trop long, ou contient des caractères inhabituels."
+          }
+        }
+      }
+    },
+    "Its server speaks another version: update the older of the two." : {
+      "comment" : "Joining a tool, such as Remember: its server serves no version of its API the tool on the machine speaks.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Son serveur parle une autre version : mets à jour le plus ancien des deux."
+          }
+        }
+      }
+    },
     "Its sessions leave the app on all your devices; the machine keeps them. Adding it again takes a new code from hubloo pair." : {
       "comment" : "Asked before a machine leaves the list.",
       "localizations" : {
@@ -412,6 +522,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ses sessions quittent l’app sur tous tes appareils ; la machine les garde. Pour l’ajouter de nouveau, il faudra un nouveau code de hubloo pair."
+          }
+        }
+      }
+    },
+    "It’s no longer installed on this machine." : {
+      "comment" : "Joining a tool, such as Remember: it was uninstalled from the machine meanwhile.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il n’est plus installé sur cette machine."
+          }
+        }
+      }
+    },
+    "Join" : {
+      "comment" : "The action of the sheet that joins a tool of a machine, such as Remember, to its server.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rejoindre"
+          }
+        }
+      }
+    },
+    "Join %@ on %@" : {
+      "comment" : "The title of the sheet that joins a tool, named first, on a machine, named second, such as Join Remember on Turing.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rejoindre %@ sur %@"
+          }
+        }
+      }
+    },
+    "Join…" : {
+      "comment" : "The button of a tool of a machine, such as Remember, that opens the sheet joining its server with a pairing code.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rejoindre…"
           }
         }
       }
@@ -567,6 +721,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Colle le code que `hubloo pair` affiche sur la machine."
+          }
+        }
+      }
+    },
+    "Paste the code that `remember pair` prints on your server." : {
+      "comment" : "The sheet that joins Remember. `remember pair` is a command, kept as it is between its backquotes.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Colle le code que `remember pair` affiche sur ton serveur."
+          }
+        }
+      }
+    },
+    "Paste the pairing code its server printed." : {
+      "comment" : "The sheet that joins a tool of a machine to its server.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Colle le code d’appairage que son serveur a affiché."
           }
         }
       }
@@ -750,6 +926,28 @@
         }
       }
     },
+    "The machine didn’t answer in time, and hasn’t joined. Try again." : {
+      "comment" : "Joining a tool: the machine did not answer before the app gave up, and its tools, read again, show it has not joined.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La machine n’a pas répondu à temps, et n’a pas rejoint. Réessaie."
+          }
+        }
+      }
+    },
+    "The machine didn’t answer in time. It may still be joining: check its row before trying again." : {
+      "comment" : "Joining a tool: the machine did not answer before the app gave up, nor could its tools be read again, so it may still be joining.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La machine n’a pas répondu à temps. Elle est peut-être encore en train de rejoindre : regarde sa ligne avant de réessayer."
+          }
+        }
+      }
+    },
     "The machine didn’t prove it’s the one of this code. Nothing was added." : {
       "comment" : "Adding a machine: the machine did not prove the key the code names.",
       "localizations" : {
@@ -789,6 +987,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Les machines où tes sessions peuvent tourner"
+          }
+        }
+      }
+    },
+    "The server refused this code: it was used, it expired, or it was mistyped. Make a new one." : {
+      "comment" : "Joining a tool: its server refused the pairing code.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le serveur a refusé ce code : il a déjà servi, il a expiré, ou il est mal recopié. Fais-en un nouveau."
+          }
+        }
+      }
+    },
+    "The service of this machine can’t join this tool." : {
+      "comment" : "Joining a tool: the service of the machine knows no such tool to join.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le service de cette machine ne sait pas rejoindre cet outil."
           }
         }
       }
@@ -844,6 +1064,39 @@
         }
       }
     },
+    "This isn’t a pairing code. Copy the whole code its server printed." : {
+      "comment" : "Joining a tool: the text pasted is not a pairing code.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce n’est pas un code d’appairage. Copie tout le code que son serveur a affiché."
+          }
+        }
+      }
+    },
+    "This machine couldn’t read the code. Try again." : {
+      "comment" : "Joining a tool: the service of the machine could not read the code the app sent it, as a sealed code it could not open.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette machine n’a pas pu lire le code. Réessaie."
+          }
+        }
+      }
+    },
+    "This machine doesn’t prove its key, so the code wasn’t sent." : {
+      "comment" : "Joining a tool: the keys the code would be sealed for failed their checks.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette machine ne prouve pas sa clé, le code n’a donc pas été envoyé."
+          }
+        }
+      }
+    },
     "This machine doesn’t prove the key it was paired with: the app doesn’t trust it." : {
       "comment" : "A machine that does not prove the key pinned at its pairing.",
       "localizations" : {
@@ -877,7 +1130,7 @@
       }
     },
     "Too many attempts. Wait a minute, then try again." : {
-      "comment" : "Adding a machine: the machine limits the attempts.",
+      "comment" : "Adding a machine, or joining a tool: too many attempts.",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -897,12 +1150,34 @@
         }
       }
     },
+    "Too old to join this server: update it on this machine." : {
+      "comment" : "Joining a tool, such as Remember: the version on the machine is too old to join, or to join that kind of server.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trop ancien pour rejoindre ce serveur : mets-le à jour sur cette machine."
+          }
+        }
+      }
+    },
     "What every new session starts with" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Valeurs de départ de chaque nouvelle session"
+          }
+        }
+      }
+    },
+    "You haven’t joined it on this machine yet." : {
+      "comment" : "Under a tool of a machine, such as Remember, that the user has not joined there yet; a Join button stands beside it.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu ne l’as pas encore rejoint sur cette machine."
           }
         }
       }

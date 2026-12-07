@@ -117,7 +117,8 @@ public enum MachineList {
 
 /// MachinesSection lists the machines the sessions may run on: this Mac, with the options of the
 /// import of its history, the machines reached through the network, with their state, those to add
-/// with a code, and the change of the key of the person on them.
+/// with a code, the tools of each, which the user joins where a tool is per user, and the change of
+/// the key of the person on them.
 struct MachinesSection: View {
     let access: MachineAccess?
     @State private var imports = HistoryImportModel()
@@ -126,9 +127,11 @@ struct MachinesSection: View {
     @State private var isAdding = false
     @State private var removing: MachineRow?
     @State private var confirmingKeyChange: Bool?
+    @State private var joining: ToolJoin?
     @Environment(SettingsModel.self) private var settings
     @Environment(Store.self) private var store
     @Environment(MachineConnections.self) private var connections: MachineConnections?
+    @Environment(\.pinnedKeys) private var pinnedKeys
     /// appKeyChange is the change of key of the app, which goes on with itself once a machine comes
     /// back.
     @Environment(KeyChangeModel.self) private var appKeyChange: KeyChangeModel?
@@ -184,6 +187,9 @@ struct MachinesSection: View {
                 AddMachineSheet(access: access)
             }
         }
+        .sheet(item: $joining) { join in
+            JoinToolSheet(join: join, commands: store, pins: pinnedKeys)
+        }
         .task {
             if appKeyChange == nil, let access { await ownKeyChange.load(with: access) }
         }
@@ -205,36 +211,8 @@ struct MachinesSection: View {
                 try? await store.loadTools(of: row.id)
             }
         if row.status == .live, let tools = store.tools(of: row.id) {
-            ForEach(ToolRow.rows(tools)) { toolRow($0) }
-        }
-    }
-
-    private func toolRow(_ tool: ToolRow) -> some View {
-        SettingsRow {
-            VStack(alignment: .leading, spacing: Spacing.xxxs) {
-                SettingsRowTitle(tool.title)
-                if let advice = tool.advice {
-                    Text(advice)
-                        .textStyle(.subtitle)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-        } control: {
-            HStack(spacing: Spacing.s) {
-                if !tool.version.isEmpty {
-                    Text(verbatim: tool.version).textStyle(.mono)
-                }
-                if tool.advice == nil {
-                    Image(.done)
-                        .iconSize(.small)
-                        .foregroundStyle(theme.success)
-                        .accessibilityLabel(LocalizedStringResource("In use", bundle: #bundle))
-                } else {
-                    Image(.warning)
-                        .iconSize(.small)
-                        .foregroundStyle(theme.attention)
-                        .accessibilityLabel(LocalizedStringResource("Not in use", bundle: #bundle))
-                }
+            ForEach(ToolRow.rows(tools)) { tool in
+                ToolRowView(tool) { joining = ToolJoin(machineID: row.id, machineName: row.name, tool: tool) }
             }
         }
     }
