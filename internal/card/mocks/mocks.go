@@ -764,6 +764,58 @@ func (_c *Cards_Ask_Call) RunAndReturn(run func(ctx context.Context, inv agentto
 	return _c
 }
 
+// Discard provides a mock function for the type Cards
+func (_mock *Cards) Discard(ctx context.Context, inv agenttools.Invocation, assetIDs []string) {
+	_mock.Called(ctx, inv, assetIDs)
+	return
+}
+
+// Cards_Discard_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Discard'
+type Cards_Discard_Call struct {
+	*mock.Call
+}
+
+// Discard is a helper method to define mock.On call
+//   - ctx context.Context
+//   - inv agenttools.Invocation
+//   - assetIDs []string
+func (_e *Cards_Expecter) Discard(ctx any, inv any, assetIDs any) *Cards_Discard_Call {
+	return &Cards_Discard_Call{Call: _e.mock.On("Discard", ctx, inv, assetIDs)}
+}
+
+func (_c *Cards_Discard_Call) Run(run func(ctx context.Context, inv agenttools.Invocation, assetIDs []string)) *Cards_Discard_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 agenttools.Invocation
+		if args[1] != nil {
+			arg1 = args[1].(agenttools.Invocation)
+		}
+		var arg2 []string
+		if args[2] != nil {
+			arg2 = args[2].([]string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *Cards_Discard_Call) Return() *Cards_Discard_Call {
+	_c.Call.Return()
+	return _c
+}
+
+func (_c *Cards_Discard_Call) RunAndReturn(run func(ctx context.Context, inv agenttools.Invocation, assetIDs []string)) *Cards_Discard_Call {
+	_c.Run(run)
+	return _c
+}
+
 // Show provides a mock function for the type Cards
 func (_mock *Cards) Show(ctx context.Context, inv agenttools.Invocation, d card.Draft) (*hubloov1.Card, error) {
 	ret := _mock.Called(ctx, inv, d)
@@ -1249,6 +1301,75 @@ func (_c *Repository_Copy_Call) Return(err error) *Repository_Copy_Call {
 }
 
 func (_c *Repository_Copy_Call) RunAndReturn(run func(ctx context.Context, userID string, fromSessionID string, intoSessionID string, items map[string]string) error) *Repository_Copy_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// DeleteAssets provides a mock function for the type Repository
+func (_mock *Repository) DeleteAssets(ctx context.Context, userID string, sessionID string, assetIDs []string) error {
+	ret := _mock.Called(ctx, userID, sessionID, assetIDs)
+
+	if len(ret) == 0 {
+		panic("no return value specified for DeleteAssets")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, []string) error); ok {
+		r0 = returnFunc(ctx, userID, sessionID, assetIDs)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// Repository_DeleteAssets_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DeleteAssets'
+type Repository_DeleteAssets_Call struct {
+	*mock.Call
+}
+
+// DeleteAssets is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID string
+//   - sessionID string
+//   - assetIDs []string
+func (_e *Repository_Expecter) DeleteAssets(ctx any, userID any, sessionID any, assetIDs any) *Repository_DeleteAssets_Call {
+	return &Repository_DeleteAssets_Call{Call: _e.mock.On("DeleteAssets", ctx, userID, sessionID, assetIDs)}
+}
+
+func (_c *Repository_DeleteAssets_Call) Run(run func(ctx context.Context, userID string, sessionID string, assetIDs []string)) *Repository_DeleteAssets_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 []string
+		if args[3] != nil {
+			arg3 = args[3].([]string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *Repository_DeleteAssets_Call) Return(err error) *Repository_DeleteAssets_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *Repository_DeleteAssets_Call) RunAndReturn(run func(ctx context.Context, userID string, sessionID string, assetIDs []string) error) *Repository_DeleteAssets_Call {
 	_c.Call.Return(run)
 	return _c
 }
