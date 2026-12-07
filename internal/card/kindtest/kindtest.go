@@ -6,14 +6,12 @@ package kindtest
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"image"
-	_ "image/gif"  // registers the GIF format with image.DecodeConfig
-	_ "image/jpeg" // registers the JPEG format with image.DecodeConfig
-	_ "image/png"  // registers the PNG format with image.DecodeConfig
-	"math"
+	"image/jpeg"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -21,8 +19,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-
-	_ "golang.org/x/image/webp" // registers the WebP format with image.DecodeConfig
 
 	"github.com/hubloo/hubloo/internal/agenttools"
 	"github.com/hubloo/hubloo/internal/card"
@@ -227,8 +223,9 @@ func (f *fakeCards) Discard(_ context.Context, _ agenttools.Invocation, assetIDs
 
 // FakeSite is a card.Site over files in memory, which follows the contract of the interface as the
 // site of the service does: a missing file is an input error, Diff takes the changes at or under
-// its paths, an asset of an image it decodes (PNG, JPEG, GIF, WebP) has its size in pixels, and
-// the assets it copies stay until the tool of a call that shows no card discards them.
+// its paths, an asset of an image it decodes (PNG, JPEG, GIF, WebP) has its size in pixels as it
+// shows (card.ImageSize), and the assets it copies stay until the tool of a call that shows no
+// card discards them.
 type FakeSite struct {
 	// Files are the files of the worksite by path, relative to it.
 	Files map[string][]byte
@@ -284,10 +281,7 @@ func (s *FakeSite) Asset(_ context.Context, p string, limit int64) (*hubloov1.Ca
 		return nil, err
 	}
 	a := &hubloov1.CardAsset{AssetId: assetID, MediaType: media, SizeBytes: int64(len(data)), Name: path.Base(p)}
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
-	if err == nil && cfg.Width >= 0 && cfg.Width <= math.MaxInt32 && cfg.Height >= 0 && cfg.Height <= math.MaxInt32 {
-		a.Width, a.Height = int32(cfg.Width), int32(cfg.Height)
-	}
+	a.Width, a.Height = card.ImageSize(data)
 	heldMu.Lock()
 	defer heldMu.Unlock()
 	s.held = append(s.held, assetID)
@@ -353,4 +347,24 @@ func (s *FakeSite) file(p string, limit, ceiling int64) ([]byte, error) {
 		return nil, fmt.Errorf("path %s holds %d bytes, over %d: %w", p, len(data), ceiling, card.ErrAssetTooLarge)
 	}
 	return data, nil
+}
+
+// JPEG returns a JPEG of width by height stored pixels whose EXIF data gives the orientation, as a
+// camera writes a photo it took turned; none for an orientation of 0.
+func JPEG(tb testing.TB, width, height int, orientation uint16) []byte {
+	tb.Helper()
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, image.NewGray(image.Rect(0, 0, width, height)), nil); err != nil {
+		tb.Fatalf("encode a JPEG: %v", err)
+	}
+	data := buf.Bytes()
+	if orientation == 0 {
+		return data
+	}
+	// A TIFF structure in big-endian order whose first directory holds the orientation alone.
+	tiff := []byte("MM\x00*\x00\x00\x00\x08\x00\x01\x01\x12\x00\x03\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00")
+	binary.BigEndian.PutUint16(tiff[18:], orientation)
+	// The APP1 marker, then the length of the segment: its own two bytes, the EXIF header and tiff.
+	segment := []byte{0xFF, 0xE1, 0x00, 0x22, 'E', 'x', 'i', 'f', 0x00, 0x00}
+	return slices.Concat(data[:2], segment, tiff, data[2:])
 }
