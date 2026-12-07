@@ -1,9 +1,22 @@
 {
   "cardId": "crd_19open",
   "toolName": "open",
-  "title": "Open the result",
-  "fallbackText": "Open internal/session/compact.go in the editor, or the repository in the Finder.",
+  "title": "The widget, built and running",
+  "fallbackText": "Open apps/mac/Widget/WidgetBundle.swift\nShow .build/widget/Release in the Finder\nOpen a terminal in the worksite\nDev server: Open http://localhost:5173\nPull request #412: Open https://github.com/hubloo/hubloo/pull/412",
+  "symbol": "arrow.up.forward.app",
   "state": "CARD_STATE_SHOWN",
   "componentVersion": 1,
-  "open": {}
+  "open": {
+    "targets": [
+      { "kind": "OPEN_TARGET_KIND_FILE", "path": "apps/mac/Widget/WidgetBundle.swift" },
+      { "kind": "OPEN_TARGET_KIND_FINDER", "path": ".build/widget/Release" },
+      { "kind": "OPEN_TARGET_KIND_TERMINAL" },
+      { "kind": "OPEN_TARGET_KIND_URL", "url": "http://localhost:5173", "label": "Dev server" },
+      {
+        "kind": "OPEN_TARGET_KIND_URL",
+        "url": "https://github.com/hubloo/hubloo/pull/412",
+        "label": "Pull request #412"
+      }
+    ]
+  }
 }
