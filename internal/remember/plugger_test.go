@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/hubloo/hubloo/internal/remember"
+	"github.com/hubloo/hubloo/internal/user"
 	"github.com/hubloo/hubloo/pkg/kit/system"
 )
 
@@ -46,6 +47,42 @@ func (k keys) Key(context.Context) ([]byte, error) {
 		return nil, k.err
 	}
 	return bytes.Repeat([]byte{7}, 32), nil
+}
+
+// people are the users of the service of a test: the default user, and each other one until the
+// test removes them.
+type people struct {
+	user.UserRepository
+	defaultErr error
+
+	mu      sync.Mutex
+	removed map[string]bool
+}
+
+func (u *people) EnsureDefault(context.Context) (*user.User, error) {
+	if u.defaultErr != nil {
+		return nil, u.defaultErr
+	}
+	return &user.User{ID: defaultUser}, nil
+}
+
+func (u *people) Get(_ context.Context, id string) (*user.User, error) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.removed[id] {
+		return nil, user.ErrNotFound
+	}
+	return &user.User{ID: id}, nil
+}
+
+// remove removes the user id, as an admin does.
+func (u *people) remove(id string) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.removed == nil {
+		u.removed = map[string]bool{}
+	}
+	u.removed[id] = true
 }
 
 // gift is a run of remember credentials the fake saw.
@@ -92,8 +129,8 @@ type fakeCLI struct {
 	// claudeConfigs are the folders of the settings of Claude Code each plug was asked with.
 	claudeConfigs []string
 	// ran are the executables each status and plug ran.
-	ran []string
-	gifts         []gift
+	ran   []string
+	gifts []gift
 	// gave receives each gift, failed or not.
 	gave chan gift
 }
@@ -463,6 +500,120 @@ func TestAStartNeverWaitsForTheCredentials(t *testing.T) {
 	assert.NotNil(t, plugged.Hooks)
 	close(release)
 	assert.Equal(t, "usr_ada", cli.next(t).userID)
+}
+
+func TestThePluggerWarmsTheDefaultUserOnceTheEnvironmentIsResolved(t *testing.T) {
+	cli := newFakeCLI(t)
+	cli.resolved = make(chan struct{})
+	p := newPlugger(t, cli, remember.PluggerOptions{}, nil)
+
+	p.Warm(&people{})
+
+	require.Eventually(t, func() bool { return cli.found() == 1 }, 5*time.Second, time.Millisecond)
+	looks, _ := cli.counts()
+	assert.Zero(t, looks, "the warm waits for the environment of the agents")
+	close(cli.resolved)
+	require.Eventually(t, func() bool { looks, plugs := cli.counts(); return looks == 1 && plugs == 1 },
+		5*time.Second, time.Millisecond)
+	cli.set(func(f *fakeCLI) { f.localFn = func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() } })
+
+	began := time.Now()
+	plugged := start(t.Context(), p, defaultUser, session)
+
+	assert.Less(t, time.Since(began), remember.DefaultWait)
+	assert.NotNil(t, plugged.Hooks, "the first start takes what remember told as the service started")
+}
+
+func TestThePluggerWarmsNobodyWithoutTheDefaultUser(t *testing.T) {
+	cli := newFakeCLI(t)
+	var log syncLog
+	p := newPlugger(t, cli, remember.PluggerOptions{}, &log)
+
+	p.Warm(&people{defaultErr: errors.New("the database is closed")})
+
+	require.Eventually(t, func() bool { return strings.Contains(log.String(), "the database is closed") }, 5*time.Second, time.Millisecond)
+	p.Close()
+	looks, _ := cli.counts()
+	assert.Zero(t, looks)
+}
+
+func TestThePluggerAsksAnUpdatedRememberAgainBeforeTheNextStart(t *testing.T) {
+	cli := newFakeCLI(t)
+	p := newPlugger(t, cli, remember.PluggerOptions{WatchEvery: time.Millisecond}, nil)
+	start(t.Context(), p, "usr_ada", nil)
+	p.Warm(&people{})
+	require.Eventually(t, func() bool { looks, _ := cli.counts(); return looks == 2 }, 5*time.Second, time.Millisecond)
+
+	cli.set(func(f *fakeCLI) { f.plug.Present = true })
+	cli.update(t)
+
+	require.Eventually(t, func() bool { looks, plugs := cli.counts(); return looks == 4 && plugs == 4 },
+		5*time.Second, time.Millisecond, "each user who joined is asked again, without a start")
+	cli.set(func(f *fakeCLI) { f.localFn = func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() } })
+	began := time.Now()
+	updated := start(t.Context(), p, "usr_ada", nil)
+	again := start(t.Context(), p, defaultUser, nil)
+
+	assert.Less(t, time.Since(began), remember.DefaultWait)
+	assert.Nil(t, updated.Hooks, "what the remember updated told")
+	assert.Equal(t, "1", updated.Env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"])
+	assert.Equal(t, "1", again.Env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"])
+	assert.Nil(t, again.Hooks)
+}
+
+func TestThePluggerForgetsARemovedUserWithoutTouchingTheirHome(t *testing.T) {
+	r := newRig(t)
+	r.fake.answer(t, "plug", plugOut, "", 0)
+	p := newPlugger(t, r.cli, remember.PluggerOptions{Wait: 2 * patience, WatchEvery: time.Millisecond}, nil)
+	users := &people{}
+	require.NotNil(t, start(t.Context(), p, "usr_ada", nil).Hooks)
+	p.Warm(users)
+	// The default user keeps the home of the shell: remember runs for them without REMEMBER_HOME.
+	defaultRuns := func() int { return len(r.fake.runsIn(t, "unset")) }
+	require.Eventually(t, func() bool { return defaultRuns() == 2 }, patience, time.Millisecond)
+	home := filepath.Join(r.dataDir, "remember", "usr_ada")
+	require.NoError(t, os.Chmod(home, 0o750)) //nolint:gosec // the mode under test
+	users.remove("usr_ada")
+
+	// Each update of remember is asked again for the default user, and never for the user removed.
+	for updates := 1; updates <= 2; updates++ {
+		r.fake.update(t)
+		require.Eventually(t, func() bool { return defaultRuns() == 2+2*updates }, patience, time.Millisecond)
+	}
+
+	var asked []string
+	for _, args := range r.fake.runsIn(t, home) {
+		// The credentials go behind the start.
+		if !strings.HasPrefix(args, "credentials ") {
+			asked = append(asked, args)
+		}
+	}
+	assert.Equal(t, []string{"status --json --local", "plug claude-code --json"}, asked, "the start alone asked remember")
+	info, err := os.Stat(home)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o750), info.Mode().Perm(), "the home of a user removed stays as it is")
+}
+
+func TestThePluggerAsksAnUpdatedRememberAgainWithoutTheServers(t *testing.T) {
+	cli := newFakeCLI(t)
+	cli.noLocal = true
+	cli.serverWait = 0
+	p := newPlugger(t, cli, remember.PluggerOptions{WatchEvery: time.Millisecond}, nil)
+	start(t.Context(), p, "usr_ada", nil)
+	p.Warm(&people{})
+	require.Eventually(t, func() bool { _, plugs := cli.counts(); return cli.asked() == 2 && plugs == 2 },
+		5*time.Second, time.Millisecond, "a start, and the warm, ask the server of a remember older than its local status")
+
+	cli.update(t)
+
+	require.Eventually(t, func() bool { looks, _ := cli.counts(); return looks >= 2 }, 5*time.Second, time.Millisecond,
+		"the remember updated is asked again")
+	assert.Never(t, func() bool { return cli.asked() > 2 }, 100*time.Millisecond, time.Millisecond,
+		"the remember updated is never asked the server of a user")
+	_, plugs := cli.counts()
+	assert.Equal(t, 2, plugs, "nothing is plugged from a status the remember updated did not tell")
+	start(t.Context(), p, "usr_ada", nil)
+	assert.Equal(t, 3, cli.asked(), "the next start of the user asks their server")
 }
 
 func TestThePluggerAddsNoHookNorServerWhenTheSettingsOfClaudeCodeHoldThem(t *testing.T) {

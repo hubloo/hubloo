@@ -12,6 +12,7 @@ import (
 
 	"github.com/hubloo/hubloo/internal/compat"
 	"github.com/hubloo/hubloo/internal/keystore"
+	"github.com/hubloo/hubloo/internal/user"
 	"github.com/hubloo/hubloo/pkg/kit/system"
 )
 
@@ -23,6 +24,10 @@ const DefaultWait = 2 * time.Second
 // DefaultRefreshAfter is how long what remember told of a user who joined it serves before it is
 // asked again, behind the start of a session, which does not wait for it.
 const DefaultRefreshAfter = time.Minute
+
+// DefaultWatchEvery is how often the Plugger, once warmed, looks whether the executable of remember
+// changed.
+const DefaultWatchEvery = time.Minute
 
 // InternalVariable tells, set to "1" in the environment of an agent, the hooks and the MCP server of
 // Remember to do nothing.
@@ -45,7 +50,14 @@ type Plugger interface {
 	// remember is not found, the user has not joined it, remember does not tell in time, or the
 	// claude of the session is older than its hooks need.
 	ClaudeCode(ctx context.Context, session Session) Plugged
-	// Close cuts short and waits for what runs behind the starts: the looks and the gifts.
+	// Warm asks remember, behind the start of the service, what it tells of the default user of
+	// users once the environment of the agents is resolved, as a start of theirs asks it, then
+	// looks at the executable of remember every while: a remember updated is asked again for each
+	// user it told joined it who is still one of users, before their next start, from their home
+	// alone. A start then rarely waits for remember.
+	Warm(users user.UserRepository)
+	// Close cuts short and waits for what runs behind the starts: the looks, the gifts and the
+	// watch of Warm.
 	Close()
 }
 
@@ -85,6 +97,9 @@ type PluggerOptions struct {
 	RefreshAfter time.Duration
 	// GiveTimeout bounds a run of remember credentials; DefaultGiveTimeout by default.
 	GiveTimeout time.Duration
+	// WatchEvery is how often the executable of remember is looked at once warmed;
+	// DefaultWatchEvery by default.
+	WatchEvery time.Duration
 	// Now is the clock; time.Now by default.
 	Now func() time.Time
 }
@@ -115,6 +130,8 @@ type plugger struct {
 
 // look is what remember told of the home of a user who joined it.
 type look struct {
+	// userID is the user of the home.
+	userID string
 	// exe is the remember that told it: another one is asked again.
 	exe program
 	at  time.Time
@@ -158,6 +175,9 @@ func NewPluggerWithOptions(cli CLI, sys system.System, keys keystore.KeyStore, l
 	}
 	if opts.GiveTimeout <= 0 {
 		opts.GiveTimeout = DefaultGiveTimeout
+	}
+	if opts.WatchEvery <= 0 {
+		opts.WatchEvery = DefaultWatchEvery
 	}
 	if opts.Now == nil {
 		opts.Now = time.Now
@@ -232,7 +252,7 @@ func (p *plugger) known(userID string, key lookKey, exe program) (*look, chan st
 	}
 	var looking chan struct{}
 	if last == nil || p.options.Now().Sub(last.at) >= p.options.RefreshAfter {
-		looking = p.lookLocked(userID, key, exe)
+		looking = p.lookLocked(userID, key, exe, true)
 	}
 	return last, looking
 }
@@ -292,15 +312,16 @@ func (p *plugger) await(ctx context.Context, userID string, key lookKey, looking
 }
 
 // lookLocked asks remember behind the start, unless it is already asked, and returns the channel
-// closed once it answered; the caller holds mu.
-func (p *plugger) lookLocked(userID string, key lookKey, exe program) chan struct{} {
+// closed once it answered; the caller holds mu. server lets it ask the server of a remember older
+// than its local status.
+func (p *plugger) lookLocked(userID string, key lookKey, exe program, server bool) chan struct{} {
 	if looking, ok := p.looking[key]; ok {
 		return looking
 	}
 	looking := make(chan struct{})
 	p.looking[key] = looking
 	started := p.backgroundLocked(func(ctx context.Context) {
-		looked, keep := p.look(ctx, userID, key, exe)
+		looked, keep := p.look(ctx, userID, key, exe, server)
 		p.mu.Lock()
 		defer p.mu.Unlock()
 		switch {
@@ -329,18 +350,23 @@ func (p *plugger) lookLocked(userID string, key lookKey, exe program) chan struc
 // look asks remember whether the user joined it, then what to plug into their sessions whose
 // settings of Claude Code are in the folder of key. It returns nil when they have not, or when
 // remember could not tell, keep then saying to keep what it told before.
-func (p *plugger) look(ctx context.Context, userID string, key lookKey, exe program) (*look, bool) {
+func (p *plugger) look(ctx context.Context, userID string, key lookKey, exe program, server bool) (*look, bool) {
 	log := p.log.With().Str("user_id", userID).Logger()
 	at := p.options.Now()
-	status, err := p.statusOf(ctx, userID, exe)
-	if err != nil {
+	status, err := p.statusOf(ctx, userID, exe, server)
+	switch {
+	case errors.Is(err, ErrNoLocalStatus):
+		// A remember older than its local status is asked by the next start of the user; what the
+		// remember before told, which no start takes, is forgotten.
+		return nil, false
+	case err != nil:
 		log.Warn().Str("code", codeOf(err)).Msg("ask remember whether the user joined it")
 		return nil, true
 	}
 	if !status.Joined() {
 		return nil, false
 	}
-	looked := &look{exe: exe, at: at, account: account{server: status.Server, person: status.Person}}
+	looked := &look{userID: userID, exe: exe, at: at, account: account{server: status.Server, person: status.Person}}
 	plug, err := p.cli.Plug(ctx, exe.path, userID, key.claudeConfig)
 	if err != nil {
 		// The user joined: their sessions run with what remember plugged before, or without
@@ -355,8 +381,9 @@ func (p *plugger) look(ctx context.Context, userID string, key lookKey, exe prog
 // statusOf tells whether userID joined remember from their home alone: that needs nothing of their
 // server, which a start does not wait for, and the hooks of Remember bear with a server that does
 // not answer. A remember older than its local status tells with its full status, which waits for
-// the server: exe is kept as such until another remember takes its place.
-func (p *plugger) statusOf(ctx context.Context, userID string, exe program) (Status, error) {
+// the server: exe is kept as such until another remember takes its place. Without server, it is
+// asked nothing more: ErrNoLocalStatus.
+func (p *plugger) statusOf(ctx context.Context, userID string, exe program, server bool) (Status, error) {
 	p.mu.Lock()
 	withoutLocal := p.withoutLocal[exe]
 	p.mu.Unlock()
@@ -371,19 +398,88 @@ func (p *plugger) statusOf(ctx context.Context, userID string, exe program) (Sta
 		p.log.Info().Str("code", ErrNoLocalStatus.Error()).
 			Msg("remember is older than its local status: a start waits for its server until it is updated")
 	}
+	if !server {
+		return Status{}, ErrNoLocalStatus
+	}
 	return p.cli.StatusOf(ctx, exe.path, userID)
 }
 
-// background runs f behind the start of a session, with the lifetime of the Plugger; false once it
-// is closed.
-func (p *plugger) background(f func(ctx context.Context)) bool {
+func (p *plugger) Warm(users user.UserRepository) {
+	p.background(func(ctx context.Context) {
+		// The first look waits for the environment of the agents, which the login shell resolves as
+		// the service starts: a start takes the one known then.
+		_, _ = p.cli.Find(ctx)
+		if def, err := users.EnsureDefault(ctx); err != nil {
+			if ctx.Err() == nil {
+				p.log.Warn().Err(err).Msg("ask remember what it tells of the default user")
+			}
+		} else if home, err := p.cli.Home(ctx, def.ID); err == nil {
+			if exe, found := p.executable(ctx); found {
+				p.known(def.ID, lookKey{home: home.Dir}, exe)
+			}
+		}
+		ticker := time.NewTicker(p.options.WatchEvery)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				p.watch(ctx, users)
+			}
+		}
+	})
+}
+
+// watch asks remember again behind, once its executable changed, what it tells of each user it
+// told joined it who is still one of users: their next start finds what the remember updated told.
+// A user removed is forgotten, never run remember for: their home stays as they left it.
+func (p *plugger) watch(ctx context.Context, users user.UserRepository) {
+	exe, found := p.executable(ctx)
+	if !found {
+		return
+	}
+	p.mu.Lock()
+	told := map[lookKey]string{}
+	for key, last := range p.looks {
+		if last.exe != exe {
+			told[key] = last.userID
+		}
+	}
+	p.mu.Unlock()
+	exists := map[string]bool{}
+	for key, userID := range told {
+		if _, asked := exists[userID]; !asked {
+			_, err := users.Get(ctx, userID)
+			if err != nil && !errors.Is(err, user.ErrNotFound) {
+				// Asked again at the next look at the executable.
+				continue
+			}
+			exists[userID] = err == nil
+		}
+		p.mu.Lock()
+		switch last := p.looks[key]; {
+		case last == nil || last.exe == exe:
+			// A start asked the remember updated meanwhile.
+		case !exists[userID]:
+			delete(p.looks, key)
+		default:
+			p.lookLocked(userID, key, exe, false)
+		}
+		p.mu.Unlock()
+	}
+}
+
+// background runs f behind the start of a session, with the lifetime of the Plugger; nothing once
+// it is closed.
+func (p *plugger) background(f func(ctx context.Context)) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.backgroundLocked(f)
+	p.backgroundLocked(f)
 }
 
 // backgroundLocked is background for a caller that holds mu, which Close takes to end the lifetime:
-// no f starts once Close waits.
+// no f starts once Close waits. It tells whether f started.
 func (p *plugger) backgroundLocked(f func(ctx context.Context)) bool {
 	if p.ctx.Err() != nil {
 		return false

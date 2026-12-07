@@ -28,6 +28,7 @@ import (
 	"github.com/hubloo/hubloo/internal/remember"
 	"github.com/hubloo/hubloo/internal/runner"
 	runnermocks "github.com/hubloo/hubloo/internal/runner/mocks"
+	"github.com/hubloo/hubloo/internal/user"
 	"github.com/hubloo/hubloo/internal/worksite"
 	"github.com/hubloo/hubloo/internal/worksite/colony"
 	"github.com/hubloo/hubloo/pkg/kit/id"
@@ -387,6 +388,8 @@ func (p *plugger) ClaudeCode(_ context.Context, session remember.Session) rememb
 	p.sessions = append(p.sessions, session)
 	return p.plugged
 }
+
+func (p *plugger) Warm(user.UserRepository) {}
 
 func (p *plugger) Close() {}
 
