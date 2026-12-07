@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"image"
@@ -253,7 +254,8 @@ func tooLarge(size, most int64) error {
 
 // mediaTypeOf returns the media type of the file at path whose content is data, among those the
 // app draws: the one its content tells, else, for a type its content cannot tell, the one its
-// extension names, when its content is of no other type.
+// extension names, when its content is of no other type: an SVG is an XML document whose root is
+// svg, never a page of HTML that holds one.
 func mediaTypeOf(path string, data []byte) (string, error) {
 	sniffed, _, err := mime.ParseMediaType(http.DetectContentType(data))
 	if err == nil && mediaTypes[sniffed] {
@@ -261,12 +263,32 @@ func mediaTypeOf(path string, data []byte) (string, error) {
 	}
 	named := byExtension[strings.ToLower(filepath.Ext(path))]
 	switch {
-	case named == mediaSVG && strings.HasPrefix(sniffed, "text/") && bytes.Contains(data, []byte("<svg")):
+	case named == mediaSVG && (sniffed == "text/xml" || sniffed == "text/plain") && isSVG(data):
 		return named, nil
 	case (named == mediaHEIC || named == mediaQuickTime) && sniffed == "application/octet-stream":
 		return named, nil
 	}
 	return "", fmt.Errorf("%w: %s", card.ErrUnsupportedMedia, sniffed)
+}
+
+// isSVG tells whether data is a well-formed XML document whose root element is svg.
+func isSVG(data []byte) bool {
+	d := xml.NewDecoder(bytes.NewReader(data))
+	root := ""
+	for {
+		tok, err := d.Token()
+		if errors.Is(err, io.EOF) {
+			return root == "svg"
+		}
+		if err != nil {
+			return false
+		}
+		if start, ok := tok.(xml.StartElement); ok && root == "" {
+			if root = start.Name.Local; root != "svg" {
+				return false
+			}
+		}
+	}
 }
 
 // dimensions returns the size in pixels of an image the service decodes (PNG, JPEG, GIF, WebP),

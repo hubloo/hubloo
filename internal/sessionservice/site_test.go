@@ -258,6 +258,26 @@ func TestSiteAssetGivesImageDimensions(t *testing.T) {
 	assert.Zero(t, pdf.GetHeight())
 }
 
+func TestSiteAssetTakesAnSVGOnlyWhenItIsOne(t *testing.T) {
+	e := newEnv(t)
+	folder := t.TempDir()
+	write(t, folder, "bare.svg", []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8"/></svg>`))
+	write(t, folder, "page.svg", []byte(`<html><body><svg width="8" height="8"></svg></body></html>`))
+	write(t, folder, "doctype.svg", []byte("<!DOCTYPE html>\n<html><svg></svg></html>"))
+	write(t, folder, "prose.svg", []byte("draw it as an <svg, not a png"))
+	write(t, folder, "broken.svg", []byte(`<svg xmlns="http://www.w3.org/2000/svg"><g></svg>`))
+	write(t, folder, "nested.xml.svg", []byte(`<?xml version="1.0"?><doc><svg/></doc>`))
+	site, _ := e.siteIn(t, folder)
+
+	got, err := site.Asset(t.Context(), "bare.svg", 0)
+	require.NoError(t, err)
+	assert.Equal(t, "image/svg+xml", got.GetMediaType())
+	for _, path := range []string{"page.svg", "doctype.svg", "prose.svg", "broken.svg", "nested.xml.svg"} {
+		_, err := site.Asset(t.Context(), path, 0)
+		require.ErrorIs(t, err, card.ErrUnsupportedMedia, path)
+	}
+}
+
 func TestSiteAssetTakesTheTypesTheContentCannotTell(t *testing.T) {
 	e := newEnv(t)
 	folder := t.TempDir()
