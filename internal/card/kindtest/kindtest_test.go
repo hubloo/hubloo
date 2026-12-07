@@ -35,6 +35,7 @@ type toy struct {
 	noText   bool
 	noBody   bool
 	lenient  bool
+	forged   bool
 }
 
 func (k toy) Tool() card.Tool {
@@ -69,7 +70,45 @@ func (k toy) Build(ctx context.Context, site card.Site, in input) (card.Draft, e
 	if k.noBody {
 		d.Body = card.Body{}
 	}
+	if k.forged {
+		d.Assets = []*hubloov1.CardAsset{{AssetId: "ast_forged", MediaType: "image/png"}}
+	}
 	return d, nil
+}
+
+// copier shows the image shot.png of the worksite, which it copies before it checks the name.
+type copier struct{ toy }
+
+func (k copier) Build(ctx context.Context, site card.Site, in input) (card.Draft, error) {
+	a, err := site.Asset(ctx, "shot.png", 0)
+	if err != nil {
+		return card.Draft{}, err
+	}
+	d, err := k.toy.Build(ctx, site, in)
+	if err != nil {
+		return card.Draft{}, err
+	}
+	d.Assets = []*hubloov1.CardAsset{a}
+	return d, nil
+}
+
+// hoarder copies shot.png through a site of its own rather than the one it is given, so that no
+// tool knows of the copy.
+type hoarder struct {
+	toy
+	site *kindtest.FakeSite
+}
+
+func (k hoarder) Build(ctx context.Context, site card.Site, in input) (card.Draft, error) {
+	if _, err := k.site.Asset(ctx, "shot.png", 0); err != nil {
+		return card.Draft{}, err
+	}
+	return k.toy.Build(ctx, site, in)
+}
+
+// shotSite is a worksite that holds the image shot.png.
+func shotSite() *kindtest.FakeSite {
+	return &kindtest.FakeSite{Files: map[string][]byte{"shot.png": []byte("png")}}
 }
 
 // question asks the user to approve the action its input names.
@@ -167,7 +206,18 @@ func TestAskPassesAnAskingKindThatKeepsTheContract(t *testing.T) {
 	kindtest.Ask(t, question{}, askCase)
 }
 
+func TestShowPassesAKindThatCopiesBeforeItRefuses(t *testing.T) {
+	c := validCase
+	c.Site = shotSite()
+
+	kindtest.Show(t, copier{}, c)
+
+	assert.Len(t, c.Site.Assets(), 1, "the card of the Valid input keeps its image, the Invalid inputs leave none")
+}
+
 func TestShowReportsTheBrokenRules(t *testing.T) {
+	hoarded := validCase
+	hoarded.Site = shotSite()
 	noBodyCheck := validCase
 	noBodyCheck.Body = nil
 	bodyRefused := validCase
@@ -193,6 +243,8 @@ func TestShowReportsTheBrokenRules(t *testing.T) {
 		"ValidRefused":        {toy{}, validRefused, "valid"},
 		"NoValid":             {toy{}, noValid, "valid"},
 		"NoBodyCheck":         {toy{}, noBodyCheck, "body"},
+		"ForgedAsset":         {toy{forged: true}, validCase, "not one the site holds"},
+		"AssetLeftBehind":     {hoarder{site: hoarded.Site}, hoarded, "input 0 leaves 1 assets"},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -325,6 +377,20 @@ func TestFakeSite(t *testing.T) {
 		mov, err := site.Asset(ctx, "clip.MOV", 0)
 		require.NoError(t, err)
 		assert.Equal(t, "video/quicktime", mov.GetMediaType())
+	})
+
+	t.Run("AssetsAreHeldInTheOrderCopied", func(t *testing.T) {
+		held := shotSite()
+		held.Files["note.txt"] = []byte("text")
+
+		first, err := held.Asset(ctx, "shot.png", 0)
+		require.NoError(t, err)
+		_, err = held.Asset(ctx, "note.txt", 0)
+		require.ErrorIs(t, err, card.ErrUnsupportedMedia)
+		second, err := held.Asset(ctx, "shot.png", 0)
+		require.NoError(t, err)
+
+		assert.Equal(t, []string{first.GetAssetId(), second.GetAssetId()}, held.Assets(), "a new asset at every copy")
 	})
 
 	t.Run("AssetLimitLowersTheCap", func(t *testing.T) {

@@ -49,6 +49,10 @@ type Repository interface {
 	PutAsset(ctx context.Context, userID, sessionID string, a Asset, data []byte) error
 	// Asset returns an asset of a session with its bytes, or ErrCardNotFound.
 	Asset(ctx context.Context, userID, sessionID, assetID string) (Asset, []byte, error)
+	// DeleteAssets removes the assets of a session named by assetIDs, and the bytes of each once no
+	// asset of the user holds them: those of another asset, of this session, another or a fork,
+	// stay. An id the session does not hold is passed over.
+	DeleteAssets(ctx context.Context, userID, sessionID string, assetIDs []string) error
 	// AssetBytes returns the size of the assets of a session, each use counted.
 	AssetBytes(ctx context.Context, userID, sessionID string) (int64, error)
 }

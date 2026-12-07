@@ -158,10 +158,14 @@ agent reads to fix its call. Any other failure reads "the tool failed".
   per distinct content of a user (`card_blobs`) and once per use in a session (`card_assets`); a
   fork copies the rows, never the bytes; the purge removes them with their last session
   (persistence.md).
-- **What counts against the session.** An asset counts from the call of `Site.Asset`, whatever
-  becomes of the card: call it last in `Build`, after every check that may refuse the input. A keyed
-  card replaced with new assets keeps the old ones counted, so a card refreshed often shows few or
-  small images.
+- **What counts against the session.** An asset counts from the call of `Site.Asset`, which copies
+  the file anew at every call. A call that shows no card leaves none: `card.AsTool` records the
+  assets the site copies during the call, and when its kind refuses the input, its draft fails the
+  checks of the base or the show fails, `Cards.Discard` deletes them, with their bytes once no
+  asset of the user holds them. So a kind calls `Site.Asset` whenever it needs to, before the checks
+  that read the asset (its media type, its size) or after. A card shown keeps its assets, as does a
+  card that asked once shown, even when its end could not be stored. A keyed card replaced with new
+  assets keeps the old ones counted, so a card refreshed often shows few or small images.
 - **The route.** `GET /v1/sessions/{session_id}/assets/{asset_id}` is a plain `net/http` handler
   (`internal/api/assets.go`), outside the proto service: it has no RPC and no entry in
   `docs/api/openapi.yaml`. It serves the bytes to the owner of the session only (`CARD_NOT_FOUND`
@@ -337,9 +341,9 @@ main file, `fx.Module("card-<element>", fx.Provide(agenttools.AsTool(New)))`, an
    `chore(proto): …` commit.
 2. `internal/card/<package>/`: an input struct with JSON tags and its schema; `Tool()`, whose
    description says when to use it and contains the word "card"; `Build`, which checks the input
-   with `card.Required`, `card.Invalid` and `card.Link`, applies its limits and reads through
-   `Site` (`Site.Asset` last); `Reply` for a kind that asks, with `var _ card.Asking[input] =
-   kind{}`; its tests, `kindtest.Show` or `kindtest.Ask` first, then its own cases; its `Module`.
+   with `card.Required`, `card.Invalid` and `card.Link`, applies its limits and reads through the
+   `Site` it is given; `Reply` for a kind that asks, with `var _ card.Asking[input] = kind{}`; its
+   tests, `kindtest.Show` or `kindtest.Ask` first, then its own cases; its `Module`.
 3. Swift DesignSystem: in `Transcript/Cards/<Element>.swift`, its content value type (Hashable,
    documented) and `ConversationLayouts.<element>Body(_:width:locale:)` laid out on the shared
    chrome; its strings in `Card<Element>.xcstrings`, English keys with French translations and
@@ -371,8 +375,10 @@ main file, `fx.Module("card-<element>", fx.Provide(agenttools.AsTool(New)))`, an
   are built before the services they would drag in).
 - Logs carry ids, kinds, sizes and states, never an input, a title, a body or an answer.
 - `kindtest.FakeSite` behaves as the site of the service: a missing file is an input error, `Diff`
-  takes the changes at or under its paths and says `Truncated`, and an image asset it decodes has
-  its size.
+  takes the changes at or under its paths and says `Truncated`, an image asset it decodes has its
+  size, and it holds the assets it copies (`FakeSite.Assets`) until the tool of a call that shows no
+  card discards them. `kindtest.Show` and `kindtest.Ask` check that the card of the valid input
+  holds assets the site holds, and that an invalid input leaves none.
 - The service tells the agent about the cards in its system prompt
   (`internal/executor/claudecode/prompts/`), which has it search its tools with the query
   "+hubloo card" and 30 results; the description of a tool says when to use it, and that text is

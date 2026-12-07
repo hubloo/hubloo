@@ -268,9 +268,9 @@ type Site interface {
 	// Read returns the content of the file at path, which the card embeds.
 	Read(ctx context.Context, path string, limit int64) ([]byte, error)
 	// Asset copies the file at path into the storage of the service and returns it, so that the
-	// card shows the file as it is now. A file that would take the assets of the session past
-	// MaxSessionAssetBytes also fails with ErrAssetTooLarge; a media type the app does not draw
-	// fails with ErrUnsupportedMedia.
+	// card shows the file as it is now: a new asset at every call, even of a file copied before. A
+	// file that would take the assets of the session past MaxSessionAssetBytes also fails with
+	// ErrAssetTooLarge; a media type the app does not draw fails with ErrUnsupportedMedia.
 	Asset(ctx context.Context, path string, limit int64) (*hubloov1.CardAsset, error)
 	// Diff returns the changes of the worksite file by file, those at or under paths when some are
 	// given: its commits since the default branch of its origin, and what is not committed. A
@@ -289,9 +289,14 @@ type Cards interface {
 	Show(ctx context.Context, inv agenttools.Invocation, d Draft) (*hubloov1.Card, error)
 	// Ask shows the card of d in the session of inv and waits until it ends: answered, declined,
 	// cancelled when ctx ends or the agent stops, or lost. Every end returns the card in its final
-	// state and a nil error, with its answer, whose comment holds the reason of a decline; an
-	// error means the card could not be shown or stored. check runs on every answer but one the
-	// user typed, before it ends the card: an answer it refuses is refused to the user, and the
-	// card keeps waiting.
+	// state and a nil error, with its answer, whose comment holds the reason of a decline. An
+	// error comes without a card when the card could not be shown, and with it, as it ended, when
+	// it was shown but its end could not be stored. check runs on every answer but one the user
+	// typed, before it ends the card: an answer it refuses is refused to the user, and the card
+	// keeps waiting.
 	Ask(ctx context.Context, inv agenttools.Invocation, d Draft, check func(*hubloov1.CardAnswer) error) (*hubloov1.Card, error)
+	// Discard deletes the assets of the session of inv that a call of a tool copied for a card it
+	// did not show, and their bytes once no asset of the user holds them. It runs as the call ends,
+	// whatever its context: a failure is logged, and the assets stay counted against the session.
+	Discard(ctx context.Context, inv agenttools.Invocation, assetIDs []string)
 }

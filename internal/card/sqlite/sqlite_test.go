@@ -38,6 +38,7 @@ func TestTheRepositoryRefusesTheContextOfAUnitOfWork(t *testing.T) {
 	require.ErrorIs(t, cards.PutAsset(ctx, "usr_1", "ses_1", card.Asset{ID: "ast_1"}, nil), store.ErrNested)
 	_, _, err = cards.Asset(ctx, "usr_1", "ses_1", "ast_1")
 	require.ErrorIs(t, err, store.ErrNested)
+	require.ErrorIs(t, cards.DeleteAssets(ctx, "usr_1", "ses_1", []string{"ast_1"}), store.ErrNested)
 	_, err = cards.AssetBytes(ctx, "usr_1", "ses_1")
 	require.ErrorIs(t, err, store.ErrNested)
 }
@@ -58,6 +59,7 @@ func TestFailuresOfTheDatabaseAreReturned(t *testing.T) {
 	require.ErrorContains(t, cards.PutAsset(t.Context(), "usr_1", "ses_1", card.Asset{ID: "ast_1"}, nil), "keep the asset")
 	_, _, err = cards.Asset(t.Context(), "usr_1", "ses_1", "ast_1")
 	require.ErrorContains(t, err, "read the asset")
+	require.ErrorContains(t, cards.DeleteAssets(t.Context(), "usr_1", "ses_1", []string{"ast_1"}), "delete the assets")
 	_, err = cards.AssetBytes(t.Context(), "usr_1", "ses_1")
 	require.ErrorContains(t, err, "count the bytes of the assets")
 }

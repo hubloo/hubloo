@@ -19,6 +19,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	_ "golang.org/x/image/webp" // registers the WebP format with image.DecodeConfig
@@ -83,7 +84,7 @@ func CheckAsk[In any](tb testing.TB, k card.Asking[In], c AskCase[In]) {
 	}
 	drafts := check(tb, k, c.Case, c.Answer)
 
-	tool := card.AsTool[In](k, &fakeCards{})
+	tool := card.AsTool[In](k, &fakeCards{site: &FakeSite{}})
 	if w, ok := tool.(agenttools.Waiting); !ok || !w.WaitsForUser() {
 		tb.Errorf("the tool of the asking kind does not wait for the user")
 	}
@@ -149,14 +150,25 @@ func check[In any](tb testing.TB, k card.Kind[In], c Case[In], answer *hubloov1.
 	if !c.Body(d) {
 		tb.Errorf("the body of the draft of the Valid input fails the Body check of the case")
 	}
+	held := site.Assets()
+	for _, a := range d.Assets {
+		if !slices.Contains(held, a.GetAssetId()) {
+			tb.Errorf("the asset %s of the card of the Valid input is not one the site holds", a.GetAssetId())
+		}
+	}
 
 	for i, in := range c.Invalid {
+		before := len(site.Assets())
 		_, err := tool.Call(tb.Context(), invocation(in))
 		switch {
 		case err == nil:
 			tb.Errorf("the Invalid input %d is accepted: %s", i, in)
 		case !errors.Is(err, agenttools.ErrInvalidInput):
 			tb.Errorf("the Invalid input %d fails without wrapping agenttools.ErrInvalidInput: %v", i, err)
+		}
+		if left := len(site.Assets()) - before; left > 0 {
+			tb.Errorf("the Invalid input %d leaves %d assets copied: a kind copies through the Site it is given alone, "+
+				"whose copies a card refused discards", i, left)
 		}
 	}
 	return drafts
@@ -167,9 +179,9 @@ func invocation(input json.RawMessage) agenttools.Invocation {
 }
 
 // fakeCards records the drafts of the tool, and ends every question as answered with answer, or as
-// cancelled without one.
+// cancelled without one. It discards the assets of a call that shows no card from its site.
 type fakeCards struct {
-	site   card.Site
+	site   *FakeSite
 	answer *hubloov1.CardAnswer
 	drafts []card.Draft
 }
@@ -209,9 +221,14 @@ func (f *fakeCards) Ask(
 	return c, nil
 }
 
+func (f *fakeCards) Discard(_ context.Context, _ agenttools.Invocation, assetIDs []string) {
+	f.site.discard(assetIDs)
+}
+
 // FakeSite is a card.Site over files in memory, which follows the contract of the interface as the
 // site of the service does: a missing file is an input error, Diff takes the changes at or under
-// its paths, and an asset of an image it decodes (PNG, JPEG, GIF, WebP) has its size in pixels.
+// its paths, an asset of an image it decodes (PNG, JPEG, GIF, WebP) has its size in pixels, and
+// the assets it copies stay until the tool of a call that shows no card discards them.
 type FakeSite struct {
 	// Files are the files of the worksite by path, relative to it.
 	Files map[string][]byte
@@ -219,7 +236,14 @@ type FakeSite struct {
 	Changes []card.FileChange
 	// Truncated tells that more files changed than Changes holds, as Diff returns it.
 	Truncated bool
+
+	// held are the ids of the assets the site holds, in the order it copied them.
+	held []string
 }
+
+// heldMu guards the assets of every FakeSite: the tests of a kind embed a FakeSite by value in
+// sites of their own, which a lock of its own would forbid.
+var heldMu sync.Mutex
 
 var _ card.Site = (*FakeSite)(nil)
 
@@ -264,7 +288,24 @@ func (s *FakeSite) Asset(_ context.Context, p string, limit int64) (*hubloov1.Ca
 	if err == nil && cfg.Width >= 0 && cfg.Width <= math.MaxInt32 && cfg.Height >= 0 && cfg.Height <= math.MaxInt32 {
 		a.Width, a.Height = int32(cfg.Width), int32(cfg.Height)
 	}
+	heldMu.Lock()
+	defer heldMu.Unlock()
+	s.held = append(s.held, assetID)
 	return a, nil
+}
+
+// Assets returns the ids of the assets the site holds, in the order it copied them.
+func (s *FakeSite) Assets() []string {
+	heldMu.Lock()
+	defer heldMu.Unlock()
+	return slices.Clone(s.held)
+}
+
+// discard lets go of the assets of assetIDs, as the service deletes them.
+func (s *FakeSite) discard(assetIDs []string) {
+	heldMu.Lock()
+	defer heldMu.Unlock()
+	s.held = slices.DeleteFunc(s.held, func(id string) bool { return slices.Contains(assetIDs, id) })
 }
 
 // Diff returns the Changes of the site, those at or under paths when some are given, and whether

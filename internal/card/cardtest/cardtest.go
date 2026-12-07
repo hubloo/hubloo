@@ -134,6 +134,68 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 		require.ErrorIs(t, err, card.ErrCardNotFound)
 	})
 
+	t.Run("DeleteAssetsRemovesTheAssetsNamedAndTheBytesNoneHolds", func(t *testing.T) {
+		repos, owner := setUp(t, open)
+		kept, gone := asset("ast_1", 4), asset("ast_2", 4)
+		gone.SHA256 = "bb"
+		require.NoError(t, repos.Cards.PutAsset(t.Context(), owner, session, kept, []byte("kept")))
+		require.NoError(t, repos.Cards.PutAsset(t.Context(), owner, session, gone, []byte("gone")))
+
+		require.NoError(t, repos.Cards.DeleteAssets(t.Context(), owner, session, []string{"ast_2", "ast_9"}))
+
+		_, _, err := repos.Cards.Asset(t.Context(), owner, session, "ast_2")
+		require.ErrorIs(t, err, card.ErrCardNotFound)
+		_, data, err := repos.Cards.Asset(t.Context(), owner, session, "ast_1")
+		require.NoError(t, err, "an asset not named stays")
+		assert.Equal(t, []byte("kept"), data)
+		size, err := repos.Cards.AssetBytes(t.Context(), owner, session)
+		require.NoError(t, err)
+		assert.Equal(t, int64(4), size)
+
+		// The bytes of a sum are kept once, the first time: bytes kept again under the sum of the
+		// asset deleted are read back only if its own went with it.
+		gone.ID = "ast_3"
+		require.NoError(t, repos.Cards.PutAsset(t.Context(), owner, session, gone, []byte("anew")))
+		_, data, err = repos.Cards.Asset(t.Context(), owner, session, "ast_3")
+		require.NoError(t, err)
+		assert.Equal(t, []byte("anew"), data, "the bytes no asset holds go with the last one")
+	})
+
+	t.Run("DeleteAssetsKeepsTheBytesAnotherAssetHolds", func(t *testing.T) {
+		repos, owner := setUp(t, open)
+		data := []byte("png")
+		require.NoError(t, repos.Cards.PutAsset(t.Context(), owner, session, asset("ast_1", 3), data))
+		require.NoError(t, repos.Cards.PutAsset(t.Context(), owner, session, asset("ast_2", 3), data))
+		require.NoError(t, repos.Cards.PutAsset(t.Context(), owner, "ses_2", asset("ast_3", 3), data))
+		require.NoError(t, repos.Cards.Copy(t.Context(), owner, session, "ses_fork", nil))
+
+		require.NoError(t, repos.Cards.DeleteAssets(t.Context(), owner, session, []string{"ast_1", "ast_2"}))
+
+		for sessionID, assetID := range map[string]string{"ses_2": "ast_3", "ses_fork": "ast_1"} {
+			_, got, err := repos.Cards.Asset(t.Context(), owner, sessionID, assetID)
+			require.NoError(t, err, sessionID)
+			assert.Equal(t, data, got, sessionID)
+		}
+		size, err := repos.Cards.AssetBytes(t.Context(), owner, session)
+		require.NoError(t, err)
+		assert.Zero(t, size)
+	})
+
+	t.Run("DeleteAssetsOfAnotherUserOrSessionRemovesNothing", func(t *testing.T) {
+		repos, owner := setUp(t, open)
+		other, err := repos.Users.Create(t.Context(), "other")
+		require.NoError(t, err)
+		require.NoError(t, repos.Cards.PutAsset(t.Context(), owner, session, asset("ast_1", 3), []byte("png")))
+
+		require.NoError(t, repos.Cards.DeleteAssets(t.Context(), other.ID, session, []string{"ast_1"}))
+		require.NoError(t, repos.Cards.DeleteAssets(t.Context(), owner, "ses_2", []string{"ast_1"}))
+		require.NoError(t, repos.Cards.DeleteAssets(t.Context(), owner, session, nil))
+
+		_, data, err := repos.Cards.Asset(t.Context(), owner, session, "ast_1")
+		require.NoError(t, err)
+		assert.Equal(t, []byte("png"), data)
+	})
+
 	t.Run("CopyKeepsIdsAndAssets", func(t *testing.T) {
 		repos, owner := setUp(t, open)
 		require.NoError(t, repos.Cards.Put(t.Context(), owner, record("crd_1", "plan", hubloov1.CardState_CARD_STATE_ANSWERED)))

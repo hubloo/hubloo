@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"image"
 	"image/png"
 	"os"
@@ -13,12 +14,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
 	"github.com/hubloo/hubloo/internal/agenttools"
 	"github.com/hubloo/hubloo/internal/card"
+	"github.com/hubloo/hubloo/internal/card/annotation"
+	imagecard "github.com/hubloo/hubloo/internal/card/image"
+	"github.com/hubloo/hubloo/internal/database/sqlite/sqlitetest"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/sessionservice"
 	"github.com/hubloo/hubloo/internal/store"
@@ -435,4 +440,172 @@ func TestSiteReadsNothingOnceItsCallIsCancelled(t *testing.T) {
 	_, err := site.Read(ctx, "plan.md", 0)
 
 	require.ErrorIs(t, err, context.Canceled)
+}
+
+// pdfNamedPNG is a PDF in a file named as an image: the site copies it, and show_image refuses it
+// once copied, as no image.
+var pdfNamedPNG = []byte("%PDF-1.7\n%\xe2\xe3\xcf\xd3\n")
+
+// callIn calls tool in the session as its agent would, with input.
+func (e *env) callIn(t *testing.T, sessionID string, tool agenttools.Tool, input string) error {
+	t.Helper()
+	inv := e.invocation(sessionID, tool.Name())
+	inv.Input = json.RawMessage(input)
+	_, err := tool.Call(t.Context(), inv)
+	return err
+}
+
+// blobs counts the contents the assets of the user hold.
+func (e *env) blobs(t *testing.T) int {
+	t.Helper()
+	var n int
+	require.NoError(t, e.db.QueryRowContext(t.Context(), "SELECT count(*) FROM card_blobs WHERE user_id = ?", e.owner).Scan(&n))
+	return n
+}
+
+func TestACardRefusedAfterTwoCopiesLeavesNoAsset(t *testing.T) {
+	e := newEnv(t)
+	folder := t.TempDir()
+	write(t, folder, "home.png", pngOf(t, 3, 2))
+	write(t, folder, "spec.png", pdfNamedPNG)
+	_, sessionID := e.siteIn(t, folder)
+
+	err := e.callIn(t, sessionID, imagecard.New(e.cards),
+		`{"title":"Shots","images":[{"path":"home.png"},{"path":"spec.png"}]}`)
+
+	require.ErrorIs(t, err, agenttools.ErrInvalidInput)
+	assert.Contains(t, err.Error(), "not an image", "the second image is refused once copied")
+	assert.Zero(t, e.assetBytes(t, sessionID), "both copies are deleted")
+	assert.Zero(t, e.blobs(t), "with their bytes")
+}
+
+func TestACardShownKeepsItsAssets(t *testing.T) {
+	e := newEnv(t)
+	folder := t.TempDir()
+	home, menu := pngOf(t, 3, 2), pngOf(t, 2, 3)
+	write(t, folder, "home.png", home)
+	write(t, folder, "menu.png", menu)
+	_, sessionID := e.siteIn(t, folder)
+
+	err := e.callIn(t, sessionID, imagecard.New(e.cards),
+		`{"title":"Shots","images":[{"path":"home.png"},{"path":"menu.png"}]}`)
+
+	require.NoError(t, err)
+	assert.Equal(t, int64(len(home)+len(menu)), e.assetBytes(t, sessionID))
+	assert.Equal(t, 2, e.blobs(t))
+}
+
+// shot is a kind that shows the image of its input under the key shot: it copies the image, then
+// refuses an input without title.
+type shot struct{}
+
+type shotInput struct {
+	Path  string `json:"path"`
+	Title string `json:"title"`
+}
+
+func (shot) Tool() card.Tool {
+	return card.Tool{Name: "show_shot", Description: "Shows a shot card.", InputSchema: json.RawMessage(`{"type":"object"}`)}
+}
+
+func (shot) Build(ctx context.Context, site card.Site, in shotInput) (card.Draft, error) {
+	a, err := site.Asset(ctx, in.Path, 0)
+	if err != nil {
+		return card.Draft{}, err
+	}
+	if in.Title == "" {
+		return card.Draft{}, card.Invalid("the shot has no title")
+	}
+	return card.Draft{
+		Key: "shot", Title: in.Title, Fallback: in.Title, Assets: []*hubloov1.CardAsset{a},
+		Body: card.Body{Image: &hubloov1.ImageCard{Images: []*hubloov1.ImageCardImage{{AssetId: a.GetAssetId()}}}},
+	}, nil
+}
+
+func TestACardRefusedLeavesTheAssetsOfTheCardItsKeyShowedBefore(t *testing.T) {
+	e := newEnv(t)
+	folder := t.TempDir()
+	home := pngOf(t, 3, 2)
+	write(t, folder, "home.png", home)
+	_, sessionID := e.siteIn(t, folder)
+	tool := card.AsTool[shotInput](shot{}, e.cards)
+	require.NoError(t, e.callIn(t, sessionID, tool, `{"path":"home.png","title":"Home"}`))
+	var shown string
+	require.NoError(t, e.db.QueryRowContext(t.Context(), "SELECT asset_id FROM card_assets WHERE session_id = ?", sessionID).
+		Scan(&shown))
+
+	err := e.callIn(t, sessionID, tool, `{"path":"home.png"}`)
+
+	require.ErrorIs(t, err, agenttools.ErrInvalidInput)
+	assert.Equal(t, int64(len(home)), e.assetBytes(t, sessionID), "the copy of the call alone is deleted")
+	var data []byte
+	require.NoError(t, e.store.Read(t.Context(), func(ctx context.Context, tx store.Tx) error {
+		var err error
+		_, data, err = tx.Cards().Asset(ctx, e.owner, sessionID, shown)
+		return err
+	}))
+	assert.Equal(t, home, data, "the card shown keeps its image, the same bytes")
+}
+
+func TestACardWhoseShowFailsLeavesNoAsset(t *testing.T) {
+	e := newEnv(t)
+	folder := t.TempDir()
+	write(t, folder, "home.png", pngOf(t, 3, 2))
+	_, sessionID := e.siteIn(t, folder)
+	_, err := e.db.ExecContext(t.Context(), "CREATE TRIGGER refuse BEFORE INSERT ON events BEGIN SELECT RAISE(ABORT, 'refused'); END")
+	require.NoError(t, err)
+
+	err = e.callIn(t, sessionID, card.AsTool[shotInput](shot{}, e.cards), `{"path":"home.png","title":"Home"}`)
+
+	require.ErrorContains(t, err, "refused")
+	assert.Zero(t, e.assetBytes(t, sessionID))
+	assert.Zero(t, e.blobs(t))
+}
+
+func TestAQuestionShownKeepsItsAssetsWhenItsEndCannotBeStored(t *testing.T) {
+	e := newEnv(t)
+	folder := t.TempDir()
+	home := pngOf(t, 3, 2)
+	write(t, folder, "home.png", home)
+	_, sessionID := e.siteIn(t, folder)
+	tool := annotation.New(e.cards)
+	inv := e.invocation(sessionID, tool.Name())
+	inv.Input = json.RawMessage(`{"path":"home.png","prompt":"Circle it"}`)
+	ctx, cancel := context.WithCancel(t.Context())
+	ended := make(chan error, 1)
+	go func() {
+		_, err := tool.Call(ctx, inv)
+		ended <- err
+	}()
+	require.Eventually(t, func() bool { return len(e.waits.Waiting(sessionID)) == 1 }, waitFor, time.Millisecond)
+	_, err := e.db.ExecContext(t.Context(), "CREATE TRIGGER refuse BEFORE INSERT ON events BEGIN SELECT RAISE(ABORT, 'refused'); END")
+	require.NoError(t, err)
+
+	cancel()
+
+	select {
+	case err := <-ended:
+		require.ErrorContains(t, err, "refused")
+	case <-time.After(waitFor):
+		t.Fatal("the question did not end")
+	}
+	assert.Equal(t, int64(len(home)), e.assetBytes(t, sessionID), "the card waiting in the conversation keeps its image")
+}
+
+func TestADiscardThatFailsIsLoggedAndTheAgentReadsWhyItsCardWasRefused(t *testing.T) {
+	var logs syncBuffer
+	e := newEnvLogged(t, sqlitetest.Open(t), fakeMachine{}, zerolog.New(&logs))
+	folder := t.TempDir()
+	home := pngOf(t, 3, 2)
+	write(t, folder, "home.png", home)
+	_, sessionID := e.siteIn(t, folder)
+	_, err := e.db.ExecContext(t.Context(), "CREATE TRIGGER keep BEFORE DELETE ON card_assets BEGIN SELECT RAISE(ABORT, 'kept'); END")
+	require.NoError(t, err)
+
+	err = e.callIn(t, sessionID, card.AsTool[shotInput](shot{}, e.cards), `{"path":"home.png"}`)
+
+	require.ErrorIs(t, err, agenttools.ErrInvalidInput)
+	assert.NotContains(t, err.Error(), "kept")
+	assert.Equal(t, int64(len(home)), e.assetBytes(t, sessionID), "the copy stays counted")
+	assert.Contains(t, logs.String(), "delete the assets of a card not shown")
 }

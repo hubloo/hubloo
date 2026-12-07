@@ -158,10 +158,23 @@ func (c *cards) Ask(
 	}
 	if err != nil {
 		log.Error().Err(err).Str("state", asked.GetState().String()).Msg("record how a card ended")
-		return nil, err
+		// The card was shown: its tool keeps its assets.
+		return asked, err
 	}
 	log.Debug().Str("state", asked.GetState().String()).Msg("card ended")
 	return asked, nil
+}
+
+func (c *cards) Discard(ctx context.Context, inv agenttools.Invocation, assetIDs []string) {
+	log := c.log.With().Str("session_id", inv.SessionID).Int("assets", len(assetIDs)).Logger()
+	err := c.journal.store.WithTx(ctx, func(ctx context.Context, tx store.Tx) error {
+		return tx.Cards().DeleteAssets(ctx, inv.UserID, inv.SessionID, assetIDs) //nolint:wrapcheck // the error of the repository
+	})
+	if err != nil {
+		log.Error().Err(err).Msg("delete the assets of a card not shown")
+		return
+	}
+	log.Debug().Msg("assets of a card not shown deleted")
 }
 
 // wait waits for the outcome of a card, or for ctx to end, which cancels the card, and tells

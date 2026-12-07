@@ -90,8 +90,8 @@ func (kind) Build(ctx context.Context, site card.Site, in input) (card.Draft, er
 	if len(in.Images) == 0 || len(in.Images) > MaxImages {
 		return card.Draft{}, card.Invalid("the card needs 1 to %d images, not %d", MaxImages, len(in.Images))
 	}
-	// Every image is checked before any is copied: the service keeps an asset it copied even when
-	// the card that holds it is refused.
+	// Every image is checked before any is copied, so that an input refused by its paths or its
+	// captions reads no file.
 	checked := make([]picture, 0, len(in.Images))
 	for i, p := range in.Images {
 		c, err := check(p)
