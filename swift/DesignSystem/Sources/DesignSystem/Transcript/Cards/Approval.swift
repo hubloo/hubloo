@@ -115,14 +115,12 @@ public enum ApprovalVerb: Sendable, Hashable, CaseIterable {
             return result
         }
 
-        /// The footer of an approval card: "Refuse…", which declines and lets the user say why, then
-        /// the button that approves, which says the verb of the card ("Approve", "Delete"), a danger
-        /// button when the action cannot be undone.
+        /// The footer of an approval card: the chrome's "Refuse…", which asks the user why before it
+        /// declines, then the button that approves, which says the verb of the card ("Approve",
+        /// "Delete"), a danger button when the action cannot be undone.
         public static func approvalFooter(_ content: ApprovalCardContent, locale: Locale) -> CardFooter {
-            let refuse = LocalizedStringResource("Refuse…", table: "CardApproval", bundle: #bundle)
-            return CardFooter(
-                decline: CardFooterButton(
-                    title: refuse.string(in: locale), command: CardCommand.decline, style: .secondary),
+            CardFooter(
+                decline: .refuse(locale: locale),
                 buttons: [
                     CardFooterButton(
                         title: content.verb.title(locale: locale), command: CardCommand.answer,

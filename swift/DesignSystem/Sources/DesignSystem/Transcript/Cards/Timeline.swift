@@ -89,15 +89,18 @@ public struct TimelineCardContent: Sendable, Hashable {
         /// and its title on the right, its detail in grey and its links under it, written as the
         /// links of a message, but for an address no link of the agent may open, drawn as plain
         /// text. Two events more than two hours apart have a grey line between them saying how long
-        /// passed, the rail dashed beside it.
+        /// passed, the rail dashed beside it. VoiceOver reads it as `timelineSpokenText`, which says
+        /// the tone each dot tells by color.
         public static func timelineBody(_ content: TimelineCardContent, width: CGFloat, locale: Locale) -> RowLayout {
-            TimelineLayout(content, width: width, locale: locale).layout()
+            var result = TimelineLayout(content, width: width, locale: locale).layout()
+            result.accessibilityLabel = timelineSpokenText(content, locale: locale)
+            return result
         }
 
         /// What VoiceOver says of the body of a timeline card, in place of its texts: a sentence per
         /// event, its time, its title, the word of its tone the dot tells by color, its detail and
         /// its links, and the lines saying how long passed between two, one a line.
-        static func timelineSpokenText(_ content: TimelineCardContent, locale: Locale) -> String {
+        private static func timelineSpokenText(_ content: TimelineCardContent, locale: Locale) -> String {
             let words = TimelineWords(content.events, locale: locale)
             var lines: [String] = []
             for (index, event) in content.events.enumerated() {
