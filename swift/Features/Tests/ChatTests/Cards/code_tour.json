@@ -102,5 +102,6 @@
         "firstLine": 94
       }
     ]
-  }
+  },
+  "worksite": ["internal/card/tool.go", "internal/card/waits.go"]
 }

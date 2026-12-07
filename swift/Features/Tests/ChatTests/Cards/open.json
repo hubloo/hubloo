@@ -18,5 +18,6 @@
         "label": "Pull request #412"
       }
     ]
-  }
+  },
+  "worksite": ["apps/mac/Widget/WidgetBundle.swift", ".build/widget/Release/"]
 }

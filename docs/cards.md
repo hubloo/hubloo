@@ -522,6 +522,12 @@ without its file draws missing. The assets of each fixture are held under the ma
 the session `ses_<fixture>`, so two fixtures that list the same asset id never swap images. Times
 are drawn in UTC (the script sets `TZ=UTC`), text in English.
 
+A card is laid out as on a machine of no folder, the look of a remote session, unless its fixture
+lists `worksite` beside the fields of its card: the paths of the files and the folders the card
+names (a folder ends with a slash), which the suite creates empty in a temporary folder `hubloo`,
+then lays the card out on this Mac (`isLocal`) in that folder. open, diff and code_tour list theirs,
+so their shots show the buttons and the paths a click opens.
+
 The command runs the `CardShots` suite of `ChatTests`, which is skipped unless
 `HUBLOO_CARD_SHOTS_DIR` names a folder. It lays the rows out off the main thread, at the default
 width of the chat and the actual zoom, on the surface of the chat, and renders them through
