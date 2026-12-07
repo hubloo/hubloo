@@ -49,6 +49,15 @@ import Testing
         #expect(window.card.maxY - composer.maxY == Spacing.l, "composer \(composer)")
     }
 
+    @Test func theTitleStandsCentredBetweenTheTopOfTheCardAndTheConversation() throws {
+        let window = try MeasuredWindow(awaiting: [.conversation])
+        let title = try #require(window.marks[.chatTitle])
+        let conversation = try #require(window.marks[.conversation])
+        let band = (window.card.minY + conversation.minY) / 2
+        #expect(
+            abs(title.midY - band) <= 0.5, "title \(title), card \(window.card), conversation \(conversation)")
+    }
+
     /// The widths of the window measured: the first launch, a laptop, and a Studio Display.
     nonisolated static let widths: [CGFloat] = [Size.windowWidth, 1_600, 2_560]
 

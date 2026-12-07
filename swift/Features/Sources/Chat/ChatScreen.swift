@@ -66,10 +66,10 @@ struct ChatContent: View {
                 .layoutMark(.chatTitle)
                 .padding(.leading, Spacing.chatSide)
                 .padding(.trailing, max(Spacing.chatSide, titleBarTrailingInset))
-                // On the line of the traffic lights, with "Hubloo" and "Session".
+                // On the line of the traffic lights, with "Hubloo" and "Session", and as far above
+                // the conversation as under the top of the card: it stands centred between them.
                 .frame(height: Size.profileBlock)
-                .padding(.top, titleBarTopInset)
-                .padding(.bottom, Spacing.m)
+                .padding(.vertical, titleBarTopInset)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if model.loadFailed {
                 // Above the conversation rather than over it: the first row stays in sight.
@@ -80,6 +80,7 @@ struct ChatContent: View {
                 .padding(.bottom, Spacing.s)
             }
             TranscriptList(model: model)
+                .layoutMark(.conversation)
                 // The composer reads Escape while it has the focus; anywhere else in the
                 // conversation, as in a selected text, Escape still stops the agent. A sheet, a
                 // popover or the title being edited keep their own.
