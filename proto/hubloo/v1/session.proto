@@ -568,8 +568,8 @@ message AnswerCardRequest {
   string session_id = 1;
   string card_id = 2;
   // The answer, required unless the card is declined; a decline may carry its reason in
-  // answer.comment. An answer in words (text) is refused with INVALID_ANSWER: only a message
-  // answers a card in words (SendMessage).
+  // answer.comment, at most 4 MiB, or INVALID_ARGUMENT. An answer in words (text) is refused with
+  // INVALID_ANSWER: only a message answers a card in words (SendMessage).
   CardAnswer answer = 3;
   // Whether the user declines the card instead of answering it.
   bool decline = 4;
