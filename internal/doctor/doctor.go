@@ -318,6 +318,8 @@ type shellEnvironment struct{}
 
 func (shellEnvironment) Environ(context.Context) []string { return kitconfig.Environ() }
 
+func (shellEnvironment) EnvironNow() []string { return kitconfig.Environ() }
+
 // localTools returns the tools of the machine as the service has them, looking for them from the
 // shell of the doctor.
 func localTools(cfg config.Config, sys system.System) Tools {

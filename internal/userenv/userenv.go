@@ -48,6 +48,10 @@ type Environment interface {
 	// first resolution ends, it waits for it while ctx lets it, then falls back to the
 	// environment of the service with the usual folders of tools first in PATH.
 	Environ(ctx context.Context) []string
+	// EnvironNow returns at once the environment of the user known now: the last one resolved,
+	// whatever its age, else the fallback of Environ. It never waits for the login shell, nor runs
+	// it: what must not wait for it, as the start of a session asking a tool, takes this one.
+	EnvironNow() []string
 }
 
 // Options tune the Environment; a zero field takes its default.
@@ -168,6 +172,15 @@ func (s *loginShell) Environ(ctx context.Context) []string {
 	case <-stale:
 	case <-ctx.Done():
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.env == nil {
+		return s.fallback()
+	}
+	return s.env
+}
+
+func (s *loginShell) EnvironNow() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.env == nil {

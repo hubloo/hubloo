@@ -70,6 +70,8 @@ type environ []string
 
 func (e environ) Environ(context.Context) []string { return e }
 
+func (e environ) EnvironNow() []string { return e }
+
 // inherited is the environment of the test, which the fake runner needs to run.
 var inherited = environ(os.Environ())
 
