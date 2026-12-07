@@ -114,14 +114,22 @@ import Testing
         let scrollView = try #require(window.scrollConversationToTop())
         // Beside the composer, along its lines, the text of the conversation shows: no surface is
         // laid under them, which would hide the glass of the composer too. The shadow of the glass
-        // stays out of the measure.
+        // stays out of the measure. The text right above them tells the drawing holds the
+        // conversation at all.
         let left = window.card.minX + Spacing.chatSide
-        let beside = CGRect(x: left, y: lines.minY, width: composer.minX - Spacing.xl - left, height: lines.height)
-        let shows = runMainLoop(slice: 0.01) {
-            guard let painted = window.painted() else { return false }
-            return window.points(in: beside).contains { !painted.isSurface($0) }
+        let width = composer.minX - Spacing.xl - left
+        let above = CGRect(x: left, y: lines.minY - Spacing.xl, width: width, height: Spacing.xl)
+        let beside = CGRect(x: left, y: lines.minY, width: width, height: lines.height)
+        var painted = window.painted()
+        func showsText(in rect: CGRect) -> Bool {
+            painted.map { painted in window.points(in: rect).contains { !painted.isSurface($0) } } ?? false
         }
-        #expect(shows, "no text drawn beside the lines")
+        runMainLoop(slice: 0.01) {
+            painted = window.painted()
+            return showsText(in: above) && showsText(in: beside)
+        }
+        #expect(showsText(in: above), "no text of the conversation drawn")
+        #expect(showsText(in: beside), "no text drawn beside the lines")
         let clip = scrollView.contentView.bounds
         let document = try #require(scrollView.documentView)
         #expect(clip.minY <= -scrollView.contentInsets.top + 1, "the conversation left its top: \(clip)")
@@ -306,7 +314,17 @@ import Testing
     /// and the size of a pixel, in points.
     func painted() -> (isSurface: (CGPoint) -> Bool, step: CGFloat)? {
         guard let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return nil }
+        // Where the title bar crosses the conversation, macOS lays an edge effect over the top of
+        // its scroll view, which masks the scroll view through a portal. A drawing of the view
+        // cannot render the portal, and the mask then clears the whole conversation from it: the
+        // drawing leaves those effects out.
+        let edgeEffects = Self.views(in: host).compactMap { $0 as? NSScrollView }.flatMap { scrollView in
+            let kept: [NSView?] = [scrollView.contentView, scrollView.verticalScroller, scrollView.horizontalScroller]
+            return scrollView.subviews.filter { view in !view.isHidden && !kept.contains { $0 === view } }
+        }
+        for effect in edgeEffects { effect.isHidden = true }
         host.cacheDisplay(in: host.bounds, to: bitmap)
+        for effect in edgeEffects { effect.isHidden = false }
         let scale = CGFloat(bitmap.pixelsWide) / host.bounds.width
         func color(_ point: CGPoint) -> NSColor? {
             bitmap.colorAt(x: Int(point.x * scale), y: Int(point.y * scale))?.usingColorSpace(.sRGB)
