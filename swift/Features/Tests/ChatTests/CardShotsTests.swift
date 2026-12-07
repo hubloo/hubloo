@@ -14,11 +14,12 @@ import UniformTypeIdentifiers
 /// only when HUBLOO_CARD_SHOTS_DIR names the folder to write the PNGs to (`colony run card-shots --
 /// all`, or the name of one element); the tests of the cards stay in CardRowsTests.
 ///
-/// A fixture is the JSON of a `Hubloo_V1_Card`, `<element>.json`. The assets it lists are read from
-/// the files next to it, `<element>.<asset name>`, as the chat holds them once fetched; one without
-/// its file draws missing. A card that waits is drawn answered too, `<element>-answered`, with the
-/// answer and the time its fixture carries; a card that hosts a view is drawn active too,
-/// `<element>-active`, its view rendered into its slot.
+/// A fixture is the JSON of a `Hubloo_V1_Card`, `<element>.json`, and more of an element are
+/// `<element>-<case>.json`. The assets it lists are read from the files next to it,
+/// `<fixture>.<asset name>`, as the chat holds them once fetched; one without its file draws
+/// missing. A card that waits is drawn answered too, `<fixture>-answered`, with the answer and the
+/// time its fixture carries; a card that hosts a view is drawn active too, `<fixture>-active`, its
+/// view rendered into its slot.
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["HUBLOO_CARD_SHOTS_DIR"] != nil))
 struct CardShotsTests {
     private static let environment = ProcessInfo.processInfo.environment
@@ -27,11 +28,15 @@ struct CardShotsTests {
     private static let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         .appendingPathComponent("Cards", isDirectory: true)
 
-    /// The elements to draw: the one HUBLOO_CARD_SHOTS_ONLY names, every fixture otherwise.
+    /// The fixtures to draw: those of the element HUBLOO_CARD_SHOTS_ONLY names, `<element>.json` and
+    /// `<element>-<case>.json`, every fixture otherwise.
     private static var elements: [String] {
-        if let only = environment["HUBLOO_CARD_SHOTS_ONLY"], !only.isEmpty { return [only] }
         let files = (try? FileManager.default.contentsOfDirectory(atPath: fixtures.path)) ?? []
-        return files.filter { $0.hasSuffix(".json") }.map { String($0.dropLast(".json".count)) }.sorted()
+        let names = files.filter { $0.hasSuffix(".json") }.map { String($0.dropLast(".json".count)) }.sorted()
+        guard let only = environment["HUBLOO_CARD_SHOTS_ONLY"], !only.isEmpty else { return names }
+        let named = names.filter { $0 == only || $0.hasPrefix("\(only)-") }
+        // An element of no fixture fails to read one, rather than draw nothing.
+        return named.isEmpty ? [only] : named
     }
 
     /// The machine the assets of the shots are held under. Each element has a session of its own:
