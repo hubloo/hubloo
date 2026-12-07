@@ -154,7 +154,8 @@ func (c *claudeCode) Start(ctx context.Context, spec executor.Spec) (executor.Ru
 	if err != nil {
 		return nil, fmt.Errorf("launch the runner: %w", err)
 	}
-	t := newTranslator(spec.SessionID, c.options.Now, c.options.NewID, c.options.StallAfter, c.hiddenTools())
+	hidden, waiting := agentToolNames(c.tools)
+	t := newTranslator(spec.SessionID, c.options.Now, c.options.NewID, c.options.StallAfter, hidden, waiting)
 	ticks, stopTicks := c.options.Every(c.options.StallAfter / 4)
 	caller := toolCaller{registry: c.tools, userID: spec.UserID, sessionID: spec.SessionID}
 	provider := providerOf(spec.Settings.GetEnv())
@@ -192,16 +193,6 @@ func (c *claudeCode) claude(ctx context.Context) (string, string, error) {
 		return "", "", fmt.Errorf("check claude: %w", err)
 	}
 	return report.ClaudePath, report.ClaudeVersion, nil
-}
-
-// hiddenTools are the names under which the agent calls the tools of hubloo, which act on the
-// session itself and never show in the conversation.
-func (c *claudeCode) hiddenTools() map[string]bool {
-	hidden := map[string]bool{}
-	for _, tool := range c.tools.Tools() {
-		hidden["mcp__"+AgentToolsServer+"__"+tool.Name()] = true
-	}
-	return hidden
 }
 
 // start is the command that starts the runner of spec.

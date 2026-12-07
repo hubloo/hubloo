@@ -56,8 +56,9 @@ type translator struct {
 	now        func() time.Time
 	newID      func() string
 	stallAfter time.Duration
-	// hiddenTools are the tools whose calls never show in the conversation, besides the tasks.
-	hiddenTools map[string]bool
+	// hiddenTools are the tools whose calls never show in the conversation, besides the tasks, and
+	// waitingTools those of them whose calls wait for the user.
+	hiddenTools, waitingTools map[string]bool
 	// cwd is the folder the agent last said it works in.
 	cwd string
 
@@ -217,28 +218,30 @@ type permission struct {
 }
 
 func newTranslator(
-	sessionID string, now func() time.Time, newID func() string, stallAfter time.Duration, hiddenTools map[string]bool,
+	sessionID string, now func() time.Time, newID func() string, stallAfter time.Duration,
+	hiddenTools, waitingTools map[string]bool,
 ) *translator {
 	return &translator{
-		hiddenTools: hiddenTools,
-		sessionID:   sessionID,
-		now:         now,
-		newID:       newID,
-		stallAfter:  stallAfter,
-		activity:    activity{phase: hubloov1.ActivityPhase_ACTIVITY_PHASE_IDLE},
-		sent:        activity{phase: hubloov1.ActivityPhase_ACTIVITY_PHASE_IDLE},
-		users:       map[string]*hubloov1.Item{},
-		tools:       map[string]*hubloov1.Item{},
-		hidden:      map[string]bool{},
-		refused:     map[string]bool{},
-		streams:     map[string]*stream{},
-		streamed:    map[string][]*hubloov1.Item{},
-		byMessage:   map[string][]*hubloov1.Item{},
-		taskCalls:   map[string]taskCall{},
-		background:  map[string]*backgroundTask{},
-		launched:    map[string]string{},
-		permissions: map[string]permission{},
-		limits:      map[string]executor.Limit{},
+		hiddenTools:  hiddenTools,
+		waitingTools: waitingTools,
+		sessionID:    sessionID,
+		now:          now,
+		newID:        newID,
+		stallAfter:   stallAfter,
+		activity:     activity{phase: hubloov1.ActivityPhase_ACTIVITY_PHASE_IDLE},
+		sent:         activity{phase: hubloov1.ActivityPhase_ACTIVITY_PHASE_IDLE},
+		users:        map[string]*hubloov1.Item{},
+		tools:        map[string]*hubloov1.Item{},
+		hidden:       map[string]bool{},
+		refused:      map[string]bool{},
+		streams:      map[string]*stream{},
+		streamed:     map[string][]*hubloov1.Item{},
+		byMessage:    map[string][]*hubloov1.Item{},
+		taskCalls:    map[string]taskCall{},
+		background:   map[string]*backgroundTask{},
+		launched:     map[string]string{},
+		permissions:  map[string]permission{},
+		limits:       map[string]executor.Limit{},
 	}
 }
 
@@ -890,6 +893,12 @@ func (t *translator) toolUse(agent string, block contentBlock) *hubloov1.Item {
 		if taskTools[block.Name] && agent == "" {
 			t.taskUsed(block)
 		}
+		// A call that waits for the user may last hours: the agent runs a tool meanwhile, it never
+		// stalls. The call stays hidden, its name with it.
+		if t.waitingTools[block.Name] && agent == "" {
+			t.running = append(t.running, block.ID)
+			t.setPhase(hubloov1.ActivityPhase_ACTIVITY_PHASE_TOOL, "")
+		}
 		return nil
 	}
 	item := t.newItem(agent)
@@ -1082,6 +1091,10 @@ func (t *translator) toolResult(agent string, block contentBlock, structured jso
 	}
 	item := t.tools[block.ToolUseID]
 	if item == nil {
+		// A hidden call that waits for the user ran until now.
+		if agent == "" {
+			t.toolDone(block.ToolUseID)
+		}
 		return
 	}
 	switch content := item.GetContent().(type) {

@@ -140,7 +140,13 @@ func startRun(t *testing.T) *harness {
 
 func startRunAs(t *testing.T, spec executor.Spec) *harness {
 	t.Helper()
-	h := &harness{process: newProcess(), ticks: make(chan time.Time), tools: newTools(t)}
+	return startRunWith(t, spec, newTools(t))
+}
+
+// startRunWith starts the run of spec, whose agent may call the tools of registry.
+func startRunWith(t *testing.T, spec executor.Spec, registry agenttools.Registry) *harness {
+	t.Helper()
+	h := &harness{process: newProcess(), ticks: make(chan time.Time), tools: registry}
 	n := 0
 	exec := claudecode.NewExecutorWithOptions(&launcher{process: h.process}, h.tools, claudecode.Options{
 		StallAfter: 30 * time.Second,
