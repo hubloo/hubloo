@@ -85,6 +85,13 @@ private struct FakeTransport: Transport {
 }
 
 @Suite(.timeLimit(.minutes(1))) struct TimeoutTests {
+    @Test func aRequestTakesItsOwnTimeoutOverTheOneOfTheTransport() {
+        #expect(HTTPRequest(method: "GET", path: "/v1/machine").timeout(or: .seconds(30)) == .seconds(30))
+        #expect(
+            HTTPRequest(method: "POST", path: "/v1/machine/tools/remember/join", timeout: .seconds(60))
+                .timeout(or: .seconds(30)) == .seconds(60))
+    }
+
     @Test func returnsWhatFinishesInTime() async throws {
         #expect(try await withTimeout(.seconds(30)) { 42 } == 42)
     }

@@ -44,6 +44,37 @@ import Testing
         #expect(SignedRequestCheck.keyID(of: request, keys: [person], machineID: "mch_another") == nil)
     }
 
+    @Test func waitsForARequestAsLongAsItsOwnTimeoutSays() async throws {
+        let server = try await LocalTLSServer(signingKey: serverKey) { side in
+            _ = try await side.readRequest()
+            try await Task.sleep(for: .milliseconds(600))
+            try await side.respond(status: 200)
+        }
+        defer { server.stop() }
+
+        let response = try await NetworkTransport.send(
+            HTTPRequest(method: "POST", path: "/v1/machine/tools/remember/join", timeout: .seconds(30)),
+            on: server.channel(serverKeyID: vectors.server.signingKeyID, timeout: .milliseconds(300)),
+            machineID: vectors.machineID, keys: .only(person))
+
+        #expect(response.status == 200, "the request outlives the timeout of the channel")
+    }
+
+    @Test func givesUpARequestPastItsOwnTimeout() async throws {
+        let server = try await LocalTLSServer(signingKey: serverKey) { side in
+            _ = try await side.readRequest()
+            _ = try? await side.connection.readChunk()
+        }
+        defer { server.stop() }
+
+        await #expect(throws: TimeoutError.self) {
+            try await NetworkTransport.send(
+                HTTPRequest(method: "GET", path: "/v1/machine", timeout: .milliseconds(300)),
+                on: server.channel(serverKeyID: vectors.server.signingKeyID), machineID: vectors.machineID,
+                keys: .only(person))
+        }
+    }
+
     @Test func refusesAServiceThatDoesNotProveThePinnedKey() async throws {
         let server = try await LocalTLSServer(signingKey: P256.Signing.PrivateKey()) { side in
             _ = try await side.readRequest()
