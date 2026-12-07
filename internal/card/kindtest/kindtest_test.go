@@ -1,11 +1,13 @@
 package kindtest_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
+	"image"
+	imagepng "image/png"
 	"runtime"
 	"strings"
 	"testing"
@@ -246,7 +248,9 @@ func TestFakeSite(t *testing.T) {
 			"note.txt":   []byte("text"),
 			"clip.MOV":   []byte("mov"),
 		},
-		Changes: []card.FileChange{{Path: "a.go", Status: "modified"}, {Path: "b.go", Status: "added"}},
+		Changes: []card.FileChange{
+			{Path: "a.go", Status: "modified"}, {Path: "b.go", Status: "added"}, {Path: "cmd/main.go", Status: "modified"},
+		},
 	}
 	ctx := t.Context()
 
@@ -289,11 +293,25 @@ func TestFakeSite(t *testing.T) {
 		}
 	})
 
-	t.Run("UnknownPath", func(t *testing.T) {
+	t.Run("UnknownPathIsAnInputError", func(t *testing.T) {
 		_, err := site.Read(ctx, "nope.txt", 0)
-		require.ErrorIs(t, err, fs.ErrNotExist)
+		require.ErrorIs(t, err, agenttools.ErrInvalidInput)
 		_, err = site.Asset(ctx, "nope.png", 0)
-		require.ErrorIs(t, err, fs.ErrNotExist)
+		require.ErrorIs(t, err, agenttools.ErrInvalidInput)
+	})
+
+	t.Run("AssetOfAnImageHasItsSize", func(t *testing.T) {
+		var png bytes.Buffer
+		require.NoError(t, imagepng.Encode(&png, image.NewGray(image.Rect(0, 0, 3, 2))))
+		shots := &kindtest.FakeSite{Files: map[string][]byte{"shot.png": png.Bytes()}}
+
+		a, err := shots.Asset(ctx, "shot.png", 0)
+
+		require.NoError(t, err)
+		assert.Equal(t, [2]int32{3, 2}, [2]int32{a.GetWidth(), a.GetHeight()})
+		other, err := site.Asset(ctx, "a/shot.png", 0)
+		require.NoError(t, err)
+		assert.Zero(t, other.GetWidth(), "bytes that decode as no image have no size")
 	})
 
 	t.Run("AssetTakesTheMediaTypeOfTheExtension", func(t *testing.T) {
@@ -324,12 +342,20 @@ func TestFakeSite(t *testing.T) {
 	t.Run("DiffFiltersByPaths", func(t *testing.T) {
 		all, err := site.Diff(ctx)
 		require.NoError(t, err)
-		assert.Len(t, all.Files, 2)
+		assert.Len(t, all.Files, 3)
 		assert.False(t, all.Truncated)
 
 		some, err := site.Diff(ctx, "b.go")
 		require.NoError(t, err)
 		assert.Equal(t, card.Changes{Files: []card.FileChange{{Path: "b.go", Status: "added"}}}, some)
+
+		under, err := site.Diff(ctx, "./cmd/")
+		require.NoError(t, err)
+		assert.Equal(t, card.Changes{Files: []card.FileChange{{Path: "cmd/main.go", Status: "modified"}}}, under,
+			"a folder gives the changes under it")
+
+		_, err = site.Diff(ctx, "../b.go")
+		require.ErrorIs(t, err, card.ErrOutsideSite)
 	})
 
 	t.Run("DiffSaysWhenItIsTruncated", func(t *testing.T) {
@@ -344,6 +370,6 @@ func TestFakeSite(t *testing.T) {
 	t.Run("EmptySiteHoldsNothing", func(t *testing.T) {
 		_, err := (&kindtest.FakeSite{}).Read(ctx, "a", 0)
 
-		require.ErrorIs(t, err, fs.ErrNotExist)
+		require.ErrorIs(t, err, agenttools.ErrInvalidInput)
 	})
 }
