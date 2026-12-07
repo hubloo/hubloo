@@ -5,9 +5,10 @@
     /// DeckPresenter presents a deck in a window of its own: the slide as large as the window holds
     /// it, on the surface of the window, then a line of controls, the notes of the slide above it on
     /// demand. The arrows, the space bar and the keys of a remote step through the slides; Escape
-    /// closes it.
+    /// closes it. It draws the images its `DeckPresentedImages` holds, those of the slide shown and
+    /// of its neighbours, and has it follow each step.
     public struct DeckPresenter: View {
-        let content: DeckCardContent
+        let images: DeckPresentedImages
         let show: (Int) -> Void
         let close: () -> Void
         @State private var shown: Int
@@ -18,14 +19,18 @@
         @Environment(\.displayScale) private var displayScale
         @Environment(\.locale) private var locale
 
-        /// The presenter of content, from the slide shown; show is told each slide it steps to, so
-        /// the card in the conversation follows it, and close closes its window.
-        public init(_ content: DeckCardContent, show: @escaping (Int) -> Void = { _ in }, close: @escaping () -> Void) {
-            self.content = content
+        /// The presenter of the deck of images, from its slide shown; show is told each slide it
+        /// steps to, so the card in the conversation follows it, and close closes its window.
+        public init(
+            _ images: DeckPresentedImages, show: @escaping (Int) -> Void = { _ in }, close: @escaping () -> Void
+        ) {
+            self.images = images
             self.show = show
             self.close = close
-            _shown = State(initialValue: content.shown)
+            _shown = State(initialValue: images.content.shown)
         }
+
+        private var content: DeckCardContent { images.content }
 
         public var body: some View {
             VStack(spacing: 0) {
@@ -49,7 +54,10 @@
             .focusable()
             .focused($hasFocus)
             .focusEffectDisabled()
-            .onAppear { hasFocus = true }
+            .onAppear {
+                hasFocus = true
+                images.show(shown)
+            }
             .onKeyPress(keys: [.leftArrow, .upArrow, .pageUp]) { _ in
                 step(-1)
                 return .handled
@@ -65,7 +73,7 @@
         }
 
         private var slideShown: DeckCardContent.Slide? {
-            content.slides.indices.contains(shown) ? content.slides[shown] : nil
+            images.slide(shown)
         }
 
         /// The slide shown, drawn as large as it fits size, sharp at the scale of the screen.
@@ -113,6 +121,7 @@
             let next = min(max(shown + offset, 0), max(content.slides.count - 1, 0))
             guard next != shown else { return }
             shown = next
+            images.show(next)
             show(next)
         }
     }
