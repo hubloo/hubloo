@@ -21,9 +21,24 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// SummaryCard is the card the tool complete_session shows.
+// SummaryCard is the card the tool complete_session shows as the agent completes its session: what
+// was done, in the words of the agent and as the worksite counts it.
 type SummaryCard struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// What was done, in a sentence: the summary the session keeps, which the sidebar shows.
+	Summary string `protobuf:"bytes,1,opt,name=summary,proto3" json:"summary,omitempty"`
+	// How the worksite differs from the default branch of its origin, counted by the service as the
+	// card is shown, never by the agent; unset outside a repository, without any change, or when the
+	// changes could not be read.
+	Changes *SummaryChanges `protobuf:"bytes,2,opt,name=changes,proto3" json:"changes,omitempty"`
+	// The tests the agent ran, as it counted them; unset when it gave none.
+	Tests *SummaryTests `protobuf:"bytes,3,opt,name=tests,proto3" json:"tests,omitempty"`
+	// The pull request of the work, unset for none.
+	PullRequest *CardLink `protobuf:"bytes,4,opt,name=pull_request,json=pullRequest,proto3" json:"pull_request,omitempty"`
+	// The images that show the result, in the order they are shown.
+	Images []*SummaryImage `protobuf:"bytes,5,rep,name=images,proto3" json:"images,omitempty"`
+	// What is left for the user to do beyond the session, in the order to do it.
+	FollowUps     []string `protobuf:"bytes,6,rep,name=follow_ups,json=followUps,proto3" json:"follow_ups,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -58,12 +73,266 @@ func (*SummaryCard) Descriptor() ([]byte, []int) {
 	return file_hubloo_v1_cards_summary_proto_rawDescGZIP(), []int{0}
 }
 
+func (x *SummaryCard) GetSummary() string {
+	if x != nil {
+		return x.Summary
+	}
+	return ""
+}
+
+func (x *SummaryCard) GetChanges() *SummaryChanges {
+	if x != nil {
+		return x.Changes
+	}
+	return nil
+}
+
+func (x *SummaryCard) GetTests() *SummaryTests {
+	if x != nil {
+		return x.Tests
+	}
+	return nil
+}
+
+func (x *SummaryCard) GetPullRequest() *CardLink {
+	if x != nil {
+		return x.PullRequest
+	}
+	return nil
+}
+
+func (x *SummaryCard) GetImages() []*SummaryImage {
+	if x != nil {
+		return x.Images
+	}
+	return nil
+}
+
+func (x *SummaryCard) GetFollowUps() []string {
+	if x != nil {
+		return x.FollowUps
+	}
+	return nil
+}
+
+// SummaryChanges counts how the worksite of a session differs from the default branch of its
+// origin: its commits since they parted, and what is not committed.
+type SummaryChanges struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The files that differ, one at least.
+	Files int32 `protobuf:"varint,1,opt,name=files,proto3" json:"files,omitempty"`
+	// The lines added, a binary file counting none.
+	Added int32 `protobuf:"varint,2,opt,name=added,proto3" json:"added,omitempty"`
+	// The lines removed, a binary file counting none.
+	Removed int32 `protobuf:"varint,3,opt,name=removed,proto3" json:"removed,omitempty"`
+	// Whether more files differ than the service reads: the counts are then the least they are.
+	Truncated     bool `protobuf:"varint,4,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SummaryChanges) Reset() {
+	*x = SummaryChanges{}
+	mi := &file_hubloo_v1_cards_summary_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SummaryChanges) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SummaryChanges) ProtoMessage() {}
+
+func (x *SummaryChanges) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_cards_summary_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SummaryChanges.ProtoReflect.Descriptor instead.
+func (*SummaryChanges) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_summary_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *SummaryChanges) GetFiles() int32 {
+	if x != nil {
+		return x.Files
+	}
+	return 0
+}
+
+func (x *SummaryChanges) GetAdded() int32 {
+	if x != nil {
+		return x.Added
+	}
+	return 0
+}
+
+func (x *SummaryChanges) GetRemoved() int32 {
+	if x != nil {
+		return x.Removed
+	}
+	return 0
+}
+
+func (x *SummaryChanges) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
+}
+
+// SummaryTests counts the tests the agent ran, one count at least above zero.
+type SummaryTests struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The tests that passed.
+	Passed int32 `protobuf:"varint,1,opt,name=passed,proto3" json:"passed,omitempty"`
+	// The tests that failed.
+	Failed int32 `protobuf:"varint,2,opt,name=failed,proto3" json:"failed,omitempty"`
+	// The tests that were skipped.
+	Skipped       int32 `protobuf:"varint,3,opt,name=skipped,proto3" json:"skipped,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SummaryTests) Reset() {
+	*x = SummaryTests{}
+	mi := &file_hubloo_v1_cards_summary_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SummaryTests) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SummaryTests) ProtoMessage() {}
+
+func (x *SummaryTests) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_cards_summary_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SummaryTests.ProtoReflect.Descriptor instead.
+func (*SummaryTests) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_summary_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *SummaryTests) GetPassed() int32 {
+	if x != nil {
+		return x.Passed
+	}
+	return 0
+}
+
+func (x *SummaryTests) GetFailed() int32 {
+	if x != nil {
+		return x.Failed
+	}
+	return 0
+}
+
+func (x *SummaryTests) GetSkipped() int32 {
+	if x != nil {
+		return x.Skipped
+	}
+	return 0
+}
+
+// SummaryImage is an image a SummaryCard shows.
+type SummaryImage struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The asset_id of the image among the assets of the card.
+	AssetId string `protobuf:"bytes,1,opt,name=asset_id,json=assetId,proto3" json:"asset_id,omitempty"`
+	// What the image shows, in a few words; empty for nothing.
+	Caption       string `protobuf:"bytes,2,opt,name=caption,proto3" json:"caption,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SummaryImage) Reset() {
+	*x = SummaryImage{}
+	mi := &file_hubloo_v1_cards_summary_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SummaryImage) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SummaryImage) ProtoMessage() {}
+
+func (x *SummaryImage) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_cards_summary_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SummaryImage.ProtoReflect.Descriptor instead.
+func (*SummaryImage) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_summary_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *SummaryImage) GetAssetId() string {
+	if x != nil {
+		return x.AssetId
+	}
+	return ""
+}
+
+func (x *SummaryImage) GetCaption() string {
+	if x != nil {
+		return x.Caption
+	}
+	return ""
+}
+
 var File_hubloo_v1_cards_summary_proto protoreflect.FileDescriptor
 
 const file_hubloo_v1_cards_summary_proto_rawDesc = "" +
 	"\n" +
-	"\x1dhubloo/v1/cards/summary.proto\x12\thubloo.v1\"\r\n" +
-	"\vSummaryCardB\x9c\x01\n" +
+	"\x1dhubloo/v1/cards/summary.proto\x12\thubloo.v1\x1a\x19hubloo/v1/card_link.proto\"\x93\x02\n" +
+	"\vSummaryCard\x12\x18\n" +
+	"\asummary\x18\x01 \x01(\tR\asummary\x123\n" +
+	"\achanges\x18\x02 \x01(\v2\x19.hubloo.v1.SummaryChangesR\achanges\x12-\n" +
+	"\x05tests\x18\x03 \x01(\v2\x17.hubloo.v1.SummaryTestsR\x05tests\x126\n" +
+	"\fpull_request\x18\x04 \x01(\v2\x13.hubloo.v1.CardLinkR\vpullRequest\x12/\n" +
+	"\x06images\x18\x05 \x03(\v2\x17.hubloo.v1.SummaryImageR\x06images\x12\x1d\n" +
+	"\n" +
+	"follow_ups\x18\x06 \x03(\tR\tfollowUps\"t\n" +
+	"\x0eSummaryChanges\x12\x14\n" +
+	"\x05files\x18\x01 \x01(\x05R\x05files\x12\x14\n" +
+	"\x05added\x18\x02 \x01(\x05R\x05added\x12\x18\n" +
+	"\aremoved\x18\x03 \x01(\x05R\aremoved\x12\x1c\n" +
+	"\ttruncated\x18\x04 \x01(\bR\ttruncated\"X\n" +
+	"\fSummaryTests\x12\x16\n" +
+	"\x06passed\x18\x01 \x01(\x05R\x06passed\x12\x16\n" +
+	"\x06failed\x18\x02 \x01(\x05R\x06failed\x12\x18\n" +
+	"\askipped\x18\x03 \x01(\x05R\askipped\"C\n" +
+	"\fSummaryImage\x12\x19\n" +
+	"\basset_id\x18\x01 \x01(\tR\aassetId\x12\x18\n" +
+	"\acaption\x18\x02 \x01(\tR\acaptionB\x9c\x01\n" +
 	"\rcom.hubloo.v1B\fSummaryProtoP\x01Z8github.com/hubloo/hubloo/internal/gen/hubloo/v1;hubloov1\xa2\x02\x03HXX\xaa\x02\tHubloo.V1\xca\x02\tHubloo\\V1\xe2\x02\x15Hubloo\\V1\\GPBMetadata\xea\x02\n" +
 	"Hubloo::V1b\x06proto3"
 
@@ -79,16 +348,24 @@ func file_hubloo_v1_cards_summary_proto_rawDescGZIP() []byte {
 	return file_hubloo_v1_cards_summary_proto_rawDescData
 }
 
-var file_hubloo_v1_cards_summary_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
+var file_hubloo_v1_cards_summary_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_hubloo_v1_cards_summary_proto_goTypes = []any{
-	(*SummaryCard)(nil), // 0: hubloo.v1.SummaryCard
+	(*SummaryCard)(nil),    // 0: hubloo.v1.SummaryCard
+	(*SummaryChanges)(nil), // 1: hubloo.v1.SummaryChanges
+	(*SummaryTests)(nil),   // 2: hubloo.v1.SummaryTests
+	(*SummaryImage)(nil),   // 3: hubloo.v1.SummaryImage
+	(*CardLink)(nil),       // 4: hubloo.v1.CardLink
 }
 var file_hubloo_v1_cards_summary_proto_depIdxs = []int32{
-	0, // [0:0] is the sub-list for method output_type
-	0, // [0:0] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	1, // 0: hubloo.v1.SummaryCard.changes:type_name -> hubloo.v1.SummaryChanges
+	2, // 1: hubloo.v1.SummaryCard.tests:type_name -> hubloo.v1.SummaryTests
+	4, // 2: hubloo.v1.SummaryCard.pull_request:type_name -> hubloo.v1.CardLink
+	3, // 3: hubloo.v1.SummaryCard.images:type_name -> hubloo.v1.SummaryImage
+	4, // [4:4] is the sub-list for method output_type
+	4, // [4:4] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	4, // [4:4] is the sub-list for extension extendee
+	0, // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_hubloo_v1_cards_summary_proto_init() }
@@ -96,13 +373,14 @@ func file_hubloo_v1_cards_summary_proto_init() {
 	if File_hubloo_v1_cards_summary_proto != nil {
 		return
 	}
+	file_hubloo_v1_card_link_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hubloo_v1_cards_summary_proto_rawDesc), len(file_hubloo_v1_cards_summary_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   1,
+			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

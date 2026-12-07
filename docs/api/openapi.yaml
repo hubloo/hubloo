@@ -3084,8 +3084,85 @@ components:
           description: The suggestions, the best first.
     hubloo.v1.SummaryCard:
       type: object
-      properties: {}
-      description: SummaryCard is the card the tool complete_session shows.
+      properties:
+        summary:
+          type: string
+          description: 'What was done, in a sentence: the summary the session keeps, which the sidebar shows.'
+        changes:
+          allOf:
+            - $ref: '#/components/schemas/hubloo.v1.SummaryChanges'
+          description: |-
+            How the worksite differs from the default branch of its origin, counted by the service as the
+             card is shown, never by the agent; unset outside a repository, without any change, or when the
+             changes could not be read.
+        tests:
+          allOf:
+            - $ref: '#/components/schemas/hubloo.v1.SummaryTests'
+          description: The tests the agent ran, as it counted them; unset when it gave none.
+        pull_request:
+          allOf:
+            - $ref: '#/components/schemas/hubloo.v1.CardLink'
+          description: The pull request of the work, unset for none.
+        images:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.SummaryImage'
+          description: The images that show the result, in the order they are shown.
+        follow_ups:
+          type: array
+          items:
+            type: string
+          description: What is left for the user to do beyond the session, in the order to do it.
+      description: |-
+        SummaryCard is the card the tool complete_session shows as the agent completes its session: what
+         was done, in the words of the agent and as the worksite counts it.
+    hubloo.v1.SummaryChanges:
+      type: object
+      properties:
+        files:
+          type: integer
+          description: The files that differ, one at least.
+          format: int32
+        added:
+          type: integer
+          description: The lines added, a binary file counting none.
+          format: int32
+        removed:
+          type: integer
+          description: The lines removed, a binary file counting none.
+          format: int32
+        truncated:
+          type: boolean
+          description: 'Whether more files differ than the service reads: the counts are then the least they are.'
+      description: |-
+        SummaryChanges counts how the worksite of a session differs from the default branch of its
+         origin: its commits since they parted, and what is not committed.
+    hubloo.v1.SummaryImage:
+      type: object
+      properties:
+        asset_id:
+          type: string
+          description: The asset_id of the image among the assets of the card.
+        caption:
+          type: string
+          description: What the image shows, in a few words; empty for nothing.
+      description: SummaryImage is an image a SummaryCard shows.
+    hubloo.v1.SummaryTests:
+      type: object
+      properties:
+        passed:
+          type: integer
+          description: The tests that passed.
+          format: int32
+        failed:
+          type: integer
+          description: The tests that failed.
+          format: int32
+        skipped:
+          type: integer
+          description: The tests that were skipped.
+          format: int32
+      description: SummaryTests counts the tests the agent ran, one count at least above zero.
     hubloo.v1.TableCard:
       type: object
       properties: {}
