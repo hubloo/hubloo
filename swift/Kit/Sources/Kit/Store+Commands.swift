@@ -76,10 +76,12 @@ extension Store {
     /// nowhere, and a failure answered once it came is no failure. A service that answers an error
     /// after it kept the message, before its item comes, has it given back; sent again, it goes
     /// nowhere. A snapshot prepared for another machine than the one of the session throws
-    /// StoreError.preparedForAnotherMachine, and nothing goes.
+    /// StoreError.preparedForAnotherMachine, and nothing goes. answersCardIDs are the cards the
+    /// chat showed waiting as the user sent the message, which it answers instead when they still
+    /// wait.
     public func sendMessage(
         _ sessionID: String, text: String, images: [MessageImage] = [], now: Bool, snapshot: PreparedSnapshot?,
-        clientMessageID: String?
+        clientMessageID: String?, answersCardIDs: [String] = []
     ) async throws {
         let client = try client(for: sessionID)
         if let snapshot, let machineID = machineOfSession[sessionID], snapshot.machineID != machineID {
@@ -98,7 +100,8 @@ extension Store {
         do {
             try await retrying(id) { id in
                 try await client.sendMessage(
-                    sessionID, text: text, images: images, clientMessageID: id, now: now, settings: snapshot?.message)
+                    sessionID, text: text, images: images, clientMessageID: id, now: now, settings: snapshot?.message,
+                    answersCardIDs: answersCardIDs)
             }
             unsent(id, of: sessionID, false)
         } catch {

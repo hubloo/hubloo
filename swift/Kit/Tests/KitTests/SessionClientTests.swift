@@ -138,6 +138,17 @@ import Testing
         #expect(body.clientMessageID == "msg_2")
         #expect(body.text == "go")
         #expect(body.now)
+        #expect(body.answersCardIds.isEmpty, "a message names no card unless told")
+    }
+
+    @Test func sendsTheCardsAMessageAnswers() async throws {
+        transport.on("POST", "/v1/sessions/ses_1/messages", answer: Hubloo_V1_SendMessageResponse())
+
+        try await client.sendMessage(
+            "ses_1", text: "not now", clientMessageID: "msg_3", answersCardIDs: ["crd_1", "crd_2"])
+
+        let body = try Hubloo_V1_SendMessageRequest(serializedBytes: try #require(transport.requests.first).body)
+        #expect(body.answersCardIds == ["crd_1", "crd_2"])
     }
 
     @Test func sendsTheImagesOfAMessageInTheirOrder() async throws {

@@ -82,9 +82,11 @@ extension ServiceClient {
     /// Gives the agent of a session a message identified by clientMessageID, with the images it
     /// carries; now interrupts the agent to give it right away. settings are the settings of the
     /// app, which a session imported from the history takes when the message relaunches it.
+    /// answersCardIDs are the cards the chat showed waiting as the user sent it: the message answers
+    /// those that still wait, in the words of the user, rather than going to the agent.
     public func sendMessage(
         _ sessionID: String, text: String, images: [MessageImage] = [], clientMessageID: String, now: Bool = false,
-        settings: Hubloo_V1_SessionSettings? = nil
+        settings: Hubloo_V1_SessionSettings? = nil, answersCardIDs: [String] = []
     ) async throws {
         var request = Hubloo_V1_SendMessageRequest()
         request.sessionID = sessionID
@@ -92,6 +94,7 @@ extension ServiceClient {
         request.images = images.map(\.attachment)
         request.clientMessageID = clientMessageID
         request.now = now
+        request.answersCardIds = answersCardIDs
         if let settings { request.settings = settings }
         let _: Hubloo_V1_SendMessageResponse = try await call(
             "POST", Self.sessionPath(sessionID, "messages"), body: request)
