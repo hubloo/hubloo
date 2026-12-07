@@ -2,7 +2,7 @@
   "sourceLanguage" : "en",
   "strings" : {
     "Approve" : {
-      "comment" : "The button of an approval card that approves the action the agent asks to take.",
+      "comment" : "The button of an approval card that approves the action the agent asks to take, when the card names no verb.",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -23,6 +23,105 @@
         }
       }
     },
+    "Delete" : {
+      "comment" : "The button of an approval card that approves deleting something.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer"
+          }
+        }
+      }
+    },
+    "Deploy" : {
+      "comment" : "The button of an approval card that approves a deployment.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Déployer"
+          }
+        }
+      }
+    },
+    "Force push" : {
+      "comment" : "The button of an approval card that approves a forced git push.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forcer l'envoi"
+          }
+        }
+      }
+    },
+    "Install" : {
+      "comment" : "The button of an approval card that approves an installation.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installer"
+          }
+        }
+      }
+    },
+    "Merge" : {
+      "comment" : "The button of an approval card that approves a merge.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fusionner"
+          }
+        }
+      }
+    },
+    "Migrate" : {
+      "comment" : "The button of an approval card that approves a migration.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Migrer"
+          }
+        }
+      }
+    },
+    "Overwrite" : {
+      "comment" : "The button of an approval card that approves overwriting something.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Écraser"
+          }
+        }
+      }
+    },
+    "Publish" : {
+      "comment" : "The button of an approval card that approves a publication.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Publier"
+          }
+        }
+      }
+    },
+    "Push" : {
+      "comment" : "The button of an approval card that approves a git push.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pousser"
+          }
+        }
+      }
+    },
     "Refuse…" : {
       "comment" : "The button of an approval card that refuses the action, then asks why.",
       "localizations" : {
@@ -30,6 +129,72 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Refuser…"
+          }
+        }
+      }
+    },
+    "Release" : {
+      "comment" : "The button of an approval card that approves a release.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Livrer"
+          }
+        }
+      }
+    },
+    "Remove" : {
+      "comment" : "The button of an approval card that approves removing something.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retirer"
+          }
+        }
+      }
+    },
+    "Reset" : {
+      "comment" : "The button of an approval card that approves a reset.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réinitialiser"
+          }
+        }
+      }
+    },
+    "Restart" : {
+      "comment" : "The button of an approval card that approves a restart.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Redémarrer"
+          }
+        }
+      }
+    },
+    "Run" : {
+      "comment" : "The button of an approval card that approves running a command.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exécuter"
+          }
+        }
+      }
+    },
+    "Send" : {
+      "comment" : "The button of an approval card that approves sending something.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Envoyer"
           }
         }
       }

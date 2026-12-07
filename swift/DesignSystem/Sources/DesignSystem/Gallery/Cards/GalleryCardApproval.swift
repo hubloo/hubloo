@@ -30,7 +30,7 @@
                 details: [
                     (label: "Database", value: "staging", mono: true), (label: "Size", value: "4.2 GB", mono: false),
                 ],
-                command: "dropdb --if-exists staging", destructive: true, confirmLabel: "Delete database")
+                command: "dropdb --if-exists staging", destructive: true, verb: .delete)
             return card(
                 CardHeader(symbol: .warning, title: "Delete the staging database?"), content: content, width: width)
         }

@@ -15,21 +15,69 @@ public struct ApprovalCardContent: Sendable {
     public var command: String?
     /// Whether the action cannot be undone: the button that approves it is then a danger button.
     public var destructive: Bool
-    /// The text of the button that approves, which names the action ("Delete database"); nil for
-    /// "Approve". The agent writes it, so the footer shows it only once `CardActionLabel` lets it.
-    public var confirmLabel: String?
+    /// The verb the button that approves says.
+    public var verb: ApprovalVerb
 
     public init(
         details: [(label: String, value: String, mono: Bool)], command: String? = nil, destructive: Bool = false,
-        confirmLabel: String? = nil
+        verb: ApprovalVerb = .approve
     ) {
         self.details = details
         self.command = command
         self.destructive = destructive
-        self.confirmLabel = confirmLabel
+        self.verb = verb
     }
 }
 // swiftlint:enable large_tuple
+
+/// ApprovalVerb is what the button that approves an action says. The app writes each verb in the
+/// language of the reader, and the agent only picks one: the agent is the party the approval gates,
+/// so no text of its own ever goes on that button, where it could read as a refusal.
+public enum ApprovalVerb: Sendable, Hashable, CaseIterable {
+    case approve
+    case delete
+    case deploy
+    case publish
+    case release
+    case push
+    case forcePush
+    case merge
+    case run
+    case send
+    case overwrite
+    case reset
+    case restart
+    case install
+    case migrate
+    case remove
+
+    // One string of the catalog per verb: the switch grows with the verbs, and stays exhaustive.
+    // swiftlint:disable cyclomatic_complexity
+    /// The verb, as its button says it in the language of locale.
+    public func title(locale: Locale) -> String {
+        let resource: LocalizedStringResource =
+            switch self {
+            case .approve: LocalizedStringResource("Approve", table: "CardApproval", bundle: #bundle)
+            case .delete: LocalizedStringResource("Delete", table: "CardApproval", bundle: #bundle)
+            case .deploy: LocalizedStringResource("Deploy", table: "CardApproval", bundle: #bundle)
+            case .publish: LocalizedStringResource("Publish", table: "CardApproval", bundle: #bundle)
+            case .release: LocalizedStringResource("Release", table: "CardApproval", bundle: #bundle)
+            case .push: LocalizedStringResource("Push", table: "CardApproval", bundle: #bundle)
+            case .forcePush: LocalizedStringResource("Force push", table: "CardApproval", bundle: #bundle)
+            case .merge: LocalizedStringResource("Merge", table: "CardApproval", bundle: #bundle)
+            case .run: LocalizedStringResource("Run", table: "CardApproval", bundle: #bundle)
+            case .send: LocalizedStringResource("Send", table: "CardApproval", bundle: #bundle)
+            case .overwrite: LocalizedStringResource("Overwrite", table: "CardApproval", bundle: #bundle)
+            case .reset: LocalizedStringResource("Reset", table: "CardApproval", bundle: #bundle)
+            case .restart: LocalizedStringResource("Restart", table: "CardApproval", bundle: #bundle)
+            case .install: LocalizedStringResource("Install", table: "CardApproval", bundle: #bundle)
+            case .migrate: LocalizedStringResource("Migrate", table: "CardApproval", bundle: #bundle)
+            case .remove: LocalizedStringResource("Remove", table: "CardApproval", bundle: #bundle)
+            }
+        return resource.string(in: locale)
+    }
+    // swiftlint:enable cyclomatic_complexity
+}
 
 #if os(macOS)
     extension ConversationLayouts {
@@ -56,19 +104,17 @@ public struct ApprovalCardContent: Sendable {
         }
 
         /// The footer of an approval card: "Refuse…", which declines and lets the user say why, then
-        /// the button that approves, a danger button when the action cannot be undone. That button
-        /// takes the text the card gives it only when `CardActionLabel` lets it name the action, and
-        /// says "Approve" otherwise: the agent asking never labels it as a refusal.
+        /// the button that approves, which says the verb of the card ("Approve", "Delete"), a danger
+        /// button when the action cannot be undone.
         public static func approvalFooter(_ content: ApprovalCardContent, locale: Locale) -> CardFooter {
             let refuse = LocalizedStringResource("Refuse…", table: "CardApproval", bundle: #bundle)
-            let approve = LocalizedStringResource("Approve", table: "CardApproval", bundle: #bundle)
             return CardFooter(
                 decline: CardFooterButton(
                     title: refuse.string(in: locale), command: CardCommand.decline, style: .secondary),
                 buttons: [
                     CardFooterButton(
-                        title: CardActionLabel.checked(content.confirmLabel, fallback: approve.string(in: locale)),
-                        command: CardCommand.answer, style: content.destructive ? .danger : .primary)
+                        title: content.verb.title(locale: locale), command: CardCommand.answer,
+                        style: content.destructive ? .danger : .primary)
                 ])
         }
 
