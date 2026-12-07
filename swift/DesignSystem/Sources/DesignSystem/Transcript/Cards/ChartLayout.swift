@@ -59,12 +59,12 @@
             let geometry = ChartGeometry(kind: content.kind, count: count, plot: plot)
 
             for tick in ticks {
-                let y = scale.y(tick.value, in: plot)
+                let level = scale.y(tick.value, in: plot)
                 let isBase = content.kind == .bar && tick.value == 0
                 let line = CGRect(
-                    x: plot.minX, y: y - Spacing.hairline / 2, width: plot.width, height: Spacing.hairline)
+                    x: plot.minX, y: level - Spacing.hairline / 2, width: plot.width, height: Spacing.hairline)
                 result.items.append(.fill(line, radius: 0, color: isBase ? .strongFill : .fill))
-                let origin = CGPoint(x: axis - tick.block.size.width, y: y - tick.block.size.height / 2)
+                let origin = CGPoint(x: axis - tick.block.size.width, y: level - tick.block.size.height / 2)
                 result.items.append(.text(tick.block, origin: origin, clip: nil))
             }
             switch content.kind {
@@ -103,8 +103,8 @@
             for (index, series) in content.series.enumerated() where count > 1 {
                 let path = CGMutablePath()
                 for (point, value) in series.values.enumerated() {
-                    let at = CGPoint(x: geometry.x(point), y: scale.y(value, in: plot))
-                    if point == 0 { path.move(to: at) } else { path.addLine(to: at) }
+                    let vertex = CGPoint(x: geometry.x(point), y: scale.y(value, in: plot))
+                    if point == 0 { path.move(to: vertex) } else { path.addLine(to: vertex) }
                 }
                 let color = ChartCardContent.seriesColors[index]
                 items.append(.stroke(RowPath(path), color: color, width: Spacing.xxxs, dash: []))
@@ -258,25 +258,25 @@
             let swatch =
                 content.kind == .line
                 ? CGSize(width: Spacing.m, height: Spacing.xxxs) : CGSize(width: Size.dot, height: Size.dot)
-            var x: CGFloat = 0
+            var cursor: CGFloat = 0
             var lineTop = top
             var lineBottom = top
             for entry in entries {
                 let lead = entry.swatch == nil ? 0 : swatch.width + Spacing.xxs
                 let block = TextBlock(
                     entry.text, width: max(width - lead, 1), maximumLines: 1, lineBreak: .byTruncatingTail)
-                if x > 0, x + lead + block.size.width > width {
-                    x = 0
+                if cursor > 0, cursor + lead + block.size.width > width {
+                    cursor = 0
                     lineTop = lineBottom + Spacing.xxxs
                 }
                 if let color = entry.swatch {
                     let middle = lineTop + block.firstBaseline - NativeFont.style(.subtitle).capHeight / 2
                     let frame = CGRect(
-                        x: x, y: middle - swatch.height / 2, width: swatch.width, height: swatch.height)
+                        x: cursor, y: middle - swatch.height / 2, width: swatch.width, height: swatch.height)
                     items.append(.fill(frame, radius: min(swatch.height, swatch.width) / 2, color: color))
                 }
-                items.append(.text(block, origin: CGPoint(x: x + lead, y: lineTop), clip: nil))
-                x += lead + block.size.width + Spacing.m
+                items.append(.text(block, origin: CGPoint(x: cursor + lead, y: lineTop), clip: nil))
+                cursor += lead + block.size.width + Spacing.m
                 lineBottom = max(lineBottom, lineTop + block.size.height)
             }
             return (items, lineBottom)
