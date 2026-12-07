@@ -16,7 +16,7 @@ public struct ApprovalCardContent: Sendable {
     /// Whether the action cannot be undone: the button that approves it is then a danger button.
     public var destructive: Bool
     /// The text of the button that approves, which names the action ("Delete database"); nil for
-    /// "Approve".
+    /// "Approve". The agent writes it, so the footer shows it only once `CardActionLabel` lets it.
     public var confirmLabel: String?
 
     public init(
@@ -56,19 +56,19 @@ public struct ApprovalCardContent: Sendable {
         }
 
         /// The footer of an approval card: "Refuse…", which declines and lets the user say why, then
-        /// the button that approves, "Approve" or the text the card gives it, a danger button when
-        /// the action cannot be undone.
+        /// the button that approves, a danger button when the action cannot be undone. That button
+        /// takes the text the card gives it only when `CardActionLabel` lets it name the action, and
+        /// says "Approve" otherwise: the agent asking never labels it as a refusal.
         public static func approvalFooter(_ content: ApprovalCardContent, locale: Locale) -> CardFooter {
             let refuse = LocalizedStringResource("Refuse…", table: "CardApproval", bundle: #bundle)
             let approve = LocalizedStringResource("Approve", table: "CardApproval", bundle: #bundle)
-            let label = content.confirmLabel?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             return CardFooter(
                 decline: CardFooterButton(
                     title: refuse.string(in: locale), command: CardCommand.decline, style: .secondary),
                 buttons: [
                     CardFooterButton(
-                        title: label.isEmpty ? approve.string(in: locale) : label, command: CardCommand.answer,
-                        style: content.destructive ? .danger : .primary)
+                        title: CardActionLabel.checked(content.confirmLabel, fallback: approve.string(in: locale)),
+                        command: CardCommand.answer, style: content.destructive ? .danger : .primary)
                 ])
         }
 

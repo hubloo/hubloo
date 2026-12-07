@@ -88,6 +88,40 @@ import Testing
         #expect(color == .dangerFill)
     }
 
+    @Test func theAgentNeverLabelsTheApprovingButtonAsARefusal() {
+        let refused = [
+            "Cancel", "Non merci", "\u{0421}ancel", "Don't delete", "Plus tard", "Can\u{200B}cel", "Delete\u{200B}",
+            "", "   ", String(repeating: "a", count: 25), "CANCEL the job", "Delete, no wait", "Not now", "Go back",
+            "Décliner", "DECLINER", "Arrêter", "Ne pas supprimer", "Cancel \u{03BF}", "\u{202E}Delete",
+            "Delete \u{0301}", "Delete \u{1F5D1}", "Delete \u{201C}it\u{201D}", "\u{FF23}ancel", "Delete\nit",
+            // Letters that never fold to ASCII, words in another form, and the other words of refusal.
+            "Clo\u{017F}e", "Dism\u{0131}ss", "St\u{00F8}p", "Annulez", "Arrêtez", "Cancelled", "Abandonner",
+            "Never mind", "Quit", "Laissez tomber", "Nein", "Ferme", "Delete \u{00B5}", "Stra\u{00DF}e",
+        ]
+        let kept = [
+            "Delete database": "Delete database", "Supprimer la base": "Supprimer la base", "  Deploy ": "Deploy",
+            "Déployer": "Déployer", "Façade 2": "Façade 2",
+            "Écraser le cache": "Écraser le cache", "Rebase & merge": "Rebase & merge", "Update v2.1": "Update v2.1",
+            "Re-run": "Re-run", String(repeating: "a", count: 24): String(repeating: "a", count: 24),
+            "Cafe\u{0301}": "Café",
+        ]
+
+        for label in refused {
+            var asked = content
+            asked.destructive = true
+            asked.confirmLabel = label
+            let footer = ConversationLayouts.approvalFooter(asked, locale: english)
+            #expect(footer.buttons.map(\.title) == ["Approve"], "\(label.unicodeScalars.map(\.value))")
+            #expect(footer.buttons.map(\.style) == [.danger], "the danger stays with the action")
+            let translated = ConversationLayouts.approvalFooter(asked, locale: french)
+            #expect(translated.buttons.map(\.title) == ["Approuver"])
+        }
+        for (label, shown) in kept {
+            #expect(CardActionLabel.checked(label, fallback: "Approve") == shown, "\(label)")
+        }
+        #expect(CardActionLabel.checked(nil, fallback: "Approve") == "Approve")
+    }
+
     @Test func anAnsweredApprovalSaysApproved() throws {
         #expect(ConversationLayouts.approvalSummary(locale: english) == "Approved")
         #expect(ConversationLayouts.approvalSummary(locale: french) == "Approuvé")
