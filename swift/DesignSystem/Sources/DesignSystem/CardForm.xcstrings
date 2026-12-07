@@ -1,7 +1,138 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-
+    "Choose…" : {
+      "comment" : "What the popup of a choice of a form card shows while no option is chosen.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisir…"
+          }
+        }
+      }
+    },
+    "Enter %@ or less." : {
+      "comment" : "The red line under a number field of a form card whose number is above the most it takes. The argument is that most.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saisis %@ ou moins."
+          }
+        }
+      }
+    },
+    "Enter %@ or more." : {
+      "comment" : "The red line under a number field of a form card whose number is below the least it takes. The argument is that least.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saisis %@ ou plus."
+          }
+        }
+      }
+    },
+    "Enter a number." : {
+      "comment" : "The red line under a number field of a form card whose text is no number.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saisis un nombre."
+          }
+        }
+      }
+    },
+    "Enter a whole number." : {
+      "comment" : "The red line under a number field of a form card that takes a whole number and holds a fraction.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saisis un nombre entier."
+          }
+        }
+      }
+    },
+    "Fill this in." : {
+      "comment" : "The red line under a required field of a form card left empty.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remplis ce champ."
+          }
+        }
+      }
+    },
+    "Fill in" : {
+      "comment" : "What a click on a form card waiting for the user does: it shows its fields to fill in.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remplir"
+          }
+        }
+      }
+    },
+    "Off" : {
+      "comment" : "The value of a toggle of a form card that is off, as the sent form shows it.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non"
+          }
+        }
+      }
+    },
+    "On" : {
+      "comment" : "The value of a toggle of a form card that is on, as the sent form shows it.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oui"
+          }
+        }
+      }
+    },
+    "Send" : {
+      "comment" : "The button of a form card that sends its values to the agent.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Envoyer"
+          }
+        }
+      }
+    },
+    "Sent" : {
+      "comment" : "The answer the line of a sent form card says.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Envoyé"
+          }
+        }
+      }
+    },
+    "Shorten it to %@ characters." : {
+      "comment" : "The red line under a text field of a form card whose text is too long. The argument is the most characters a text holds.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Raccourcis-le à %@ caractères."
+          }
+        }
+      }
+    }
   },
   "version" : "1.0"
 }
