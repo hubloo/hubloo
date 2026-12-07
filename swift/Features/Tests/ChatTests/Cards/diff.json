@@ -1,9 +1,173 @@
 {
   "cardId": "crd_13diff",
   "toolName": "show_diff",
-  "title": "The change that matters",
-  "fallbackText": "internal/session/compact.go: the idle delay moves from 30 minutes to 10 (+3 -2).",
+  "title": "The 3 changes to review",
+  "fallbackText": "14 files changed, +186 -41\n\ninternal/executor/idle.go, +9 -3\n func (w *watcher) arm(s Session) {\n-\tdeadline := s.CreatedAt.Add(cacheTTL)\n+\tdeadline := s.LastTurnEndedAt.Add(cacheTTL - margin)\n+\tif !s.Compactable {\n+\t\treturn\n+\t}\n \tw.timers[s.ID] = time.AfterFunc(time.Until(deadline), w.fire)\n...\n \tfor id, t := range w.timers {\n-\t\tt.Stop()\n+\t\tt.Stop() // a stopped timer finds no session\nThe deadline now starts at the end of the last turn, not at the creation of the session, with a margin to compact before the cache expires. Check that 30 s of margin suit you.\n\napps/runner/src/compact.ts, +4 -0\n+const compactable = !this.pendingTool && this.queue.length === 0;\n+this.send({ kind: \"idle\", compactable });\nThe runner refuses to be compacted while a tool runs or a message waits.\n\ninternal/executor/idle_test.go, +24 -0\n+func TestTheDeadlineStartsAtTheEndOfTheLastTurn(t *testing.T) {\n+\tclock := clocktest.New(start)\n+\tw := newWatcher(clock)\n+\ts := Session{ID: \"ses_1\", CreatedAt: start.Add(-time.Hour), LastTurnEndedAt: start, Compactable: true}\n+\n+\tw.arm(s)\n+\n+\tclock.Advance(cacheTTL - margin - time.Second)\n+\tassert.Empty(t, w.fired)\n+\tclock.Advance(time.Second)\n+\tassert.Equal(t, []string{\"ses_1\"}, w.fired)\n+}\n+\n+func TestASessionNotCompactableIsNeverArmed(t *testing.T) {\n+\tclock := clocktest.New(start)\n+\tw := newWatcher(clock)\n+\ts := Session{ID: \"ses_2\", LastTurnEndedAt: start}\n+\n+\tw.arm(s)\n+\n+\tclock.Advance(cacheTTL)\n+\tassert.Empty(t, w.fired)\n+\tassert.Empty(t, w.timers)\n+}\nTwo tests pin the new start of the deadline, and a session never armed while it cannot be compacted.",
+  "symbol": "plusminus",
   "state": "CARD_STATE_SHOWN",
   "componentVersion": 1,
-  "diff": {}
+  "diff": {
+    "excerpts": [
+      {
+        "path": "internal/executor/idle.go",
+        "status": "DIFF_FILE_STATUS_MODIFIED",
+        "added": 9,
+        "removed": 3,
+        "lines": [
+          {
+            "kind": "DIFF_LINE_KIND_CONTEXT",
+            "text": "func (w *watcher) arm(s Session) {",
+            "oldNumber": 40,
+            "newNumber": 40
+          },
+          {
+            "kind": "DIFF_LINE_KIND_REMOVAL",
+            "text": "\tdeadline := s.CreatedAt.Add(cacheTTL)",
+            "oldNumber": 41
+          },
+          {
+            "kind": "DIFF_LINE_KIND_ADDITION",
+            "text": "\tdeadline := s.LastTurnEndedAt.Add(cacheTTL - margin)",
+            "newNumber": 41
+          },
+          { "kind": "DIFF_LINE_KIND_ADDITION", "text": "\tif !s.Compactable {", "newNumber": 42 },
+          { "kind": "DIFF_LINE_KIND_ADDITION", "text": "\t\treturn", "newNumber": 43 },
+          { "kind": "DIFF_LINE_KIND_ADDITION", "text": "\t}", "newNumber": 44 },
+          {
+            "kind": "DIFF_LINE_KIND_CONTEXT",
+            "text": "\tw.timers[s.ID] = time.AfterFunc(time.Until(deadline), w.fire)",
+            "oldNumber": 42,
+            "newNumber": 45
+          },
+          { "kind": "DIFF_LINE_KIND_GAP" },
+          {
+            "kind": "DIFF_LINE_KIND_CONTEXT",
+            "text": "\tfor id, t := range w.timers {",
+            "oldNumber": 90,
+            "newNumber": 93
+          },
+          { "kind": "DIFF_LINE_KIND_REMOVAL", "text": "\t\tt.Stop()", "oldNumber": 91 },
+          {
+            "kind": "DIFF_LINE_KIND_ADDITION",
+            "text": "\t\tt.Stop() // a stopped timer finds no session",
+            "newNumber": 94
+          }
+        ],
+        "note": "The deadline now starts at the end of the last turn, not at the creation of the session, with a margin to compact before the cache expires. Check that 30 s of margin suit you."
+      },
+      {
+        "path": "apps/runner/src/compact.ts",
+        "status": "DIFF_FILE_STATUS_UNTRACKED",
+        "added": 4,
+        "lines": [
+          {
+            "kind": "DIFF_LINE_KIND_ADDITION",
+            "text": "const compactable = !this.pendingTool && this.queue.length === 0;",
+            "newNumber": 1
+          },
+          {
+            "kind": "DIFF_LINE_KIND_ADDITION",
+            "text": "this.send({ kind: \"idle\", compactable });",
+            "newNumber": 2
+          }
+        ],
+        "note": "The runner refuses to be compacted while a tool runs or a message waits."
+      },
+      {
+        "path": "internal/executor/idle_test.go",
+        "status": "DIFF_FILE_STATUS_MODIFIED",
+        "added": 24,
+        "lines": [
+          {
+            "kind": "DIFF_LINE_KIND_ADDITION",
+            "text": "func TestTheDeadlineStartsAtTheEndOfTheLastTurn(t *testing.T) {",
+            "newNumber": 120
+          },
+          {
+            "kind": "DIFF_LINE_KIND_ADDITION",
+            "text": "\tclock := clocktest.New(start)",
+            "newNumber": 121
+          },
+          {
+            "kind": "DIFF_LINE_KIND_ADDITION",
+            "text": "\tw := newWatcher(clock)",
+            "newNumber": 122
+          },
+          {
+            "kind": "DIFF_LINE_KIND_ADDITION",
+            "text": "\ts := Session{ID: \"ses_1\", CreatedAt: start.Add(-time.Hour), LastTurnEndedAt: start, Compactable: true}",
+            "newNumber": 123
+          },
+          { "kind": "DIFF_LINE_KIND_ADDITION", "newNumber": 124 },
+          { "kind": "DIFF_LINE_KIND_ADDITION", "text": "\tw.arm(s)", "newNumber": 125 },
+          { "kind": "DIFF_LINE_KIND_ADDITION", "newNumber": 126 },
+          {
+            "kind": "DIFF_LINE_KIND_ADDITION",
+            "text": "\tclock.Advance(cacheTTL - margin - time.Second)",
+            "newNumber": 127
+          },
+          {
+            "kind": "DIFF_LINE_KIND_ADDITION",
+            "text": "\tassert.Empty(t, w.fired)",
+            "newNumber": 128
+          },
+          {
+            "kind": "DIFF_LINE_KIND_ADDITION",
+            "text": "\tclock.Advance(time.Second)",
+            "newNumber": 129
+          },
+          {
+            "kind": "DIFF_LINE_KIND_ADDITION",
+            "text": "\tassert.Equal(t, []string{\"ses_1\"}, w.fired)",
+            "newNumber": 130
+          },
+          { "kind": "DIFF_LINE_KIND_ADDITION", "text": "}", "newNumber": 131 },
+          { "kind": "DIFF_LINE_KIND_ADDITION", "newNumber": 132 },
+          {
+            "kind": "DIFF_LINE_KIND_ADDITION",
+            "text": "func TestASessionNotCompactableIsNeverArmed(t *testing.T) {",
+            "newNumber": 133
+          },
+          {
+            "kind": "DIFF_LINE_KIND_ADDITION",
+            "text": "\tclock := clocktest.New(start)",
+            "newNumber": 134
+          },
+          {
+            "kind": "DIFF_LINE_KIND_ADDITION",
+            "text": "\tw := newWatcher(clock)",
+            "newNumber": 135
+          },
+          {
+            "kind": "DIFF_LINE_KIND_ADDITION",
+            "text": "\ts := Session{ID: \"ses_2\", LastTurnEndedAt: start}",
+            "newNumber": 136
+          },
+          { "kind": "DIFF_LINE_KIND_ADDITION", "newNumber": 137 },
+          { "kind": "DIFF_LINE_KIND_ADDITION", "text": "\tw.arm(s)", "newNumber": 138 },
+          { "kind": "DIFF_LINE_KIND_ADDITION", "newNumber": 139 },
+          {
+            "kind": "DIFF_LINE_KIND_ADDITION",
+            "text": "\tclock.Advance(cacheTTL)",
+            "newNumber": 140
+          },
+          {
+            "kind": "DIFF_LINE_KIND_ADDITION",
+            "text": "\tassert.Empty(t, w.fired)",
+            "newNumber": 141
+          },
+          {
+            "kind": "DIFF_LINE_KIND_ADDITION",
+            "text": "\tassert.Empty(t, w.timers)",
+            "newNumber": 142
+          },
+          { "kind": "DIFF_LINE_KIND_ADDITION", "text": "}", "newNumber": 143 }
+        ],
+        "note": "Two tests pin the new start of the deadline, and a session never armed while it cannot be compacted."
+      }
+    ],
+    "changedFiles": 14,
+    "added": 186,
+    "removed": 41
+  }
 }
