@@ -1,7 +1,212 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-
+    "%lld marks" : {
+      "comment" : "What the line of an answered annotation card says of its answer, and VoiceOver of its body: how many marks the user drew on the image.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld mark"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld marks"
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld marque"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld marques"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Arrow" : {
+      "comment" : "The tool of the annotation editor that draws an arrow pointing at a place of the image.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flèche"
+          }
+        }
+      }
+    },
+    "Box" : {
+      "comment" : "The tool of the annotation editor that draws a rectangle around a zone of the image.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cadre"
+          }
+        }
+      }
+    },
+    "Click the image to mark it up" : {
+      "comment" : "Under the image of an annotation card waiting for marks: how to open its editor.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clique sur l’image pour l’annoter"
+          }
+        }
+      }
+    },
+    "Click where the words go" : {
+      "comment" : "Under the image of the annotation editor while the Text tool is picked: how it writes words on the image.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clique là où vont les mots"
+          }
+        }
+      }
+    },
+    "Drag to draw" : {
+      "comment" : "Under the image of the annotation editor while the Pen tool is picked: how it draws a line by hand.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glisse pour dessiner"
+          }
+        }
+      }
+    },
+    "Drag to frame a zone" : {
+      "comment" : "Under the image of the annotation editor while the Box tool is picked: how it draws a rectangle.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glisse pour encadrer une zone"
+          }
+        }
+      }
+    },
+    "Drag to point at a place" : {
+      "comment" : "Under the image of the annotation editor while the Arrow tool is picked: how it draws an arrow.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glisse pour montrer un endroit"
+          }
+        }
+      }
+    },
+    "Mark %lld" : {
+      "comment" : "What VoiceOver calls a mark drawn on the image of an annotation card, by its number.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Marque %lld"
+          }
+        }
+      }
+    },
+    "Note on this mark" : {
+      "comment" : "The placeholder of the field of the annotation editor where the user writes the note of the mark selected.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Note sur cette marque"
+          }
+        }
+      }
+    },
+    "Pen" : {
+      "comment" : "The tool of the annotation editor that draws a line by hand on the image.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crayon"
+          }
+        }
+      }
+    },
+    "Remove the mark" : {
+      "comment" : "The tooltip and the VoiceOver label of the button of the annotation editor that removes the mark selected.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retirer la marque"
+          }
+        }
+      }
+    },
+    "Send" : {
+      "comment" : "The button of an annotation card that sends the marks drawn to the agent.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Envoyer"
+          }
+        }
+      }
+    },
+    "Text" : {
+      "comment" : "The tool of the annotation editor that writes words on the image.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Texte"
+          }
+        }
+      }
+    },
+    "Tool" : {
+      "comment" : "What VoiceOver calls the picker of the tools of the annotation editor.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Outil"
+          }
+        }
+      }
+    },
+    "Words to write" : {
+      "comment" : "The placeholder of the field of the annotation editor where the user types the words a text mark writes on the image.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mots à écrire"
+          }
+        }
+      }
+    }
   },
   "version" : "1.0"
 }
