@@ -180,7 +180,7 @@ import Testing
         let buttons = ConversationLayouts.deckButtons(deck, locale: english)
         #expect(buttons.map(\.command) == [DeckCommand.previous, DeckCommand.next, DeckCommand.present])
         #expect(buttons.map(\.label) == ["Previous slide", "Next slide", "Present"])
-        #expect(buttons.map(\.symbol) == [.chevronLeft, .chevronRight, .externalLink])
+        #expect(buttons.map(\.symbol) == [.chevronLeft, .chevronRight, .present])
         #expect(
             ConversationLayouts.deckButtons(deck, locale: french).map(\.label) == [
                 "Diapositive précédente", "Diapositive suivante", "Présenter",
