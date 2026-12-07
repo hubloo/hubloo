@@ -1,9 +1,120 @@
 {
   "cardId": "crd_10table",
   "toolName": "show_table",
-  "title": "Slowest tests",
-  "fallbackText": "TranscriptScaleTests 4.2 s. SidebarPagerTests 2.9 s. ChatPerformanceTests 2.1 s. WindowBudgetTests 1.4 s.",
+  "title": "Slowest routes over the last 24 hours",
+  "fallbackText": "| Route | Calls | p50 (ms) | p95 (ms) | Errors (%) |\n| --- | ---: | ---: | ---: | ---: |\n| GET /v1/sessions | 18204 | 96 | 812 | 0.1 |",
+  "symbol": "tablecells",
   "state": "CARD_STATE_SHOWN",
   "componentVersion": 1,
-  "table": {}
+  "table": {
+    "columns": [
+      { "name": "Route", "type": "TABLE_COLUMN_TYPE_TEXT", "mono": true },
+      { "name": "Calls", "type": "TABLE_COLUMN_TYPE_NUMBER" },
+      { "name": "p50", "type": "TABLE_COLUMN_TYPE_NUMBER", "unit": "ms" },
+      { "name": "p95", "type": "TABLE_COLUMN_TYPE_NUMBER", "unit": "ms" },
+      { "name": "Errors", "type": "TABLE_COLUMN_TYPE_NUMBER", "unit": "%" }
+    ],
+    "rows": [
+      {
+        "cells": [
+          { "text": "GET /v1/sessions" },
+          { "number": 18204 },
+          { "number": 96 },
+          { "number": 812 },
+          { "number": 0.1 }
+        ]
+      },
+      {
+        "cells": [
+          { "text": "POST /v1/sessions/:id/prompt" },
+          { "number": 4381 },
+          { "number": 210 },
+          { "number": 640 },
+          { "number": 2.4 }
+        ]
+      },
+      {
+        "cells": [
+          { "text": "GET /v1/history" },
+          { "number": 2977 },
+          { "number": 55 },
+          { "number": 402 },
+          {}
+        ]
+      },
+      {
+        "cells": [
+          { "text": "GET /v1/workspaces/:id/diff" },
+          { "number": 1520 },
+          { "number": 71 },
+          { "number": 388 },
+          { "number": 0.3 }
+        ]
+      },
+      {
+        "cells": [
+          { "text": "GET /v1/sessions/:id/items" },
+          { "number": 9812 },
+          { "number": 38 },
+          { "number": 301 },
+          {}
+        ]
+      },
+      {
+        "cells": [
+          { "text": "POST /v1/sessions" },
+          { "number": 640 },
+          { "number": 120 },
+          { "number": 288 },
+          { "number": 0.8 }
+        ]
+      },
+      {
+        "cells": [
+          { "text": "GET /v1/machines" },
+          { "number": 3110 },
+          { "number": 22 },
+          { "number": 140 },
+          {}
+        ]
+      },
+      {
+        "cells": [
+          { "text": "GET /v1/sessions/:id/assets/:id" },
+          { "number": 2204 },
+          { "number": 18 },
+          { "number": 96 },
+          {}
+        ]
+      },
+      {
+        "cells": [
+          { "text": "DELETE /v1/sessions/:id" },
+          { "number": 41 },
+          { "number": 30 },
+          { "number": 74 },
+          {}
+        ]
+      },
+      {
+        "cells": [
+          { "text": "PATCH /v1/history/settings" },
+          { "number": 96 },
+          { "number": 12 },
+          { "number": 35 },
+          {}
+        ]
+      },
+      {
+        "cells": [
+          { "text": "GET /v1/health" },
+          { "number": 52011 },
+          { "number": 1 },
+          { "number": 3 },
+          {}
+        ]
+      }
+    ],
+    "sort": { "column": 3, "descending": true }
+  }
 }
