@@ -137,7 +137,7 @@ struct GalleryComposer: View {
 
     var body: some View {
         GalleryItem(
-            "QueuedMessageBubble, SuggestionList, ActivityLine, FailureLine, GlassComposer, ModelPicker, SettingChip, PermissionDock, QuestionDock"
+            "QueuedMessageBubble, SuggestionList, ActivityLine, FailureLine, GlassPill, GlassComposer, ModelPicker, SettingChip, PermissionDock, QuestionDock"
         ) {
             VStack(alignment: .leading, spacing: Spacing.m) {
                 QueuedMessageBubble("and add e2e tests too", onSendNow: {}, onEdit: {}, onRemove: {})
@@ -149,6 +149,7 @@ struct GalleryComposer: View {
                 ActivityLine(phase: .receiving, elapsed: 103, detail: .received(684))
                 ActivityLine(phase: .waiting, elapsed: 45, detail: .text("no answer"), isStalled: true)
                 FailureLine("Message not sent", retry: {})
+                GlassPill { ActivityLine(phase: .tool, elapsed: 80, detail: .text("Bash")) }
                 ComposerSampleView(isRunning: false)
                 PermissionDock(
                     "Allow this command?", subject: "npm install express-rate-limit",
