@@ -56,7 +56,7 @@ import Foundation
         static var filePreviewWidth: CGFloat { filePreviewHeight * 2 }
 
         /// The longest edge the thumbnail of a page is made at: the largest box, at two pixels a point.
-        static var filePreviewPixels: Int { Int(max(filePreviewWidth, filePreviewHeight) * 2) }
+        public static var filePreviewPixels: Int { Int(max(filePreviewWidth, filePreviewHeight) * 2) }
 
         /// The body of a file preview card: the thumbnail of its file, a click on which opens it in
         /// Quick Look, then its path in grey when the title does not say it. A PDF shows its page on

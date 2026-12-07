@@ -8,6 +8,9 @@ import SwiftUI
 /// the font in its tag, and the eye of its header. A click on the thumbnail or the eye opens the
 /// copy in Quick Look. It hosts no view and sends no answer.
 extension CardRows {
+    /// The command that lays the card out again once the page of its PDF is drawn.
+    static let filePreviewPageDrawn = "card/file-preview/page"
+
     /// The file preview card laid out at width, in the state the reader left it in.
     static func filePreview(
         _ entry: CardEntry, state: CardRowState, context: CardContext, width: CGFloat, locale: Locale
@@ -26,16 +29,19 @@ extension CardRows {
     }
 
     /// The file of a card as the design system draws it: its kind, its path when the title does not
-    /// say it, the page asked, and its copy as far as the chat fetched it; nil for a card whose
-    /// asset is not among its assets or of a kind this app does not preview, which draws its
-    /// fallback.
+    /// say it, the page asked, and its copy as far as the chat fetched it and drew its page; nil for
+    /// a card whose asset is not among its assets or of a kind this app does not preview, which
+    /// draws its fallback.
     static func filePreviewContent(_ card: Hubloo_V1_Card, context: CardContext) -> FilePreviewCardContent? {
         guard let asset = filePreviewAsset(card), let kind = filePreviewKind(asset.mediaType) else { return nil }
         let body = card.filePreview
         let file: FilePreviewCardContent.File
         if let data = context.assets.data(asset.assetID) {
             let key = "card-asset/\(context.machineID)/\(context.sessionID)/\(asset.assetID)"
-            file = FilePreviewFile.cached(key: key, data: data, kind: kind).map { .ready($0) } ?? .missing
+            file =
+                FilePreviewFile.cached(key: key, data: data, kind: kind).map {
+                    filePreviewDrawn($0, page: Int(body.page), context: context)
+                } ?? .missing
         } else if context.assets.failed.contains(asset.assetID) {
             file = .missing
         } else {
@@ -43,6 +49,19 @@ extension CardRows {
         }
         let path = body.path.isEmpty || body.path == card.title ? nil : body.path
         return FilePreviewCardContent(kind: kind, path: path, page: Int(body.page), file: file)
+    }
+
+    /// A file read, ready to draw: a font at once; a PDF once the thumbnail of its page is drawn. A
+    /// layout away from the main thread draws it on the spot, as the conversation lays its rows
+    /// out; one on the main thread leaves it to a task away from it and shows the loading box of the
+    /// card, until the task lays the card out again.
+    static func filePreviewDrawn(
+        _ file: FilePreviewFile, page: Int, context: CardContext
+    ) -> FilePreviewCardContent.File {
+        let pixels = ConversationLayouts.filePreviewPixels
+        guard Thread.isMainThread, !file.hasThumbnail(page: page, maxPixelSize: pixels) else { return .ready(file) }
+        file.makeThumbnail(page: page, maxPixelSize: pixels) { await context.perform(filePreviewPageDrawn) }
+        return .loading
     }
 
     /// The kind of file of a media type, as the service tells it from the content of the file; nil
@@ -69,11 +88,16 @@ extension CardRows {
     }
 
     /// Runs a command of the file preview card: Quick Look, which opens the copy of its file once
-    /// the chat has it, in the panel the chat holds. The state of the card never changes.
+    /// the chat has it, in the panel the chat holds, and changes no state; a page drawn, counted, lays
+    /// the card out again.
     @MainActor
     static func performFilePreview(
         _ command: String, entry: CardEntry, state: inout CardRowState, context: CardContext
     ) async -> Bool {
+        if command == filePreviewPageDrawn {
+            state.element["pages"] = String((state.element["pages"].flatMap(Int.init) ?? 0) + 1)
+            return true
+        }
         guard command == ConversationLayouts.filePreviewQuickLookCommand, let asset = filePreviewAsset(entry.card),
             context.assets.data(asset.assetID) != nil
         else { return false }

@@ -5,8 +5,10 @@
 
     /// FilePreviewFile is the copy of a file a preview card shows, read once: the pages of a PDF or
     /// the face of a font, and the thumbnails of the pages, kept by the page and the size they are
-    /// made at. Nothing in it changes but its thumbnails, which it makes under a lock, so any thread
-    /// lays it out and draws it. Two files are the same when they are one object.
+    /// made at. Nothing in it changes but its thumbnails, which it keeps under a lock and draws
+    /// outside it, so any thread lays it out and draws it, and a layout on the main thread asks
+    /// whether one is made without waiting for one being drawn. Two files are the same when they are
+    /// one object.
     public final class FilePreviewFile: @unchecked Sendable, Hashable {
         /// The kind the file is read as.
         public let kind: FilePreviewKind
@@ -16,7 +18,14 @@
         public let fontName: String?
         private let document: CGPDFDocument?
         private let face: CTFontDescriptor?
-        private let thumbnails = Mutex<[String: RowImage]>([:])
+        private let thumbnails = Mutex(Thumbnails())
+
+        /// The thumbnails made, nil for a page that cannot be drawn, and those being drawn away from
+        /// the main thread, by the page and the size.
+        private struct Thumbnails {
+            var made: [String: RowImage?] = [:]
+            var drawing: Set<String> = []
+        }
 
         /// The most thumbnails a file keeps, past which the oldest go: a page or two, at a zoom or two.
         private static let thumbnailLimit = 4
@@ -67,18 +76,43 @@
             return file
         }
 
-        /// The thumbnail of a page of a PDF, on white, at most maxPixelSize on its long edge; nil for a
-        /// font, or a page that cannot be drawn.
+        /// The thumbnail of a page of a PDF, on white, at most maxPixelSize on its long edge, drawn
+        /// the first time it is asked; nil for a font, or a page that cannot be drawn.
         public func thumbnail(page: Int, maxPixelSize: Int) -> RowImage? {
-            let page = shownPage(page)
-            let key = "\(page)@\(maxPixelSize)"
-            return thumbnails.withLock { held in
-                if let image = held[key] { return image }
-                guard let made = renderPage(page, maxPixelSize: maxPixelSize).map(RowImage.init) else { return nil }
-                if held.count >= Self.thumbnailLimit { held.removeAll() }
-                held[key] = made
-                return made
+            let key = Self.thumbnailKey(shownPage(page), maxPixelSize)
+            if let made = thumbnails.withLock({ $0.made[key] }) { return made }
+            let made = renderPage(shownPage(page), maxPixelSize: maxPixelSize).map(RowImage.init)
+            thumbnails.withLock { held in
+                if held.made.count >= Self.thumbnailLimit { held.made.removeAll() }
+                held.made[key] = .some(made)
             }
+            return made
+        }
+
+        /// Whether the thumbnail of page at maxPixelSize is made, or known to be none: asking for it
+        /// then draws nothing. A font has no thumbnail to make.
+        public func hasThumbnail(page: Int, maxPixelSize: Int) -> Bool {
+            guard kind == .pdf else { return true }
+            let key = Self.thumbnailKey(shownPage(page), maxPixelSize)
+            return thumbnails.withLock { $0.made[key] != nil }
+        }
+
+        /// Draws the thumbnail of page at maxPixelSize away from the main thread, once however many
+        /// layouts ask while it is drawn, then runs done, which lays the card out again.
+        public func makeThumbnail(
+            page: Int, maxPixelSize: Int, then done: @escaping @Sendable () async -> Void
+        ) {
+            let key = Self.thumbnailKey(shownPage(page), maxPixelSize)
+            guard thumbnails.withLock({ $0.drawing.insert(key).inserted }) else { return }
+            Task.detached(priority: .userInitiated) { [self] in
+                _ = thumbnail(page: page, maxPixelSize: maxPixelSize)
+                thumbnails.withLock { _ = $0.drawing.remove(key) }
+                await done()
+            }
+        }
+
+        private static func thumbnailKey(_ page: Int, _ maxPixelSize: Int) -> String {
+            "\(page)@\(maxPixelSize)"
         }
 
         /// The size of a page of a PDF in points, turned as it is read; nil for a font.
