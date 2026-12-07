@@ -1770,12 +1770,124 @@ components:
           description: The new session.
     hubloo.v1.FormAnswer:
       type: object
-      properties: {}
-      description: FormAnswer is what the user answered a FormCard.
+      properties:
+        values:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.FormValue'
+          description: The values, one per field at most.
+      description: |-
+        FormAnswer is what the user answered a FormCard: the value of each field, in the order of the
+         fields. A field the user left empty has no value; a toggle always has one.
     hubloo.v1.FormCard:
       type: object
-      properties: {}
-      description: FormCard is the card the tool ask_form shows.
+      properties:
+        fields:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.FormField'
+          description: The fields, in the order they are shown, five at most.
+      description: |-
+        FormCard is the card the tool ask_form shows: a few fields the user fills in at once, each
+         starting from the value the agent proposes, so that the user often only has to send it. The
+         agent waits for the answer.
+    hubloo.v1.FormChoiceField:
+      type: object
+      properties:
+        options:
+          type: array
+          items:
+            type: string
+          description: The options, in the order they are shown, each distinct.
+        default_value:
+          type: string
+          description: The option the field starts with, empty for none.
+      description: FormChoiceField is a field of a FormCard that takes one of a few options.
+    hubloo.v1.FormField:
+      type: object
+      properties:
+        field_id:
+          type: string
+          description: The identifier of the field within its card, which its value in the answer is named by.
+        label:
+          type: string
+          description: What the field asks, in a few words.
+        hint:
+          type: string
+          description: A line under the field, such as the rule its value follows, in plain text; empty for none.
+        required:
+          type: boolean
+          description: |-
+            Whether the form sends only once the field holds a value. A toggle always holds one, and is
+             never required.
+        text:
+          $ref: '#/components/schemas/hubloo.v1.FormTextField'
+        choice:
+          $ref: '#/components/schemas/hubloo.v1.FormChoiceField'
+        toggle:
+          $ref: '#/components/schemas/hubloo.v1.FormToggleField'
+        number:
+          $ref: '#/components/schemas/hubloo.v1.FormNumberField'
+      description: FormField is one field of a FormCard.
+    hubloo.v1.FormNumberField:
+      type: object
+      properties:
+        default_value:
+          type: number
+          description: The number the field starts with, unset for none.
+          format: double
+        min:
+          type: number
+          description: The least the number may be, unset for no bound.
+          format: double
+        max:
+          type: number
+          description: The most the number may be, unset for no bound.
+          format: double
+        integer:
+          type: boolean
+          description: Whether the number is whole.
+      description: FormNumberField is a field of a FormCard that takes a number.
+    hubloo.v1.FormTextField:
+      type: object
+      properties:
+        default_value:
+          type: string
+          description: The text the field starts with, empty for none.
+        placeholder:
+          type: string
+          description: An example of a value, shown grey while the field is empty; empty for none.
+        multiline:
+          type: boolean
+          description: Whether the text runs over several lines.
+      description: FormTextField is a field of a FormCard that takes a text.
+    hubloo.v1.FormToggleField:
+      type: object
+      properties:
+        default_value:
+          type: boolean
+          description: Whether the field starts on.
+      description: FormToggleField is a field of a FormCard that is on or off.
+    hubloo.v1.FormValue:
+      type: object
+      properties:
+        field_id:
+          type: string
+          description: The field, by its field_id.
+        text:
+          type: string
+          description: The text of a text field, never blank.
+        choice:
+          type: string
+          description: The option of a choice field, one of its options.
+        toggle:
+          type: boolean
+          description: Whether a toggle is on.
+        number:
+          type: number
+          description: The number of a number field, within its bounds.
+          format: double
+      description: FormValue is the value the user gave one field of a FormCard.
     hubloo.v1.GetImportProgressResponse:
       type: object
       properties:

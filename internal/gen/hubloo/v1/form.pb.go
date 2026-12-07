@@ -21,9 +21,13 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// FormCard is the card the tool ask_form shows.
+// FormCard is the card the tool ask_form shows: a few fields the user fills in at once, each
+// starting from the value the agent proposes, so that the user often only has to send it. The
+// agent waits for the answer.
 type FormCard struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The fields, in the order they are shown, five at most.
+	Fields        []*FormField `protobuf:"bytes,1,rep,name=fields,proto3" json:"fields,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -58,16 +62,419 @@ func (*FormCard) Descriptor() ([]byte, []int) {
 	return file_hubloo_v1_cards_form_proto_rawDescGZIP(), []int{0}
 }
 
-// FormAnswer is what the user answered a FormCard.
+func (x *FormCard) GetFields() []*FormField {
+	if x != nil {
+		return x.Fields
+	}
+	return nil
+}
+
+// FormField is one field of a FormCard.
+type FormField struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The identifier of the field within its card, which its value in the answer is named by.
+	FieldId string `protobuf:"bytes,1,opt,name=field_id,json=fieldId,proto3" json:"field_id,omitempty"`
+	// What the field asks, in a few words.
+	Label string `protobuf:"bytes,2,opt,name=label,proto3" json:"label,omitempty"`
+	// A line under the field, such as the rule its value follows, in plain text; empty for none.
+	Hint string `protobuf:"bytes,3,opt,name=hint,proto3" json:"hint,omitempty"`
+	// Whether the form sends only once the field holds a value. A toggle always holds one, and is
+	// never required.
+	Required bool `protobuf:"varint,4,opt,name=required,proto3" json:"required,omitempty"`
+	// The kind of value the field takes, with the value it starts from; the app leaves out a field
+	// of a kind it does not know, and sends no value for it.
+	//
+	// Types that are valid to be assigned to Kind:
+	//
+	//	*FormField_Text
+	//	*FormField_Choice
+	//	*FormField_Toggle
+	//	*FormField_Number
+	Kind          isFormField_Kind `protobuf_oneof:"kind"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FormField) Reset() {
+	*x = FormField{}
+	mi := &file_hubloo_v1_cards_form_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FormField) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FormField) ProtoMessage() {}
+
+func (x *FormField) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_cards_form_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FormField.ProtoReflect.Descriptor instead.
+func (*FormField) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_form_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *FormField) GetFieldId() string {
+	if x != nil {
+		return x.FieldId
+	}
+	return ""
+}
+
+func (x *FormField) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
+func (x *FormField) GetHint() string {
+	if x != nil {
+		return x.Hint
+	}
+	return ""
+}
+
+func (x *FormField) GetRequired() bool {
+	if x != nil {
+		return x.Required
+	}
+	return false
+}
+
+func (x *FormField) GetKind() isFormField_Kind {
+	if x != nil {
+		return x.Kind
+	}
+	return nil
+}
+
+func (x *FormField) GetText() *FormTextField {
+	if x != nil {
+		if x, ok := x.Kind.(*FormField_Text); ok {
+			return x.Text
+		}
+	}
+	return nil
+}
+
+func (x *FormField) GetChoice() *FormChoiceField {
+	if x != nil {
+		if x, ok := x.Kind.(*FormField_Choice); ok {
+			return x.Choice
+		}
+	}
+	return nil
+}
+
+func (x *FormField) GetToggle() *FormToggleField {
+	if x != nil {
+		if x, ok := x.Kind.(*FormField_Toggle); ok {
+			return x.Toggle
+		}
+	}
+	return nil
+}
+
+func (x *FormField) GetNumber() *FormNumberField {
+	if x != nil {
+		if x, ok := x.Kind.(*FormField_Number); ok {
+			return x.Number
+		}
+	}
+	return nil
+}
+
+type isFormField_Kind interface {
+	isFormField_Kind()
+}
+
+type FormField_Text struct {
+	Text *FormTextField `protobuf:"bytes,10,opt,name=text,proto3,oneof"`
+}
+
+type FormField_Choice struct {
+	Choice *FormChoiceField `protobuf:"bytes,11,opt,name=choice,proto3,oneof"`
+}
+
+type FormField_Toggle struct {
+	Toggle *FormToggleField `protobuf:"bytes,12,opt,name=toggle,proto3,oneof"`
+}
+
+type FormField_Number struct {
+	Number *FormNumberField `protobuf:"bytes,13,opt,name=number,proto3,oneof"`
+}
+
+func (*FormField_Text) isFormField_Kind() {}
+
+func (*FormField_Choice) isFormField_Kind() {}
+
+func (*FormField_Toggle) isFormField_Kind() {}
+
+func (*FormField_Number) isFormField_Kind() {}
+
+// FormTextField is a field of a FormCard that takes a text.
+type FormTextField struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The text the field starts with, empty for none.
+	DefaultValue string `protobuf:"bytes,1,opt,name=default_value,json=defaultValue,proto3" json:"default_value,omitempty"`
+	// An example of a value, shown grey while the field is empty; empty for none.
+	Placeholder string `protobuf:"bytes,2,opt,name=placeholder,proto3" json:"placeholder,omitempty"`
+	// Whether the text runs over several lines.
+	Multiline     bool `protobuf:"varint,3,opt,name=multiline,proto3" json:"multiline,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FormTextField) Reset() {
+	*x = FormTextField{}
+	mi := &file_hubloo_v1_cards_form_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FormTextField) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FormTextField) ProtoMessage() {}
+
+func (x *FormTextField) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_cards_form_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FormTextField.ProtoReflect.Descriptor instead.
+func (*FormTextField) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_form_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *FormTextField) GetDefaultValue() string {
+	if x != nil {
+		return x.DefaultValue
+	}
+	return ""
+}
+
+func (x *FormTextField) GetPlaceholder() string {
+	if x != nil {
+		return x.Placeholder
+	}
+	return ""
+}
+
+func (x *FormTextField) GetMultiline() bool {
+	if x != nil {
+		return x.Multiline
+	}
+	return false
+}
+
+// FormChoiceField is a field of a FormCard that takes one of a few options.
+type FormChoiceField struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The options, in the order they are shown, each distinct.
+	Options []string `protobuf:"bytes,1,rep,name=options,proto3" json:"options,omitempty"`
+	// The option the field starts with, empty for none.
+	DefaultValue  string `protobuf:"bytes,2,opt,name=default_value,json=defaultValue,proto3" json:"default_value,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FormChoiceField) Reset() {
+	*x = FormChoiceField{}
+	mi := &file_hubloo_v1_cards_form_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FormChoiceField) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FormChoiceField) ProtoMessage() {}
+
+func (x *FormChoiceField) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_cards_form_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FormChoiceField.ProtoReflect.Descriptor instead.
+func (*FormChoiceField) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_form_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *FormChoiceField) GetOptions() []string {
+	if x != nil {
+		return x.Options
+	}
+	return nil
+}
+
+func (x *FormChoiceField) GetDefaultValue() string {
+	if x != nil {
+		return x.DefaultValue
+	}
+	return ""
+}
+
+// FormToggleField is a field of a FormCard that is on or off.
+type FormToggleField struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Whether the field starts on.
+	DefaultValue  bool `protobuf:"varint,1,opt,name=default_value,json=defaultValue,proto3" json:"default_value,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FormToggleField) Reset() {
+	*x = FormToggleField{}
+	mi := &file_hubloo_v1_cards_form_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FormToggleField) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FormToggleField) ProtoMessage() {}
+
+func (x *FormToggleField) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_cards_form_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FormToggleField.ProtoReflect.Descriptor instead.
+func (*FormToggleField) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_form_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *FormToggleField) GetDefaultValue() bool {
+	if x != nil {
+		return x.DefaultValue
+	}
+	return false
+}
+
+// FormNumberField is a field of a FormCard that takes a number.
+type FormNumberField struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The number the field starts with, unset for none.
+	DefaultValue *float64 `protobuf:"fixed64,1,opt,name=default_value,json=defaultValue,proto3,oneof" json:"default_value,omitempty"`
+	// The least the number may be, unset for no bound.
+	Min *float64 `protobuf:"fixed64,2,opt,name=min,proto3,oneof" json:"min,omitempty"`
+	// The most the number may be, unset for no bound.
+	Max *float64 `protobuf:"fixed64,3,opt,name=max,proto3,oneof" json:"max,omitempty"`
+	// Whether the number is whole.
+	Integer       bool `protobuf:"varint,4,opt,name=integer,proto3" json:"integer,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FormNumberField) Reset() {
+	*x = FormNumberField{}
+	mi := &file_hubloo_v1_cards_form_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FormNumberField) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FormNumberField) ProtoMessage() {}
+
+func (x *FormNumberField) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_cards_form_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FormNumberField.ProtoReflect.Descriptor instead.
+func (*FormNumberField) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_form_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *FormNumberField) GetDefaultValue() float64 {
+	if x != nil && x.DefaultValue != nil {
+		return *x.DefaultValue
+	}
+	return 0
+}
+
+func (x *FormNumberField) GetMin() float64 {
+	if x != nil && x.Min != nil {
+		return *x.Min
+	}
+	return 0
+}
+
+func (x *FormNumberField) GetMax() float64 {
+	if x != nil && x.Max != nil {
+		return *x.Max
+	}
+	return 0
+}
+
+func (x *FormNumberField) GetInteger() bool {
+	if x != nil {
+		return x.Integer
+	}
+	return false
+}
+
+// FormAnswer is what the user answered a FormCard: the value of each field, in the order of the
+// fields. A field the user left empty has no value; a toggle always has one.
 type FormAnswer struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The values, one per field at most.
+	Values        []*FormValue `protobuf:"bytes,1,rep,name=values,proto3" json:"values,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *FormAnswer) Reset() {
 	*x = FormAnswer{}
-	mi := &file_hubloo_v1_cards_form_proto_msgTypes[1]
+	mi := &file_hubloo_v1_cards_form_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -79,7 +486,7 @@ func (x *FormAnswer) String() string {
 func (*FormAnswer) ProtoMessage() {}
 
 func (x *FormAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_cards_form_proto_msgTypes[1]
+	mi := &file_hubloo_v1_cards_form_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -92,18 +499,191 @@ func (x *FormAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FormAnswer.ProtoReflect.Descriptor instead.
 func (*FormAnswer) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_cards_form_proto_rawDescGZIP(), []int{1}
+	return file_hubloo_v1_cards_form_proto_rawDescGZIP(), []int{6}
 }
+
+func (x *FormAnswer) GetValues() []*FormValue {
+	if x != nil {
+		return x.Values
+	}
+	return nil
+}
+
+// FormValue is the value the user gave one field of a FormCard.
+type FormValue struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The field, by its field_id.
+	FieldId string `protobuf:"bytes,1,opt,name=field_id,json=fieldId,proto3" json:"field_id,omitempty"`
+	// The value, of the kind of its field.
+	//
+	// Types that are valid to be assigned to Value:
+	//
+	//	*FormValue_Text
+	//	*FormValue_Choice
+	//	*FormValue_Toggle
+	//	*FormValue_Number
+	Value         isFormValue_Value `protobuf_oneof:"value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FormValue) Reset() {
+	*x = FormValue{}
+	mi := &file_hubloo_v1_cards_form_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FormValue) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FormValue) ProtoMessage() {}
+
+func (x *FormValue) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_cards_form_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FormValue.ProtoReflect.Descriptor instead.
+func (*FormValue) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_form_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *FormValue) GetFieldId() string {
+	if x != nil {
+		return x.FieldId
+	}
+	return ""
+}
+
+func (x *FormValue) GetValue() isFormValue_Value {
+	if x != nil {
+		return x.Value
+	}
+	return nil
+}
+
+func (x *FormValue) GetText() string {
+	if x != nil {
+		if x, ok := x.Value.(*FormValue_Text); ok {
+			return x.Text
+		}
+	}
+	return ""
+}
+
+func (x *FormValue) GetChoice() string {
+	if x != nil {
+		if x, ok := x.Value.(*FormValue_Choice); ok {
+			return x.Choice
+		}
+	}
+	return ""
+}
+
+func (x *FormValue) GetToggle() bool {
+	if x != nil {
+		if x, ok := x.Value.(*FormValue_Toggle); ok {
+			return x.Toggle
+		}
+	}
+	return false
+}
+
+func (x *FormValue) GetNumber() float64 {
+	if x != nil {
+		if x, ok := x.Value.(*FormValue_Number); ok {
+			return x.Number
+		}
+	}
+	return 0
+}
+
+type isFormValue_Value interface {
+	isFormValue_Value()
+}
+
+type FormValue_Text struct {
+	// The text of a text field, never blank.
+	Text string `protobuf:"bytes,2,opt,name=text,proto3,oneof"`
+}
+
+type FormValue_Choice struct {
+	// The option of a choice field, one of its options.
+	Choice string `protobuf:"bytes,3,opt,name=choice,proto3,oneof"`
+}
+
+type FormValue_Toggle struct {
+	// Whether a toggle is on.
+	Toggle bool `protobuf:"varint,4,opt,name=toggle,proto3,oneof"`
+}
+
+type FormValue_Number struct {
+	// The number of a number field, within its bounds.
+	Number float64 `protobuf:"fixed64,5,opt,name=number,proto3,oneof"`
+}
+
+func (*FormValue_Text) isFormValue_Value() {}
+
+func (*FormValue_Choice) isFormValue_Value() {}
+
+func (*FormValue_Toggle) isFormValue_Value() {}
+
+func (*FormValue_Number) isFormValue_Value() {}
 
 var File_hubloo_v1_cards_form_proto protoreflect.FileDescriptor
 
 const file_hubloo_v1_cards_form_proto_rawDesc = "" +
 	"\n" +
-	"\x1ahubloo/v1/cards/form.proto\x12\thubloo.v1\"\n" +
+	"\x1ahubloo/v1/cards/form.proto\x12\thubloo.v1\"8\n" +
+	"\bFormCard\x12,\n" +
+	"\x06fields\x18\x01 \x03(\v2\x14.hubloo.v1.FormFieldR\x06fields\"\xc6\x02\n" +
+	"\tFormField\x12\x19\n" +
+	"\bfield_id\x18\x01 \x01(\tR\afieldId\x12\x14\n" +
+	"\x05label\x18\x02 \x01(\tR\x05label\x12\x12\n" +
+	"\x04hint\x18\x03 \x01(\tR\x04hint\x12\x1a\n" +
+	"\brequired\x18\x04 \x01(\bR\brequired\x12.\n" +
+	"\x04text\x18\n" +
+	" \x01(\v2\x18.hubloo.v1.FormTextFieldH\x00R\x04text\x124\n" +
+	"\x06choice\x18\v \x01(\v2\x1a.hubloo.v1.FormChoiceFieldH\x00R\x06choice\x124\n" +
+	"\x06toggle\x18\f \x01(\v2\x1a.hubloo.v1.FormToggleFieldH\x00R\x06toggle\x124\n" +
+	"\x06number\x18\r \x01(\v2\x1a.hubloo.v1.FormNumberFieldH\x00R\x06numberB\x06\n" +
+	"\x04kind\"t\n" +
+	"\rFormTextField\x12#\n" +
+	"\rdefault_value\x18\x01 \x01(\tR\fdefaultValue\x12 \n" +
+	"\vplaceholder\x18\x02 \x01(\tR\vplaceholder\x12\x1c\n" +
+	"\tmultiline\x18\x03 \x01(\bR\tmultiline\"P\n" +
+	"\x0fFormChoiceField\x12\x18\n" +
+	"\aoptions\x18\x01 \x03(\tR\aoptions\x12#\n" +
+	"\rdefault_value\x18\x02 \x01(\tR\fdefaultValue\"6\n" +
+	"\x0fFormToggleField\x12#\n" +
+	"\rdefault_value\x18\x01 \x01(\bR\fdefaultValue\"\xa5\x01\n" +
+	"\x0fFormNumberField\x12(\n" +
+	"\rdefault_value\x18\x01 \x01(\x01H\x00R\fdefaultValue\x88\x01\x01\x12\x15\n" +
+	"\x03min\x18\x02 \x01(\x01H\x01R\x03min\x88\x01\x01\x12\x15\n" +
+	"\x03max\x18\x03 \x01(\x01H\x02R\x03max\x88\x01\x01\x12\x18\n" +
+	"\ainteger\x18\x04 \x01(\bR\aintegerB\x10\n" +
+	"\x0e_default_valueB\x06\n" +
+	"\x04_minB\x06\n" +
+	"\x04_max\":\n" +
 	"\n" +
-	"\bFormCard\"\f\n" +
-	"\n" +
-	"FormAnswerB\x99\x01\n" +
+	"FormAnswer\x12,\n" +
+	"\x06values\x18\x01 \x03(\v2\x14.hubloo.v1.FormValueR\x06values\"\x93\x01\n" +
+	"\tFormValue\x12\x19\n" +
+	"\bfield_id\x18\x01 \x01(\tR\afieldId\x12\x14\n" +
+	"\x04text\x18\x02 \x01(\tH\x00R\x04text\x12\x18\n" +
+	"\x06choice\x18\x03 \x01(\tH\x00R\x06choice\x12\x18\n" +
+	"\x06toggle\x18\x04 \x01(\bH\x00R\x06toggle\x12\x18\n" +
+	"\x06number\x18\x05 \x01(\x01H\x00R\x06numberB\a\n" +
+	"\x05valueB\x99\x01\n" +
 	"\rcom.hubloo.v1B\tFormProtoP\x01Z8github.com/hubloo/hubloo/internal/gen/hubloo/v1;hubloov1\xa2\x02\x03HXX\xaa\x02\tHubloo.V1\xca\x02\tHubloo\\V1\xe2\x02\x15Hubloo\\V1\\GPBMetadata\xea\x02\n" +
 	"Hubloo::V1b\x06proto3"
 
@@ -119,17 +699,29 @@ func file_hubloo_v1_cards_form_proto_rawDescGZIP() []byte {
 	return file_hubloo_v1_cards_form_proto_rawDescData
 }
 
-var file_hubloo_v1_cards_form_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_hubloo_v1_cards_form_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_hubloo_v1_cards_form_proto_goTypes = []any{
-	(*FormCard)(nil),   // 0: hubloo.v1.FormCard
-	(*FormAnswer)(nil), // 1: hubloo.v1.FormAnswer
+	(*FormCard)(nil),        // 0: hubloo.v1.FormCard
+	(*FormField)(nil),       // 1: hubloo.v1.FormField
+	(*FormTextField)(nil),   // 2: hubloo.v1.FormTextField
+	(*FormChoiceField)(nil), // 3: hubloo.v1.FormChoiceField
+	(*FormToggleField)(nil), // 4: hubloo.v1.FormToggleField
+	(*FormNumberField)(nil), // 5: hubloo.v1.FormNumberField
+	(*FormAnswer)(nil),      // 6: hubloo.v1.FormAnswer
+	(*FormValue)(nil),       // 7: hubloo.v1.FormValue
 }
 var file_hubloo_v1_cards_form_proto_depIdxs = []int32{
-	0, // [0:0] is the sub-list for method output_type
-	0, // [0:0] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	1, // 0: hubloo.v1.FormCard.fields:type_name -> hubloo.v1.FormField
+	2, // 1: hubloo.v1.FormField.text:type_name -> hubloo.v1.FormTextField
+	3, // 2: hubloo.v1.FormField.choice:type_name -> hubloo.v1.FormChoiceField
+	4, // 3: hubloo.v1.FormField.toggle:type_name -> hubloo.v1.FormToggleField
+	5, // 4: hubloo.v1.FormField.number:type_name -> hubloo.v1.FormNumberField
+	7, // 5: hubloo.v1.FormAnswer.values:type_name -> hubloo.v1.FormValue
+	6, // [6:6] is the sub-list for method output_type
+	6, // [6:6] is the sub-list for method input_type
+	6, // [6:6] is the sub-list for extension type_name
+	6, // [6:6] is the sub-list for extension extendee
+	0, // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_hubloo_v1_cards_form_proto_init() }
@@ -137,13 +729,26 @@ func file_hubloo_v1_cards_form_proto_init() {
 	if File_hubloo_v1_cards_form_proto != nil {
 		return
 	}
+	file_hubloo_v1_cards_form_proto_msgTypes[1].OneofWrappers = []any{
+		(*FormField_Text)(nil),
+		(*FormField_Choice)(nil),
+		(*FormField_Toggle)(nil),
+		(*FormField_Number)(nil),
+	}
+	file_hubloo_v1_cards_form_proto_msgTypes[5].OneofWrappers = []any{}
+	file_hubloo_v1_cards_form_proto_msgTypes[7].OneofWrappers = []any{
+		(*FormValue_Text)(nil),
+		(*FormValue_Choice)(nil),
+		(*FormValue_Toggle)(nil),
+		(*FormValue_Number)(nil),
+	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hubloo_v1_cards_form_proto_rawDesc), len(file_hubloo_v1_cards_form_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   2,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
