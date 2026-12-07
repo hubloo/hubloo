@@ -65,19 +65,16 @@ import Testing
     @Test func aDestructiveApprovalUsesTheDangerButtonNamedAfterTheAction() throws {
         var destructive = content
         destructive.destructive = true
-        destructive.confirmLabel = "Delete database"
+        destructive.verb = .delete
 
         let footer = ConversationLayouts.approvalFooter(destructive, locale: english)
 
         #expect(footer.decline?.title == "Refuse…")
-        #expect(
-            footer.buttons == [
-                CardFooterButton(title: "Delete database", command: CardCommand.answer, style: .danger)
-            ])
+        #expect(footer.buttons == [CardFooterButton(title: "Delete", command: CardCommand.answer, style: .danger)])
         let layout = card(destructive)
         let delete = try hit(CardCommand.answer, in: layout)
-        #expect(delete.label == "Delete database")
-        #expect(!layout.texts.contains { $0.block.text.string == "Approve" }, "never a generic word")
+        #expect(delete.label == "Delete")
+        #expect(!layout.texts.contains { $0.block.text.string == "Approve" }, "named after the action")
         let fill = layout.items.first { item in
             if case .fill(let frame, _, _) = item { frame == delete.frame } else { false }
         }
@@ -86,40 +83,30 @@ import Testing
             return
         }
         #expect(color == .dangerFill)
+        // The danger goes with the action, whatever its verb.
+        destructive.destructive = false
+        #expect(ConversationLayouts.approvalFooter(destructive, locale: english).buttons.map(\.style) == [.primary])
     }
 
-    @Test func theAgentNeverLabelsTheApprovingButtonAsARefusal() {
-        let refused = [
-            "Cancel", "Non merci", "\u{0421}ancel", "Don't delete", "Plus tard", "Can\u{200B}cel", "Delete\u{200B}",
-            "", "   ", String(repeating: "a", count: 25), "CANCEL the job", "Delete, no wait", "Not now", "Go back",
-            "Décliner", "DECLINER", "Arrêter", "Ne pas supprimer", "Cancel \u{03BF}", "\u{202E}Delete",
-            "Delete \u{0301}", "Delete \u{1F5D1}", "Delete \u{201C}it\u{201D}", "\u{FF23}ancel", "Delete\nit",
-            // Letters that never fold to ASCII, words in another form, and the other words of refusal.
-            "Clo\u{017F}e", "Dism\u{0131}ss", "St\u{00F8}p", "Annulez", "Arrêtez", "Cancelled", "Abandonner",
-            "Never mind", "Quit", "Laissez tomber", "Nein", "Ferme", "Delete \u{00B5}", "Stra\u{00DF}e",
-        ]
-        let kept = [
-            "Delete database": "Delete database", "Supprimer la base": "Supprimer la base", "  Deploy ": "Deploy",
-            "Déployer": "Déployer", "Façade 2": "Façade 2",
-            "Écraser le cache": "Écraser le cache", "Rebase & merge": "Rebase & merge", "Update v2.1": "Update v2.1",
-            "Re-run": "Re-run", String(repeating: "a", count: 24): String(repeating: "a", count: 24),
-            "Cafe\u{0301}": "Café",
+    @Test func everyVerbHasAnEnglishAndAFrenchString() {
+        let expected: [ApprovalVerb: (english: String, french: String)] = [
+            .approve: ("Approve", "Approuver"), .delete: ("Delete", "Supprimer"), .deploy: ("Deploy", "Déployer"),
+            .publish: ("Publish", "Publier"), .release: ("Release", "Livrer"), .push: ("Push", "Pousser"),
+            .forcePush: ("Force push", "Forcer l'envoi"), .merge: ("Merge", "Fusionner"), .run: ("Run", "Exécuter"),
+            .send: ("Send", "Envoyer"), .overwrite: ("Overwrite", "Écraser"), .reset: ("Reset", "Réinitialiser"),
+            .restart: ("Restart", "Redémarrer"), .install: ("Install", "Installer"), .migrate: ("Migrate", "Migrer"),
+            .remove: ("Remove", "Retirer"),
         ]
 
-        for label in refused {
-            var asked = content
-            asked.destructive = true
-            asked.confirmLabel = label
-            let footer = ConversationLayouts.approvalFooter(asked, locale: english)
-            #expect(footer.buttons.map(\.title) == ["Approve"], "\(label.unicodeScalars.map(\.value))")
-            #expect(footer.buttons.map(\.style) == [.danger], "the danger stays with the action")
-            let translated = ConversationLayouts.approvalFooter(asked, locale: french)
-            #expect(translated.buttons.map(\.title) == ["Approuver"])
+        #expect(Set(expected.keys) == Set(ApprovalVerb.allCases), "every verb, and only them")
+        for verb in ApprovalVerb.allCases {
+            #expect(verb.title(locale: english) == expected[verb]?.english, "\(verb)")
+            #expect(verb.title(locale: french) == expected[verb]?.french, "\(verb)")
         }
-        for (label, shown) in kept {
-            #expect(CardActionLabel.checked(label, fallback: "Approve") == shown, "\(label)")
-        }
-        #expect(CardActionLabel.checked(nil, fallback: "Approve") == "Approve")
+        // The button says the verb of the card, in the language of the reader.
+        let deploy = ApprovalCardContent(details: [], verb: .deploy)
+        #expect(ConversationLayouts.approvalFooter(deploy, locale: french).buttons.map(\.title) == ["Déployer"])
+        #expect(ApprovalCardContent(details: []).verb == .approve, "Approve unless the card names its action")
     }
 
     @Test func anAnsweredApprovalSaysApproved() throws {
