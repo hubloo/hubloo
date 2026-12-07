@@ -53,6 +53,7 @@ import (
 	"github.com/hubloo/hubloo/internal/profiling"
 	"github.com/hubloo/hubloo/internal/project"
 	projectsqlite "github.com/hubloo/hubloo/internal/project/sqlite"
+	"github.com/hubloo/hubloo/internal/remember"
 	"github.com/hubloo/hubloo/internal/runner"
 	searchsqlite "github.com/hubloo/hubloo/internal/search/sqlite"
 	serverkeyfile "github.com/hubloo/hubloo/internal/serverkey/file"
@@ -136,6 +137,7 @@ func Modules(cfg config.Config, log zerolog.Logger) fx.Option {
 		worksite.Module,
 		worksitefolder.Module,
 		worksitecolony.Module,
+		remember.Module,
 		project.Module,
 		inspectorsqlite.Module,
 		inspector.Module,

@@ -25,6 +25,7 @@ import (
 	"github.com/hubloo/hubloo/internal/compat"
 	"github.com/hubloo/hubloo/internal/config"
 	"github.com/hubloo/hubloo/internal/install"
+	"github.com/hubloo/hubloo/internal/remember"
 	"github.com/hubloo/hubloo/internal/runner"
 	"github.com/hubloo/hubloo/internal/tool"
 	worksitecolony "github.com/hubloo/hubloo/internal/worksite/colony"
@@ -319,7 +320,9 @@ func (shellEnvironment) Environ(context.Context) []string { return kitconfig.Env
 func localTools(cfg config.Config, sys system.System) Tools {
 	log := zerolog.Nop()
 	colony := worksitecolony.New(sys, shellEnvironment{}, gitcli.New(log), worksitecolony.ConnectClient, cfg, log)
-	return tool.NewTools([]tool.Tool{colony})
+	// The doctor runs as the user of the Mac, the default user, whose remember keeps its own home.
+	remembered := remember.New(sys, shellEnvironment{}, cfg, nil, nil, log)
+	return tool.NewTools([]tool.Tool{colony, remembered})
 }
 
 type socketProbe struct {
