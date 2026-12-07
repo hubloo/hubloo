@@ -1,9 +1,53 @@
 {
   "cardId": "crd_17deck",
   "toolName": "present",
-  "title": "What changed in v1.8.2",
-  "fallbackText": "3 slides: the new Machines section, faster startup, and the fixes.",
+  "title": "Compact idle sessions",
+  "fallbackText": "1. Compact idle sessions\n2. An idle session loses its cache\n3. The first message after a pause\n4. The marker in the chat\n5. Next",
+  "symbol": "play.rectangle",
   "state": "CARD_STATE_SHOWN",
   "componentVersion": 1,
-  "deck": {}
+  "assets": [
+    {
+      "assetId": "ast_01marker",
+      "mediaType": "image/png",
+      "sizeBytes": "48213",
+      "width": 1280,
+      "height": 560,
+      "name": "compaction-marker.png"
+    }
+  ],
+  "deck": {
+    "slides": [
+      {
+        "layout": "DECK_LAYOUT_TITLE",
+        "markdown": "# Compact idle sessions\nWhat changed in v1.9, for the review on Monday",
+        "notes": "Five minutes: the problem, the fix, the numbers, what is left."
+      },
+      {
+        "layout": "DECK_LAYOUT_TWO_COLUMNS",
+        "markdown": "## An idle session loses its cache\n- The cache of the model expires after 5 min\n- The next message reads the whole context again\n- Slower, and dearer",
+        "aside": "**Compact at 4 min 30**, just before the cache expires.\n\nThe chat marks the compaction in place, and the agent goes on from its summary.",
+        "notes": "Say why 4 min 30: the cache lives 5 min, and a compaction takes up to 20 s."
+      },
+      {
+        "layout": "DECK_LAYOUT_FIGURES",
+        "markdown": "## The first message after a pause",
+        "figures": [
+          { "value": "−62 %", "label": "response time" },
+          { "value": "−48 %", "label": "tokens read again" },
+          { "value": "40", "label": "sessions measured" }
+        ],
+        "notes": "Measured on 40 sessions of last week, pauses of 6 to 30 minutes."
+      },
+      {
+        "layout": "DECK_LAYOUT_IMAGE",
+        "markdown": "## The marker in the chat",
+        "imageAssetId": "ast_01marker"
+      },
+      {
+        "layout": "DECK_LAYOUT_CONTENT",
+        "markdown": "## Next\n- Measure it in production for a week\n- Let the user turn it off per folder ([#431](https://github.com/acme/hubloo/issues/431))\n- Compact a sub-agent the same way"
+      }
+    ]
+  }
 }
