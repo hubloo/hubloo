@@ -267,12 +267,22 @@
             lock.lock()
             defer { lock.unlock() }
             if let image = images[key] { return image }
-            let configuration = NSImage.SymbolConfiguration(pointSize: key.points, weight: .medium)
-                .applying(NSImage.SymbolConfiguration(paletteColors: [color.nsColor]))
+            let colors =
+                isLayered(symbol)
+                ? NSImage.SymbolConfiguration(hierarchicalColor: color.nsColor)
+                : NSImage.SymbolConfiguration(paletteColors: [color.nsColor])
+            let configuration = NSImage.SymbolConfiguration(pointSize: key.points, weight: .medium).applying(colors)
             let image = NSImage(systemSymbolName: symbol.rawValue, accessibilityDescription: nil)?
                 .withSymbolConfiguration(configuration)
             images[key] = image
             return image
+        }
+
+        /// Whether a symbol is a glyph on a filled shape, as `checkmark.square.fill`, a box checked in
+        /// a card or a list: in one color its glyph would vanish into its shape, so it is drawn
+        /// hierarchical, the shape lighter than the glyph. Every other symbol is drawn in its color.
+        static func isLayered(_ symbol: Symbol) -> Bool {
+            symbol.rawValue.hasSuffix(".fill") && symbol.rawValue.split(separator: ".").count > 2
         }
     }
 #endif
