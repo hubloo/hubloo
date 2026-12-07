@@ -26,10 +26,18 @@ func handleListTools(tools tool.Tools, enc encoder) http.HandlerFunc {
 			if !status.Installed {
 				continue
 			}
-			resp.Tools = append(resp.Tools, &hubloov1.Tool{
-				Name: status.Name, Title: status.Title, Version: status.Version, Problem: status.Problem,
-			})
+			resp.Tools = append(resp.Tools, toolMessage(status))
 		}
 		enc.message(w, r, http.StatusOK, resp)
 	}
+}
+
+// toolMessage is the tool a status tells, as it leaves the service: neither its path nor its
+// reason.
+func toolMessage(status tool.Status) *hubloov1.Tool {
+	message := &hubloov1.Tool{Name: status.Name, Title: status.Title, Version: status.Version, Problem: status.Problem}
+	if status.Account != nil {
+		message.Account = &hubloov1.ToolAccount{Server: status.Account.Server, Name: status.Account.Name}
+	}
+	return message
 }
