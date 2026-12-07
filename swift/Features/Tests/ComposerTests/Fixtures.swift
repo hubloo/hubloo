@@ -30,6 +30,8 @@ final class RecordingCommands: SessionCommands {
     private(set) var carriedSettings: [Bool] = []
     /// The identifier each message went under, in order, those that failed included.
     private(set) var clientMessageIDs: [String?] = []
+    /// The cards each message answers, in order, those that failed included.
+    private(set) var answeredCards: [[String]] = []
     var failsSending = false
     /// Whether the service refuses the images of a message.
     var refusesImages = false
@@ -68,10 +70,13 @@ final class RecordingCommands: SessionCommands {
         carriedSettings.append(snapshot != nil)
     }
 
+    // swiftlint:disable:next function_parameter_count
     func sendMessage(
-        _ sessionID: String, text: String, images: [MessageImage], snapshot: PreparedSnapshot?, clientMessageID: String?
+        _ sessionID: String, text: String, images: [MessageImage], snapshot: PreparedSnapshot?,
+        clientMessageID: String?, answersCardIDs: [String]
     ) async throws {
         clientMessageIDs.append(clientMessageID)
+        answeredCards.append(answersCardIDs)
         try await sendMessage(sessionID, text: text, images: images, now: false, snapshot: snapshot)
     }
 

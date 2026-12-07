@@ -106,6 +106,7 @@ public final class ChatModel {
         fetchAsset = { [store] sessionID, assetID in try await store.asset(sessionID, assetID: assetID) }
         composer = ComposerModel(sessionID: sessionID, store: store, commands: commands, settings: settings)
         composer.onRewind = { [weak self] in self?.startRewind() }
+        composer.waitingCardIDs = { [weak self] in self?.waitingCardIDs ?? [] }
         composer.relaunch = relaunch
     }
 
