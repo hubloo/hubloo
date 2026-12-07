@@ -11,8 +11,9 @@ import os
 /// zoom of the interface, the actions of the views of the modules, and the notifications of the
 /// sessions.
 /// It connects the store to the service of this Mac, or to the scratch service of a scratch instance,
-/// which keeps its cache, its settings, its secrets and the key of the person in memory, and to the
-/// machines of the settings reached through the network.
+/// which keeps its cache, its settings, its secrets and the key of the person in memory, and the
+/// assets of its cards in a temporary folder, and to the machines of the settings reached through
+/// the network.
 @MainActor @Observable
 final class AppServices {
     /// Secrets are what the screens that read or write secrets need, built once the secret store is
@@ -61,7 +62,8 @@ final class AppServices {
             cache: DeferredCache {
                 if isScratch { return try await SQLiteCache(keys: InMemoryCacheKeyStore()) }
                 return try await SQLiteCache.inCachesDirectory()
-            })
+            },
+            assets: isScratch ? Self.scratchAssets() : try? AssetStore.inCachesDirectory())
         self.store = store
         restoring = Task { await store.restoreCache() }
         moduleActions = ModuleActions { action in
@@ -79,6 +81,15 @@ final class AppServices {
             }
         }
         notifications = NotificationController(store: store, navigation: navigation, settings: settings)
+    }
+
+    /// The assets of the cards of a scratch instance: in a temporary folder of its own, sealed with a
+    /// key held in memory, never in the caches of the app of the user nor with the key of its cache.
+    private static func scratchAssets() -> AssetStore {
+        AssetStore(
+            directory: FileManager.default.temporaryDirectory.appending(
+                path: "hubloo-scratch-assets-\(UUID().uuidString)", directoryHint: .isDirectory),
+            keys: InMemoryCacheKeyStore())
     }
 
     /// open opens the session a hubloo:// link names. A link that arrives before the store holds its
