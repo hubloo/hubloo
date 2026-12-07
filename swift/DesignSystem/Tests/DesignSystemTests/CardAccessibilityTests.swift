@@ -12,7 +12,7 @@ import Testing
         symbol: .clock, title: "Incident of December 3", tag: "18 min",
         trailing: [CardHeaderButton(symbol: .copy, command: "card/copy", label: "Copy")])
     private let footer = CardFooter(
-        decline: CardFooterButton(title: "Refuse", command: CardCommand.decline, style: .secondary),
+        decline: CardDecline(label: "Refuse", asksReason: false),
         buttons: [CardFooterButton(title: "Approve", command: CardCommand.answer, style: .primary)])
 
     private func card(

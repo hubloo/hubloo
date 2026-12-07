@@ -63,13 +63,43 @@ public enum CardDisplayState: Sendable, Hashable {
 /// CardFooter is the line of buttons under a card: the decline button on the left of the buttons of
 /// its kind, so every asking card declines the same way.
 public struct CardFooter: Sendable, Hashable {
-    /// The button that declines the question, its label given by the kind ("Refuse", "Cancel").
-    public var decline: CardFooterButton?
+    /// The button that declines the question, nil for a card without one.
+    public var decline: CardDecline?
     public var buttons: [CardFooterButton]
 
-    public init(decline: CardFooterButton?, buttons: [CardFooterButton]) {
+    public init(decline: CardDecline?, buttons: [CardFooterButton]) {
         self.decline = decline
         self.buttons = buttons
+    }
+}
+
+/// CardDecline is the button that declines the question of an asking card. The chrome owns it: it
+/// draws it grey on the left of the buttons of the kind and gives it its command, so every card
+/// declines the same way. The kind gives its label alone, and whether a click asks the user for a
+/// reason first, in a sheet of the chat, or declines at once.
+public struct CardDecline: Sendable, Hashable {
+    public var label: String
+    /// Whether a click asks the user why before declining: the label then ends with an ellipsis.
+    public var asksReason: Bool
+
+    public init(label: String, asksReason: Bool) {
+        self.label = label
+        self.asksReason = asksReason
+    }
+
+    /// The command the button runs.
+    public var command: String {
+        asksReason ? CardCommand.declineWithReason : CardCommand.decline
+    }
+
+    /// "Refuse…", which asks for a reason first: the decline of a card that asks for leave.
+    public static func refuse(locale: Locale = .current) -> CardDecline {
+        CardDecline(label: LocalizedStringResource("Refuse…", bundle: #bundle).string(in: locale), asksReason: true)
+    }
+
+    /// "Cancel", which declines at once: the decline of a card the user fills in.
+    public static func cancel(locale: Locale = .current) -> CardDecline {
+        CardDecline(label: LocalizedStringResource("Cancel", bundle: #bundle).string(in: locale), asksReason: false)
     }
 }
 
@@ -104,6 +134,8 @@ public enum CardCommand {
     public static let answer = "card/answer"
     /// Declines the question of the card.
     public static let decline = "card/decline"
+    /// Asks the user why they decline the question of the card, then declines it.
+    public static let declineWithReason = "card/decline/reason"
     /// Opens or folds back a card whose question is settled.
     public static let open = "card/open"
     /// Hosts the body of a card in place of its poster.

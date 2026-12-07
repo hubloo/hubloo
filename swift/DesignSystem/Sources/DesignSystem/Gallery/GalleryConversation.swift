@@ -244,11 +244,11 @@ struct GalleryComposer: View {
             trailing: [CardHeaderButton(symbol: .copy, command: "card/copy", label: "Copy")])
 
         static let approvalFooter = CardFooter(
-            decline: CardFooterButton(title: "Refuse", command: CardCommand.decline, style: .secondary),
+            decline: .refuse(),
             buttons: [CardFooterButton(title: "Approve", command: CardCommand.answer, style: .primary)])
 
         static let dangerFooter = CardFooter(
-            decline: CardFooterButton(title: "Cancel", command: CardCommand.decline, style: .secondary),
+            decline: .cancel(),
             buttons: [CardFooterButton(title: "Delete 3 branches", command: CardCommand.answer, style: .danger)])
 
         /// A card of the gallery in a state, its body the details of a push, then its command in a
@@ -298,7 +298,7 @@ struct GalleryComposer: View {
         /// A card whose body SwiftUI draws, as a form, showing its drawn poster.
         static func slotCard(width: CGFloat) -> RowLayout {
             let footer = CardFooter(
-                decline: CardFooterButton(title: "Cancel", command: CardCommand.decline, style: .secondary),
+                decline: .cancel(),
                 buttons: [CardFooterButton(title: "Save", command: CardCommand.answer, style: .primary)])
             return ConversationLayouts.card(
                 header: CardHeader(symbol: .card, title: "Settings of the new connector"), state: .waiting,
