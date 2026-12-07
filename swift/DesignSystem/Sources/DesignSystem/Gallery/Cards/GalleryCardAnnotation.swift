@@ -38,8 +38,9 @@
         /// editor.
         static func layout(width: CGFloat) -> RowLayout {
             ConversationLayouts.card(
-                header: header, state: .waiting, isOpen: false,
-                footer: ConversationLayouts.annotationFooter(locale: .current), width: width, locale: .current
+                header: header, state: .waiting(decline: .cancel(locale: .current)), isOpen: false, isSending: false,
+                buttons: ConversationLayouts.annotationButtons(hasMarks: false, locale: .current), actions: [],
+                width: width, locale: .current
             ) { width in
                 ConversationLayouts.annotationBody(
                     AnnotationCardContent(pixelSize: pixelSize, image: dashboard, invitesMarks: true), width: width,
@@ -51,8 +52,8 @@
         static func answered(width: CGFloat) -> RowLayout {
             let summary = ConversationLayouts.annotationSummary(markCount: marks.count, locale: .current)
             return ConversationLayouts.card(
-                header: header, state: .answered(summary: summary, time: "14:02"), isOpen: true, footer: nil,
-                width: width, locale: .current
+                header: header, state: .answered(summary: summary, time: "14:02"), isOpen: true, isSending: false,
+                buttons: [], actions: [], width: width, locale: .current
             ) { width in
                 ConversationLayouts.annotationBody(
                     AnnotationCardContent(pixelSize: pixelSize, image: dashboard, marks: marks), width: width,
@@ -66,7 +67,8 @@
             return AnnotationEditor(pixelSize: pixelSize, marks: marks, image: { _ in dashboard }, onChange: { _ in })
                 .frame(
                     width: width,
-                    height: ConversationLayouts.annotationEditorHeight(pixelSize: pixelSize, width: width))
+                    height: ConversationLayouts.annotationEditorHeight(
+                        pixelSize: pixelSize, width: width, readingSize: .medium))
         }
 
         /// A screenshot of a dashboard whose subscribers overflow their card, whose churn is too pale

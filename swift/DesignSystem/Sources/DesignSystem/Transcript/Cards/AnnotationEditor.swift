@@ -4,7 +4,9 @@
     /// AnnotationEditor is where the reader marks up the image of an annotation card, in the slot of
     /// its card, as high as `ConversationLayouts.annotationEditorHeight` says: the image, which the
     /// tool picked draws on with a drag (words with a click), then a line with the tools, or the note
-    /// of the mark selected and the button that removes it. A mark drawn is selected, its note ready
+    /// of the mark selected, typed at the reading size of the conversation, and the button that
+    /// removes it. Its marks are in pixels of the image as it shows, its orientation applied
+    /// (`ConversationLayouts.annotationOrientedSize`). A mark drawn is selected, its note ready
     /// to type; a click on its number, or on words, selects it again. Its marks are drawn as the card
     /// draws them (`AnnotationGeometry`), so the card shows them the same once sent. Every change of
     /// its marks goes to onChange, which the chat keeps with the card, so the marks outlive the view.
@@ -19,6 +21,7 @@
         @FocusState private var isNoteFocused: Bool
         @Environment(\.theme) private var theme
         @Environment(\.locale) private var locale
+        @Environment(\.readingSize) private var readingSize
 
         /// The least a drag travels, in points, before it draws: a shorter one is a click.
         private static var leastDrag: CGFloat { Spacing.xxxs * 2 }
@@ -41,7 +44,7 @@
                 VStack(alignment: .leading, spacing: Spacing.s) {
                     canvas(AnnotationGeometry(pixelSize: pixelSize, frame: CGRect(origin: .zero, size: size)))
                     controls
-                        .frame(height: Size.control)
+                        .frame(height: ConversationLayouts.annotationControlHeight(readingSize: readingSize))
                 }
             }
             .onChange(of: marks) { _, marks in onChange(marks) }
@@ -259,7 +262,7 @@
                 })
             return TextField(placeholder.string(in: locale), text: note)
                 .textFieldStyle(.plain)
-                .textStyle(.heading, tone: .primary, weight: .regular)
+                .readingStyle(.text)
                 .focused($isNoteFocused)
                 .onSubmit { isNoteFocused = false }
                 .padding(.vertical, Spacing.xxs)

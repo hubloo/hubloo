@@ -2,6 +2,7 @@ import Foundation
 
 #if os(macOS)
     import AppKit
+    import ImageIO
 #endif
 
 /// AnnotationShape is what a mark drawn on the image of an annotation card is, and the tool of the
@@ -151,10 +152,33 @@ public enum AnnotationLimits {
             Int(ceil(max(size.width, size.height) * 2))
         }
 
-        /// The height of the editor of an annotation card in a body of width: its image, then the line
-        /// of its tools and of the note of the mark selected.
-        public static func annotationEditorHeight(pixelSize: CGSize, width: CGFloat) -> CGFloat {
-            annotationImageSize(pixelSize: pixelSize, width: width).height + Spacing.s + Size.control
+        /// The height of the editor of an annotation card in a body of width, read at readingSize: its
+        /// image, then the line of its tools and of the note of the mark selected.
+        public static func annotationEditorHeight(pixelSize: CGSize, width: CGFloat, readingSize: ReadingSize)
+            -> CGFloat
+        {
+            annotationImageSize(pixelSize: pixelSize, width: width).height + Spacing.s
+                + annotationControlHeight(readingSize: readingSize)
+        }
+
+        /// The height of the line of the tools of the editor: a control, or the note typed at the
+        /// reading size with its padding when that is taller.
+        static func annotationControlHeight(readingSize: ReadingSize) -> CGFloat {
+            let font = NativeFont.reading(.text, at: readingSize)
+            return max(Size.control, ceil(font.ascender - font.descender + font.leading) + Spacing.xxs * 2)
+        }
+
+        /// The size in pixels of an image as it shows, its orientation applied: an image whose bytes
+        /// say to turn it a quarter, as a photo taken upright, shows with its width and its height
+        /// swapped. size is the size of the stored pixels, data the bytes of the image, nil before
+        /// they arrive.
+        public static func annotationOrientedSize(_ size: CGSize, data: Data?) -> CGSize {
+            guard let data, let source = CGImageSourceCreateWithData(data as CFData, nil),
+                let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+                let orientation = properties[kCGImagePropertyOrientation] as? UInt32,
+                (5...8).contains(orientation)
+            else { return size }
+            return CGSize(width: size.height, height: size.width)
         }
 
         /// The body of an annotation card: its image as wide as the body, its marks drawn on it in
@@ -194,17 +218,19 @@ public enum AnnotationLimits {
             return result
         }
 
-        /// The footer of an annotation card: the chrome's "Cancel", which declines at once, then
-        /// "Send", which sends the marks drawn.
-        public static func annotationFooter(locale: Locale) -> CardFooter {
-            CardFooter(
-                decline: .cancel(locale: locale),
-                buttons: [
-                    CardFooterButton(
-                        title: LocalizedStringResource("Send", table: "CardAnnotation", bundle: #bundle)
-                            .string(in: locale),
-                        command: CardCommand.answer, style: .primary)
-                ])
+        /// The button of the footer of a waiting annotation card, after the chrome's "Cancel": "Send",
+        /// which sends the marks drawn, dimmed while there are none.
+        public static func annotationButtons(hasMarks: Bool, locale: Locale) -> [CardFooterButton] {
+            [
+                CardFooterButton(
+                    title: LocalizedStringResource("Send", table: "CardAnnotation", bundle: #bundle).string(in: locale),
+                    command: CardCommand.answer, style: .primary, isEnabled: hasMarks)
+            ]
+        }
+
+        /// What VoiceOver calls the click on the image of a waiting card, which opens its editor.
+        public static func annotationActivateLabel(locale: Locale) -> String {
+            LocalizedStringResource("Mark up the image", table: "CardAnnotation", bundle: #bundle).string(in: locale)
         }
 
         /// What the line an answered annotation card folds into says of its answer: how many marks
