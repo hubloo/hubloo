@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 
@@ -23,11 +24,11 @@ func handleAsset(cards card.Repository, enc encoder) http.Handler {
 		}
 		asset, data, err := cards.Asset(r.Context(), userID, r.PathValue("session_id"), r.PathValue("asset_id"))
 		if err != nil {
-			status, code, message := describe(err)
-			if status == http.StatusInternalServerError {
-				enc.log.Error().Err(err).Str("route", r.Pattern).Msg("read an asset")
+			if errors.Is(err, card.ErrCardNotFound) {
+				enc.error(w, r, http.StatusNotFound, card.ErrCardNotFound.Error(), "the session has no such asset")
+				return
 			}
-			enc.error(w, r, status, code, message)
+			enc.failure(w, r, err, "read an asset")
 			return
 		}
 		header := w.Header()

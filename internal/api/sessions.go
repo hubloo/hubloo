@@ -357,7 +357,7 @@ var failures = []failure{
 	{user.ErrNotFound, http.StatusNotFound, "the user does not exist"},
 	{card.ErrCardNotFound, http.StatusNotFound, "the session has no such card or asset"},
 	{card.ErrCardNotWaiting, http.StatusConflict, "the card waits for no answer"},
-	{card.ErrInvalidAnswer, http.StatusBadRequest, ""},
+	{card.ErrInvalidAnswer, http.StatusBadRequest, "the card refuses this answer"},
 	{sessionservice.ErrPermissionNotFound, http.StatusNotFound, "the agent waits for no such answer"},
 	{module.ErrModuleNotFound, http.StatusNotFound, "the session has no such module"},
 	{module.ErrActionNotFound, http.StatusNotFound, "the module offers no such action"},

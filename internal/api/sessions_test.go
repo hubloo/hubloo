@@ -625,6 +625,8 @@ func TestAssetRouteServesTheBytesWithTheirType(t *testing.T) {
 	assert.Equal(t, "image/png", rec.Header().Get("Content-Type"))
 	assert.Equal(t, "private, max-age=31536000, immutable", rec.Header().Get("Cache-Control"))
 	assert.Equal(t, "nosniff", rec.Header().Get("X-Content-Type-Options"))
+	assert.Equal(t, "default-src 'none'; sandbox", rec.Header().Get("Content-Security-Policy"))
+	assert.Equal(t, "3", rec.Header().Get("Content-Length"))
 }
 
 func TestAssetRouteOfAnotherUserIs404(t *testing.T) {
@@ -648,4 +650,26 @@ func TestAssetRouteWithoutIdentityIs401(t *testing.T) {
 	rec := serve(t, handler, "/v1/sessions/ses_1/assets/ast_1", "")
 
 	assert.Equal(t, http.StatusUnauthorized, rec.Code)
+	assert.Contains(t, rec.Body.String(), "UNAUTHENTICATED")
+}
+
+func TestAnAssetReadThatFailsIsInternalAndACancelledOneIsNot(t *testing.T) {
+	a := newSessionAPI(t)
+	a.cards.EXPECT().Asset(mock.Anything, owner, "ses_1", "ast_1").Return(card.Asset{}, nil, errors.New("disk")).Once()
+	a.cards.EXPECT().Asset(mock.Anything, owner, "ses_1", "ast_2").Return(card.Asset{}, nil, fmt.Errorf("read: %w", context.Canceled)).Once()
+
+	assert.Equal(t, http.StatusInternalServerError, a.do(t, http.MethodGet, "/v1/sessions/ses_1/assets/ast_1", "").Code)
+	assert.Equal(t, 499, a.do(t, http.MethodGet, "/v1/sessions/ses_1/assets/ast_2", "").Code)
+}
+
+func TestAnInvalidAnswerIsRefusedWithoutQuotingIt(t *testing.T) {
+	a := newSessionAPI(t)
+	a.sessions.EXPECT().AnswerCard(mock.Anything, owner, mock.Anything).
+		Return(fmt.Errorf("%w: %q is not a choice", card.ErrInvalidAnswer, "my secret"))
+
+	rec := a.do(t, http.MethodPost, "/v1/sessions/ses_1/cards/crd_1/answer", `{"answer":{"text":"my secret"}}`)
+
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+	assert.Contains(t, rec.Body.String(), "the card refuses this answer")
+	assert.NotContains(t, rec.Body.String(), "my secret")
 }
