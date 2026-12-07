@@ -21,9 +21,71 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// ChartCard is the card the tool show_chart shows.
+// ChartKind is how a ChartCard draws its series.
+type ChartKind int32
+
+const (
+	// Drawn as lines.
+	ChartKind_CHART_KIND_UNSPECIFIED ChartKind = 0
+	// Each series is a line through its values.
+	ChartKind_CHART_KIND_LINE ChartKind = 1
+	// Each label is a group of bars rising from zero, one bar per series.
+	ChartKind_CHART_KIND_BAR ChartKind = 2
+)
+
+// Enum value maps for ChartKind.
+var (
+	ChartKind_name = map[int32]string{
+		0: "CHART_KIND_UNSPECIFIED",
+		1: "CHART_KIND_LINE",
+		2: "CHART_KIND_BAR",
+	}
+	ChartKind_value = map[string]int32{
+		"CHART_KIND_UNSPECIFIED": 0,
+		"CHART_KIND_LINE":        1,
+		"CHART_KIND_BAR":         2,
+	}
+)
+
+func (x ChartKind) Enum() *ChartKind {
+	p := new(ChartKind)
+	*p = x
+	return p
+}
+
+func (x ChartKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ChartKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_hubloo_v1_cards_chart_proto_enumTypes[0].Descriptor()
+}
+
+func (ChartKind) Type() protoreflect.EnumType {
+	return &file_hubloo_v1_cards_chart_proto_enumTypes[0]
+}
+
+func (x ChartKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ChartKind.Descriptor instead.
+func (ChartKind) EnumDescriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_chart_proto_rawDescGZIP(), []int{0}
+}
+
+// ChartCard is the card the tool show_chart shows: up to four series of numbers over the same
+// points, drawn as lines or as bars against one vertical axis.
 type ChartCard struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// How the series are drawn.
+	Kind ChartKind `protobuf:"varint,1,opt,name=kind,proto3,enum=hubloo.v1.ChartKind" json:"kind,omitempty"`
+	// The points along the horizontal axis, in the order they are drawn: a commit, a day, a package.
+	Labels []string `protobuf:"bytes,2,rep,name=labels,proto3" json:"labels,omitempty"`
+	// The series, in the order of their colours, each with one value per label.
+	Series []*ChartSeries `protobuf:"bytes,3,rep,name=series,proto3" json:"series,omitempty"`
+	// The unit of every value, such as ms or MB, which the one axis reads; empty for none.
+	Unit          string `protobuf:"bytes,4,opt,name=unit,proto3" json:"unit,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -58,12 +120,107 @@ func (*ChartCard) Descriptor() ([]byte, []int) {
 	return file_hubloo_v1_cards_chart_proto_rawDescGZIP(), []int{0}
 }
 
+func (x *ChartCard) GetKind() ChartKind {
+	if x != nil {
+		return x.Kind
+	}
+	return ChartKind_CHART_KIND_UNSPECIFIED
+}
+
+func (x *ChartCard) GetLabels() []string {
+	if x != nil {
+		return x.Labels
+	}
+	return nil
+}
+
+func (x *ChartCard) GetSeries() []*ChartSeries {
+	if x != nil {
+		return x.Series
+	}
+	return nil
+}
+
+func (x *ChartCard) GetUnit() string {
+	if x != nil {
+		return x.Unit
+	}
+	return ""
+}
+
+// ChartSeries is one series of a ChartCard.
+type ChartSeries struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// What the series measures, as its legend and the values of a point name it; empty only for the
+	// one series of a chart, which its title names.
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// The values, one per label of the chart, in the order of the labels.
+	Values        []float64 `protobuf:"fixed64,2,rep,packed,name=values,proto3" json:"values,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ChartSeries) Reset() {
+	*x = ChartSeries{}
+	mi := &file_hubloo_v1_cards_chart_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ChartSeries) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ChartSeries) ProtoMessage() {}
+
+func (x *ChartSeries) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_cards_chart_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ChartSeries.ProtoReflect.Descriptor instead.
+func (*ChartSeries) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_chart_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *ChartSeries) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *ChartSeries) GetValues() []float64 {
+	if x != nil {
+		return x.Values
+	}
+	return nil
+}
+
 var File_hubloo_v1_cards_chart_proto protoreflect.FileDescriptor
 
 const file_hubloo_v1_cards_chart_proto_rawDesc = "" +
 	"\n" +
-	"\x1bhubloo/v1/cards/chart.proto\x12\thubloo.v1\"\v\n" +
-	"\tChartCardB\x9a\x01\n" +
+	"\x1bhubloo/v1/cards/chart.proto\x12\thubloo.v1\"\x91\x01\n" +
+	"\tChartCard\x12(\n" +
+	"\x04kind\x18\x01 \x01(\x0e2\x14.hubloo.v1.ChartKindR\x04kind\x12\x16\n" +
+	"\x06labels\x18\x02 \x03(\tR\x06labels\x12.\n" +
+	"\x06series\x18\x03 \x03(\v2\x16.hubloo.v1.ChartSeriesR\x06series\x12\x12\n" +
+	"\x04unit\x18\x04 \x01(\tR\x04unit\"9\n" +
+	"\vChartSeries\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
+	"\x06values\x18\x02 \x03(\x01R\x06values*P\n" +
+	"\tChartKind\x12\x1a\n" +
+	"\x16CHART_KIND_UNSPECIFIED\x10\x00\x12\x13\n" +
+	"\x0fCHART_KIND_LINE\x10\x01\x12\x12\n" +
+	"\x0eCHART_KIND_BAR\x10\x02B\x9a\x01\n" +
 	"\rcom.hubloo.v1B\n" +
 	"ChartProtoP\x01Z8github.com/hubloo/hubloo/internal/gen/hubloo/v1;hubloov1\xa2\x02\x03HXX\xaa\x02\tHubloo.V1\xca\x02\tHubloo\\V1\xe2\x02\x15Hubloo\\V1\\GPBMetadata\xea\x02\n" +
 	"Hubloo::V1b\x06proto3"
@@ -80,16 +237,21 @@ func file_hubloo_v1_cards_chart_proto_rawDescGZIP() []byte {
 	return file_hubloo_v1_cards_chart_proto_rawDescData
 }
 
-var file_hubloo_v1_cards_chart_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
+var file_hubloo_v1_cards_chart_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_hubloo_v1_cards_chart_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
 var file_hubloo_v1_cards_chart_proto_goTypes = []any{
-	(*ChartCard)(nil), // 0: hubloo.v1.ChartCard
+	(ChartKind)(0),      // 0: hubloo.v1.ChartKind
+	(*ChartCard)(nil),   // 1: hubloo.v1.ChartCard
+	(*ChartSeries)(nil), // 2: hubloo.v1.ChartSeries
 }
 var file_hubloo_v1_cards_chart_proto_depIdxs = []int32{
-	0, // [0:0] is the sub-list for method output_type
-	0, // [0:0] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	0, // 0: hubloo.v1.ChartCard.kind:type_name -> hubloo.v1.ChartKind
+	2, // 1: hubloo.v1.ChartCard.series:type_name -> hubloo.v1.ChartSeries
+	2, // [2:2] is the sub-list for method output_type
+	2, // [2:2] is the sub-list for method input_type
+	2, // [2:2] is the sub-list for extension type_name
+	2, // [2:2] is the sub-list for extension extendee
+	0, // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_hubloo_v1_cards_chart_proto_init() }
@@ -102,13 +264,14 @@ func file_hubloo_v1_cards_chart_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hubloo_v1_cards_chart_proto_rawDesc), len(file_hubloo_v1_cards_chart_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   1,
+			NumEnums:      1,
+			NumMessages:   2,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
 		GoTypes:           file_hubloo_v1_cards_chart_proto_goTypes,
 		DependencyIndexes: file_hubloo_v1_cards_chart_proto_depIdxs,
+		EnumInfos:         file_hubloo_v1_cards_chart_proto_enumTypes,
 		MessageInfos:      file_hubloo_v1_cards_chart_proto_msgTypes,
 	}.Build()
 	File_hubloo_v1_cards_chart_proto = out.File

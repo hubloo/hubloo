@@ -2,22 +2,50 @@
 // @generated from file hubloo/v1/cards/chart.proto (package hubloo.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file hubloo/v1/cards/chart.proto.
  */
 export const file_hubloo_v1_cards_chart: GenFile = /*@__PURE__*/
-  fileDesc("ChtodWJsb28vdjEvY2FyZHMvY2hhcnQucHJvdG8SCWh1Ymxvby52MSILCglDaGFydENhcmRCmgEKDWNvbS5odWJsb28udjFCCkNoYXJ0UHJvdG9QAVo4Z2l0aHViLmNvbS9odWJsb28vaHVibG9vL2ludGVybmFsL2dlbi9odWJsb28vdjE7aHVibG9vdjGiAgNIWFiqAglIdWJsb28uVjHKAglIdWJsb29cVjHiAhVIdWJsb29cVjFcR1BCTWV0YWRhdGHqAgpIdWJsb286OlYxYgZwcm90bzM");
+  fileDesc("ChtodWJsb28vdjEvY2FyZHMvY2hhcnQucHJvdG8SCWh1Ymxvby52MSJ1CglDaGFydENhcmQSIgoEa2luZBgBIAEoDjIULmh1Ymxvby52MS5DaGFydEtpbmQSDgoGbGFiZWxzGAIgAygJEiYKBnNlcmllcxgDIAMoCzIWLmh1Ymxvby52MS5DaGFydFNlcmllcxIMCgR1bml0GAQgASgJIisKC0NoYXJ0U2VyaWVzEgwKBG5hbWUYASABKAkSDgoGdmFsdWVzGAIgAygBKlAKCUNoYXJ0S2luZBIaChZDSEFSVF9LSU5EX1VOU1BFQ0lGSUVEEAASEwoPQ0hBUlRfS0lORF9MSU5FEAESEgoOQ0hBUlRfS0lORF9CQVIQAkKaAQoNY29tLmh1Ymxvby52MUIKQ2hhcnRQcm90b1ABWjhnaXRodWIuY29tL2h1Ymxvby9odWJsb28vaW50ZXJuYWwvZ2VuL2h1Ymxvby92MTtodWJsb292MaICA0hYWKoCCUh1Ymxvby5WMcoCCUh1Ymxvb1xWMeICFUh1Ymxvb1xWMVxHUEJNZXRhZGF0YeoCCkh1Ymxvbzo6VjFiBnByb3RvMw");
 
 /**
- * ChartCard is the card the tool show_chart shows.
+ * ChartCard is the card the tool show_chart shows: up to four series of numbers over the same
+ * points, drawn as lines or as bars against one vertical axis.
  *
  * @generated from message hubloo.v1.ChartCard
  */
 export type ChartCard = Message<"hubloo.v1.ChartCard"> & {
+  /**
+   * How the series are drawn.
+   *
+   * @generated from field: hubloo.v1.ChartKind kind = 1;
+   */
+  kind: ChartKind;
+
+  /**
+   * The points along the horizontal axis, in the order they are drawn: a commit, a day, a package.
+   *
+   * @generated from field: repeated string labels = 2;
+   */
+  labels: string[];
+
+  /**
+   * The series, in the order of their colours, each with one value per label.
+   *
+   * @generated from field: repeated hubloo.v1.ChartSeries series = 3;
+   */
+  series: ChartSeries[];
+
+  /**
+   * The unit of every value, such as ms or MB, which the one axis reads; empty for none.
+   *
+   * @generated from field: string unit = 4;
+   */
+  unit: string;
 };
 
 /**
@@ -26,4 +54,67 @@ export type ChartCard = Message<"hubloo.v1.ChartCard"> & {
  */
 export const ChartCardSchema: GenMessage<ChartCard> = /*@__PURE__*/
   messageDesc(file_hubloo_v1_cards_chart, 0);
+
+/**
+ * ChartSeries is one series of a ChartCard.
+ *
+ * @generated from message hubloo.v1.ChartSeries
+ */
+export type ChartSeries = Message<"hubloo.v1.ChartSeries"> & {
+  /**
+   * What the series measures, as its legend and the values of a point name it; empty only for the
+   * one series of a chart, which its title names.
+   *
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * The values, one per label of the chart, in the order of the labels.
+   *
+   * @generated from field: repeated double values = 2;
+   */
+  values: number[];
+};
+
+/**
+ * Describes the message hubloo.v1.ChartSeries.
+ * Use `create(ChartSeriesSchema)` to create a new message.
+ */
+export const ChartSeriesSchema: GenMessage<ChartSeries> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_cards_chart, 1);
+
+/**
+ * ChartKind is how a ChartCard draws its series.
+ *
+ * @generated from enum hubloo.v1.ChartKind
+ */
+export enum ChartKind {
+  /**
+   * Drawn as lines.
+   *
+   * @generated from enum value: CHART_KIND_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * Each series is a line through its values.
+   *
+   * @generated from enum value: CHART_KIND_LINE = 1;
+   */
+  LINE = 1,
+
+  /**
+   * Each label is a group of bars rising from zero, one bar per series.
+   *
+   * @generated from enum value: CHART_KIND_BAR = 2;
+   */
+  BAR = 2,
+}
+
+/**
+ * Describes the enum hubloo.v1.ChartKind.
+ */
+export const ChartKindSchema: GenEnum<ChartKind> = /*@__PURE__*/
+  enumDesc(file_hubloo_v1_cards_chart, 0);
 
