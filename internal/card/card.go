@@ -62,7 +62,8 @@ type Asking[In any] interface {
 	// not offer, and writes what the agent reads of it. It runs twice for one answer: as the check
 	// of the answer, against c as drafted, without id, state or answer, its text discarded; then for
 	// the text the agent reads, against c as it ended. So it is pure and reads only the body of c
-	// and a.
+	// and a. An error it returns never quotes the answer: the API tells the app that the card
+	// refuses the answer, and nothing else of it.
 	Reply(ctx context.Context, c *hubloov1.Card, a *hubloov1.CardAnswer) (string, error)
 }
 

@@ -1,6 +1,7 @@
 package card
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -72,7 +73,8 @@ func (w *Waits) Close(sessionID, cardID string) {
 
 // Resolve ends the wait of a card with o. It fails with ErrCardNotWaiting when the card does not
 // wait, and with ErrInvalidAnswer when the check of the card refuses the answer of an ANSWERED
-// outcome, other than a typed one: the card then keeps waiting.
+// outcome, other than a typed one: the card then keeps waiting. An error of the check that
+// already wraps ErrInvalidAnswer is returned as it is.
 func (w *Waits) Resolve(sessionID, cardID string, o Outcome) error {
 	pending := w.find(sessionID, cardID)
 	if pending == nil {
@@ -83,6 +85,9 @@ func (w *Waits) Resolve(sessionID, cardID string, o Outcome) error {
 		// The check runs unlocked: it is the code of a kind, and the waits of every session share
 		// the lock.
 		if err := pending.check(o.Answer); err != nil {
+			if errors.Is(err, ErrInvalidAnswer) {
+				return err
+			}
 			return fmt.Errorf("%w: %s", ErrInvalidAnswer, err.Error())
 		}
 	}

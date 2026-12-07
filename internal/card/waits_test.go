@@ -63,6 +63,18 @@ func TestResolveRefusesAnAnswerTheCheckRefuses(t *testing.T) {
 	assert.True(t, released(outcomes))
 }
 
+func TestResolveDoesNotDoubleTheCodeOfAnInvalidAnswer(t *testing.T) {
+	waits := card.NewWaits()
+	waits.Open("ses_1", "crd_1", func(*hubloov1.CardAnswer) error {
+		return fmt.Errorf("%w: not an approval", card.ErrInvalidAnswer)
+	})
+
+	err := waits.Resolve("ses_1", "crd_1", card.Outcome{State: hubloov1.CardState_CARD_STATE_ANSWERED, Answer: approval()})
+
+	require.ErrorIs(t, err, card.ErrInvalidAnswer)
+	assert.Equal(t, "INVALID_ANSWER: not an approval", err.Error())
+}
+
 func TestResolveChecksNeitherATypedAnswerNorAnEndWithoutAnswer(t *testing.T) {
 	outcomes := []card.Outcome{
 		{State: hubloov1.CardState_CARD_STATE_ANSWERED, Answer: &hubloov1.CardAnswer{Answer: &hubloov1.CardAnswer_Text{Text: "later"}}},
