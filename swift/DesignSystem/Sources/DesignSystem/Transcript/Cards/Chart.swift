@@ -198,13 +198,17 @@ public struct ChartCardContent: Sendable, Hashable {
         /// The value at the bottom of the plot, and at its top.
         let low: Double
         let high: Double
-        /// The value between two ticks.
+        /// The value between two ticks; zero for an axis of one tick.
         let step: Double
         /// The decimals a tick needs.
         let fractionDigits: Int
+        /// The steps between the bottom tick and the top one.
+        private let stepCount: Int
 
         /// The steps the axis aims at.
         private static let steps = 4.0
+        /// The most steps an axis takes: far more than its rounding ever makes.
+        private static let maximumSteps = 100.0
 
         init(_ values: [Double], fromZero: Bool) {
             var lowest = values.min() ?? 0
@@ -213,6 +217,8 @@ public struct ChartCardContent: Sendable, Hashable {
                 lowest = min(lowest, 0)
                 highest = max(highest, 0)
             }
+            let bottom = lowest
+            let top = highest
             if highest - lowest <= 0 {
                 // A flat series still has an axis around its value.
                 let pad = lowest == 0 ? 1 : abs(lowest) / 10
@@ -222,25 +228,44 @@ public struct ChartCardContent: Sendable, Hashable {
             let rough = (highest - lowest) / Self.steps
             let exponent = (log10(rough)).rounded(.down)
             let magnitude = pow(10, exponent)
+            let ratio = rough / magnitude
             let nice: Double =
-                switch rough / magnitude {
+                switch ratio {
                 case ...1: 1
                 case ...2: 2
                 case ...2.5: 2.5
                 case ...5: 5
                 default: 10
                 }
-            step = nice * magnitude
-            low = (lowest / step).rounded(.down) * step
-            high = (highest / step).rounded(.up) * step
+            let step = nice * magnitude
+            let low = (lowest / step).rounded(.down) * step
+            let high = (highest / step).rounded(.up) * step
+            let count = ((high - low) / step).rounded()
+            guard
+                [rough, exponent, ratio, step, low, high, count].allSatisfy(\.isFinite), step > 0,
+                count >= 1, count <= Self.maximumSteps
+            else {
+                // Values near the ends of the range of a number overflow the rounding: the axis then
+                // holds them from the lowest to the highest, with one tick under them.
+                self.low = bottom.isFinite ? bottom : 0
+                self.high = top.isFinite ? top : self.low
+                self.step = 0
+                fractionDigits = 0
+                stepCount = 0
+                return
+            }
+            self.step = step
+            self.low = low
+            self.high = high
+            stepCount = Int(count)
             // A step finer than a trillionth still writes twelve decimals: an axis has no use for more.
             fractionDigits = min(max(0, Int(-exponent) + (nice == 2.5 ? 1 : 0)), 12)
         }
 
         /// The ticks, from the bottom up, each a whole number of steps.
         var ticks: [Double] {
-            let count = Int(((high - low) / step).rounded())
-            return (0...count).map { index in
+            guard step > 0 else { return [low] }
+            return (0...stepCount).map { index in
                 let tick = ((low + Double(index) * step) / step).rounded() * step
                 return tick == 0 ? 0 : tick
             }
@@ -249,9 +274,12 @@ public struct ChartCardContent: Sendable, Hashable {
         /// Whether the ticks are written short, past ten thousand.
         var isLarge: Bool { max(abs(low), abs(high)) >= 10_000 }
 
-        /// Where a value stands in plot, from its bottom up.
+        /// Where a value stands in plot, from its bottom up; in its middle for an axis without height.
         func y(_ value: Double, in plot: CGRect) -> CGFloat {
-            plot.maxY - CGFloat((value - low) / (high - low)) * plot.height
+            // Halved, the distances hold between the ends of the range of a number without overflowing.
+            let span = high / 2 - low / 2
+            guard span > 0, span.isFinite else { return plot.midY }
+            return plot.maxY - CGFloat((value / 2 - low / 2) / span) * plot.height
         }
     }
 

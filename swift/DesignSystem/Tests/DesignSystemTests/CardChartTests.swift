@@ -24,6 +24,56 @@ import Testing
     }
 }
 
+/// The axis of a chart: round ticks around its values, and one tick for values no rounding holds.
+@Suite struct CardChartScaleTests {
+    private let plot = CGRect(x: 0, y: 10, width: 100, height: 100)
+
+    @Test func theScaleHoldsEveryValueBetweenRoundTicks() {
+        let line = ChartScale([333, 421], fromZero: false)
+        #expect(line.ticks == [325, 350, 375, 400, 425])
+        let bars = ChartScale([3, -1, 4], fromZero: true)
+        #expect(bars.ticks.first ?? 0 <= -1 && bars.ticks.last ?? 0 >= 4 && bars.ticks.contains(0))
+        let flat = ChartScale([5, 5, 5], fromZero: false)
+        #expect(flat.low < 5 && flat.high > 5, "a flat series has an axis around it")
+        let nothing = ChartScale([0, 0], fromZero: true)
+        #expect(nothing.low == 0 && nothing.high == 1)
+        let fraction = ChartScale([0, 1], fromZero: true)
+        #expect(fraction.ticks == [0, 0.25, 0.5, 0.75, 1] && fraction.fractionDigits == 2)
+        #expect(line.y(325, in: plot) == plot.maxY && line.y(425, in: plot) == plot.minY)
+    }
+
+    @Test func anAxisPastTheRangeOfANumberHasOneTickAndHoldsItsValues() {
+        let extremes = ChartScale([1e308, -1e308], fromZero: false)
+        #expect(extremes.ticks == [-1e308], "one tick, under the values")
+        #expect(extremes.y(-1e308, in: plot) == plot.maxY && extremes.y(1e308, in: plot) == plot.minY)
+        #expect(extremes.y(0, in: plot) == plot.midY)
+        let bars = ChartScale([1.7e308, 1e308], fromZero: true)
+        #expect(bars.ticks == [0] && bars.y(0, in: plot) == plot.maxY && bars.y(1.7e308, in: plot) == plot.minY)
+        let flat = ChartScale([1.7e308, 1.7e308], fromZero: false)
+        #expect(flat.ticks == [1.7e308] && flat.y(1.7e308, in: plot) == plot.midY, "a flat axis without height")
+    }
+
+    @Test(arguments: [
+        ChartCardContent(kind: .line, labels: ["a", "b"], series: [.init(values: [1e308, -1e308])]),
+        ChartCardContent(kind: .bar, labels: ["a", "b"], series: [.init(values: [1e308, -1e308])]),
+        ChartCardContent(kind: .line, labels: ["a", "b", "c"], series: [.init(values: [-1e308, -1e308, -1e308])]),
+        ChartCardContent(kind: .bar, labels: ["a"], series: [.init(values: [1e308])]),
+        ChartCardContent(kind: .line, labels: ["a"], series: [.init(values: [1e308])]),
+        ChartCardContent(kind: .line, labels: ["a", "b"], series: [.init(values: [7, 7])], unit: "ms"),
+        ChartCardContent(kind: .bar, labels: ["a"], series: [.init(values: [7])], unit: "ms"),
+    ])
+    func anyChartDrawsWithinFiniteFrames(_ content: ChartCardContent) {
+        let layout = ConversationLayouts.chartBody(content, width: 466, locale: Locale(identifier: "en"))
+
+        #expect(layout.height.isFinite && layout.height > 0)
+        #expect(layout.hits.count == content.labels.count)
+        #expect(layout.hits.allSatisfy { !$0.frame.isNull && $0.frame.width.isFinite && $0.frame.height > 0 })
+        let frames = layout.items.map(\.frame).filter { !$0.isNull }
+        #expect(frames.allSatisfy { [$0.minX, $0.minY, $0.maxX, $0.maxY].allSatisfy(\.isFinite) })
+        #expect(!layout.texts.isEmpty, "at least its tick")
+    }
+}
+
 /// The body of the chart card: one axis, the lines or the bars of its series in their colors, the
 /// labels under it, the legend, a hit per point, and what VoiceOver says of it.
 @Suite struct CardChartTests {
@@ -126,21 +176,6 @@ import Testing
         #expect(strings(ConversationLayouts.chartBody(large, width: width, locale: english)).contains("60K"))
         let small = ChartCardContent(kind: .bar, labels: ["a", "b"], series: [.init(values: [0.4, 1])])
         #expect(strings(ConversationLayouts.chartBody(small, width: width, locale: english)).contains("0.25"))
-    }
-
-    @Test func theScaleHoldsEveryValueBetweenRoundTicks() {
-        let line = ChartScale([333, 421], fromZero: false)
-        #expect(line.ticks == [325, 350, 375, 400, 425])
-        let bars = ChartScale([3, -1, 4], fromZero: true)
-        #expect(bars.ticks.first ?? 0 <= -1 && bars.ticks.last ?? 0 >= 4 && bars.ticks.contains(0))
-        let flat = ChartScale([5, 5, 5], fromZero: false)
-        #expect(flat.low < 5 && flat.high > 5, "a flat series has an axis around it")
-        let nothing = ChartScale([0, 0], fromZero: true)
-        #expect(nothing.low == 0 && nothing.high == 1)
-        let fraction = ChartScale([0, 1], fromZero: true)
-        #expect(fraction.ticks == [0, 0.25, 0.5, 0.75, 1] && fraction.fractionDigits == 2)
-        let plot = CGRect(x: 0, y: 10, width: 100, height: 100)
-        #expect(line.y(325, in: plot) == plot.maxY && line.y(425, in: plot) == plot.minY)
     }
 
     @Test func aBarChartDrawsItsBarsFromZero() throws {
