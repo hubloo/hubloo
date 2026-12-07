@@ -96,13 +96,7 @@ private struct Ground {
                 name: "onAccent on dangerFill", text: palette.onAccent, background: palette.dangerFill, fill: nil),
             ContrastPair(
                 name: "inverse on textPrimary", text: palette.surface, background: palette.textPrimary, fill: nil),
-            // A card the agent waits on, on the card of the chat, and a grey button of a card.
-            ContrastPair(
-                name: "textPrimary on a waiting card", text: palette.textPrimary, background: palette.surface,
-                fill: palette.groupShownFill),
-            ContrastPair(
-                name: "textSecondary on a waiting card", text: palette.textSecondary, background: palette.surface,
-                fill: palette.groupShownFill),
+            // A grey button of a card, and the well of a command, on the group of the card.
             ContrastPair(
                 name: "textPrimary on a button of a card", text: palette.textPrimary,
                 background: palette.surfaceSecondary, fill: palette.fill),
@@ -153,8 +147,8 @@ private struct Ground {
         #expect(hoveredOnBackground >= 1.05, "segmentSelected on the background, \(mode)")
     }
 
-    /// The fill of a card the agent waits on, drawn by AppKit, is the theme's fill of a group shown,
-    /// in each appearance.
+    /// The faint accent fill drawn by AppKit is the theme's fill of a group shown, in each
+    /// appearance.
     @Test(arguments: [false, true])
     func groupShownFillResolvesPerAppearance(dark: Bool) throws {
         let appearance = try #require(NSAppearance(named: dark ? .darkAqua : .aqua))

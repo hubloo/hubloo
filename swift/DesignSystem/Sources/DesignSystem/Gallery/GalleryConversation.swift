@@ -251,7 +251,8 @@ struct GalleryComposer: View {
             decline: CardFooterButton(title: "Cancel", command: CardCommand.decline, style: .secondary),
             buttons: [CardFooterButton(title: "Delete 3 branches", command: CardCommand.answer, style: .danger)])
 
-        /// A card of the gallery in a state, its body the details of a push in a well.
+        /// A card of the gallery in a state, its body the details of a push, then its command in a
+        /// well.
         static func card(
             _ state: CardDisplayState, header: CardHeader = approvalHeader, isOpen: Bool = false,
             footer: CardFooter? = nil, width: CGFloat
@@ -259,12 +260,21 @@ struct GalleryComposer: View {
             ConversationLayouts.card(
                 header: header, state: state, isOpen: isOpen, footer: footer, width: width, locale: .current
             ) { inner in
-                CardBody.well(
-                    CardBody.keyValues(
-                        [
-                            ("Branch", "feat/idle-compaction", mono: true), ("Commits", "4", mono: false),
-                            ("Into", "main", mono: true),
-                        ], width: ConversationLayouts.wellBodyWidth(inner)), width: inner)
+                var body = CardBody.keyValues(
+                    [
+                        ("Branch", "feat/idle-compaction", mono: true), ("Commits", "4", mono: false),
+                        ("Into", "main", mono: true),
+                    ], width: inner)
+                let commandWidth = ConversationLayouts.wellBodyWidth(inner)
+                let command = TextBlock(
+                    NativeText.label("git push -u origin feat/idle-compaction", style: .mono), width: commandWidth)
+                let well = CardBody.well(
+                    RowLayout(
+                        width: commandWidth, height: command.size.height,
+                        items: [.text(command, origin: .zero, clip: nil)]), width: inner)
+                body.append(well.offset(down: body.height + Spacing.s))
+                body.height += Spacing.s + well.height
+                return body
             }
         }
 
@@ -294,10 +304,8 @@ struct GalleryComposer: View {
                 header: CardHeader(symbol: .card, title: "Settings of the new connector"), state: .waiting,
                 isOpen: false, footer: footer, width: width, locale: .current
             ) { inner in
-                let poster = CardBody.well(
-                    CardBody.keyValues(
-                        [("Name", "Linear", mono: false), ("Poll every", "5 min", mono: false)],
-                        width: ConversationLayouts.wellBodyWidth(inner)), width: inner)
+                let poster = CardBody.keyValues(
+                    [("Name", "Linear", mono: false), ("Poll every", "5 min", mono: false)], width: inner)
                 return CardBody.slot(
                     entryID: "gallery", height: poster.height, poster: poster, isActive: false, width: inner)
             }

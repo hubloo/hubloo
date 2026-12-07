@@ -26,7 +26,7 @@
         case danger
         case accent
         case attention
-        /// The faint accent fill of something the user is asked about, as a card the agent waits on.
+        /// The faint accent fill of what the window shows, as the block of a group of chats.
         case groupShownFill
         /// The fill of the button of the answer a card proposes, under a label in onAccent.
         case accentFill
