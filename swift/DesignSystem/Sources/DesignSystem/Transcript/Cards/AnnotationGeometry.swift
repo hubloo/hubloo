@@ -37,9 +37,9 @@
         func pixel(_ point: CGPoint) -> CGPoint {
             let width = pixelSize.width > 0 ? pixelSize.width : frame.width
             let height = pixelSize.height > 0 ? pixelSize.height : frame.height
-            let x = ((point.x - frame.minX) / scale).rounded()
-            let y = ((point.y - frame.minY) / scale).rounded()
-            return CGPoint(x: min(max(x, 0), width), y: min(max(y, 0), height))
+            let left = ((point.x - frame.minX) / scale).rounded()
+            let top = ((point.y - frame.minY) / scale).rounded()
+            return CGPoint(x: min(max(left, 0), width), y: min(max(top, 0), height))
         }
 
         /// The line a mark strokes: the rectangle of a box, the shaft and the head of an arrow, the
