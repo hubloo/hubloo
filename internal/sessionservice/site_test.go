@@ -296,6 +296,45 @@ func TestSiteAssetTakesTheTypesTheContentCannotTell(t *testing.T) {
 	}
 }
 
+func TestSiteAssetTakesAHEICOrAQuickTimeByTheBrandOfItsBox(t *testing.T) {
+	e := newEnv(t)
+	folder := t.TempDir()
+	files := map[string]string{
+		"major.heic":      "\x00\x00\x00\x10ftypheic\x00\x00\x00\x00",
+		"compatible.heic": "\x00\x00\x00\x18ftypmif1\x00\x00\x00\x00mif1heic",
+		"compatible.mov":  "\x00\x00\x00\x14ftypabcd\x00\x00\x00\x00qt  ",
+		"bytes.heic":      "\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0a\x0b\x0c\x0d\x0e\x0f",
+		"bytes.mov":       "\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0a\x0b\x0c\x0d\x0e\x0f",
+		"tiff.heic":       "II*\x00\x08\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00",
+		"avif.heic":       "\x00\x00\x00\x18ftypavif\x00\x00\x00\x00mif1avif",
+		"photo.mov":       "\x00\x00\x00\x18ftypheic\x00\x00\x00\x00mif1heic",
+		"clip.heic":       "\x00\x00\x00\x14ftypqt  \x00\x00\x00\x00qt  ",
+		"longer.heic":     "\x00\x00\x00\x1cftypmif1\x00\x00\x00\x00mif1heic",
+		"uneven.mov":      "\x00\x00\x00\x13ftypqt  \x00\x00\x00\x00qt ",
+		"short.mov":       "\x00\x00\x00\x08ftyp",
+		"brand.minor.mov": "\x00\x00\x00\x10ftypabcdqt  ",
+	}
+	for path, data := range files {
+		write(t, folder, path, []byte(data))
+	}
+	site, _ := e.siteIn(t, folder)
+
+	for path, mediaType := range map[string]string{
+		"major.heic": "image/heic", "compatible.heic": "image/heic", "compatible.mov": "video/quicktime",
+	} {
+		got, err := site.Asset(t.Context(), path, 0)
+		require.NoError(t, err, path)
+		assert.Equal(t, mediaType, got.GetMediaType(), path)
+	}
+	for _, path := range []string{
+		"bytes.heic", "bytes.mov", "tiff.heic", "avif.heic", "photo.mov", "clip.heic", "longer.heic", "uneven.mov", "short.mov",
+		"brand.minor.mov",
+	} {
+		_, err := site.Asset(t.Context(), path, 0)
+		require.ErrorIs(t, err, card.ErrUnsupportedMedia, path)
+	}
+}
+
 func TestSiteDiffGivesTheChangesOfTheWorksite(t *testing.T) {
 	e := newEnv(t)
 	repo := t.TempDir()
