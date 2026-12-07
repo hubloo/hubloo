@@ -257,7 +257,9 @@ type Changes struct {
 }
 
 // Site is what a Kind may read of the worksite of the session. Every path is relative to the
-// worksite; one that leaves it, even through a symbolic link, fails with ErrOutsideSite.
+// worksite; one that leaves it, even through a symbolic link, fails with ErrOutsideSite. A path
+// that names no regular file, missing or a folder, fails with an error wrapping
+// agenttools.ErrInvalidInput, for the agent to fix its call.
 //
 // The limit of Read and Asset caps the size of the file, in bytes: a limit of zero or less means
 // the cap of the base (MaxReadBytes for Read, MaxAssetBytes for Asset), and a positive limit lowers

@@ -4,17 +4,24 @@
 package kindtest
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
+	"image"
+	_ "image/gif"  // registers the GIF format with image.DecodeConfig
+	_ "image/jpeg" // registers the JPEG format with image.DecodeConfig
+	_ "image/png"  // registers the PNG format with image.DecodeConfig
+	"math"
 	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
+
+	_ "golang.org/x/image/webp" // registers the WebP format with image.DecodeConfig
 
 	"github.com/hubloo/hubloo/internal/agenttools"
 	"github.com/hubloo/hubloo/internal/card"
@@ -52,7 +59,7 @@ func Show[In any](t *testing.T, k card.Kind[In], c Case[In]) {
 	CheckShow(t, k, c)
 }
 
-// Ask fails t unless k keeps the contract of a kind of card that asks the user. Taking an
+// Ask fails t unless k keeps the contract of a kind of card that asks the user. Taking a
 // card.Asking makes a Reply of the wrong signature a compile error in the test of the kind.
 func Ask[In any](t *testing.T, k card.Asking[In], c AskCase[In]) {
 	t.Helper()
@@ -202,7 +209,9 @@ func (f *fakeCards) Ask(
 	return c, nil
 }
 
-// FakeSite is a card.Site over files in memory, which follows the contract of the interface.
+// FakeSite is a card.Site over files in memory, which follows the contract of the interface as the
+// site of the service does: a missing file is an input error, Diff takes the changes at or under
+// its paths, and an asset of an image it decodes (PNG, JPEG, GIF, WebP) has its size in pixels.
 type FakeSite struct {
 	// Files are the files of the worksite by path, relative to it.
 	Files map[string][]byte
@@ -250,30 +259,51 @@ func (s *FakeSite) Asset(_ context.Context, p string, limit int64) (*hubloov1.Ca
 	if err != nil {
 		return nil, err
 	}
-	return &hubloov1.CardAsset{AssetId: assetID, MediaType: media, SizeBytes: int64(len(data)), Name: path.Base(p)}, nil
+	a := &hubloov1.CardAsset{AssetId: assetID, MediaType: media, SizeBytes: int64(len(data)), Name: path.Base(p)}
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err == nil && cfg.Width >= 0 && cfg.Width <= math.MaxInt32 && cfg.Height >= 0 && cfg.Height <= math.MaxInt32 {
+		a.Width, a.Height = int32(cfg.Width), int32(cfg.Height)
+	}
+	return a, nil
 }
 
-// Diff returns the Changes of the site, those of paths when some are given, and whether they are
-// Truncated.
+// Diff returns the Changes of the site, those at or under paths when some are given, and whether
+// they are Truncated.
 func (s *FakeSite) Diff(_ context.Context, paths ...string) (card.Changes, error) {
+	for _, p := range paths {
+		if outside(p) {
+			return card.Changes{}, fmt.Errorf("path %s: %w", p, card.ErrOutsideSite)
+		}
+	}
 	changes := card.Changes{Truncated: s.Truncated}
 	for _, c := range s.Changes {
-		if len(paths) == 0 || slices.Contains(paths, c.Path) {
+		if len(paths) == 0 || slices.ContainsFunc(paths, func(p string) bool { return under(c.Path, p) }) {
 			changes.Files = append(changes.Files, c)
 		}
 	}
 	return changes, nil
 }
 
+// outside tells whether p leaves the site, read as it is written.
+func outside(p string) bool {
+	return !filepath.IsLocal(p)
+}
+
+// under tells whether the file at name is the one p names, or lies in the folder p names.
+func under(name, p string) bool {
+	p = path.Clean(filepath.ToSlash(p))
+	return p == "." || name == p || strings.HasPrefix(name, p+"/")
+}
+
 // file returns the bytes at p, refusing a path outside the site, an unknown one and a file larger
 // than the cap, which limit lowers when it is positive.
 func (s *FakeSite) file(p string, limit, ceiling int64) ([]byte, error) {
-	if filepath.IsAbs(p) || slices.Contains(strings.Split(filepath.ToSlash(p), "/"), "..") {
+	if outside(p) {
 		return nil, fmt.Errorf("path %s: %w", p, card.ErrOutsideSite)
 	}
 	data, ok := s.Files[path.Clean(p)]
 	if !ok {
-		return nil, fmt.Errorf("path %s: %w", p, fs.ErrNotExist)
+		return nil, fmt.Errorf("%w: no file %q in the worksite", agenttools.ErrInvalidInput, p)
 	}
 	if limit > 0 && limit < ceiling {
 		ceiling = limit
