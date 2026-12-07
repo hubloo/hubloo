@@ -111,10 +111,12 @@ struct ItemBuilder {
     }
 
     /// cardAction writes the message the user sent by clicking the button actionID of the card
-    /// cardID: text is the sentence the agent was given.
-    mutating func cardAction(_ text: String, cardID: String, actionID: String) {
+    /// cardID: text is the sentence the agent was given; a queued one waits in the queue of the
+    /// agent.
+    mutating func cardAction(_ text: String, cardID: String, actionID: String, queued: Bool = false) {
         var message = Hubloo_V1_UserMessage()
         message.text = text
+        message.queued = queued
         message.clientMessageID = "msg_\(items.count + 1)"
         message.cardAction.cardID = cardID
         message.cardAction.actionID = actionID
