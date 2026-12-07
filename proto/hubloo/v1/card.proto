@@ -37,8 +37,8 @@ message Card {
   string tool_name = 3;
   // The title of the card.
   string title = 4;
-  // The plain text the card reads as where its body cannot be drawn: by an app too old to know its
-  // body, or by the agent when it reads the conversation again.
+  // The plain text the card reads as where its body cannot be drawn, as by an app too old to know
+  // its body.
   string fallback_text = 5;
   // The name of an SF Symbol of the design system the card is marked with; the app uses the
   // default symbol of the kind when it does not know the name or when it is empty.
@@ -128,7 +128,8 @@ message CardAsset {
   string media_type = 2;
   // The size of the bytes.
   int64 size_bytes = 3;
-  // The size in pixels of an image or a video, zero for another file.
+  // The size in pixels of a PNG, JPEG, GIF or WebP image, zero for another file: HEIC, SVG and
+  // videos included.
   int32 width = 4;
   int32 height = 5;
   // The base name of the source file, for display only.
