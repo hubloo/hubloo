@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -202,39 +201,9 @@ func closeService(looked *detection) {
 }
 
 // find returns the first colony of the PATH of the agents, then of where go install puts it, its
-// links resolved: the PATH of the service, which launchd gives, holds only the folders of the
-// system.
+// links resolved.
 func (d *detector) find(ctx context.Context) (string, bool) {
-	var dirs []string
-	gobin, gopath := "", ""
-	for _, entry := range d.env.Environ(ctx) {
-		key, value, _ := strings.Cut(entry, "=")
-		switch key {
-		case "PATH":
-			dirs = append(dirs, filepath.SplitList(value)...)
-		case "GOBIN":
-			gobin = value
-		case "GOPATH":
-			gopath = value
-		}
-	}
-	dirs = append(dirs, gobin)
-	for _, dir := range filepath.SplitList(gopath) {
-		dirs = append(dirs, filepath.Join(dir, "bin"))
-	}
-	if d.home != "" {
-		dirs = append(dirs, filepath.Join(d.home, "go", "bin"))
-	}
-	for _, dir := range dirs {
-		if !filepath.IsAbs(dir) {
-			continue
-		}
-		resolved, err := d.sys.EvalSymlinks(filepath.Join(dir, executable))
-		if err == nil && d.sys.IsExecutable(resolved) {
-			return resolved, true
-		}
-	}
-	return "", false
+	return userenv.FindInstalled(d.sys, d.env.Environ(ctx), d.home, executable)
 }
 
 func describe(version string) string {
