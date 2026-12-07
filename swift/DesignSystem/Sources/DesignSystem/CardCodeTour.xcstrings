@@ -57,7 +57,7 @@
       }
     },
     "Next step" : {
-      "comment" : "The button of the header of a code tour card that goes to the next step, or back to the first from the last.",
+      "comment" : "The button of the header of a code tour card that goes to the next step.",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -67,8 +67,19 @@
         }
       }
     },
+    "Open %@" : {
+      "comment" : "What VoiceOver says of the path of the file of a step of a code tour card, a link that opens the file: the name of the file.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir %@"
+          }
+        }
+      }
+    },
     "Previous step" : {
-      "comment" : "The button of the header of a code tour card that goes to the step before, or to the last from the first.",
+      "comment" : "The button of the header of a code tour card that goes to the step before.",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
