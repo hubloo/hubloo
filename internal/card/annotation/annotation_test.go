@@ -141,6 +141,15 @@ func TestOneMarkIsCountedInTheSingular(t *testing.T) {
 	assert.True(t, strings.HasSuffix(out, "\n1. A box from (0, 0) to (400, 300)"), out)
 }
 
+func TestAPhotoTurnedByItsOrientationIsMarkedUpAsItShows(t *testing.T) {
+	// The asset gives the stored 400 by 300 pixels; the photo shows 300 wide and 400 tall.
+	out, err := kind{}.Reply(t.Context(), annotated(),
+		answer(mark(box, "", point(10, 20), point(290, 390)), mark(words, "Here", point(250, 380))))
+
+	require.NoError(t, err)
+	assert.Contains(t, out, "\n1. A box from (10, 20) to (290, 390)\n2. Words written at (250, 380): Here")
+}
+
 func TestTheNoteOfAMarkStaysOnItsLine(t *testing.T) {
 	out, err := kind{}.Reply(t.Context(), annotated(),
 		answer(mark(arrow, "  Too close\n\nto the edge  ", point(1, 1), point(2, 2))))
@@ -182,7 +191,9 @@ func TestAMarkTheCardDoesNotOfferIsRefusedWithoutQuotingIt(t *testing.T) {
 		"words without words":   answer(mark(words, " \n ", point(1, 1))),
 		"words at two points":   answer(mark(words, secret, point(1, 1), point(2, 2))),
 		"a point past the side": answer(mark(box, secret, point(1, 1), point(401, 20))),
-		"a point past the foot": answer(mark(arrow, secret, point(1, 1), point(20, 301))),
+		"a point past the foot": answer(mark(arrow, secret, point(1, 1), point(20, 401))),
+		"a point off both ways": answer(mark(arrow, secret, point(1, 1), point(350, 350))),
+		"marks off each way":    answer(mark(box, secret, point(1, 1), point(390, 20)), mark(box, secret, point(1, 1), point(20, 390))),
 		"a negative point":      answer(mark(pen, secret, point(-1, 1), point(20, 30))),
 		"a note too long":       answer(mark(box, strings.Repeat("a", MaxNoteLength+1), point(1, 1), point(2, 2))),
 		"a later bad mark":      answer(mark(box, secret, point(1, 1), point(2, 2)), mark(box, secret, point(1, 1))),
