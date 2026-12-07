@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -79,9 +80,12 @@ type liveRun struct {
 
 	// items maps the identifiers the executor gives its items to those the repository gave them.
 	items map[string]string
-	// lengths holds the length of the text of each item text deltas append to, by the identifier
-	// of the repository, which places the next delta.
-	lengths map[string]int64
+	// streamed holds the text of each item text deltas append to, by the identifier of the
+	// repository: it places the next delta, and gives a page read while the agent writes the
+	// text the repository does not keep yet. The loop of the run writes it under streamedMu, under
+	// which ListItems reads it.
+	streamedMu sync.Mutex
+	streamed   map[string]*streamedText
 	// pending holds the questions the agent waits an answer for, the oldest first.
 	pending []*hubloov1.PermissionRequest
 	// queued holds the messages of the user that wait in the queue of the agent, the identifier
@@ -111,6 +115,49 @@ type liveRun struct {
 	// yet applied is about to start a turn, and a restart then would drop it.
 	sends   atomic.Int64
 	applied atomic.Int64
+}
+
+// streamedText is the text of an item as the agent writes it: the length of the text the repository
+// keeps, and what the text deltas added past it since.
+type streamedText struct {
+	kept int64
+	past strings.Builder
+}
+
+// keepText records that the repository now keeps length bytes of the text of an item, the text
+// deltas sent so far included.
+func (lr *liveRun) keepText(itemID string, length int64) {
+	lr.streamedMu.Lock()
+	defer lr.streamedMu.Unlock()
+	lr.streamed[itemID] = &streamedText{kept: length}
+}
+
+// streamText adds the text of a delta to an item, and returns where it starts in the text of the
+// item.
+func (lr *liveRun) streamText(itemID, text string) int64 {
+	lr.streamedMu.Lock()
+	defer lr.streamedMu.Unlock()
+	st := lr.streamed[itemID]
+	if st == nil {
+		st = &streamedText{}
+		lr.streamed[itemID] = st
+	}
+	offset := st.kept + int64(st.past.Len())
+	st.past.WriteString(text)
+	return offset
+}
+
+// streamedPast returns the text the deltas added to an item past the kept bytes of its text a page
+// read: empty when they added none, or when the repository keeps another text of the item since.
+// The string shares the bytes of the builder, which later deltas only append to.
+func (lr *liveRun) streamedPast(itemID string, kept int64) string {
+	lr.streamedMu.Lock()
+	defer lr.streamedMu.Unlock()
+	st := lr.streamed[itemID]
+	if st == nil || st.kept != kept {
+		return ""
+	}
+	return st.past.String()
 }
 
 // queue records that the message of the user clientMessageID, whose item the executor names
@@ -236,7 +283,7 @@ func (s *service) start(
 		if err == nil {
 			lr := &liveRun{
 				userID: userID, sessionID: sessionID, run: run, log: log, done: make(chan struct{}),
-				items: map[string]string{}, lengths: map[string]int64{}, queued: map[string]string{},
+				items: map[string]string{}, streamed: map[string]*streamedText{}, queued: map[string]string{},
 				withdrawn: map[string]bool{}, givenAgain: map[string]bool{},
 				rewinding: map[string]chan rewindOutcome{},
 			}
@@ -595,7 +642,7 @@ func (s *service) upsert(ctx context.Context, lr *liveRun, it *hubloov1.Item) er
 	}
 	lr.items[executorID] = stored.GetId()
 	if text, ok := deltaText(stored); ok {
-		lr.lengths[stored.GetId()] = int64(len(text))
+		lr.keepText(stored.GetId(), int64(len(text)))
 	}
 	return nil
 }
@@ -775,6 +822,40 @@ func agentWrote(it *hubloov1.Item) bool {
 	}
 }
 
+// setDeltaText sets the text of an item the text deltas append to.
+func setDeltaText(it *hubloov1.Item, text string) {
+	switch content := it.GetContent().(type) {
+	case *hubloov1.Item_AgentText:
+		content.AgentText.Text = text
+	case *hubloov1.Item_Plan:
+		content.Plan.Text = text
+	}
+}
+
+// withStreamed gives the items of a page the agent of their session is writing the text the text
+// deltas added past what the repository keeps: a reader that opens the conversation meanwhile reads
+// it from its start, not from the deltas that come after.
+func (s *service) withStreamed(userID, sessionID string, items []*hubloov1.Item) []*hubloov1.Item {
+	lr := s.run(sessionID)
+	if lr == nil || lr.userID != userID {
+		return items
+	}
+	for i, it := range items {
+		text, ok := deltaText(it)
+		if !ok {
+			continue
+		}
+		past := lr.streamedPast(it.GetId(), int64(len(text)))
+		if past == "" {
+			continue
+		}
+		written := proto.CloneOf(it)
+		setDeltaText(written, text+past)
+		items[i] = written
+	}
+	return items
+}
+
 // deltaText returns the text of an item the text deltas append to, when it has one.
 func deltaText(it *hubloov1.Item) (string, bool) {
 	switch content := it.GetContent().(type) {
@@ -799,8 +880,7 @@ func (s *service) live(lr *liveRun, ev *hubloov1.LiveEvent) {
 			return
 		}
 		delta.ItemId = itemID
-		delta.Offset = lr.lengths[itemID]
-		lr.lengths[itemID] += int64(len(delta.GetText()))
+		delta.Offset = lr.streamText(itemID, delta.GetText())
 	}
 	s.journal.bus.Publish(lr.userID, &hubloov1.ServerFrame{Frame: &hubloov1.ServerFrame_Live{Live: out}})
 }
