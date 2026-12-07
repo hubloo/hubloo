@@ -33,7 +33,7 @@ extension CardRows {
             buttons: isWaiting ? ConversationLayouts.annotationButtons(hasMarks: hasMarks, locale: locale) : [],
             actions: actionButtons(entry), width: width, locale: locale
         ) { bodyWidth in
-            let pixelSize = annotationPixelSize(card, assets: context.assets)
+            let pixelSize = annotationPixelSize(card)
             let size = ConversationLayouts.annotationImageSize(pixelSize: pixelSize, width: bodyWidth)
             let content = AnnotationCardContent(
                 pixelSize: pixelSize,
@@ -62,7 +62,7 @@ extension CardRows {
         let assets = context.assets
         return AnyView(
             AnnotationEditor(
-                pixelSize: annotationPixelSize(card, assets: assets), marks: annotationMarks(state, of: card),
+                pixelSize: annotationPixelSize(card), marks: annotationMarks(state, of: card),
                 image: { assets.image(assetID, maxPixelSize: $0) },
                 onChange: { marks in Task { await context.perform(annotationCommand(marks)) } }
             )
@@ -103,12 +103,11 @@ extension CardRows {
         "marks/\(card.annotation.assetID)"
     }
 
-    /// The size in pixels of the image of a card as it shows: the size its asset gives, turned when
-    /// the bytes of the image say to turn it; zero when the service could not measure it.
-    static func annotationPixelSize(_ card: Hubloo_V1_Card, assets: CardAssets) -> CGSize {
+    /// The size in pixels of the image of a card as it shows: the size its asset gives, which the
+    /// service measures with the orientation of the image applied; zero when it could not measure it.
+    static func annotationPixelSize(_ card: Hubloo_V1_Card) -> CGSize {
         guard let asset = card.assets.first(where: { $0.assetID == card.annotation.assetID }) else { return .zero }
-        return ConversationLayouts.annotationOrientedSize(
-            CGSize(width: Int(asset.width), height: Int(asset.height)), data: assets.data(asset.assetID))
+        return CGSize(width: Int(asset.width), height: Int(asset.height))
     }
 
     /// The marks the state of a card keeps for its image, none when it keeps none it reads.

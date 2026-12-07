@@ -5,8 +5,8 @@
     /// its card, as high as `ConversationLayouts.annotationEditorHeight` says: the image, which the
     /// tool picked draws on with a drag (words with a click), then a line with the tools, or the note
     /// of the mark selected, typed at the reading size of the conversation, and the button that
-    /// removes it. Its marks are in pixels of the image as it shows, its orientation applied
-    /// (`ConversationLayouts.annotationOrientedSize`). A mark drawn is selected, its note ready
+    /// removes it. Its marks are in pixels of the image as it shows, its orientation applied, within
+    /// the size its asset gives, which the service measures so. A mark drawn is selected, its note ready
     /// to type; a click on its number, or on words, selects it again. Its marks are drawn as the card
     /// draws them (`AnnotationGeometry`), so the card shows them the same once sent. Every change of
     /// its marks goes to onChange, which the chat keeps with the card, so the marks outlive the view.

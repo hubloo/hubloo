@@ -168,19 +168,6 @@ public enum AnnotationLimits {
             return max(Size.control, ceil(font.ascender - font.descender + font.leading) + Spacing.xxs * 2)
         }
 
-        /// The size in pixels of an image as it shows, its orientation applied: an image whose bytes
-        /// say to turn it a quarter, as a photo taken upright, shows with its width and its height
-        /// swapped. size is the size of the stored pixels, data the bytes of the image, nil before
-        /// they arrive.
-        public static func annotationOrientedSize(_ size: CGSize, data: Data?) -> CGSize {
-            guard let data, let source = CGImageSourceCreateWithData(data as CFData, nil),
-                let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-                let orientation = properties[kCGImagePropertyOrientation] as? UInt32,
-                (5...8).contains(orientation)
-            else { return size }
-            return CGSize(width: size.height, height: size.width)
-        }
-
         /// The body of an annotation card: its image as wide as the body, its marks drawn on it in
         /// red, each numbered in the order drawn but for words, which show themselves; then the note
         /// of each mark that has one, after its number, as the reader of an answered card reads
