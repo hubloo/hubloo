@@ -122,17 +122,6 @@
         }
       }
     },
-    "Refuse…" : {
-      "comment" : "The button of an approval card that refuses the action, then asks why.",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Refuser…"
-          }
-        }
-      }
-    },
     "Release" : {
       "comment" : "The button of an approval card that approves a release.",
       "localizations" : {

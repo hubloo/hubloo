@@ -31,15 +31,17 @@ import Testing
     @Test func anApprovalHasRefuseThenApprove() throws {
         let footer = ConversationLayouts.approvalFooter(content, locale: english)
 
-        #expect(footer.decline == CardFooterButton(title: "Refuse…", command: CardCommand.decline, style: .secondary))
+        // The chrome's "Refuse…", which asks the user why before it declines.
+        #expect(footer.decline == .refuse(locale: english))
+        #expect(footer.decline?.asksReason == true && footer.decline?.command == CardCommand.declineWithReason)
         #expect(footer.buttons == [CardFooterButton(title: "Approve", command: CardCommand.answer, style: .primary)])
         let layout = card(content)
-        let refuse = try hit(CardCommand.decline, in: layout)
+        let refuse = try hit(CardCommand.declineWithReason, in: layout)
         let approve = try hit(CardCommand.answer, in: layout)
         #expect(refuse.frame.maxX < approve.frame.minX, "the decline on the left")
         #expect(refuse.label == "Refuse…" && approve.label == "Approve")
         let translated = ConversationLayouts.approvalFooter(content, locale: french)
-        #expect(translated.decline?.title == "Refuser…")
+        #expect(translated.decline?.label == "Refuser…")
         #expect(translated.buttons.map(\.title) == ["Approuver"])
 
         // The facts as labels and values, a value monospaced where it says so, then the command in
@@ -70,7 +72,7 @@ import Testing
 
         let footer = ConversationLayouts.approvalFooter(destructive, locale: english)
 
-        #expect(footer.decline?.title == "Refuse…")
+        #expect(footer.decline == .refuse(locale: english))
         #expect(footer.buttons == [CardFooterButton(title: "Delete", command: CardCommand.answer, style: .danger)])
         let layout = card(destructive)
         let delete = try hit(CardCommand.answer, in: layout)

@@ -188,8 +188,8 @@ import Testing
             event(260, "Fixed", status: .success, links: [TimelineCardContent.Link(label: "PR #412", url: url)]),
         ])
 
-        let inFrench = ConversationLayouts.timelineSpokenText(content, locale: french)
-        let inEnglish = ConversationLayouts.timelineSpokenText(content, locale: english)
+        let inFrench = ConversationLayouts.timelineBody(content, width: width, locale: french).spokenText
+        let inEnglish = ConversationLayouts.timelineBody(content, width: width, locale: english).spokenText
 
         // One sentence per event, its tone said after its title, nothing for a neutral one, and the
         // long gaps between them.
@@ -211,6 +211,12 @@ import Testing
             ])
         let tones = TimelineTone.allCases.map { $0.spokenName(locale: english) }
         #expect(tones == [nil, "success", "warning", "failure"], "nothing said of a neutral event")
+        // The card reads it after its heading.
+        let card = ConversationLayouts.card(
+            header: CardHeader(symbol: .clock, title: "Incident"), state: .shown, isOpen: false, footer: nil,
+            width: width, locale: english
+        ) { ConversationLayouts.timelineBody(content, width: $0, locale: english) }
+        #expect(card.spokenText.hasPrefix("Incident") && card.spokenText.hasSuffix("\n" + inEnglish))
     }
 
     @Test func aCardOpensOnlyTheLinksAMessageWouldOpen() throws {
