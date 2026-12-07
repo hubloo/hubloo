@@ -3,5 +3,5 @@ package form
 
 import "go.uber.org/fx"
 
-// Module provides the tool ask_form; it is empty until the element is built.
+// Module is the Fx module of the card ask_form.
 var Module = fx.Module("card-form")

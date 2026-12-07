@@ -77,3 +77,46 @@ func TestAnEventWithoutStatusIsNeutral(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, hubloov1.TimelineStatus_TIMELINE_STATUS_NEUTRAL, d.Body.Timeline.GetEvents()[0].GetStatus())
 }
+
+func TestTheStatusOfAnEventIsStoredAsNamed(t *testing.T) {
+	for name, want := range map[string]hubloov1.TimelineStatus{
+		"neutral":   hubloov1.TimelineStatus_TIMELINE_STATUS_NEUTRAL,
+		"success":   hubloov1.TimelineStatus_TIMELINE_STATUS_SUCCESS,
+		"attention": hubloov1.TimelineStatus_TIMELINE_STATUS_ATTENTION,
+		"failure":   hubloov1.TimelineStatus_TIMELINE_STATUS_FAILURE,
+	} {
+		t.Run(name, func(t *testing.T) {
+			in := input{Title: "Deploy", Events: []event{{At: "2026-12-07T09:00:00Z", Title: "x", Status: name}}}
+
+			d, err := kind{}.Build(t.Context(), &kindtest.FakeSite{}, in)
+
+			require.NoError(t, err)
+			assert.Equal(t, want, d.Body.Timeline.GetEvents()[0].GetStatus())
+		})
+	}
+}
+
+func TestTheLinksAndTheDetailOfAnEventAreStoredTrimmed(t *testing.T) {
+	in := input{Title: "Deploy", Events: []event{{
+		At: "2026-12-07T09:00:00Z", Title: "x", Detail: "  2 of 140  ",
+		Links: []link{{Label: " Logs ", URL: "https://ci.example.com/run/1"}},
+	}}}
+
+	d, err := kind{}.Build(t.Context(), &kindtest.FakeSite{}, in)
+
+	require.NoError(t, err)
+	e := d.Body.Timeline.GetEvents()[0]
+	assert.Equal(t, "2 of 140", e.GetDetail())
+	require.Len(t, e.GetLinks(), 1)
+	assert.Equal(t, "Logs", e.GetLinks()[0].GetLabel())
+	assert.Equal(t, "https://ci.example.com/run/1", e.GetLinks()[0].GetUrl())
+}
+
+func TestTheFallbackKeepsTheOffsetOfTheAgent(t *testing.T) {
+	in := input{Title: "Deploy", Events: []event{{At: "2026-12-07T09:04:00+01:00", Title: "Tests failed"}}}
+
+	d, err := kind{}.Build(t.Context(), &kindtest.FakeSite{}, in)
+
+	require.NoError(t, err)
+	assert.Equal(t, "09:04 Tests failed", d.Fallback)
+}

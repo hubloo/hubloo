@@ -3,5 +3,5 @@ package image
 
 import "go.uber.org/fx"
 
-// Module provides the tool show_image; it is empty until the element is built.
+// Module is the Fx module of the card show_image.
 var Module = fx.Module("card-image")

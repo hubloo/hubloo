@@ -3,5 +3,5 @@ package metrics
 
 import "go.uber.org/fx"
 
-// Module provides the tool show_metrics; it is empty until the element is built.
+// Module is the Fx module of the card show_metrics.
 var Module = fx.Module("card-metrics")

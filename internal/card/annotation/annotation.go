@@ -3,5 +3,5 @@ package annotation
 
 import "go.uber.org/fx"
 
-// Module provides the tool annotate_image; it is empty until the element is built.
+// Module is the Fx module of the card annotate_image.
 var Module = fx.Module("card-annotation")

@@ -3,5 +3,5 @@ package recording
 
 import "go.uber.org/fx"
 
-// Module provides the tool show_recording; it is empty until the element is built.
+// Module is the Fx module of the card show_recording.
 var Module = fx.Module("card-recording")

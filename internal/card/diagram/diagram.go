@@ -3,5 +3,5 @@ package diagram
 
 import "go.uber.org/fx"
 
-// Module provides the tool show_diagram; it is empty until the element is built.
+// Module is the Fx module of the card show_diagram.
 var Module = fx.Module("card-diagram")

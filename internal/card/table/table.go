@@ -3,5 +3,5 @@ package table
 
 import "go.uber.org/fx"
 
-// Module provides the tool show_table; it is empty until the element is built.
+// Module is the Fx module of the card show_table.
 var Module = fx.Module("card-table")
