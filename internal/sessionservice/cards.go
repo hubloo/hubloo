@@ -123,9 +123,9 @@ func (c *cards) Ask(
 	}
 	log := c.log.With().Str("session_id", inv.SessionID).Str("card_id", rec.CardID).Logger()
 	log.Debug().Str("tool", asked.GetToolName()).Msg("card waits for the user")
-	o, answered := c.wait(ctx, inv.SessionID, rec.CardID, outcome)
+	o, came := c.wait(ctx, inv.SessionID, rec.CardID, outcome)
 	endCard(asked, o)
-	if !answered && c.waits.Abandoned() {
+	if !came && c.waits.Abandoned() {
 		// The service stops, which ends the call: the card stays waiting, for the next start to
 		// find it lost and to give the agent it starts the messages queued behind it.
 		log.Debug().Msg("card left waiting as the service stops")
