@@ -59,6 +59,8 @@ public enum Size {
     public static var profileName: CGFloat { Zoom.current.points(168) }
     /// The height of a progress bar.
     public static var bar: CGFloat { Zoom.current.points(4) }
+    /// The side of a dot that marks a line, as an event on the rail of a timeline.
+    public static var dot: CGFloat { Zoom.current.points(7) }
     /// The shortest bar of a labelled value on a shared line: a line too narrow for it splits.
     public static var barMinimum: CGFloat { Zoom.current.points(32) }
     /// The width of the bar of a job in progress, in a settings row.

@@ -1,7 +1,39 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-
+    "Approve" : {
+      "comment" : "The button of an approval card that approves the action the agent asks to take.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Approuver"
+          }
+        }
+      }
+    },
+    "Approved" : {
+      "comment" : "The answer the line of an approved approval card says.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Approuvé"
+          }
+        }
+      }
+    },
+    "Refuse…" : {
+      "comment" : "The button of an approval card that refuses the action, then asks why.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refuser…"
+          }
+        }
+      }
+    }
   },
   "version" : "1.0"
 }

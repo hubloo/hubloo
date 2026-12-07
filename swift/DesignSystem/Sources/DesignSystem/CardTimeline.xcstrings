@@ -1,7 +1,58 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-
+    "%lld days later" : {
+      "comment" : "The grey line of a timeline between two events days apart: how long passed between them.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld day later"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld days later"
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld jour plus tard"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld jours plus tard"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld h later" : {
+      "comment" : "The grey line of a timeline between two events hours apart: how long passed between them, in hours.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld h plus tard"
+          }
+        }
+      }
+    }
   },
   "version" : "1.0"
 }

@@ -15,6 +15,8 @@
         case surfaceWell
         case fill
         case hoverFill
+        /// The opaque grey of a quiet line, as the rail the events of a timeline stand on.
+        case strongFill
         case userBubble
         case rule
         case separator
@@ -69,6 +71,7 @@
             case .surfaceWell: palette.surfaceWell
             case .fill: palette.fill
             case .hoverFill: palette.hoverFill
+            case .strongFill: palette.strongFill
             case .userBubble: palette.userBubble
             case .rule: palette.rule
             case .separator: palette.separator
