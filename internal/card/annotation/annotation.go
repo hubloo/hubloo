@@ -110,7 +110,7 @@ func (kind) Reply(_ context.Context, c *hubloov1.Card, a *hubloov1.CardAnswer) (
 	if len(marks) == 0 || len(marks) > MaxMarks {
 		return "", fmt.Errorf("%w: an annotation holds 1 to %d marks, not %d", card.ErrInvalidAnswer, MaxMarks, len(marks))
 	}
-	bounds := sizeOf(c)
+	bounds := frame(marks, sizeOf(c))
 	unit := "marks"
 	if len(marks) == 1 {
 		unit = "mark"
@@ -143,6 +143,28 @@ func sizeOf(c *hubloov1.Card) size {
 		}
 	}
 	return size{}
+}
+
+// frame returns the size of the image the marks lie on: stored, the size of the pixels the asset
+// gives, or that size turned a quarter when the marks fit only so. A photo whose orientation turns
+// it shows, and is marked up, with its width and its height swapped.
+func frame(marks []*hubloov1.AnnotationMark, stored size) size {
+	if turned := (size{width: stored.height, height: stored.width}); !fits(marks, stored) && fits(marks, turned) {
+		return turned
+	}
+	return stored
+}
+
+// fits tells whether every point of the marks lies on an image of size s.
+func fits(marks []*hubloov1.AnnotationMark, s size) bool {
+	for _, m := range marks {
+		for _, p := range m.GetPoints() {
+			if !s.contains(p) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // contains tells whether p lies on the image, edges included; a size the service could not measure
