@@ -22,13 +22,13 @@ func TestTheApprovalKeepsTheContractOfAKind(t *testing.T) {
 	kindtest.Ask(t, card.Asking[input](kind{}), kindtest.AskCase[input]{
 		Case: kindtest.Case[input]{
 			Valid: json.RawMessage(`{"action":"Delete the staging database","destructive":true,` +
-				`"confirm_label":"Delete database","command":"dropdb staging",` +
+				`"verb":"delete","command":"dropdb staging",` +
 				`"details":[{"label":"Host","value":"db-1.internal","mono":true},{"label":"Size","value":"12 GB"}]}`),
 			Invalid: []json.RawMessage{
 				json.RawMessage(`{}`),
 				json.RawMessage(`{"action":"` + strings.Repeat("a", 121) + `"}`),
-				json.RawMessage(`{"action":"Delete","destructive":true}`),
-				json.RawMessage(`{"action":"Delete","confirm_label":"` + strings.Repeat("a", 25) + `"}`),
+				json.RawMessage(`{"action":"Delete","verb":"Cancel"}`),
+				json.RawMessage(`{"action":"Delete","confirm_label":"Delete database"}`),
 				json.RawMessage(`{"action":"Run","command":"` + strings.Repeat("a", 2001) + `"}`),
 				json.RawMessage(`{"action":"Run","details":[` +
 					strings.Repeat(`{"label":"a","value":"b"},`, 8) + `{"label":"a","value":"b"}]}`),
@@ -39,7 +39,7 @@ func TestTheApprovalKeepsTheContractOfAKind(t *testing.T) {
 			Body: func(d card.Draft) bool {
 				a := d.Body.Approval
 				return a != nil && a.GetDestructive() && len(a.GetDetails()) == 2 && a.GetDetails()[0].GetMono() &&
-					a.GetCommand() == "dropdb staging" && a.GetConfirmLabel() == "Delete database"
+					a.GetCommand() == "dropdb staging" && a.GetVerb() == hubloov1.ApprovalVerb_APPROVAL_VERB_DELETE
 			},
 		},
 		Answer: approved(),
@@ -54,7 +54,7 @@ func TestTheApprovalAsksAboutItsAction(t *testing.T) {
 	assert.Equal(t, "shield", d.Symbol)
 	assert.Contains(t, d.Fallback, "Push to main")
 
-	d, err = kind{}.Build(t.Context(), &kindtest.FakeSite{}, input{Action: "Wipe", Destructive: true, ConfirmLabel: "Wipe it"})
+	d, err = kind{}.Build(t.Context(), &kindtest.FakeSite{}, input{Action: "Wipe", Destructive: true, Verb: "delete"})
 	require.NoError(t, err)
 	assert.Equal(t, "exclamationmark.triangle", d.Symbol)
 }
@@ -82,23 +82,49 @@ func TestTheCommandIsStoredTrimmed(t *testing.T) {
 	assert.Equal(t, "make test", d.Body.Approval.GetCommand())
 }
 
-func TestTheConfirmLabelIsCheckedAsAnActionLabel(t *testing.T) {
-	for label, ok := range map[string]bool{
-		"Delete database":       true,
-		"Cancel":                false,
-		"Don't delete":          false,
-		"\u0421ancel":           false,
-		strings.Repeat("a", 25): false,
+func TestTheVerbIsOneTheAppWords(t *testing.T) {
+	for name, want := range map[string]hubloov1.ApprovalVerb{
+		"":           hubloov1.ApprovalVerb_APPROVAL_VERB_UNSPECIFIED,
+		"approve":    hubloov1.ApprovalVerb_APPROVAL_VERB_UNSPECIFIED,
+		"delete":     hubloov1.ApprovalVerb_APPROVAL_VERB_DELETE,
+		"deploy":     hubloov1.ApprovalVerb_APPROVAL_VERB_DEPLOY,
+		"publish":    hubloov1.ApprovalVerb_APPROVAL_VERB_PUBLISH,
+		"release":    hubloov1.ApprovalVerb_APPROVAL_VERB_RELEASE,
+		"push":       hubloov1.ApprovalVerb_APPROVAL_VERB_PUSH,
+		"force_push": hubloov1.ApprovalVerb_APPROVAL_VERB_FORCE_PUSH,
+		"merge":      hubloov1.ApprovalVerb_APPROVAL_VERB_MERGE,
+		"run":        hubloov1.ApprovalVerb_APPROVAL_VERB_RUN,
+		"send":       hubloov1.ApprovalVerb_APPROVAL_VERB_SEND,
+		"overwrite":  hubloov1.ApprovalVerb_APPROVAL_VERB_OVERWRITE,
+		"reset":      hubloov1.ApprovalVerb_APPROVAL_VERB_RESET,
+		"restart":    hubloov1.ApprovalVerb_APPROVAL_VERB_RESTART,
+		"install":    hubloov1.ApprovalVerb_APPROVAL_VERB_INSTALL,
+		"migrate":    hubloov1.ApprovalVerb_APPROVAL_VERB_MIGRATE,
+		"remove":     hubloov1.ApprovalVerb_APPROVAL_VERB_REMOVE,
 	} {
-		t.Run(label, func(t *testing.T) {
-			_, err := kind{}.Build(t.Context(), &kindtest.FakeSite{}, input{Action: "Run", ConfirmLabel: label})
+		t.Run(name, func(t *testing.T) {
+			d, err := kind{}.Build(t.Context(), &kindtest.FakeSite{}, input{Action: "Run", Verb: name})
 
-			if ok {
-				require.NoError(t, err)
-				return
-			}
-			require.ErrorIs(t, err, agenttools.ErrInvalidInput)
-			assert.NotContains(t, err.Error(), label)
+			require.NoError(t, err)
+			assert.Equal(t, want, d.Body.Approval.GetVerb())
 		})
 	}
+}
+
+func TestAnUnknownVerbIsRefusedWithoutQuotingIt(t *testing.T) {
+	for _, verb := range []string{"cancel", "Delete", "Can-cel", "St0p", "supprimer", "force push"} {
+		t.Run(verb, func(t *testing.T) {
+			_, err := kind{}.Build(t.Context(), &kindtest.FakeSite{}, input{Action: "Run", Verb: verb})
+
+			require.ErrorIs(t, err, agenttools.ErrInvalidInput)
+			assert.NotContains(t, err.Error(), verb)
+		})
+	}
+}
+
+func TestTheFallbackNamesTheVerbInEnglish(t *testing.T) {
+	d, err := kind{}.Build(t.Context(), &kindtest.FakeSite{}, input{Action: "Push", Verb: "force_push"})
+
+	require.NoError(t, err)
+	assert.Contains(t, d.Fallback, "force push")
 }
