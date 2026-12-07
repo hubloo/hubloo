@@ -21,9 +21,68 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// MetricsCard is the card the tool show_metrics shows.
+// MetricsBetter is which way of a figure is better.
+type MetricsBetter int32
+
+const (
+	// Neither way: the delta is neither good nor bad news.
+	MetricsBetter_METRICS_BETTER_UNSPECIFIED MetricsBetter = 0
+	// A higher figure is better, as for a coverage.
+	MetricsBetter_METRICS_BETTER_HIGHER MetricsBetter = 1
+	// A lower figure is better, as for a duration.
+	MetricsBetter_METRICS_BETTER_LOWER MetricsBetter = 2
+)
+
+// Enum value maps for MetricsBetter.
+var (
+	MetricsBetter_name = map[int32]string{
+		0: "METRICS_BETTER_UNSPECIFIED",
+		1: "METRICS_BETTER_HIGHER",
+		2: "METRICS_BETTER_LOWER",
+	}
+	MetricsBetter_value = map[string]int32{
+		"METRICS_BETTER_UNSPECIFIED": 0,
+		"METRICS_BETTER_HIGHER":      1,
+		"METRICS_BETTER_LOWER":       2,
+	}
+)
+
+func (x MetricsBetter) Enum() *MetricsBetter {
+	p := new(MetricsBetter)
+	*p = x
+	return p
+}
+
+func (x MetricsBetter) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (MetricsBetter) Descriptor() protoreflect.EnumDescriptor {
+	return file_hubloo_v1_cards_metrics_proto_enumTypes[0].Descriptor()
+}
+
+func (MetricsBetter) Type() protoreflect.EnumType {
+	return &file_hubloo_v1_cards_metrics_proto_enumTypes[0]
+}
+
+func (x MetricsBetter) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use MetricsBetter.Descriptor instead.
+func (MetricsBetter) EnumDescriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_metrics_proto_rawDescGZIP(), []int{0}
+}
+
+// MetricsCard is the card the tool show_metrics shows: a few figures side by side, each a tile that
+// says how it changed.
 type MetricsCard struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The tiles, in the order they are shown.
+	Tiles []*MetricsTile `protobuf:"bytes,1,rep,name=tiles,proto3" json:"tiles,omitempty"`
+	// What the deltas compare the figures with, in a few words, such as main or last week; empty when
+	// it goes without saying.
+	Baseline      string `protobuf:"bytes,2,opt,name=baseline,proto3" json:"baseline,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -58,12 +117,144 @@ func (*MetricsCard) Descriptor() ([]byte, []int) {
 	return file_hubloo_v1_cards_metrics_proto_rawDescGZIP(), []int{0}
 }
 
+func (x *MetricsCard) GetTiles() []*MetricsTile {
+	if x != nil {
+		return x.Tiles
+	}
+	return nil
+}
+
+func (x *MetricsCard) GetBaseline() string {
+	if x != nil {
+		return x.Baseline
+	}
+	return ""
+}
+
+// MetricsTile is one figure of a MetricsCard.
+type MetricsTile struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// What the figure measures, in a few words.
+	Label string `protobuf:"bytes,1,opt,name=label,proto3" json:"label,omitempty"`
+	// The figure.
+	Value float64 `protobuf:"fixed64,2,opt,name=value,proto3" json:"value,omitempty"`
+	// The unit the figure is written in, such as s, % or MB; empty for a count.
+	Unit string `protobuf:"bytes,3,opt,name=unit,proto3" json:"unit,omitempty"`
+	// How many digits after the decimal point the figure and its delta are written with: as many as
+	// the agent wrote, so that 82.40 keeps its zero and 48 gains none.
+	Decimals int32 `protobuf:"varint,4,opt,name=decimals,proto3" json:"decimals,omitempty"`
+	// How much the figure changed since the one it is compared with, in its unit; unset when it is
+	// not compared. Its tone comes from better.
+	Delta *float64 `protobuf:"fixed64,5,opt,name=delta,proto3,oneof" json:"delta,omitempty"`
+	// Which way of the figure is better, which tells whether the delta is good news.
+	Better MetricsBetter `protobuf:"varint,6,opt,name=better,proto3,enum=hubloo.v1.MetricsBetter" json:"better,omitempty"`
+	// The figure over time, oldest first, the last one the figure itself; empty for none, else 2
+	// values at least.
+	History       []float64 `protobuf:"fixed64,7,rep,packed,name=history,proto3" json:"history,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MetricsTile) Reset() {
+	*x = MetricsTile{}
+	mi := &file_hubloo_v1_cards_metrics_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MetricsTile) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MetricsTile) ProtoMessage() {}
+
+func (x *MetricsTile) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_cards_metrics_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MetricsTile.ProtoReflect.Descriptor instead.
+func (*MetricsTile) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_metrics_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *MetricsTile) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
+func (x *MetricsTile) GetValue() float64 {
+	if x != nil {
+		return x.Value
+	}
+	return 0
+}
+
+func (x *MetricsTile) GetUnit() string {
+	if x != nil {
+		return x.Unit
+	}
+	return ""
+}
+
+func (x *MetricsTile) GetDecimals() int32 {
+	if x != nil {
+		return x.Decimals
+	}
+	return 0
+}
+
+func (x *MetricsTile) GetDelta() float64 {
+	if x != nil && x.Delta != nil {
+		return *x.Delta
+	}
+	return 0
+}
+
+func (x *MetricsTile) GetBetter() MetricsBetter {
+	if x != nil {
+		return x.Better
+	}
+	return MetricsBetter_METRICS_BETTER_UNSPECIFIED
+}
+
+func (x *MetricsTile) GetHistory() []float64 {
+	if x != nil {
+		return x.History
+	}
+	return nil
+}
+
 var File_hubloo_v1_cards_metrics_proto protoreflect.FileDescriptor
 
 const file_hubloo_v1_cards_metrics_proto_rawDesc = "" +
 	"\n" +
-	"\x1dhubloo/v1/cards/metrics.proto\x12\thubloo.v1\"\r\n" +
-	"\vMetricsCardB\x9c\x01\n" +
+	"\x1dhubloo/v1/cards/metrics.proto\x12\thubloo.v1\"W\n" +
+	"\vMetricsCard\x12,\n" +
+	"\x05tiles\x18\x01 \x03(\v2\x16.hubloo.v1.MetricsTileR\x05tiles\x12\x1a\n" +
+	"\bbaseline\x18\x02 \x01(\tR\bbaseline\"\xda\x01\n" +
+	"\vMetricsTile\x12\x14\n" +
+	"\x05label\x18\x01 \x01(\tR\x05label\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\x01R\x05value\x12\x12\n" +
+	"\x04unit\x18\x03 \x01(\tR\x04unit\x12\x1a\n" +
+	"\bdecimals\x18\x04 \x01(\x05R\bdecimals\x12\x19\n" +
+	"\x05delta\x18\x05 \x01(\x01H\x00R\x05delta\x88\x01\x01\x120\n" +
+	"\x06better\x18\x06 \x01(\x0e2\x18.hubloo.v1.MetricsBetterR\x06better\x12\x18\n" +
+	"\ahistory\x18\a \x03(\x01R\ahistoryB\b\n" +
+	"\x06_delta*d\n" +
+	"\rMetricsBetter\x12\x1e\n" +
+	"\x1aMETRICS_BETTER_UNSPECIFIED\x10\x00\x12\x19\n" +
+	"\x15METRICS_BETTER_HIGHER\x10\x01\x12\x18\n" +
+	"\x14METRICS_BETTER_LOWER\x10\x02B\x9c\x01\n" +
 	"\rcom.hubloo.v1B\fMetricsProtoP\x01Z8github.com/hubloo/hubloo/internal/gen/hubloo/v1;hubloov1\xa2\x02\x03HXX\xaa\x02\tHubloo.V1\xca\x02\tHubloo\\V1\xe2\x02\x15Hubloo\\V1\\GPBMetadata\xea\x02\n" +
 	"Hubloo::V1b\x06proto3"
 
@@ -79,16 +270,21 @@ func file_hubloo_v1_cards_metrics_proto_rawDescGZIP() []byte {
 	return file_hubloo_v1_cards_metrics_proto_rawDescData
 }
 
-var file_hubloo_v1_cards_metrics_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
+var file_hubloo_v1_cards_metrics_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_hubloo_v1_cards_metrics_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
 var file_hubloo_v1_cards_metrics_proto_goTypes = []any{
-	(*MetricsCard)(nil), // 0: hubloo.v1.MetricsCard
+	(MetricsBetter)(0),  // 0: hubloo.v1.MetricsBetter
+	(*MetricsCard)(nil), // 1: hubloo.v1.MetricsCard
+	(*MetricsTile)(nil), // 2: hubloo.v1.MetricsTile
 }
 var file_hubloo_v1_cards_metrics_proto_depIdxs = []int32{
-	0, // [0:0] is the sub-list for method output_type
-	0, // [0:0] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	2, // 0: hubloo.v1.MetricsCard.tiles:type_name -> hubloo.v1.MetricsTile
+	0, // 1: hubloo.v1.MetricsTile.better:type_name -> hubloo.v1.MetricsBetter
+	2, // [2:2] is the sub-list for method output_type
+	2, // [2:2] is the sub-list for method input_type
+	2, // [2:2] is the sub-list for extension type_name
+	2, // [2:2] is the sub-list for extension extendee
+	0, // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_hubloo_v1_cards_metrics_proto_init() }
@@ -96,18 +292,20 @@ func file_hubloo_v1_cards_metrics_proto_init() {
 	if File_hubloo_v1_cards_metrics_proto != nil {
 		return
 	}
+	file_hubloo_v1_cards_metrics_proto_msgTypes[1].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hubloo_v1_cards_metrics_proto_rawDesc), len(file_hubloo_v1_cards_metrics_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   1,
+			NumEnums:      1,
+			NumMessages:   2,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
 		GoTypes:           file_hubloo_v1_cards_metrics_proto_goTypes,
 		DependencyIndexes: file_hubloo_v1_cards_metrics_proto_depIdxs,
+		EnumInfos:         file_hubloo_v1_cards_metrics_proto_enumTypes,
 		MessageInfos:      file_hubloo_v1_cards_metrics_proto_msgTypes,
 	}.Build()
 	File_hubloo_v1_cards_metrics_proto = out.File

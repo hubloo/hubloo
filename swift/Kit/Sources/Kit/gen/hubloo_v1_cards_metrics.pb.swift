@@ -20,35 +20,216 @@ fileprivate nonisolated struct _GeneratedWithProtocGenSwiftVersion: SwiftProtobu
   typealias Version = _2
 }
 
-/// MetricsCard is the card the tool show_metrics shows.
+/// MetricsBetter is which way of a figure is better.
+public nonisolated enum Hubloo_V1_MetricsBetter: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+
+  /// Neither way: the delta is neither good nor bad news.
+  case unspecified // = 0
+
+  /// A higher figure is better, as for a coverage.
+  case higher // = 1
+
+  /// A lower figure is better, as for a duration.
+  case lower // = 2
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .higher
+    case 2: self = .lower
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .higher: return 1
+    case .lower: return 2
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Hubloo_V1_MetricsBetter] = [
+    .unspecified,
+    .higher,
+    .lower,
+  ]
+
+}
+
+/// MetricsCard is the card the tool show_metrics shows: a few figures side by side, each a tile that
+/// says how it changed.
 public nonisolated struct Hubloo_V1_MetricsCard: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
+
+  /// The tiles, in the order they are shown.
+  public var tiles: [Hubloo_V1_MetricsTile] = []
+
+  /// What the deltas compare the figures with, in a few words, such as main or last week; empty when
+  /// it goes without saying.
+  public var baseline: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 }
 
+/// MetricsTile is one figure of a MetricsCard.
+public nonisolated struct Hubloo_V1_MetricsTile: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// What the figure measures, in a few words.
+  public var label: String = String()
+
+  /// The figure.
+  public var value: Double = 0
+
+  /// The unit the figure is written in, such as s, % or MB; empty for a count.
+  public var unit: String = String()
+
+  /// How many digits after the decimal point the figure and its delta are written with: as many as
+  /// the agent wrote, so that 82.40 keeps its zero and 48 gains none.
+  public var decimals: Int32 = 0
+
+  /// How much the figure changed since the one it is compared with, in its unit; unset when it is
+  /// not compared. Its tone comes from better.
+  public var delta: Double {
+    get {_delta ?? 0}
+    set {_delta = newValue}
+  }
+  /// Returns true if `delta` has been explicitly set.
+  public var hasDelta: Bool {self._delta != nil}
+  /// Clears the value of `delta`. Subsequent reads from it will return its default value.
+  public mutating func clearDelta() {self._delta = nil}
+
+  /// Which way of the figure is better, which tells whether the delta is good news.
+  public var better: Hubloo_V1_MetricsBetter = .unspecified
+
+  /// The figure over time, oldest first, the last one the figure itself; empty for none, else 2
+  /// values at least.
+  public var history: [Double] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _delta: Double? = nil
+}
+
 // MARK: - Code below here is support for the SwiftProtobuf runtime.
 
 fileprivate nonisolated let _protobuf_package = "hubloo.v1"
 
+nonisolated extension Hubloo_V1_MetricsBetter: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0METRICS_BETTER_UNSPECIFIED\0\u{1}METRICS_BETTER_HIGHER\0\u{1}METRICS_BETTER_LOWER\0")
+}
+
 nonisolated extension Hubloo_V1_MetricsCard: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".MetricsCard"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}tiles\0\u{1}baseline\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
-    // Load everything into unknown fields
-    while try decoder.nextFieldNumber() != nil {}
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedMessageField(value: &self.tiles) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.baseline) }()
+      default: break
+      }
+    }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.tiles.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.tiles, fieldNumber: 1)
+    }
+    if !self.baseline.isEmpty {
+      try visitor.visitSingularStringField(value: self.baseline, fieldNumber: 2)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Hubloo_V1_MetricsCard, rhs: Hubloo_V1_MetricsCard) -> Bool {
+    if lhs.tiles != rhs.tiles {return false}
+    if lhs.baseline != rhs.baseline {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_MetricsTile: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".MetricsTile"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}label\0\u{1}value\0\u{1}unit\0\u{1}decimals\0\u{1}delta\0\u{1}better\0\u{1}history\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.label) }()
+      case 2: try { try decoder.decodeSingularDoubleField(value: &self.value) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.unit) }()
+      case 4: try { try decoder.decodeSingularInt32Field(value: &self.decimals) }()
+      case 5: try { try decoder.decodeSingularDoubleField(value: &self._delta) }()
+      case 6: try { try decoder.decodeSingularEnumField(value: &self.better) }()
+      case 7: try { try decoder.decodeRepeatedDoubleField(value: &self.history) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if !self.label.isEmpty {
+      try visitor.visitSingularStringField(value: self.label, fieldNumber: 1)
+    }
+    if self.value.bitPattern != 0 {
+      try visitor.visitSingularDoubleField(value: self.value, fieldNumber: 2)
+    }
+    if !self.unit.isEmpty {
+      try visitor.visitSingularStringField(value: self.unit, fieldNumber: 3)
+    }
+    if self.decimals != 0 {
+      try visitor.visitSingularInt32Field(value: self.decimals, fieldNumber: 4)
+    }
+    try { if let v = self._delta {
+      try visitor.visitSingularDoubleField(value: v, fieldNumber: 5)
+    } }()
+    if self.better != .unspecified {
+      try visitor.visitSingularEnumField(value: self.better, fieldNumber: 6)
+    }
+    if !self.history.isEmpty {
+      try visitor.visitPackedDoubleField(value: self.history, fieldNumber: 7)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_MetricsTile, rhs: Hubloo_V1_MetricsTile) -> Bool {
+    if lhs.label != rhs.label {return false}
+    if lhs.value != rhs.value {return false}
+    if lhs.unit != rhs.unit {return false}
+    if lhs.decimals != rhs.decimals {return false}
+    if lhs._delta != rhs._delta {return false}
+    if lhs.better != rhs.better {return false}
+    if lhs.history != rhs.history {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
