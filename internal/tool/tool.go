@@ -7,11 +7,16 @@ package tool
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"go.uber.org/fx"
+
+	"github.com/hubloo/hubloo/internal/identity"
+	"github.com/hubloo/hubloo/internal/serverkey"
 )
 
 // The problems of a tool installed that the service cannot use now.
@@ -37,6 +42,8 @@ var (
 	// ErrRefused is returned when the server of a tool refuses a pairing code; the error that wraps
 	// it is a RefusedError, which carries the stable code of the tool.
 	ErrRefused = errors.New("TOOL_REFUSED")
+	// ErrInvalidArgument is returned for a pairing code that cannot be read.
+	ErrInvalidArgument = errors.New("INVALID_ARGUMENT")
 )
 
 // RefusedError is the refusal of a pairing code by the server of a tool, with the stable code the
@@ -109,17 +116,36 @@ type Joiner interface {
 	Join(ctx context.Context, userID, code string) (Status, error)
 }
 
+// CodeInfo is the info the app seals the pairing code of a tool with (docs/remote.md).
+const CodeInfo = "hubloo-tool-code-v1"
+
+// JoinRequest asks to join a user to the server of a tool that is per user.
+type JoinRequest struct {
+	// Name is the stable name of the tool.
+	Name string
+	// UserID is the user who joins.
+	UserID string
+	// SealedCode is the HPKE seal of the text of the code for the sealing key of the service, with
+	// CodeInfo.
+	SealedCode []byte
+	// Code is the code in clear, taken from a request of the socket alone, for an app that cannot
+	// seal it.
+	Code string
+}
+
 // Tools lists the tools of the machine.
 type Tools interface {
 	// Statuses tells what each tool is on the machine now, installed or not, by name.
 	Statuses(ctx context.Context) []Status
-	// Join joins userID to the server of the tool named name, a Joiner, with code: ErrNotFound for
-	// a tool the machine does not know or that is not per user, otherwise as Joiner.Join.
-	Join(ctx context.Context, name, userID, code string) (Status, error)
+	// Join opens the code of req and joins its user to the server of the tool it names, a Joiner:
+	// ErrNotFound for a tool the machine does not know or that is not per user, ErrInvalidArgument
+	// for a code both sealed and in clear, or neither, a seal that does not open, or a code in
+	// clear on a request ctx does not mark local (identity.WithLocal); otherwise as Joiner.Join.
+	Join(ctx context.Context, req JoinRequest) (Status, error)
 }
 
 // Module provides the Tools of the service, from the tools of the group tools.
-var Module = fx.Module("tool", fx.Provide(fx.Annotate(NewTools, fx.ParamTags(`group:"tools"`))))
+var Module = fx.Module("tool", fx.Provide(fx.Annotate(NewTools, fx.ParamTags(`group:"tools"`, ``))))
 
 // AsTool annotates the constructor of a tool so that Fx adds it to the Tools.
 func AsTool(constructor any) any {
@@ -127,13 +153,14 @@ func AsTool(constructor any) any {
 }
 
 type tools struct {
-	tools []Tool
+	tools  []Tool
+	opener serverkey.Opener
 }
 
-// NewTools returns the Tools that list tools, by name: Fx gives the tools of its group in an order
-// of its own.
-func NewTools(list []Tool) Tools {
-	return &tools{tools: list}
+// NewTools returns the Tools that list tools, by name, Fx giving the tools of its group in an order
+// of its own, and that open the codes sealed for the service with opener.
+func NewTools(list []Tool, opener serverkey.Opener) Tools {
+	return &tools{tools: list, opener: opener}
 }
 
 // Statuses asks every tool at once, so that a slow one delays no other.
@@ -148,13 +175,50 @@ func (t *tools) Statuses(ctx context.Context) []Status {
 	return statuses
 }
 
-// Join finds the tool by its name, without looking for it on the machine.
-func (t *tools) Join(ctx context.Context, name, userID, code string) (Status, error) {
+// Join finds the tool by its name, without looking for it on the machine, then opens the code.
+func (t *tools) Join(ctx context.Context, req JoinRequest) (Status, error) {
+	var joiner Joiner
 	for _, tool := range t.tools {
-		joiner, ok := tool.(Joiner)
-		if ok && joiner.Name() == name {
-			return joiner.Join(ctx, userID, code) //nolint:wrapcheck // the tool says what failed
+		if j, ok := tool.(Joiner); ok && j.Name() == req.Name {
+			joiner = j
+			break
 		}
 	}
-	return Status{}, ErrNotFound
+	if joiner == nil {
+		return Status{}, ErrNotFound
+	}
+	code, err := t.code(ctx, req)
+	if err != nil {
+		return Status{}, err
+	}
+	return joiner.Join(ctx, req.UserID, code) //nolint:wrapcheck // the tool says what failed
+}
+
+// code returns the code of req, opened when it is sealed. Only the socket takes a code in clear,
+// as it takes the secrets of the settings, so that what passes through a proxy in front of the
+// network listener never holds one.
+func (t *tools) code(ctx context.Context, req JoinRequest) (string, error) {
+	switch {
+	case len(req.SealedCode) > 0 && req.Code != "":
+		return "", fmt.Errorf("%w: the code is both sealed and in clear", ErrInvalidArgument)
+	case req.Code != "" && !identity.IsLocal(ctx):
+		return "", fmt.Errorf("%w: a code in clear is taken on the socket only: seal it for the service", ErrInvalidArgument)
+	case req.Code != "":
+		return req.Code, nil
+	case len(req.SealedCode) == 0:
+		return "", fmt.Errorf("%w: no code", ErrInvalidArgument)
+	case t.opener == nil:
+		return "", fmt.Errorf("%w: this service opens no sealed code", ErrInvalidArgument)
+	}
+	plaintext, err := t.opener.Open(ctx, req.SealedCode, CodeInfo)
+	if errors.Is(err, serverkey.ErrUnsealable) {
+		return "", fmt.Errorf("%w: the sealed code does not open with the sealing key of the service", ErrInvalidArgument)
+	}
+	if err != nil {
+		return "", fmt.Errorf("open the sealed code: %w", err)
+	}
+	if !utf8.Valid(plaintext) || strings.TrimSpace(string(plaintext)) == "" {
+		return "", fmt.Errorf("%w: the sealed code holds no code", ErrInvalidArgument)
+	}
+	return string(plaintext), nil
 }
