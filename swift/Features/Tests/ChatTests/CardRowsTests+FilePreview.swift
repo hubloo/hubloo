@@ -1,4 +1,5 @@
 import DesignSystem
+import FeatureTesting
 import Foundation
 import Testing
 
@@ -45,15 +46,23 @@ extension CardRowsTests {
     }
 
     /// The context of a card whose asset assetID the chat fetched as data, unique to the test, which
-    /// tells quickLook the assets it is asked to show.
+    /// tells perform the commands the card runs and quickLook the assets it is asked to show.
     static func context(
         _ data: [String: Data] = [:], failed: Set<String> = [],
+        perform: @escaping @MainActor @Sendable (String) async -> Void = { _ in },
         quickLook: @escaping @MainActor @Sendable ([String], Int) async -> Void = { _, _ in }
     ) -> CardContext {
         let sessionID = "ses_\(UUID().uuidString)"
         return CardContext(
             machineID: "m", sessionID: sessionID,
-            assets: CardAssets(ready: data, failed: failed, machineID: "m", sessionID: sessionID), quickLook: quickLook)
+            assets: CardAssets(ready: data, failed: failed, machineID: "m", sessionID: sessionID), perform: perform,
+            quickLook: quickLook)
+    }
+
+    /// The content of card in context, laid out away from the main thread, as the conversation lays
+    /// its rows out.
+    static func filePreviewAway(_ card: Hubloo_V1_Card, context: CardContext) async -> FilePreviewCardContent? {
+        await Task.detached { CardRows.filePreviewContent(card, context: context) }.value
     }
 
     /// The assets a context was asked to show in Quick Look, the selected one apart.
@@ -63,11 +72,11 @@ extension CardRowsTests {
         var selected: [Int] = []
     }
 
-    @Test func aFilePreviewMapsItsFileOntoTheDesignSystem() throws {
+    @Test func aFilePreviewMapsItsFileOntoTheDesignSystem() async throws {
         let card = Self.filePreview()
         let ready = Self.context([Self.releaseNotesID: try Self.releaseNotes()])
 
-        let content = try #require(CardRows.filePreviewContent(card, context: ready))
+        let content = try #require(await Self.filePreviewAway(card, context: ready))
 
         #expect(content.kind == .pdf && content.page == 2 && content.path == "docs/release-notes-1.8.2.pdf")
         guard case .ready(let file) = content.file else {
@@ -81,7 +90,7 @@ extension CardRowsTests {
         let broken = Self.context([Self.releaseNotesID: Data("not a PDF".utf8)])
         #expect(CardRows.filePreviewContent(card, context: broken)?.file == .missing, "not a PDF")
         let named = Self.filePreview(path: "out/report.pdf", title: "out/report.pdf")
-        #expect(CardRows.filePreviewContent(named, context: ready)?.path == nil, "the title says the path")
+        #expect(await Self.filePreviewAway(named, context: ready)?.path == nil, "the title says the path")
 
         #expect(CardRows.filePreviewKind("application/pdf") == .pdf)
         #expect(CardRows.filePreviewKind("image/svg+xml") == nil, "an SVG has no preview")
@@ -92,12 +101,14 @@ extension CardRowsTests {
         #expect(CardRows.filePreviewContent(lost, context: ready) == nil, "an asset the card does not list")
     }
 
-    @Test func aFilePreviewCardDrawsItsPageAndOpensItInQuickLook() throws {
-        let card = Self.filePreview()
+    @Test func aFilePreviewCardDrawsItsPageAndOpensItInQuickLook() async throws {
+        let entry = Self.entry(Self.filePreview())
         let context = Self.context([Self.releaseNotesID: try Self.releaseNotes()])
+        let english = Self.english
 
-        let laid = CardRows.layout(
-            Self.entry(card), state: CardRowState(), context: context, width: 500, locale: Self.english)
+        let laid = await Task.detached {
+            CardRows.layout(entry, state: CardRowState(), context: context, width: 500, locale: english)
+        }.value
 
         #expect(texts(laid).contains("Release notes, v1.8.2") && texts(laid).contains("· Page 2 of 3"))
         #expect(texts(laid).contains("docs/release-notes-1.8.2.pdf"), "the path under the page")
@@ -111,6 +122,41 @@ extension CardRowsTests {
         let fallback = CardRows.layout(
             Self.entry(unknown), state: CardRowState(), context: context, width: 500, locale: Self.english)
         #expect(texts(fallback).contains("docs/release-notes-1.8.2.pdf, page 2"), "a kind it does not know")
+    }
+
+    @Test func aLayoutOnTheMainThreadLeavesThePageToATaskAwayFromIt() async throws {
+        let entry = Self.entry(Self.filePreview())
+        let performed = ElementCommands()
+        let context = Self.context(
+            [Self.releaseNotesID: try Self.releaseNotes()], perform: { _ = performed.record($0) })
+        let pixels = ConversationLayouts.filePreviewPixels
+
+        let first = CardRows.layout(entry, state: CardRowState(), context: context, width: 500, locale: Self.english)
+
+        #expect(first.imageCount == 0, "the main thread draws no page")
+        #expect(first.spokenText.contains("Loading the preview"), "the loading box of the card meanwhile")
+        await eventually("the page is drawn away from the main thread") {
+            performed.commands == [CardRows.filePreviewPageDrawn]
+        }
+        guard case .ready(let file) = CardRows.filePreviewContent(entry.card, context: context)?.file else {
+            Issue.record("the page drawn is not kept")
+            return
+        }
+        #expect(file.hasThumbnail(page: 2, maxPixelSize: pixels))
+        let again = CardRows.layout(entry, state: CardRowState(), context: context, width: 500, locale: Self.english)
+        #expect(again.imageCount == 1, "laid out again, the page drawn shows")
+        var state = CardRowState()
+        let drawn = await CardRows.perform(
+            CardRows.filePreviewPageDrawn, entry: entry, state: &state, context: Self.context())
+        #expect(drawn && state != CardRowState(), "the page drawn lays the card out again")
+
+        // Away from the main thread, a layout draws the page on the spot.
+        let away = Self.context([Self.releaseNotesID: try Self.releaseNotes()])
+        let english = Self.english
+        let laid = await Task.detached {
+            CardRows.layout(entry, state: CardRowState(), context: away, width: 500, locale: english)
+        }.value
+        #expect(laid.imageCount == 1)
     }
 
     @MainActor
