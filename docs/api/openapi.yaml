@@ -498,6 +498,73 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/hubloo.v1.ArchiveSessionResponse'
+  /v1/sessions/{session_id}/cards/{card_id}/actions/{action_id}:
+    post:
+      tags:
+        - SessionService
+      description: ActOnCard sends the agent a message for the button of a card the user clicked.
+      operationId: SessionService_ActOnCard
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: card_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: action_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/hubloo.v1.ActOnCardRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.ActOnCardResponse'
+  /v1/sessions/{session_id}/cards/{card_id}/answer:
+    post:
+      tags:
+        - SessionService
+      description: |-
+        AnswerCard gives an asking card the answer of the user, or declines it; the agent that waits
+         for it goes on.
+      operationId: SessionService_AnswerCard
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: card_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/hubloo.v1.AnswerCardRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.AnswerCardResponse'
   /v1/sessions/{session_id}/commands:
     get:
       tags:
@@ -1081,6 +1148,21 @@ paths:
                 $ref: '#/components/schemas/hubloo.v1.StreamResponse'
 components:
   schemas:
+    hubloo.v1.ActOnCardRequest:
+      type: object
+      properties:
+        session_id:
+          type: string
+        card_id:
+          type: string
+        action_id:
+          type: string
+        command_id:
+          type: string
+          description: 'The identifier the app gave the command: giving it again for the session changes nothing.'
+    hubloo.v1.ActOnCardResponse:
+      type: object
+      properties: {}
     hubloo.v1.ActionButton:
       type: object
       properties:
@@ -1138,6 +1220,36 @@ components:
         text:
           type: string
       description: AgentText is text the agent wrote, in Markdown.
+    hubloo.v1.AnnotationAnswer:
+      type: object
+      properties: {}
+      description: AnnotationAnswer is what the user answered a AnnotationCard.
+    hubloo.v1.AnnotationCard:
+      type: object
+      properties: {}
+      description: AnnotationCard is the card the tool annotate_image shows.
+    hubloo.v1.AnswerCardRequest:
+      type: object
+      properties:
+        session_id:
+          type: string
+        card_id:
+          type: string
+        answer:
+          allOf:
+            - $ref: '#/components/schemas/hubloo.v1.CardAnswer'
+          description: |-
+            The answer, required unless the card is declined; a decline may carry its reason in
+             answer.comment.
+        decline:
+          type: boolean
+          description: Whether the user declines the card instead of answering it.
+        command_id:
+          type: string
+          description: 'The identifier the app gave the command: giving it again for the session changes nothing.'
+    hubloo.v1.AnswerCardResponse:
+      type: object
+      properties: {}
     hubloo.v1.AnswerPermissionRequest:
       type: object
       properties:
@@ -1172,6 +1284,48 @@ components:
     hubloo.v1.AnswerPermissionResponse:
       type: object
       properties: {}
+    hubloo.v1.ApprovalAnswer:
+      type: object
+      properties: {}
+      description: |-
+        ApprovalAnswer is what the user answered an ApprovalCard: an answered card is approved, and a
+         refusal is a decline.
+    hubloo.v1.ApprovalCard:
+      type: object
+      properties:
+        action:
+          type: string
+          description: The action to approve, in a few words; the button that approves it is named after it.
+        details:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.ApprovalDetail'
+          description: The facts the user needs to decide, in the order they are shown.
+        command:
+          type: string
+          description: The command the action runs, empty when it runs none.
+        destructive:
+          type: boolean
+          description: 'Whether the action cannot be undone: the button that approves it is then a danger button.'
+        confirm_label:
+          type: string
+          description: The text of the button that approves, empty for the name of the action.
+      description: |-
+        ApprovalCard is the card the tool request_approval shows: an action the agent asks the user to
+         approve before it takes it. The agent waits for the answer.
+    hubloo.v1.ApprovalDetail:
+      type: object
+      properties:
+        label:
+          type: string
+          description: What the fact is about.
+        value:
+          type: string
+          description: The fact.
+        mono:
+          type: boolean
+          description: Whether the value is drawn in a monospaced font, as a path or an identifier.
+      description: ApprovalDetail is one fact of an ApprovalCard.
     hubloo.v1.ArchiveSessionRequest:
       type: object
       properties:
@@ -1187,6 +1341,209 @@ components:
       type: object
       properties: {}
       description: CancelPairingResponse answers a cancellation.
+    hubloo.v1.Card:
+      type: object
+      properties:
+        card_id:
+          type: string
+          description: The identifier, a TypeID with the prefix crd, unique within its session.
+        key:
+          type: string
+          description: |-
+            The name the agent gave the card, empty for none: showing a card with the key of a card of the
+             same session replaces that card in place.
+        tool_name:
+          type: string
+          description: The tool that showed the card, such as show_timeline.
+        title:
+          type: string
+          description: The title of the card.
+        fallback_text:
+          type: string
+          description: |-
+            The plain text the card reads as where its body cannot be drawn: by an app too old to know its
+             body, or by the agent when it reads the conversation again.
+        symbol:
+          type: string
+          description: |-
+            The name of an SF Symbol of the design system the card is marked with; the app uses the
+             default symbol of the kind when it does not know the name or when it is empty.
+        state:
+          type: integer
+          description: Where the card stands.
+          format: enum
+        answer:
+          allOf:
+            - $ref: '#/components/schemas/hubloo.v1.CardAnswer'
+          description: What the user answered an asking card, once it is answered or declined.
+        component_version:
+          type: integer
+          description: |-
+            The version of the card catalogue the card needs, 1 at least: it increases when a card gains a
+             property an older app would draw wrong if it ignored it, and an app draws a card of a later
+             version as its title and fallback text only.
+          format: int32
+        answer_time:
+          type: string
+          description: When the user answered or declined the card.
+          format: date-time
+        assets:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.CardAsset'
+          description: The files the card refers to, served by the service under their asset_id.
+        actions:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.CardAction'
+          description: The buttons of the card, whose click sends the agent a message.
+        image:
+          $ref: '#/components/schemas/hubloo.v1.ImageCard'
+        compare:
+          $ref: '#/components/schemas/hubloo.v1.CompareCard'
+        recording:
+          $ref: '#/components/schemas/hubloo.v1.RecordingCard'
+        file_preview:
+          $ref: '#/components/schemas/hubloo.v1.FilePreviewCard'
+        view:
+          $ref: '#/components/schemas/hubloo.v1.ViewCard'
+        metrics:
+          $ref: '#/components/schemas/hubloo.v1.MetricsCard'
+        chart:
+          $ref: '#/components/schemas/hubloo.v1.ChartCard'
+        table:
+          $ref: '#/components/schemas/hubloo.v1.TableCard'
+        diagram:
+          $ref: '#/components/schemas/hubloo.v1.DiagramCard'
+        code_tour:
+          $ref: '#/components/schemas/hubloo.v1.CodeTourCard'
+        diff:
+          $ref: '#/components/schemas/hubloo.v1.DiffCard'
+        timeline:
+          $ref: '#/components/schemas/hubloo.v1.TimelineCard'
+        approval:
+          $ref: '#/components/schemas/hubloo.v1.ApprovalCard'
+        choice:
+          $ref: '#/components/schemas/hubloo.v1.ChoiceCard'
+        form:
+          $ref: '#/components/schemas/hubloo.v1.FormCard'
+        annotation:
+          $ref: '#/components/schemas/hubloo.v1.AnnotationCard'
+        deck:
+          $ref: '#/components/schemas/hubloo.v1.DeckCard'
+        summary:
+          $ref: '#/components/schemas/hubloo.v1.SummaryCard'
+        open:
+          $ref: '#/components/schemas/hubloo.v1.OpenCard'
+      description: |-
+        Card is a block of native content the agent shows in the conversation, through a tool of the
+         service. A card that only shows returns to the agent at once; a card that asks waits for the
+         answer of the user.
+    hubloo.v1.CardAction:
+      type: object
+      properties:
+        action_id:
+          type: string
+          description: The identifier of the button within its card.
+        label:
+          type: string
+          description: The text of the button.
+        style:
+          type: integer
+          description: The emphasis of the button.
+          format: enum
+        confirm:
+          type: string
+          description: The question the app asks before sending the message; it sends it at once when empty.
+      description: 'CardAction is a button of a card: its click sends the agent a message.'
+    hubloo.v1.CardActionRef:
+      type: object
+      properties:
+        card_id:
+          type: string
+          description: The card.
+        action_id:
+          type: string
+          description: The button within the card.
+      description: CardActionRef is the button of a card the user clicked.
+    hubloo.v1.CardAnswer:
+      type: object
+      properties:
+        approval:
+          allOf:
+            - $ref: '#/components/schemas/hubloo.v1.ApprovalAnswer'
+          description: The approval of an ApprovalCard.
+        choice:
+          allOf:
+            - $ref: '#/components/schemas/hubloo.v1.ChoiceAnswer'
+          description: The pick of a ChoiceCard.
+        form:
+          allOf:
+            - $ref: '#/components/schemas/hubloo.v1.FormAnswer'
+          description: The values of a FormCard.
+        annotation:
+          allOf:
+            - $ref: '#/components/schemas/hubloo.v1.AnnotationAnswer'
+          description: The marks of an AnnotationCard.
+        text:
+          type: string
+          description: The text the user typed in the composer instead of using the card.
+        comment:
+          type: string
+          description: Free text the user added, such as the reason of a decline.
+      description: CardAnswer is what the user gave an asking card.
+    hubloo.v1.CardAsset:
+      type: object
+      properties:
+        asset_id:
+          type: string
+          description: The identifier, a TypeID with the prefix ast, unique within its session.
+        media_type:
+          type: string
+          description: The media type of the bytes, such as image/png.
+        size_bytes:
+          type: string
+          description: The size of the bytes.
+        width:
+          type: integer
+          description: The size in pixels of an image or a video, zero for another file.
+          format: int32
+        height:
+          type: integer
+          format: int32
+        name:
+          type: string
+          description: The base name of the source file, for display only.
+      description: |-
+        CardAsset is a file a card refers to, copied by the service when the card is shown: the agent
+         may change or delete the source afterwards. Its bytes are served by
+         GET /v1/sessions/{session_id}/assets/{asset_id}.
+    hubloo.v1.CardLink:
+      type: object
+      properties:
+        label:
+          type: string
+          description: The text of the link.
+        url:
+          type: string
+          description: The address it opens.
+      description: CardLink is a link a card shows.
+    hubloo.v1.ChartCard:
+      type: object
+      properties: {}
+      description: ChartCard is the card the tool show_chart shows.
+    hubloo.v1.ChoiceAnswer:
+      type: object
+      properties: {}
+      description: ChoiceAnswer is what the user answered a ChoiceCard.
+    hubloo.v1.ChoiceCard:
+      type: object
+      properties: {}
+      description: ChoiceCard is the card the tool ask_choice shows.
+    hubloo.v1.CodeTourCard:
+      type: object
+      properties: {}
+      description: CodeTourCard is the card the tool code_tour shows.
     hubloo.v1.CollapsibleList:
       type: object
       properties:
@@ -1229,6 +1586,10 @@ components:
           type: boolean
           description: Whether the agent itself provides it, rather than the user, a project, a plugin or a server.
       description: Command is what the user can type after a slash in the composer.
+    hubloo.v1.CompareCard:
+      type: object
+      properties: {}
+      description: CompareCard is the card the tool compare_images shows.
     hubloo.v1.CompleteSessionRequest:
       type: object
       properties:
@@ -1295,6 +1656,10 @@ components:
       properties:
         session:
           $ref: '#/components/schemas/hubloo.v1.Session'
+    hubloo.v1.DeckCard:
+      type: object
+      properties: {}
+      description: DeckCard is the card the tool present shows.
     hubloo.v1.DeleteSessionRequest:
       type: object
       properties:
@@ -1306,6 +1671,14 @@ components:
     hubloo.v1.DeleteSessionResponse:
       type: object
       properties: {}
+    hubloo.v1.DiagramCard:
+      type: object
+      properties: {}
+      description: DiagramCard is the card the tool show_diagram shows.
+    hubloo.v1.DiffCard:
+      type: object
+      properties: {}
+      description: DiffCard is the card the tool show_diff shows.
     hubloo.v1.DiffStats:
       type: object
       properties:
@@ -1351,6 +1724,10 @@ components:
           type: string
           description: The text of the link; the URL when empty.
       description: ExternalLink opens a URL outside the app, marked ↗.
+    hubloo.v1.FilePreviewCard:
+      type: object
+      properties: {}
+      description: FilePreviewCard is the card the tool preview_file shows.
     hubloo.v1.FileSuggestion:
       type: object
       properties:
@@ -1381,6 +1758,14 @@ components:
           allOf:
             - $ref: '#/components/schemas/hubloo.v1.Session'
           description: The new session.
+    hubloo.v1.FormAnswer:
+      type: object
+      properties: {}
+      description: FormAnswer is what the user answered a FormCard.
+    hubloo.v1.FormCard:
+      type: object
+      properties: {}
+      description: FormCard is the card the tool ask_form shows.
     hubloo.v1.GetImportProgressResponse:
       type: object
       properties:
@@ -1536,6 +1921,10 @@ components:
          most 2,000 pixels on each side and 3.75 MB, which the model takes as it is however many images
          its conversation holds; anything else is refused with INVALID_IMAGE, whose message says which
          rule it breaks. A message carries at most 20 images and 15 MB of them.
+    hubloo.v1.ImageCard:
+      type: object
+      properties: {}
+      description: ImageCard is the card the tool show_image shows.
     hubloo.v1.ImagePreview:
       type: object
       properties:
@@ -1696,6 +2085,8 @@ components:
           $ref: '#/components/schemas/hubloo.v1.TurnEnded'
         notice:
           $ref: '#/components/schemas/hubloo.v1.Notice'
+        card:
+          $ref: '#/components/schemas/hubloo.v1.Card'
       description: |-
         Item is one element of the conversation of a session, as the app shows it: a message, an action
          of the agent, a plan. Its content may change while it is in progress (a command that runs, a
@@ -1895,6 +2286,10 @@ components:
     hubloo.v1.MarkReadResponse:
       type: object
       properties: {}
+    hubloo.v1.MetricsCard:
+      type: object
+      properties: {}
+      description: MetricsCard is the card the tool show_metrics shows.
     hubloo.v1.Model:
       type: object
       properties:
@@ -1986,6 +2381,10 @@ components:
              was idle, shortly before the cache of the model expired: the next message sends the summary
              rather than the whole conversation again, written to the cache at full price.
       description: 'Notice is a line of the service in the conversation: the session resumed, the agent restarted.'
+    hubloo.v1.OpenCard:
+      type: object
+      properties: {}
+      description: OpenCard is the card the tool open shows.
     hubloo.v1.PairRequest:
       type: object
       properties:
@@ -2178,6 +2577,10 @@ components:
           type: string
           description: What choosing it means.
       description: QuestionOption is one of the options of a Question.
+    hubloo.v1.RecordingCard:
+      type: object
+      properties: {}
+      description: RecordingCard is the card the tool show_recording shows.
     hubloo.v1.RemoveUserResponse:
       type: object
       properties: {}
@@ -2660,6 +3063,14 @@ components:
           items:
             $ref: '#/components/schemas/hubloo.v1.FileSuggestion'
           description: The suggestions, the best first.
+    hubloo.v1.SummaryCard:
+      type: object
+      properties: {}
+      description: SummaryCard is the card the tool complete_session shows.
+    hubloo.v1.TableCard:
+      type: object
+      properties: {}
+      description: TableCard is the card the tool show_table shows.
     hubloo.v1.Tile:
       type: object
       properties:
@@ -2675,6 +3086,38 @@ components:
           description: How full the thin bar under the value is, from 0 to 1; no bar when unset.
           format: double
       description: Tile is a labelled value, such as Durée 12 min.
+    hubloo.v1.TimelineCard:
+      type: object
+      properties:
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.TimelineEvent'
+          description: The events, oldest first.
+      description: 'TimelineCard is the card the tool show_timeline shows: events in the order they happened.'
+    hubloo.v1.TimelineEvent:
+      type: object
+      properties:
+        time:
+          type: string
+          description: When it happened, unset when the agent does not know.
+          format: date-time
+        title:
+          type: string
+          description: What happened, in a few words.
+        detail:
+          type: string
+          description: More about it, in plain text.
+        status:
+          type: integer
+          description: How the event went.
+          format: enum
+        links:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.CardLink'
+          description: The links the event shows.
+      description: TimelineEvent is one event of a TimelineCard.
     hubloo.v1.Tool:
       type: object
       properties:
@@ -2883,6 +3326,13 @@ components:
           description: |-
             The images the message carried, in the order the user attached them, as previews: the agent
              was given the images themselves, which only its own conversation keeps.
+        card_action:
+          allOf:
+            - $ref: '#/components/schemas/hubloo.v1.CardActionRef'
+          description: |-
+            The button of a card the user clicked to send the message, unset for a message the user
+             typed. The text then holds the sentence the agent was given, in English; the app draws the
+             message from the title of the card and the label of the button instead.
       description: UserMessage is a message of the user.
     hubloo.v1.View:
       type: object
@@ -2916,6 +3366,10 @@ components:
         h_stack:
           $ref: '#/components/schemas/hubloo.v1.HStack'
       description: 'View is one node of the tree: one component of the catalogue.'
+    hubloo.v1.ViewCard:
+      type: object
+      properties: {}
+      description: ViewCard is the card the tool show_view shows.
     hubloo.v1.ViewSessionRequest:
       type: object
       properties:

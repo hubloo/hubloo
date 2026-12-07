@@ -570,8 +570,11 @@ type ToolDefinition struct {
 	Description string `protobuf:"bytes,2,opt,name=description,proto3" json:"description,omitempty"`
 	// The JSON schema of the input of the tool, an object.
 	InputSchemaJson string `protobuf:"bytes,3,opt,name=input_schema_json,json=inputSchemaJson,proto3" json:"input_schema_json,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Whether the tool waits for the user, such as a card that asks: its call may last as long as
+	// the user takes, and the service answers it when the user does.
+	WaitsForUser  bool `protobuf:"varint,4,opt,name=waits_for_user,json=waitsForUser,proto3" json:"waits_for_user,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ToolDefinition) Reset() {
@@ -623,6 +626,13 @@ func (x *ToolDefinition) GetInputSchemaJson() string {
 		return x.InputSchemaJson
 	}
 	return ""
+}
+
+func (x *ToolDefinition) GetWaitsForUser() bool {
+	if x != nil {
+		return x.WaitsForUser
+	}
+	return false
 }
 
 // Send gives the agent a message of the user. While the agent works, the message waits in its
@@ -1462,6 +1472,7 @@ type Event struct {
 	//	*Event_MessageDropped
 	//	*Event_WorkingFolder
 	//	*Event_IdleCompaction
+	//	*Event_ToolCancelled
 	Event         isEvent_Event `protobuf_oneof:"event"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1603,6 +1614,15 @@ func (x *Event) GetIdleCompaction() *IdleCompaction {
 	return nil
 }
 
+func (x *Event) GetToolCancelled() *ToolCancelled {
+	if x != nil {
+		if x, ok := x.Event.(*Event_ToolCancelled); ok {
+			return x.ToolCancelled
+		}
+	}
+	return nil
+}
+
 type isEvent_Event interface {
 	isEvent_Event()
 }
@@ -1651,6 +1671,10 @@ type Event_IdleCompaction struct {
 	IdleCompaction *IdleCompaction `protobuf:"bytes,11,opt,name=idle_compaction,json=idleCompaction,proto3,oneof"`
 }
 
+type Event_ToolCancelled struct {
+	ToolCancelled *ToolCancelled `protobuf:"bytes,12,opt,name=tool_cancelled,json=toolCancelled,proto3,oneof"`
+}
+
 func (*Event_Ready) isEvent_Event() {}
 
 func (*Event_AgentMessage) isEvent_Event() {}
@@ -1672,6 +1696,8 @@ func (*Event_MessageDropped) isEvent_Event() {}
 func (*Event_WorkingFolder) isEvent_Event() {}
 
 func (*Event_IdleCompaction) isEvent_Event() {}
+
+func (*Event_ToolCancelled) isEvent_Event() {}
 
 // IdleCompaction says whether the settings and the environment of the agent let the service compact
 // its conversation while it is idle, shortly before the cache of the model expires, as Claude Code
@@ -1977,6 +2003,53 @@ func (x *PermissionRequest) GetSuggestionsJson() string {
 	return ""
 }
 
+// ToolCancelled says the agent no longer waits for the result of a ToolInvocation: the SDK aborted
+// the call, as the turn ended or was interrupted.
+type ToolCancelled struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The invocation it cancels.
+	InvocationId  string `protobuf:"bytes,1,opt,name=invocation_id,json=invocationId,proto3" json:"invocation_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ToolCancelled) Reset() {
+	*x = ToolCancelled{}
+	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ToolCancelled) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ToolCancelled) ProtoMessage() {}
+
+func (x *ToolCancelled) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ToolCancelled.ProtoReflect.Descriptor instead.
+func (*ToolCancelled) Descriptor() ([]byte, []int) {
+	return file_hubloo_runner_v1_runner_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *ToolCancelled) GetInvocationId() string {
+	if x != nil {
+		return x.InvocationId
+	}
+	return ""
+}
+
 // PermissionCancelled says the agent no longer waits for the decision of a PermissionRequest.
 type PermissionCancelled struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1988,7 +2061,7 @@ type PermissionCancelled struct {
 
 func (x *PermissionCancelled) Reset() {
 	*x = PermissionCancelled{}
-	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[24]
+	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2000,7 +2073,7 @@ func (x *PermissionCancelled) String() string {
 func (*PermissionCancelled) ProtoMessage() {}
 
 func (x *PermissionCancelled) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[24]
+	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2013,7 +2086,7 @@ func (x *PermissionCancelled) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PermissionCancelled.ProtoReflect.Descriptor instead.
 func (*PermissionCancelled) Descriptor() ([]byte, []int) {
-	return file_hubloo_runner_v1_runner_proto_rawDescGZIP(), []int{24}
+	return file_hubloo_runner_v1_runner_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *PermissionCancelled) GetRequestId() string {
@@ -2039,7 +2112,7 @@ type MessageDropped struct {
 
 func (x *MessageDropped) Reset() {
 	*x = MessageDropped{}
-	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[25]
+	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2051,7 +2124,7 @@ func (x *MessageDropped) String() string {
 func (*MessageDropped) ProtoMessage() {}
 
 func (x *MessageDropped) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[25]
+	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2064,7 +2137,7 @@ func (x *MessageDropped) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MessageDropped.ProtoReflect.Descriptor instead.
 func (*MessageDropped) Descriptor() ([]byte, []int) {
-	return file_hubloo_runner_v1_runner_proto_rawDescGZIP(), []int{25}
+	return file_hubloo_runner_v1_runner_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *MessageDropped) GetMessageId() string {
@@ -2092,7 +2165,7 @@ type PermissionModeChanged struct {
 
 func (x *PermissionModeChanged) Reset() {
 	*x = PermissionModeChanged{}
-	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[26]
+	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2104,7 +2177,7 @@ func (x *PermissionModeChanged) String() string {
 func (*PermissionModeChanged) ProtoMessage() {}
 
 func (x *PermissionModeChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[26]
+	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2117,7 +2190,7 @@ func (x *PermissionModeChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PermissionModeChanged.ProtoReflect.Descriptor instead.
 func (*PermissionModeChanged) Descriptor() ([]byte, []int) {
-	return file_hubloo_runner_v1_runner_proto_rawDescGZIP(), []int{26}
+	return file_hubloo_runner_v1_runner_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *PermissionModeChanged) GetMode() string {
@@ -2142,7 +2215,7 @@ type ToolInvocation struct {
 
 func (x *ToolInvocation) Reset() {
 	*x = ToolInvocation{}
-	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[27]
+	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2154,7 +2227,7 @@ func (x *ToolInvocation) String() string {
 func (*ToolInvocation) ProtoMessage() {}
 
 func (x *ToolInvocation) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[27]
+	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2167,7 +2240,7 @@ func (x *ToolInvocation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ToolInvocation.ProtoReflect.Descriptor instead.
 func (*ToolInvocation) Descriptor() ([]byte, []int) {
-	return file_hubloo_runner_v1_runner_proto_rawDescGZIP(), []int{27}
+	return file_hubloo_runner_v1_runner_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *ToolInvocation) GetInvocationId() string {
@@ -2209,7 +2282,7 @@ type Exited struct {
 
 func (x *Exited) Reset() {
 	*x = Exited{}
-	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[28]
+	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2221,7 +2294,7 @@ func (x *Exited) String() string {
 func (*Exited) ProtoMessage() {}
 
 func (x *Exited) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[28]
+	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2234,7 +2307,7 @@ func (x *Exited) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Exited.ProtoReflect.Descriptor instead.
 func (*Exited) Descriptor() ([]byte, []int) {
-	return file_hubloo_runner_v1_runner_proto_rawDescGZIP(), []int{28}
+	return file_hubloo_runner_v1_runner_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *Exited) GetReason() string {
@@ -2282,7 +2355,7 @@ type Reply struct {
 
 func (x *Reply) Reset() {
 	*x = Reply{}
-	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[29]
+	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2294,7 +2367,7 @@ func (x *Reply) String() string {
 func (*Reply) ProtoMessage() {}
 
 func (x *Reply) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[29]
+	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2307,7 +2380,7 @@ func (x *Reply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Reply.ProtoReflect.Descriptor instead.
 func (*Reply) Descriptor() ([]byte, []int) {
-	return file_hubloo_runner_v1_runner_proto_rawDescGZIP(), []int{29}
+	return file_hubloo_runner_v1_runner_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *Reply) GetRequestId() string {
@@ -2421,7 +2494,7 @@ type Withdrawn struct {
 
 func (x *Withdrawn) Reset() {
 	*x = Withdrawn{}
-	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[30]
+	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2433,7 +2506,7 @@ func (x *Withdrawn) String() string {
 func (*Withdrawn) ProtoMessage() {}
 
 func (x *Withdrawn) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[30]
+	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2446,7 +2519,7 @@ func (x *Withdrawn) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Withdrawn.ProtoReflect.Descriptor instead.
 func (*Withdrawn) Descriptor() ([]byte, []int) {
-	return file_hubloo_runner_v1_runner_proto_rawDescGZIP(), []int{30}
+	return file_hubloo_runner_v1_runner_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *Withdrawn) GetWithdrawn() bool {
@@ -2476,7 +2549,7 @@ type ModelList struct {
 
 func (x *ModelList) Reset() {
 	*x = ModelList{}
-	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[31]
+	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2488,7 +2561,7 @@ func (x *ModelList) String() string {
 func (*ModelList) ProtoMessage() {}
 
 func (x *ModelList) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[31]
+	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2501,7 +2574,7 @@ func (x *ModelList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ModelList.ProtoReflect.Descriptor instead.
 func (*ModelList) Descriptor() ([]byte, []int) {
-	return file_hubloo_runner_v1_runner_proto_rawDescGZIP(), []int{31}
+	return file_hubloo_runner_v1_runner_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *ModelList) GetModels() []*ModelInfo {
@@ -2555,7 +2628,7 @@ type ModelInfo struct {
 
 func (x *ModelInfo) Reset() {
 	*x = ModelInfo{}
-	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[32]
+	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2567,7 +2640,7 @@ func (x *ModelInfo) String() string {
 func (*ModelInfo) ProtoMessage() {}
 
 func (x *ModelInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[32]
+	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2580,7 +2653,7 @@ func (x *ModelInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ModelInfo.ProtoReflect.Descriptor instead.
 func (*ModelInfo) Descriptor() ([]byte, []int) {
-	return file_hubloo_runner_v1_runner_proto_rawDescGZIP(), []int{32}
+	return file_hubloo_runner_v1_runner_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *ModelInfo) GetValue() string {
@@ -2642,7 +2715,7 @@ type CommandList struct {
 
 func (x *CommandList) Reset() {
 	*x = CommandList{}
-	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[33]
+	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2654,7 +2727,7 @@ func (x *CommandList) String() string {
 func (*CommandList) ProtoMessage() {}
 
 func (x *CommandList) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[33]
+	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2667,7 +2740,7 @@ func (x *CommandList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CommandList.ProtoReflect.Descriptor instead.
 func (*CommandList) Descriptor() ([]byte, []int) {
-	return file_hubloo_runner_v1_runner_proto_rawDescGZIP(), []int{33}
+	return file_hubloo_runner_v1_runner_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *CommandList) GetCommands() []*SlashCommand {
@@ -2701,7 +2774,7 @@ type SlashCommand struct {
 
 func (x *SlashCommand) Reset() {
 	*x = SlashCommand{}
-	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[34]
+	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2713,7 +2786,7 @@ func (x *SlashCommand) String() string {
 func (*SlashCommand) ProtoMessage() {}
 
 func (x *SlashCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[34]
+	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2726,7 +2799,7 @@ func (x *SlashCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SlashCommand.ProtoReflect.Descriptor instead.
 func (*SlashCommand) Descriptor() ([]byte, []int) {
-	return file_hubloo_runner_v1_runner_proto_rawDescGZIP(), []int{34}
+	return file_hubloo_runner_v1_runner_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *SlashCommand) GetName() string {
@@ -2799,7 +2872,7 @@ type Rewound struct {
 
 func (x *Rewound) Reset() {
 	*x = Rewound{}
-	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[35]
+	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2811,7 +2884,7 @@ func (x *Rewound) String() string {
 func (*Rewound) ProtoMessage() {}
 
 func (x *Rewound) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[35]
+	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2824,7 +2897,7 @@ func (x *Rewound) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Rewound.ProtoReflect.Descriptor instead.
 func (*Rewound) Descriptor() ([]byte, []int) {
-	return file_hubloo_runner_v1_runner_proto_rawDescGZIP(), []int{35}
+	return file_hubloo_runner_v1_runner_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *Rewound) GetFilesChanged() []string {
@@ -2874,7 +2947,7 @@ type Forked struct {
 
 func (x *Forked) Reset() {
 	*x = Forked{}
-	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[36]
+	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2886,7 +2959,7 @@ func (x *Forked) String() string {
 func (*Forked) ProtoMessage() {}
 
 func (x *Forked) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[36]
+	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2899,7 +2972,7 @@ func (x *Forked) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Forked.ProtoReflect.Descriptor instead.
 func (*Forked) Descriptor() ([]byte, []int) {
-	return file_hubloo_runner_v1_runner_proto_rawDescGZIP(), []int{36}
+	return file_hubloo_runner_v1_runner_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *Forked) GetSessionId() string {
@@ -2955,11 +3028,12 @@ const file_hubloo_runner_v1_runner_proto_rawDesc = "" +
 	"\x04Plug\x12\x1d\n" +
 	"\n" +
 	"hooks_json\x18\x01 \x01(\tR\thooksJson\x12(\n" +
-	"\x10mcp_servers_json\x18\x02 \x01(\tR\x0emcpServersJson\"r\n" +
+	"\x10mcp_servers_json\x18\x02 \x01(\tR\x0emcpServersJson\"\x98\x01\n" +
 	"\x0eToolDefinition\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x12*\n" +
-	"\x11input_schema_json\x18\x03 \x01(\tR\x0finputSchemaJson\"\x8b\x01\n" +
+	"\x11input_schema_json\x18\x03 \x01(\tR\x0finputSchemaJson\x12$\n" +
+	"\x0ewaits_for_user\x18\x04 \x01(\bR\fwaitsForUser\"\x8b\x01\n" +
 	"\x04Send\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x12\x10\n" +
@@ -3019,7 +3093,7 @@ const file_hubloo_runner_v1_runner_proto_rawDesc = "" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x1d\n" +
 	"\n" +
 	"message_id\x18\x02 \x01(\tR\tmessageId\x12(\n" +
-	"\x10again_message_id\x18\x03 \x01(\tR\x0eagainMessageId\"\xb3\x06\n" +
+	"\x10again_message_id\x18\x03 \x01(\tR\x0eagainMessageId\"\xfd\x06\n" +
 	"\x05Event\x12/\n" +
 	"\x05ready\x18\x01 \x01(\v2\x17.hubloo.runner.v1.ReadyH\x00R\x05ready\x12E\n" +
 	"\ragent_message\x18\x02 \x01(\v2\x1e.hubloo.runner.v1.AgentMessageH\x00R\fagentMessage\x12T\n" +
@@ -3032,7 +3106,8 @@ const file_hubloo_runner_v1_runner_proto_rawDesc = "" +
 	"\x0fmessage_dropped\x18\t \x01(\v2 .hubloo.runner.v1.MessageDroppedH\x00R\x0emessageDropped\x12H\n" +
 	"\x0eworking_folder\x18\n" +
 	" \x01(\v2\x1f.hubloo.runner.v1.WorkingFolderH\x00R\rworkingFolder\x12K\n" +
-	"\x0fidle_compaction\x18\v \x01(\v2 .hubloo.runner.v1.IdleCompactionH\x00R\x0eidleCompactionB\a\n" +
+	"\x0fidle_compaction\x18\v \x01(\v2 .hubloo.runner.v1.IdleCompactionH\x00R\x0eidleCompaction\x12H\n" +
+	"\x0etool_cancelled\x18\f \x01(\v2\x1f.hubloo.runner.v1.ToolCancelledH\x00R\rtoolCancelledB\a\n" +
 	"\x05event\"I\n" +
 	"\x0eIdleCompaction\x12\x18\n" +
 	"\aallowed\x18\x01 \x01(\bR\aallowed\x12\x1d\n" +
@@ -3054,6 +3129,8 @@ const file_hubloo_runner_v1_runner_proto_rawDesc = "" +
 	"\vtool_use_id\x18\x04 \x01(\tR\ttoolUseId\x12!\n" +
 	"\fblocked_path\x18\x05 \x01(\tR\vblockedPath\x12)\n" +
 	"\x10suggestions_json\x18\x06 \x01(\tR\x0fsuggestionsJson\"4\n" +
+	"\rToolCancelled\x12#\n" +
+	"\rinvocation_id\x18\x01 \x01(\tR\finvocationId\"4\n" +
 	"\x13PermissionCancelled\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\"M\n" +
@@ -3139,7 +3216,7 @@ func file_hubloo_runner_v1_runner_proto_rawDescGZIP() []byte {
 }
 
 var file_hubloo_runner_v1_runner_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_hubloo_runner_v1_runner_proto_msgTypes = make([]protoimpl.MessageInfo, 38)
+var file_hubloo_runner_v1_runner_proto_msgTypes = make([]protoimpl.MessageInfo, 39)
 var file_hubloo_runner_v1_runner_proto_goTypes = []any{
 	(RewindMode)(0),               // 0: hubloo.runner.v1.RewindMode
 	(*Command)(nil),               // 1: hubloo.runner.v1.Command
@@ -3166,20 +3243,21 @@ var file_hubloo_runner_v1_runner_proto_goTypes = []any{
 	(*Ready)(nil),                 // 22: hubloo.runner.v1.Ready
 	(*AgentMessage)(nil),          // 23: hubloo.runner.v1.AgentMessage
 	(*PermissionRequest)(nil),     // 24: hubloo.runner.v1.PermissionRequest
-	(*PermissionCancelled)(nil),   // 25: hubloo.runner.v1.PermissionCancelled
-	(*MessageDropped)(nil),        // 26: hubloo.runner.v1.MessageDropped
-	(*PermissionModeChanged)(nil), // 27: hubloo.runner.v1.PermissionModeChanged
-	(*ToolInvocation)(nil),        // 28: hubloo.runner.v1.ToolInvocation
-	(*Exited)(nil),                // 29: hubloo.runner.v1.Exited
-	(*Reply)(nil),                 // 30: hubloo.runner.v1.Reply
-	(*Withdrawn)(nil),             // 31: hubloo.runner.v1.Withdrawn
-	(*ModelList)(nil),             // 32: hubloo.runner.v1.ModelList
-	(*ModelInfo)(nil),             // 33: hubloo.runner.v1.ModelInfo
-	(*CommandList)(nil),           // 34: hubloo.runner.v1.CommandList
-	(*SlashCommand)(nil),          // 35: hubloo.runner.v1.SlashCommand
-	(*Rewound)(nil),               // 36: hubloo.runner.v1.Rewound
-	(*Forked)(nil),                // 37: hubloo.runner.v1.Forked
-	nil,                           // 38: hubloo.runner.v1.Start.EnvEntry
+	(*ToolCancelled)(nil),         // 25: hubloo.runner.v1.ToolCancelled
+	(*PermissionCancelled)(nil),   // 26: hubloo.runner.v1.PermissionCancelled
+	(*MessageDropped)(nil),        // 27: hubloo.runner.v1.MessageDropped
+	(*PermissionModeChanged)(nil), // 28: hubloo.runner.v1.PermissionModeChanged
+	(*ToolInvocation)(nil),        // 29: hubloo.runner.v1.ToolInvocation
+	(*Exited)(nil),                // 30: hubloo.runner.v1.Exited
+	(*Reply)(nil),                 // 31: hubloo.runner.v1.Reply
+	(*Withdrawn)(nil),             // 32: hubloo.runner.v1.Withdrawn
+	(*ModelList)(nil),             // 33: hubloo.runner.v1.ModelList
+	(*ModelInfo)(nil),             // 34: hubloo.runner.v1.ModelInfo
+	(*CommandList)(nil),           // 35: hubloo.runner.v1.CommandList
+	(*SlashCommand)(nil),          // 36: hubloo.runner.v1.SlashCommand
+	(*Rewound)(nil),               // 37: hubloo.runner.v1.Rewound
+	(*Forked)(nil),                // 38: hubloo.runner.v1.Forked
+	nil,                           // 39: hubloo.runner.v1.Start.EnvEntry
 }
 var file_hubloo_runner_v1_runner_proto_depIdxs = []int32{
 	2,  // 0: hubloo.runner.v1.Command.start:type_name -> hubloo.runner.v1.Start
@@ -3196,7 +3274,7 @@ var file_hubloo_runner_v1_runner_proto_depIdxs = []int32{
 	18, // 11: hubloo.runner.v1.Command.fork:type_name -> hubloo.runner.v1.Fork
 	9,  // 12: hubloo.runner.v1.Command.withdraw:type_name -> hubloo.runner.v1.Withdraw
 	8,  // 13: hubloo.runner.v1.Command.send_now:type_name -> hubloo.runner.v1.SendNow
-	38, // 14: hubloo.runner.v1.Start.env:type_name -> hubloo.runner.v1.Start.EnvEntry
+	39, // 14: hubloo.runner.v1.Start.env:type_name -> hubloo.runner.v1.Start.EnvEntry
 	4,  // 15: hubloo.runner.v1.Start.tools:type_name -> hubloo.runner.v1.ToolDefinition
 	3,  // 16: hubloo.runner.v1.Start.plug:type_name -> hubloo.runner.v1.Plug
 	6,  // 17: hubloo.runner.v1.Send.images:type_name -> hubloo.runner.v1.Image
@@ -3204,26 +3282,27 @@ var file_hubloo_runner_v1_runner_proto_depIdxs = []int32{
 	22, // 19: hubloo.runner.v1.Event.ready:type_name -> hubloo.runner.v1.Ready
 	23, // 20: hubloo.runner.v1.Event.agent_message:type_name -> hubloo.runner.v1.AgentMessage
 	24, // 21: hubloo.runner.v1.Event.permission_request:type_name -> hubloo.runner.v1.PermissionRequest
-	29, // 22: hubloo.runner.v1.Event.exited:type_name -> hubloo.runner.v1.Exited
-	28, // 23: hubloo.runner.v1.Event.tool_invocation:type_name -> hubloo.runner.v1.ToolInvocation
-	25, // 24: hubloo.runner.v1.Event.permission_cancelled:type_name -> hubloo.runner.v1.PermissionCancelled
-	27, // 25: hubloo.runner.v1.Event.permission_mode_changed:type_name -> hubloo.runner.v1.PermissionModeChanged
-	30, // 26: hubloo.runner.v1.Event.reply:type_name -> hubloo.runner.v1.Reply
-	26, // 27: hubloo.runner.v1.Event.message_dropped:type_name -> hubloo.runner.v1.MessageDropped
+	30, // 22: hubloo.runner.v1.Event.exited:type_name -> hubloo.runner.v1.Exited
+	29, // 23: hubloo.runner.v1.Event.tool_invocation:type_name -> hubloo.runner.v1.ToolInvocation
+	26, // 24: hubloo.runner.v1.Event.permission_cancelled:type_name -> hubloo.runner.v1.PermissionCancelled
+	28, // 25: hubloo.runner.v1.Event.permission_mode_changed:type_name -> hubloo.runner.v1.PermissionModeChanged
+	31, // 26: hubloo.runner.v1.Event.reply:type_name -> hubloo.runner.v1.Reply
+	27, // 27: hubloo.runner.v1.Event.message_dropped:type_name -> hubloo.runner.v1.MessageDropped
 	21, // 28: hubloo.runner.v1.Event.working_folder:type_name -> hubloo.runner.v1.WorkingFolder
 	20, // 29: hubloo.runner.v1.Event.idle_compaction:type_name -> hubloo.runner.v1.IdleCompaction
-	32, // 30: hubloo.runner.v1.Reply.models:type_name -> hubloo.runner.v1.ModelList
-	34, // 31: hubloo.runner.v1.Reply.commands:type_name -> hubloo.runner.v1.CommandList
-	36, // 32: hubloo.runner.v1.Reply.rewound:type_name -> hubloo.runner.v1.Rewound
-	37, // 33: hubloo.runner.v1.Reply.forked:type_name -> hubloo.runner.v1.Forked
-	31, // 34: hubloo.runner.v1.Reply.withdrawn:type_name -> hubloo.runner.v1.Withdrawn
-	33, // 35: hubloo.runner.v1.ModelList.models:type_name -> hubloo.runner.v1.ModelInfo
-	35, // 36: hubloo.runner.v1.CommandList.commands:type_name -> hubloo.runner.v1.SlashCommand
-	37, // [37:37] is the sub-list for method output_type
-	37, // [37:37] is the sub-list for method input_type
-	37, // [37:37] is the sub-list for extension type_name
-	37, // [37:37] is the sub-list for extension extendee
-	0,  // [0:37] is the sub-list for field type_name
+	25, // 30: hubloo.runner.v1.Event.tool_cancelled:type_name -> hubloo.runner.v1.ToolCancelled
+	33, // 31: hubloo.runner.v1.Reply.models:type_name -> hubloo.runner.v1.ModelList
+	35, // 32: hubloo.runner.v1.Reply.commands:type_name -> hubloo.runner.v1.CommandList
+	37, // 33: hubloo.runner.v1.Reply.rewound:type_name -> hubloo.runner.v1.Rewound
+	38, // 34: hubloo.runner.v1.Reply.forked:type_name -> hubloo.runner.v1.Forked
+	32, // 35: hubloo.runner.v1.Reply.withdrawn:type_name -> hubloo.runner.v1.Withdrawn
+	34, // 36: hubloo.runner.v1.ModelList.models:type_name -> hubloo.runner.v1.ModelInfo
+	36, // 37: hubloo.runner.v1.CommandList.commands:type_name -> hubloo.runner.v1.SlashCommand
+	38, // [38:38] is the sub-list for method output_type
+	38, // [38:38] is the sub-list for method input_type
+	38, // [38:38] is the sub-list for extension type_name
+	38, // [38:38] is the sub-list for extension extendee
+	0,  // [0:38] is the sub-list for field type_name
 }
 
 func init() { file_hubloo_runner_v1_runner_proto_init() }
@@ -3259,8 +3338,9 @@ func file_hubloo_runner_v1_runner_proto_init() {
 		(*Event_MessageDropped)(nil),
 		(*Event_WorkingFolder)(nil),
 		(*Event_IdleCompaction)(nil),
+		(*Event_ToolCancelled)(nil),
 	}
-	file_hubloo_runner_v1_runner_proto_msgTypes[29].OneofWrappers = []any{
+	file_hubloo_runner_v1_runner_proto_msgTypes[30].OneofWrappers = []any{
 		(*Reply_Models)(nil),
 		(*Reply_Commands)(nil),
 		(*Reply_Rewound)(nil),
@@ -3273,7 +3353,7 @@ func file_hubloo_runner_v1_runner_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hubloo_runner_v1_runner_proto_rawDesc), len(file_hubloo_runner_v1_runner_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   38,
+			NumMessages:   39,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
