@@ -158,11 +158,13 @@ func TestJoinRefusesACodeItCannotRead(t *testing.T) {
 	local := identity.WithLocal(t.Context())
 
 	for name, req := range map[string]tool.JoinRequest{
-		"both":       {SealedCode: []byte("sealed"), Code: "remember1:abc"},
-		"neither":    {},
-		"unsealable": {SealedCode: []byte("forged")},
-		"blank":      {SealedCode: []byte("blank")},
-		"binary":     {SealedCode: []byte("binary")},
+		"both":              {SealedCode: []byte("sealed"), Code: "remember1:abc"},
+		"neither":           {},
+		"unsealable":        {SealedCode: []byte("forged")},
+		"blank":             {SealedCode: []byte("blank")},
+		"binary":            {SealedCode: []byte("binary")},
+		"blank in clear":    {Code: " \n\t"},
+		"not text in clear": {Code: string([]byte{0xff, 0xfe})},
 	} {
 		req.Name, req.UserID = "remember", "usr_1"
 		_, err := tools.Join(local, req)
@@ -214,4 +216,13 @@ func TestJoinPassesOnWhatTheToolSays(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, "PAIRING_REFUSED", got.Code)
 	assert.Equal(t, "PAIRING_REFUSED", err.Error(), "a refusal tells its code alone")
+}
+
+func TestAProblemOfTheMachineTellsItsCodeAlone(t *testing.T) {
+	t.Parallel()
+	var err error = &tool.MachineError{Code: "INVALID_HOME"}
+
+	require.ErrorIs(t, err, tool.ErrMachine)
+	require.NotErrorIs(t, err, tool.ErrRefused)
+	assert.Equal(t, "INVALID_HOME", err.Error())
 }
