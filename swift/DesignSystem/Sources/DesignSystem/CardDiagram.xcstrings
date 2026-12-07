@@ -1,7 +1,83 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-
+    "%@ and %@, both ways" : {
+      "comment" : "What VoiceOver says of a line of a diagram with an arrowhead at each end: its two ends.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ et %2$@, dans les deux sens"
+          }
+        }
+      }
+    },
+    "%@ linked to %@" : {
+      "comment" : "What VoiceOver says of a line of a diagram without an arrowhead: its two ends.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ relié à %2$@"
+          }
+        }
+      }
+    },
+    "%@ to %@" : {
+      "comment" : "What VoiceOver says of an arrow of a diagram: its start, then its end.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ vers %2$@"
+          }
+        }
+      }
+    },
+    "%@ to %@, failed" : {
+      "comment" : "What VoiceOver says of an arrow of a diagram ending in a cross, refused or lost: its start, then its end.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ vers %2$@, en échec"
+          }
+        }
+      }
+    },
+    "Highlighted: %@" : {
+      "comment" : "What VoiceOver says last of a diagram: the nodes or participants the agent highlighted, outlined in the accent.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mis en avant : %@"
+          }
+        }
+      }
+    },
+    "Note on %@" : {
+      "comment" : "What VoiceOver says before a note of a sequence diagram: the participants it stands by.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Note sur %@"
+          }
+        }
+      }
+    },
+    "Participants: %@" : {
+      "comment" : "What VoiceOver says first of a sequence diagram: the names of its participants, from left to right.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Participants : %@"
+          }
+        }
+      }
+    }
   },
   "version" : "1.0"
 }
