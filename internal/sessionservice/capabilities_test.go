@@ -599,6 +599,7 @@ func TestTheMenusOfAnIdleSessionComeFromAnAgentStartedAsideThatChangesNothing(t 
 		spec := e.exec.spec(1)
 		assert.Empty(t, spec.Resume, "the agent aside starts its own session")
 		assert.Empty(t, spec.AgentSessionID)
+		assert.True(t, spec.Aside, "the agent aside is told from the agent of the session")
 		_, open := <-probe.updates
 		for open {
 			_, open = <-probe.updates
@@ -611,6 +612,7 @@ func TestTheMenusOfAnIdleSessionComeFromAnAgentStartedAsideThatChangesNothing(t 
 		require.NoError(t, e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{SessionId: s.GetId(), Text: "go"}))
 		e.exec.next(t)
 		assert.Equal(t, "claude-1", e.exec.spec(2).Resume)
+		assert.False(t, e.exec.spec(2).Aside)
 	}
 }
 

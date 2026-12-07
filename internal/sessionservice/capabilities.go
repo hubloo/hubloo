@@ -100,7 +100,7 @@ func (s *service) probe(ctx context.Context, userID string, sess *hubloov1.Sessi
 	}
 	run, err := exec.Start(ctx, executor.Spec{
 		UserID: userID, SessionID: sess.GetId(), Cwd: s.folder(userID, sess), Resume: resume,
-		Settings: ExecutorSettings(sess.GetSettings()),
+		Settings: ExecutorSettings(sess.GetSettings()), Aside: true,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
