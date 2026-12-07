@@ -97,6 +97,7 @@ extension Store {
             cursors[machineID] = nil
             projectsByMachine[machineID] = nil
             markReplaced(machineID)
+            forgetAssets(of: machineID)
         }
         markCache(machineID) { $0.identity = true }
     }
