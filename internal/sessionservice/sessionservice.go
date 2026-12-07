@@ -155,9 +155,10 @@ type SessionService interface {
 	// ListItems returns a page of the items of a session, of every agent or of the one its scope
 	// picks; it fails with ErrInvalidArgument for the scope of a sub-agent without one.
 	ListItems(ctx context.Context, userID string, req *hubloov1.ListItemsRequest) (*hubloov1.ListItemsResponse, error)
-	// Resume starts again the agents of the sessions that were working when the service stopped.
-	// It returns once their state is right; the following of the sessions and the start of their
-	// agents run in the background, a command on a session waiting for the recovery of its own.
+	// Resume starts again the agents of the sessions that were working when the service stopped,
+	// and marks lost the cards left waiting, which no tool waits for any more. It returns once their
+	// state is right; the following of the sessions and the start of their agents run in the
+	// background, a command on a session waiting for the recovery of its own.
 	Resume(ctx context.Context) error
 	// Shutdown stops every agent, leaving their sessions as they are so that Resume finds them, and
 	// cancels the background work of Resume and the work left behind the answers; it waits for all

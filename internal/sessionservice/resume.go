@@ -6,8 +6,12 @@ import (
 	"fmt"
 	"time"
 
+	"google.golang.org/protobuf/proto"
+
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/item"
 	"github.com/hubloo/hubloo/internal/session"
+	"github.com/hubloo/hubloo/internal/store"
 )
 
 // What Resume leaves for after the start runs in the background, bounded per session and a few
@@ -40,11 +44,12 @@ type recovery struct {
 }
 
 // Resume puts the sessions found when the service starts back on their feet. It only marks those
-// whose agent was at work as interrupted and prunes the old commands and menus; the rest runs in the
-// background once it returns: the following of every session not archived, and the recovery of
-// those that need one. The agents that were at work start again and go on with the turn the stop
-// cut short, and the questions of the others, whose agent no longer waits for them, are dropped:
-// such an agent is started again only for the messages queued behind its question.
+// whose agent was at work as interrupted, the cards left waiting as lost, and prunes the old
+// commands and menus; the rest runs in the background once it returns: the following of every
+// session not archived, and the recovery of those that need one. The agents that were at work start
+// again and go on with the turn the stop cut short, and the questions of the others, whose agent no
+// longer waits for them, are dropped, as are their cards: such an agent is started again only for
+// the messages queued behind its question.
 func (s *service) Resume(ctx context.Context) error {
 	users, err := s.users.List(ctx)
 	if err != nil {
@@ -58,11 +63,12 @@ func (s *service) Resume(ctx context.Context) error {
 		if err != nil {
 			return fmt.Errorf("list the sessions to resume: %w", err)
 		}
+		asking := s.cardsLeft(ctx, u.ID, sessions)
 		for _, sess := range sessions {
 			if !sess.GetArchived() || keptSite(sess) {
 				follows = append(follows, func(ctx context.Context) { s.followLater(ctx, u.ID, sess.GetId()) })
 			}
-			if r := s.interrupt(ctx, u.ID, sess); r != nil {
+			if r := s.interrupt(ctx, u.ID, sess, asking[sess.GetId()]); r != nil {
 				recoveries = append(recoveries, r)
 			}
 		}
@@ -128,20 +134,52 @@ func (s *service) followLater(ctx context.Context, userID, sessionID string) {
 	}
 }
 
-// interrupt marks a session whose agent was at work as interrupted, drops the question the agent
-// of another waited an answer for, and returns what is left to do for it in the background; nil
-// when nothing is.
-func (s *service) interrupt(ctx context.Context, userID string, sess *hubloov1.Session) *recovery {
+// cardsLeft returns the sessions among sessions whose cards a service that stopped left waiting.
+// They are read in one unit of work rather than one per session: Resume reads them for every
+// session of the user before the service listens.
+func (s *service) cardsLeft(ctx context.Context, userID string, sessions []*hubloov1.Session) map[string]bool {
+	asking := map[string]bool{}
+	err := s.journal.store.Read(ctx, func(ctx context.Context, tx store.Tx) error {
+		for _, sess := range sessions {
+			waiting, err := tx.Cards().Waiting(ctx, userID, sess.GetId())
+			if err != nil {
+				return err //nolint:wrapcheck // the error of the repository
+			}
+			if len(waiting) > 0 {
+				asking[sess.GetId()] = true
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		// The cards stay waiting, for the next start to find.
+		s.log.Error().Err(err).Msg("look for the cards left waiting")
+	}
+	return asking
+}
+
+// interrupt marks a session whose agent was at work as interrupted, or drops the question or the
+// cards the agent of another waited an answer for, asks telling whether cards were left waiting;
+// either way, those cards are lost. It returns what is left to do for the session in the
+// background; nil when nothing is.
+func (s *service) interrupt(ctx context.Context, userID string, sess *hubloov1.Session, asks bool) *recovery {
 	r := &recovery{userID: userID, sess: sess, done: make(chan struct{})}
 	switch {
 	case active(sess.GetState()) && !sess.GetArchived():
 		// An agent that works, or that a stop of the service or a crash left interrupted, stopped in
 		// the middle of a turn; one that was starting had not begun any.
 		cut := sess.GetState() != hubloov1.SessionState_SESSION_STATE_STARTING
-		if _, err := s.change(ctx, userID, sess.GetId(), "", func(sess *hubloov1.Session) bool {
-			sess.State = hubloov1.SessionState_SESSION_STATE_INTERRUPTED
-			sess.PendingPermissions = nil
-			return true
+		if err := s.journal.run(ctx, userID, func(w *work) error {
+			current, err := w.get(sess.GetId())
+			if err != nil {
+				return err
+			}
+			if _, err := w.loseCards(sess.GetId()); err != nil {
+				return err
+			}
+			current.State = hubloov1.SessionState_SESSION_STATE_INTERRUPTED
+			current.PendingPermissions = nil
+			return w.update(current)
 		}); err != nil {
 			s.log.Error().Err(err).Str("session_id", sess.GetId()).Msg("record that the session was interrupted")
 			return nil
@@ -149,7 +187,7 @@ func (s *service) interrupt(ctx context.Context, userID string, sess *hubloov1.S
 		r.fn = func(ctx context.Context) {
 			s.resume(ctx, userID, sess.GetId(), hubloov1.NoticeKind_NOTICE_KIND_RESUMED_AFTER_RESTART, cut)
 		}
-	case len(sess.GetPendingPermissions()) > 0 || active(sess.GetState()):
+	case len(sess.GetPendingPermissions()) > 0 || active(sess.GetState()) || asks:
 		if !s.dropQuestion(ctx, userID, sess) {
 			return nil
 		}
@@ -213,8 +251,9 @@ func (s *service) recovered(ctx context.Context, userID, sessionID string) error
 }
 
 // dropQuestion settles a session found when the service starts whose agent no longer runs: the
-// question it waited an answer for is lost, which its conversation says. It tells whether messages
-// may wait in the queue behind the question, for an agent started again for them.
+// question it waited an answer for is lost, which its conversation says, and so are the cards it
+// waited the answer of, which say so themselves. It tells whether messages may wait in the queue
+// behind the question or the cards, for an agent started again for them.
 func (s *service) dropQuestion(ctx context.Context, userID string, sess *hubloov1.Session) bool {
 	asked := false
 	err := s.journal.run(ctx, userID, func(w *work) error {
@@ -222,7 +261,11 @@ func (s *service) dropQuestion(ctx context.Context, userID string, sess *hubloov
 		if err != nil {
 			return err
 		}
-		asked = len(current.GetPendingPermissions()) > 0 && !current.GetArchived()
+		lost, err := w.loseCards(sess.GetId())
+		if err != nil {
+			return err
+		}
+		asked = (len(current.GetPendingPermissions()) > 0 || lost > 0) && !current.GetArchived()
 		if len(current.GetPendingPermissions()) > 0 {
 			if err := w.notice(sess.GetId(), &hubloov1.Notice{Kind: hubloov1.NoticeKind_NOTICE_KIND_QUESTION_LOST}); err != nil {
 				return err
@@ -238,6 +281,35 @@ func (s *service) dropQuestion(ctx context.Context, userID string, sess *hubloov
 		return false
 	}
 	return asked
+}
+
+// loseCards marks lost the cards of a session left waiting by a service that stopped, whose tools
+// no longer wait for them, and returns how many it marked. A card withdrawn, as by a rewind, is
+// marked in its index alone, and stays withdrawn.
+func (w *work) loseCards(sessionID string) (int, error) {
+	waiting, err := w.tx.Cards().Waiting(w.ctx, w.userID, sessionID)
+	if err != nil {
+		return 0, err //nolint:wrapcheck // the error of the repository
+	}
+	for _, rec := range waiting {
+		it, err := w.tx.Items().Get(w.ctx, w.userID, rec.ItemID)
+		if err != nil && !errors.Is(err, item.ErrNotFound) {
+			return 0, err //nolint:wrapcheck // the error of the repository
+		}
+		if it.GetCard() == nil {
+			rec.State = hubloov1.CardState_CARD_STATE_LOST
+			if err := w.tx.Cards().Put(w.ctx, w.userID, rec); err != nil {
+				return 0, err //nolint:wrapcheck // the error of the repository
+			}
+			continue
+		}
+		lost := proto.CloneOf(it.GetCard())
+		lost.State = hubloov1.CardState_CARD_STATE_LOST
+		if _, err := w.putCard(&rec, lost); err != nil {
+			return 0, err
+		}
+	}
+	return len(waiting), nil
 }
 
 // giveQueuedAgain gives the messages the user queued behind a lost question to an agent started
