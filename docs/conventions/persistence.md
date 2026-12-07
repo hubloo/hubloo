@@ -51,7 +51,9 @@ A PostgreSQL implementation brings its own SQL and migrations, and passes the sa
   in two sessions weighs once. A fork copies the rows, never the bytes. The purge removes the rows
   of a deleted session, then the contents no row refers to any more, and `secure_delete`
   overwrites them: a deleted session leaves behind only a content another session of the user still
-  shows. An asset is read through its user and its session, never by its identifier alone.
+  shows. An asset is read through its user and its session, never by its identifier alone. Its
+  read is the one query that does not skip a session marked `deleted`: the route of the assets
+  serves them to their owner until the purge removes them (docs/cards.md).
 - The events of a user are numbered 1, 2, 3… without a gap, which the clients rely on to notice a
   missed event. `MAX(seq) + 1` stays gap-free only because the appends of a user are serialised:
   on SQLite by the write lock every transaction takes when it begins (`_txlock=immediate`). An

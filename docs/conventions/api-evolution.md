@@ -40,3 +40,11 @@ node carries the `component_version` of the catalogue it needs (`internal/module
 version increases when a component gains a property an older app would draw wrong if it ignored
 it; an app hides a node of a version later than its own. A property an older app can safely ignore
 (a link, a tone, a bar) does not increase it.
+
+## The cards
+
+A card follows the same rule with `Card.component_version`, one version for the whole catalogue of
+cards: an app draws a card of a later version as its title and fallback text. A new kind of card
+needs no increase, since an older app already draws an unknown body as its fallback. An increase
+makes every older app draw every card that way, so it is a change of the base of the cards, never
+of one element (docs/cards.md).
