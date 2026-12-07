@@ -714,7 +714,8 @@ func (s *service) deliver(
 // user's own words, and tells whether one was: the message is then kept in the conversation and
 // given to no agent, whose tools return it. The cards are answered before the message is kept, so
 // that a message whose cards all ended meanwhile goes to the agent; the agent writes nothing after
-// it before the model has answered its tool.
+// it before the model has answered its tool. A call that ends just as its card is answered, as the
+// agent is interrupted, keeps the answer on the card all the same, but returns it to no agent.
 func (s *service) answerCards(ctx context.Context, userID, sessionID string, m *hubloov1.UserMessage) (bool, error) {
 	answered := 0
 	for _, cardID := range s.waits.Waiting(sessionID) {
