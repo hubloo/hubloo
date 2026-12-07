@@ -2,8 +2,29 @@
   "cardId": "crd_09chart",
   "toolName": "show_chart",
   "title": "Time to first token, by day",
-  "fallbackText": "Median time to first token over 7 days: 1.9 s, 1.8 s, 1.8 s, 2.4 s, 1.2 s, 1.1 s, 1.1 s.",
+  "fallbackText": "Nov 28: p50 1.9 s, p95 3.8 s, p99 6.4 s\nNov 29: p50 1.8 s, p95 3.6 s, p99 6.1 s\nNov 30: p50 1.8 s, p95 3.9 s, p99 6.6 s\nDec 1: p50 2.4 s, p95 5.1 s, p99 8.9 s\nDec 2: p50 1.2 s, p95 2.6 s, p99 4.3 s\nDec 3: p50 1.1 s, p95 2.4 s, p99 4 s\nDec 4: p50 1.1 s, p95 2.5 s, p99 4.2 s\nDec 5: p50 1.2 s, p95 2.4 s, p99 3.9 s\nDec 6: p50 1 s, p95 2.2 s, p99 3.7 s\nDec 7: p50 1.1 s, p95 2.3 s, p99 3.8 s",
+  "symbol": "chart.xyaxis.line",
   "state": "CARD_STATE_SHOWN",
   "componentVersion": 1,
-  "chart": {}
+  "chart": {
+    "kind": "CHART_KIND_LINE",
+    "labels": [
+      "Nov 28",
+      "Nov 29",
+      "Nov 30",
+      "Dec 1",
+      "Dec 2",
+      "Dec 3",
+      "Dec 4",
+      "Dec 5",
+      "Dec 6",
+      "Dec 7"
+    ],
+    "series": [
+      { "name": "p50", "values": [1.9, 1.8, 1.8, 2.4, 1.2, 1.1, 1.1, 1.2, 1.0, 1.1] },
+      { "name": "p95", "values": [3.8, 3.6, 3.9, 5.1, 2.6, 2.4, 2.5, 2.4, 2.2, 2.3] },
+      { "name": "p99", "values": [6.4, 6.1, 6.6, 8.9, 4.3, 4.0, 4.2, 3.9, 3.7, 3.8] }
+    ],
+    "unit": "s"
+  }
 }
