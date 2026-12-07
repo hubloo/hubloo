@@ -70,6 +70,46 @@ extension StoreTests {
         await store.disconnect(machine: "m1")
     }
 
+    @Test func aClearCopyOfAnAssetIsWrittenForItsSessionAndErasedAsItsChatClosesAndAsTheAppQuits() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(
+            path: "kit-store-assets-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = Store(
+            sleep: sleeper.sleep, makeID: { "msg_1" },
+            assets: AssetStore(directory: directory, keys: InMemoryCacheKeyStore()))
+        await store.connect(machine: "m1", client: ServiceClient(transport: http), transport: FakeStreamTransport())
+        store.apply(sessionEvent(1, session("ses_1")), from: "m1")
+        http.on("GET", "/v1/sessions/ses_1/assets/ast_1") { _ in HTTPResponse(status: 200, body: Data([7])) }
+        let asset = Hubloo_V1_CardAsset.with {
+            $0.assetID = "ast_1"
+            $0.mediaType = "image/png"
+            $0.name = "settings.png"
+        }
+        let exists = { (file: URL) in FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) }
+
+        let file = try #require(try await store.assetFile("ses_1", asset: asset))
+        #expect(file.lastPathComponent == "settings.png")
+        #expect(try Data(contentsOf: file) == Data([7]))
+        store.eraseAssetFiles(of: "ses_1")
+        await eventually("the copies of the chat closed erased") { !exists(file) }
+
+        let again = try #require(try await store.assetFile("ses_1", asset: asset))
+        store.eraseAssetFiles()
+        #expect(!exists(again), "erased at once as the app quits")
+        #expect(http.requests.count == 1, "both copies come from the asset kept sealed")
+        await store.disconnect(machine: "m1")
+    }
+
+    @Test func aStoreWithoutAssetsHasNoClearCopy() async throws {
+        let store = await storeWithSession()
+
+        let file = try await store.assetFile("ses_1", asset: .with { $0.assetID = "ast_1" })
+
+        #expect(file == nil)
+        #expect(http.requests.isEmpty)
+        await store.disconnect(machine: "m1")
+    }
+
     @Test func aStoreWithoutAssetsFetchesEachTime() async throws {
         let store = await storeWithSession()
         http.on("GET", "/v1/sessions/ses_1/assets/ast_1") { _ in HTTPResponse(status: 200, body: Data([7])) }
