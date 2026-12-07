@@ -1,9 +1,32 @@
 {
   "cardId": "crd_04compare",
   "toolName": "compare_images",
-  "title": "Sidebar, before and after",
-  "fallbackText": "Two screenshots of the sidebar: before, the groups are flat; after, they are indented under their folder.",
+  "title": "Sign-in button aligned with the fields",
+  "fallbackText": "Before (main): shots/login-main.png\nAfter (fix/login-button): shots/login-fix.png\nThe button now starts and ends with the fields, 16 px under the password instead of 8.",
+  "symbol": "square.split.2x1",
   "state": "CARD_STATE_SHOWN",
   "componentVersion": 1,
-  "compare": {}
+  "assets": [
+    {
+      "assetId": "ast_01login_main",
+      "mediaType": "image/png",
+      "sizeBytes": "15676",
+      "width": 760,
+      "height": 560,
+      "name": "login-main.png"
+    },
+    {
+      "assetId": "ast_01login_fix",
+      "mediaType": "image/png",
+      "sizeBytes": "15677",
+      "width": 760,
+      "height": 560,
+      "name": "login-fix.png"
+    }
+  ],
+  "compare": {
+    "before": { "assetId": "ast_01login_main", "label": "main" },
+    "after": { "assetId": "ast_01login_fix", "label": "fix/login-button" },
+    "caption": "The button now starts and ends with the fields, 16 px under the password instead of 8."
+  }
 }
