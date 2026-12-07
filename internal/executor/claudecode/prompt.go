@@ -6,9 +6,9 @@ import (
 
 // SystemPromptVersion is the version of the instructions added to the system prompt; it changes
 // with their text.
-const SystemPromptVersion = 1
+const SystemPromptVersion = 2
 
-//go:embed prompts/system-v1.md
+//go:embed prompts/system-v2.md
 var systemPrompt string
 
 //go:embed prompts/continue.md
