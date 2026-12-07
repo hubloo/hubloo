@@ -61,6 +61,7 @@ type Route struct {
 var routes = []Route{
 	{Method: http.MethodGet, Path: "/v1/machine"},
 	{Method: http.MethodGet, Path: "/v1/machine/tools"},
+	{Method: http.MethodPost, Path: "/v1/machine/tools/{name}/join"},
 	{Method: http.MethodGet, Path: "/v1/stream"},
 	{Method: http.MethodPost, Path: "/v1/sessions"},
 	{Method: http.MethodGet, Path: "/v1/sessions"},
