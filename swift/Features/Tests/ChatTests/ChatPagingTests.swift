@@ -114,7 +114,7 @@ private struct Unreachable: Error {}
         let model = ChatModel(sessionID: "ses_1", store: store, commands: NoCommands())
         #expect(model.liveText(of: "itm_1").isEmpty)
 
-        for text in ["Bon", "jour"] {
+        for (text, offset) in [("Bon", 0), ("jour", 3)] {
             store.apply(
                 .live(
                     .with {
@@ -122,6 +122,7 @@ private struct Unreachable: Error {}
                         $0.textDelta = .with {
                             $0.itemID = "itm_1"
                             $0.text = text
+                            $0.offset = Int64(offset)
                         }
                     }), from: "m")
         }
