@@ -20,22 +20,65 @@ fileprivate nonisolated struct _GeneratedWithProtocGenSwiftVersion: SwiftProtobu
   typealias Version = _2
 }
 
-/// ChoiceCard is the card the tool ask_choice shows.
+/// ChoiceCard is the card the tool ask_choice shows: a question, which is the title of the card, and
+/// the options the user picks from. The agent waits for the answer; dismissing the card declines it.
 public nonisolated struct Hubloo_V1_ChoiceCard: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
+
+  /// The options, in the order they are shown and numbered from 1, the number the keys 1 to 4 pick.
+  public var options: [Hubloo_V1_ChoiceOption] = []
+
+  /// Whether the user may pick several options; one only when false.
+  public var multiple: Bool = false
+
+  /// Whether the user may answer in their own words instead of, or besides, the options.
+  public var allowOther: Bool = false
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 }
 
-/// ChoiceAnswer is what the user answered a ChoiceCard.
+/// ChoiceOption is one option of a ChoiceCard. It is an answer the user gives, never the text of a
+/// button that approves an action.
+public nonisolated struct Hubloo_V1_ChoiceOption: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The answer, in a few words.
+  public var label: String = String()
+
+  /// What picking it means, in a sentence or two; empty for none.
+  public var detail: String = String()
+
+  /// Whether the agent recommends it.
+  public var recommended: Bool = false
+
+  /// The asset of the card that shows the option, an image such as a mockup; empty for none.
+  public var previewAssetID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// ChoiceAnswer is what the user answered a ChoiceCard: the options picked, the answer written in
+/// their own words, or both when the card takes several. Dismissing the card is a decline, never an
+/// answer.
 public nonisolated struct Hubloo_V1_ChoiceAnswer: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
+
+  /// The positions of the options picked, from 0, each once: one at most for a card that takes one
+  /// option.
+  public var picked: [Int32] = []
+
+  /// The answer the user wrote in their own words, for a card that allows one; empty for none.
+  public var other: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -48,18 +91,84 @@ fileprivate nonisolated let _protobuf_package = "hubloo.v1"
 
 nonisolated extension Hubloo_V1_ChoiceCard: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ChoiceCard"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}options\0\u{1}multiple\0\u{3}allow_other\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
-    // Load everything into unknown fields
-    while try decoder.nextFieldNumber() != nil {}
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedMessageField(value: &self.options) }()
+      case 2: try { try decoder.decodeSingularBoolField(value: &self.multiple) }()
+      case 3: try { try decoder.decodeSingularBoolField(value: &self.allowOther) }()
+      default: break
+      }
+    }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.options.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.options, fieldNumber: 1)
+    }
+    if self.multiple != false {
+      try visitor.visitSingularBoolField(value: self.multiple, fieldNumber: 2)
+    }
+    if self.allowOther != false {
+      try visitor.visitSingularBoolField(value: self.allowOther, fieldNumber: 3)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Hubloo_V1_ChoiceCard, rhs: Hubloo_V1_ChoiceCard) -> Bool {
+    if lhs.options != rhs.options {return false}
+    if lhs.multiple != rhs.multiple {return false}
+    if lhs.allowOther != rhs.allowOther {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_ChoiceOption: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ChoiceOption"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}label\0\u{1}detail\0\u{1}recommended\0\u{3}preview_asset_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.label) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.detail) }()
+      case 3: try { try decoder.decodeSingularBoolField(value: &self.recommended) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.previewAssetID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.label.isEmpty {
+      try visitor.visitSingularStringField(value: self.label, fieldNumber: 1)
+    }
+    if !self.detail.isEmpty {
+      try visitor.visitSingularStringField(value: self.detail, fieldNumber: 2)
+    }
+    if self.recommended != false {
+      try visitor.visitSingularBoolField(value: self.recommended, fieldNumber: 3)
+    }
+    if !self.previewAssetID.isEmpty {
+      try visitor.visitSingularStringField(value: self.previewAssetID, fieldNumber: 4)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_ChoiceOption, rhs: Hubloo_V1_ChoiceOption) -> Bool {
+    if lhs.label != rhs.label {return false}
+    if lhs.detail != rhs.detail {return false}
+    if lhs.recommended != rhs.recommended {return false}
+    if lhs.previewAssetID != rhs.previewAssetID {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -67,18 +176,34 @@ nonisolated extension Hubloo_V1_ChoiceCard: SwiftProtobuf.Message, SwiftProtobuf
 
 nonisolated extension Hubloo_V1_ChoiceAnswer: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ChoiceAnswer"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}picked\0\u{1}other\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
-    // Load everything into unknown fields
-    while try decoder.nextFieldNumber() != nil {}
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedInt32Field(value: &self.picked) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.other) }()
+      default: break
+      }
+    }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.picked.isEmpty {
+      try visitor.visitPackedInt32Field(value: self.picked, fieldNumber: 1)
+    }
+    if !self.other.isEmpty {
+      try visitor.visitSingularStringField(value: self.other, fieldNumber: 2)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Hubloo_V1_ChoiceAnswer, rhs: Hubloo_V1_ChoiceAnswer) -> Bool {
+    if lhs.picked != rhs.picked {return false}
+    if lhs.other != rhs.other {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

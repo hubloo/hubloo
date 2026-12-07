@@ -21,9 +21,16 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// ChoiceCard is the card the tool ask_choice shows.
+// ChoiceCard is the card the tool ask_choice shows: a question, which is the title of the card, and
+// the options the user picks from. The agent waits for the answer; dismissing the card declines it.
 type ChoiceCard struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The options, in the order they are shown and numbered from 1, the number the keys 1 to 4 pick.
+	Options []*ChoiceOption `protobuf:"bytes,1,rep,name=options,proto3" json:"options,omitempty"`
+	// Whether the user may pick several options; one only when false.
+	Multiple bool `protobuf:"varint,2,opt,name=multiple,proto3" json:"multiple,omitempty"`
+	// Whether the user may answer in their own words instead of, or besides, the options.
+	AllowOther    bool `protobuf:"varint,3,opt,name=allow_other,json=allowOther,proto3" json:"allow_other,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -58,16 +65,118 @@ func (*ChoiceCard) Descriptor() ([]byte, []int) {
 	return file_hubloo_v1_cards_choice_proto_rawDescGZIP(), []int{0}
 }
 
-// ChoiceAnswer is what the user answered a ChoiceCard.
+func (x *ChoiceCard) GetOptions() []*ChoiceOption {
+	if x != nil {
+		return x.Options
+	}
+	return nil
+}
+
+func (x *ChoiceCard) GetMultiple() bool {
+	if x != nil {
+		return x.Multiple
+	}
+	return false
+}
+
+func (x *ChoiceCard) GetAllowOther() bool {
+	if x != nil {
+		return x.AllowOther
+	}
+	return false
+}
+
+// ChoiceOption is one option of a ChoiceCard. It is an answer the user gives, never the text of a
+// button that approves an action.
+type ChoiceOption struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The answer, in a few words.
+	Label string `protobuf:"bytes,1,opt,name=label,proto3" json:"label,omitempty"`
+	// What picking it means, in a sentence or two; empty for none.
+	Detail string `protobuf:"bytes,2,opt,name=detail,proto3" json:"detail,omitempty"`
+	// Whether the agent recommends it.
+	Recommended bool `protobuf:"varint,3,opt,name=recommended,proto3" json:"recommended,omitempty"`
+	// The asset of the card that shows the option, an image such as a mockup; empty for none.
+	PreviewAssetId string `protobuf:"bytes,4,opt,name=preview_asset_id,json=previewAssetId,proto3" json:"preview_asset_id,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *ChoiceOption) Reset() {
+	*x = ChoiceOption{}
+	mi := &file_hubloo_v1_cards_choice_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ChoiceOption) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ChoiceOption) ProtoMessage() {}
+
+func (x *ChoiceOption) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_cards_choice_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ChoiceOption.ProtoReflect.Descriptor instead.
+func (*ChoiceOption) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_choice_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *ChoiceOption) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
+func (x *ChoiceOption) GetDetail() string {
+	if x != nil {
+		return x.Detail
+	}
+	return ""
+}
+
+func (x *ChoiceOption) GetRecommended() bool {
+	if x != nil {
+		return x.Recommended
+	}
+	return false
+}
+
+func (x *ChoiceOption) GetPreviewAssetId() string {
+	if x != nil {
+		return x.PreviewAssetId
+	}
+	return ""
+}
+
+// ChoiceAnswer is what the user answered a ChoiceCard: the options picked, the answer written in
+// their own words, or both when the card takes several. Dismissing the card is a decline, never an
+// answer.
 type ChoiceAnswer struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The positions of the options picked, from 0, each once: one at most for a card that takes one
+	// option.
+	Picked []int32 `protobuf:"varint,1,rep,packed,name=picked,proto3" json:"picked,omitempty"`
+	// The answer the user wrote in their own words, for a card that allows one; empty for none.
+	Other         string `protobuf:"bytes,2,opt,name=other,proto3" json:"other,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ChoiceAnswer) Reset() {
 	*x = ChoiceAnswer{}
-	mi := &file_hubloo_v1_cards_choice_proto_msgTypes[1]
+	mi := &file_hubloo_v1_cards_choice_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -79,7 +188,7 @@ func (x *ChoiceAnswer) String() string {
 func (*ChoiceAnswer) ProtoMessage() {}
 
 func (x *ChoiceAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_cards_choice_proto_msgTypes[1]
+	mi := &file_hubloo_v1_cards_choice_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -92,17 +201,42 @@ func (x *ChoiceAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChoiceAnswer.ProtoReflect.Descriptor instead.
 func (*ChoiceAnswer) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_cards_choice_proto_rawDescGZIP(), []int{1}
+	return file_hubloo_v1_cards_choice_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *ChoiceAnswer) GetPicked() []int32 {
+	if x != nil {
+		return x.Picked
+	}
+	return nil
+}
+
+func (x *ChoiceAnswer) GetOther() string {
+	if x != nil {
+		return x.Other
+	}
+	return ""
 }
 
 var File_hubloo_v1_cards_choice_proto protoreflect.FileDescriptor
 
 const file_hubloo_v1_cards_choice_proto_rawDesc = "" +
 	"\n" +
-	"\x1chubloo/v1/cards/choice.proto\x12\thubloo.v1\"\f\n" +
+	"\x1chubloo/v1/cards/choice.proto\x12\thubloo.v1\"|\n" +
 	"\n" +
-	"ChoiceCard\"\x0e\n" +
-	"\fChoiceAnswerB\x9b\x01\n" +
+	"ChoiceCard\x121\n" +
+	"\aoptions\x18\x01 \x03(\v2\x17.hubloo.v1.ChoiceOptionR\aoptions\x12\x1a\n" +
+	"\bmultiple\x18\x02 \x01(\bR\bmultiple\x12\x1f\n" +
+	"\vallow_other\x18\x03 \x01(\bR\n" +
+	"allowOther\"\x88\x01\n" +
+	"\fChoiceOption\x12\x14\n" +
+	"\x05label\x18\x01 \x01(\tR\x05label\x12\x16\n" +
+	"\x06detail\x18\x02 \x01(\tR\x06detail\x12 \n" +
+	"\vrecommended\x18\x03 \x01(\bR\vrecommended\x12(\n" +
+	"\x10preview_asset_id\x18\x04 \x01(\tR\x0epreviewAssetId\"<\n" +
+	"\fChoiceAnswer\x12\x16\n" +
+	"\x06picked\x18\x01 \x03(\x05R\x06picked\x12\x14\n" +
+	"\x05other\x18\x02 \x01(\tR\x05otherB\x9b\x01\n" +
 	"\rcom.hubloo.v1B\vChoiceProtoP\x01Z8github.com/hubloo/hubloo/internal/gen/hubloo/v1;hubloov1\xa2\x02\x03HXX\xaa\x02\tHubloo.V1\xca\x02\tHubloo\\V1\xe2\x02\x15Hubloo\\V1\\GPBMetadata\xea\x02\n" +
 	"Hubloo::V1b\x06proto3"
 
@@ -118,17 +252,19 @@ func file_hubloo_v1_cards_choice_proto_rawDescGZIP() []byte {
 	return file_hubloo_v1_cards_choice_proto_rawDescData
 }
 
-var file_hubloo_v1_cards_choice_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_hubloo_v1_cards_choice_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
 var file_hubloo_v1_cards_choice_proto_goTypes = []any{
 	(*ChoiceCard)(nil),   // 0: hubloo.v1.ChoiceCard
-	(*ChoiceAnswer)(nil), // 1: hubloo.v1.ChoiceAnswer
+	(*ChoiceOption)(nil), // 1: hubloo.v1.ChoiceOption
+	(*ChoiceAnswer)(nil), // 2: hubloo.v1.ChoiceAnswer
 }
 var file_hubloo_v1_cards_choice_proto_depIdxs = []int32{
-	0, // [0:0] is the sub-list for method output_type
-	0, // [0:0] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	1, // 0: hubloo.v1.ChoiceCard.options:type_name -> hubloo.v1.ChoiceOption
+	1, // [1:1] is the sub-list for method output_type
+	1, // [1:1] is the sub-list for method input_type
+	1, // [1:1] is the sub-list for extension type_name
+	1, // [1:1] is the sub-list for extension extendee
+	0, // [0:1] is the sub-list for field type_name
 }
 
 func init() { file_hubloo_v1_cards_choice_proto_init() }
@@ -142,7 +278,7 @@ func file_hubloo_v1_cards_choice_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hubloo_v1_cards_choice_proto_rawDesc), len(file_hubloo_v1_cards_choice_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   2,
+			NumMessages:   3,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
