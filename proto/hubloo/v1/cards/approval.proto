@@ -5,7 +5,8 @@ package hubloo.v1;
 // ApprovalCard is the card the tool request_approval shows: an action the agent asks the user to
 // approve before it takes it. The agent waits for the answer.
 message ApprovalCard {
-  // The action to approve, in a few words; the button that approves it is named after it.
+  // The action to approve, in a few words: the phrase that describes it, never the text of a
+  // button.
   string action = 1;
   // The facts the user needs to decide, in the order they are shown.
   repeated ApprovalDetail details = 2;
@@ -13,8 +14,31 @@ message ApprovalCard {
   string command = 3;
   // Whether the action cannot be undone: the button that approves it is then a danger button.
   bool destructive = 4;
-  // The text of the button that approves, empty for the name of the action.
-  string confirm_label = 5;
+  // The verb the button that approves reads. The app owns and localizes every verb, so that text
+  // the agent wrote never labels the button; unspecified reads "Approve".
+  ApprovalVerb verb = 5;
+}
+
+// ApprovalVerb is the verb of the button that approves an ApprovalCard, which the app names in the
+// language of the user.
+enum ApprovalVerb {
+  // The button reads "Approve".
+  APPROVAL_VERB_UNSPECIFIED = 0;
+  APPROVAL_VERB_DELETE = 1;
+  APPROVAL_VERB_DEPLOY = 2;
+  APPROVAL_VERB_PUBLISH = 3;
+  APPROVAL_VERB_RELEASE = 4;
+  APPROVAL_VERB_PUSH = 5;
+  APPROVAL_VERB_FORCE_PUSH = 6;
+  APPROVAL_VERB_MERGE = 7;
+  APPROVAL_VERB_RUN = 8;
+  APPROVAL_VERB_SEND = 9;
+  APPROVAL_VERB_OVERWRITE = 10;
+  APPROVAL_VERB_RESET = 11;
+  APPROVAL_VERB_RESTART = 12;
+  APPROVAL_VERB_INSTALL = 13;
+  APPROVAL_VERB_MIGRATE = 14;
+  APPROVAL_VERB_REMOVE = 15;
 }
 
 // ApprovalDetail is one fact of an ApprovalCard.
