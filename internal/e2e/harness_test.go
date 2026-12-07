@@ -25,13 +25,14 @@ import (
 	"github.com/hubloo/hubloo/internal/app"
 	"github.com/hubloo/hubloo/internal/config"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/remember"
 )
 
 // timeout bounds every wait of the test: the whole scenario takes far less.
 const timeout = 10 * time.Second
 
 // fakeRunner is the path of the fake runner, a link named hubloo-runner to the test binary, and
-// fakeBin the folder holding it, the fake claude and the fake login shell zsh.
+// fakeBin the folder holding it, the fake claude, the fake login shell zsh and the fake remember.
 var fakeRunner, fakeBin string
 
 func TestMain(m *testing.M) {
@@ -45,6 +46,9 @@ func TestMain(m *testing.M) {
 		fakeExit(0)
 	case "zsh":
 		fakeShellMain()
+		fakeExit(0)
+	case "remember":
+		fakeRememberMain()
 		fakeExit(0)
 	}
 	os.Exit(linkAndRun(m))
@@ -70,7 +74,7 @@ func linkAndRun(m *testing.M) int {
 	}
 	// A hard link: the service resolves the symbolic links of claude, which would name it after the
 	// test binary. A new executable would also take seconds to run first on macOS, which assesses it.
-	for _, name := range []string{"claude", "zsh"} {
+	for _, name := range []string{"claude", "zsh", "remember"} {
 		if err := os.Link(self, filepath.Join(dir, name)); err != nil {
 			_, _ = fmt.Fprintln(os.Stderr, "link the fake", name+":", err)
 			return 1
@@ -78,7 +82,7 @@ func linkAndRun(m *testing.M) int {
 	}
 	// macOS assesses a new executable the first time it runs, which takes seconds on a loaded
 	// machine: run each fake once here, outside the time the test gives them.
-	for _, fake := range []string{fakeRunner, filepath.Join(dir, "claude"), filepath.Join(dir, "zsh")} {
+	for _, fake := range []string{fakeRunner, filepath.Join(dir, "claude"), filepath.Join(dir, "zsh"), filepath.Join(dir, "remember")} {
 		if err := exec.CommandContext(context.Background(), fake, "--version").Run(); err != nil {
 			_, _ = fmt.Fprintln(os.Stderr, "run the fake", filepath.Base(fake)+":", err)
 			return 1
@@ -143,7 +147,15 @@ func newHarness(t *testing.T) *harness {
 func (h *harness) start() {
 	h.t.Helper()
 	log := zerolog.New(h.logs).Level(zerolog.DebugLevel).With().Timestamp().Logger()
-	h.app = fx.New(app.Modules(h.cfg, log))
+	h.app = fx.New(
+		app.Modules(h.cfg, log),
+		// A start waits for what the fake remember tells, however slow the machine running the tests:
+		// a session plugs Remember from its first start.
+		fx.Decorate(func(opts remember.PluggerOptions) remember.PluggerOptions {
+			opts.Wait = timeout
+			return opts
+		}),
+	)
 	ctx, cancel := context.WithTimeout(h.t.Context(), timeout)
 	defer cancel()
 	require.NoError(h.t, h.app.Start(ctx))
