@@ -138,4 +138,34 @@ import Testing
         let translated = french.texts.map(\.block.text.string).filter { $0.hasSuffix("tard") }
         #expect(translated == ["4 h plus tard", "3 jours plus tard"])
     }
+
+    @Test func aCardOpensOnlyTheLinksAMessageWouldOpen() throws {
+        let addresses = ["https://example.com/pull/412", "javascript:alert(1)", "file:///etc/passwd"]
+        let links = try addresses.enumerated().map { index, address in
+            TimelineCardContent.Link(label: "Link \(index)", url: try #require(URL(string: address)))
+        }
+        let content = TimelineCardContent(events: [event(0, "Cause found", links: links)])
+
+        let layout = ConversationLayouts.timelineBody(content, width: width, locale: english)
+
+        let line = try #require(layout.texts.first { $0.block.text.string.hasPrefix("Link 0") })
+        let text = line.block.text
+        var drawn: [String: URL?] = [:]
+        for index in addresses.indices {
+            let range = (text.string as NSString).range(of: "Link \(index)")
+            drawn["Link \(index)"] = text.attribute(.link, at: range.location, effectiveRange: nil) as? URL
+            let color = text.attribute(.foregroundColor, at: range.location, effectiveRange: nil) as? NSColor
+            let expected: NativeColor = index == 0 ? .accentText : .textPrimary
+            #expect(color == expected.nsColor, "\(addresses[index])")
+        }
+        #expect(drawn == ["Link 0": links[0].url, "Link 1": nil, "Link 2": nil])
+
+        // Every card draws its links through one piece, which keeps the rule of the messages.
+        let rules = [("https://example.com", true), ("javascript:alert(1)", false), ("file:///tmp/x", false)]
+        for (address, opens) in rules {
+            let url = try #require(URL(string: address))
+            let drawn = CardBody.link("Open", url: url, style: .text)
+            #expect((drawn.attribute(.link, at: 0, effectiveRange: nil) != nil) == opens, "\(address)")
+        }
+    }
 }

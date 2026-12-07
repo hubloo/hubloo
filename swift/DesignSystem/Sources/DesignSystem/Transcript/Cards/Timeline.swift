@@ -73,7 +73,8 @@ public struct TimelineCardContent: Sendable, Hashable {
         /// The body of a timeline card: its events one under the other, oldest first. Each is a dot
         /// on one thin rail, in the color of its tone, a neutral one grey; its time stands in a
         /// column on the left of the rail, and its title on the right, its detail in grey and its
-        /// links, written as the links of a message, under it. Two events more than two hours apart
+        /// links under it, written as the links of a message, but for an address no link of the
+        /// agent may open, drawn as plain text. Two events more than two hours apart
         /// have a grey line between them saying how long passed, the rail dashed beside it.
         public static func timelineBody(_ content: TimelineCardContent, width: CGFloat, locale: Locale) -> RowLayout {
             TimelineLayout(content, width: width, locale: locale).layout()
@@ -183,17 +184,14 @@ public struct TimelineCardContent: Sendable, Hashable {
             return (items, Mark(dot: center, bottom: bottom))
         }
 
-        /// The links of an event on one line, as the links of a message, a grey dot between two.
+        /// The links of an event on one line, each through `CardBody.link`, a grey dot between two.
         private func links(_ links: [TimelineCardContent.Link]) -> NSAttributedString {
             let result = NSMutableAttributedString()
             for (index, link) in links.enumerated() {
                 if index > 0 {
                     result.append(NativeText.label(" · ", style: .text, color: .textSecondary))
                 }
-                let label = NSMutableAttributedString(
-                    attributedString: NativeText.label(link.label, style: .text, color: .accentText))
-                label.addAttribute(.link, value: link.url, range: NSRange(location: 0, length: label.length))
-                result.append(label)
+                result.append(CardBody.link(link.label, url: link.url, style: .text))
             }
             return result
         }

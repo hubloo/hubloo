@@ -20,19 +20,9 @@ public enum InlineMarkdown {
             return AttributedString(markdown)
         }
         for run in parsed.runs {
-            if let link = run.link, !isSafe(link) { parsed[run.range].link = nil }
+            if let link = run.link, !SafeLink.allows(link) { parsed[run.range].link = nil }
         }
         return parsed
-    }
-
-    /// Whether a link of the text of the agent may be opened: a web page or an address to write
-    /// to, never a file, a shell or another app, which the text of an agent could otherwise reach.
-    static func isSafe(_ link: URL) -> Bool {
-        switch link.scheme?.lowercased() {
-        case "http", "https": link.host?.isEmpty == false
-        case "mailto": true
-        default: false
-        }
     }
 
     /// The text handed to the parser: bare web addresses in angle brackets, and the marks of a text
