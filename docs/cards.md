@@ -292,8 +292,10 @@ What applies to more than one element:
   (asks why), `.cancel(locale:)` (a form) or `.dismiss(locale:)` (a choice), and the chrome draws
   that decline first, the actions, then the buttons. A card that shows never has a decline.
 - A button that cannot run yet ("Send" before anything is chosen) is a `CardFooterButton` with
-  `isEnabled: false`. While an answer or an action of the card is on its way, the chat passes
-  `isSending: true`: the footer turns disabled and a small spinner shows.
+  `isEnabled: false`, and an icon of the header that cannot act where the card stands (the arrow to
+  the step before, on the first step) a `CardHeaderButton` with `isEnabled: false`: each keeps its
+  place, drawn fainter, and takes no click. While an answer or an action of the card is on its way,
+  the chat passes `isSending: true`: the footer turns disabled and a small spinner shows.
 - A body that cuts its content (8 rows of a table, a long hunk, a long snippet) draws
   `CardBody.fold` under it, never a fold of its own; a body that offers buttons (the chips of
   `open`, the options of `ask_choice`) draws `CardBody.buttons`, the look of the footer.

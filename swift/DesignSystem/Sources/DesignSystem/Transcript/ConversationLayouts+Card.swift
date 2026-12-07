@@ -224,7 +224,12 @@
             return items
         }
 
-        /// The icon buttons, in their order, the last ending at right; where the first starts.
+        /// The grey of the icon of a button that cannot act: the grey of the icons faded to about a
+        /// third on the grey of the card, as a disabled control of the Mac fades, opaque.
+        private static let disabledIcon: NativeColor = .strongFill
+
+        /// The icon buttons, in their order, the last ending at right; where the first starts. A
+        /// button that cannot act is drawn faint in its place and takes no click.
         private func buttonsLayout(right: CGFloat, height: CGFloat) -> (layout: RowLayout, left: CGFloat) {
             var result = RowLayout(width: right, height: height)
             let side = Size.smallControl
@@ -232,12 +237,14 @@
             let start = left
             for button in buttons {
                 let frame = CGRect(x: left, y: (height - side) / 2, width: side, height: side)
-                result.items.append(
-                    .symbol(button.symbol, frame: frame, size: .small, color: .textSecondary, rotation: 0))
-                result.hits.append(
-                    RowHit(
-                        frame, action: .command(button.command), label: button.label, hoverFill: .fill,
-                        help: button.label))
+                let color = button.isEnabled ? NativeColor.textSecondary : Self.disabledIcon
+                result.items.append(.symbol(button.symbol, frame: frame, size: .small, color: color, rotation: 0))
+                if button.isEnabled {
+                    result.hits.append(
+                        RowHit(
+                            frame, action: .command(button.command), label: button.label, hoverFill: .fill,
+                            help: button.label))
+                }
                 left += side + Spacing.xxxs
             }
             return (result, start)

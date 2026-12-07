@@ -255,6 +255,29 @@ import Testing
         #expect(layout.height == Spacing.xs + ConversationLayouts.cardHeaderHeight + Spacing.sm)
     }
 
+    @Test func aHeaderButtonThatCannotActIsFaintAndTakesNoClick() {
+        let copy = CardHeaderButton(symbol: .copy, command: "card/copy", label: "Copy")
+        let back = CardHeaderButton(symbol: .chevronLeft, command: "card/back", label: "Back")
+        var notYet = back
+        notYet.isEnabled = false
+        func layout(_ buttons: [CardHeaderButton]) -> RowLayout {
+            ConversationLayouts.card(
+                header: CardHeader(symbol: .card, title: "Title", trailing: buttons), state: .shown, isOpen: false,
+                isSending: false, buttons: [], actions: [], width: width, locale: english, body: body(height: 0))
+        }
+
+        let disabled = layout([notYet, copy])
+        let enabled = layout([back, copy])
+
+        #expect(hits(disabled) == ["card/copy"], "VoiceOver offers it no more than a click")
+        #expect(hits(enabled) == ["card/back", "card/copy"])
+        #expect(symbols(disabled).first { $0.symbol == .chevronLeft }?.color == .strongFill)
+        #expect(symbols(enabled).first { $0.symbol == .chevronLeft }?.color == .textSecondary)
+        #expect(symbols(disabled).first { $0.symbol == .copy }?.color == .textSecondary)
+        #expect(symbolFrames(disabled) == symbolFrames(enabled), "it keeps its place")
+        #expect(copy.isEnabled)
+    }
+
     @Test func theFallbackCardShowsItsText() {
         let header = CardHeader(symbol: .card, title: "A card of a newer service")
         let layout = ConversationLayouts.fallbackCard(

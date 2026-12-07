@@ -22,16 +22,23 @@ public struct CardHeader: Sendable, Hashable {
 }
 
 /// CardHeaderButton is an icon button of the header of a card: the command it runs, which the
-/// element of the card chooses and handles, and what VoiceOver and its tooltip say of it.
+/// element of the card chooses and handles, what VoiceOver and its tooltip say of it, and whether
+/// it runs at all.
 public struct CardHeaderButton: Sendable, Hashable {
     public var symbol: Symbol
     public var command: String
     public var label: String
+    /// Whether a click runs it. A button that cannot act where the card stands, as the arrow to the
+    /// step before on the first step, keeps its place, its icon fainter than the grey of the others,
+    /// and takes no click, no tooltip and no place among the buttons VoiceOver offers, as a disabled
+    /// push button of the footer (`CardFooterButton.isEnabled`).
+    public var isEnabled: Bool
 
-    public init(symbol: Symbol, command: String, label: String) {
+    public init(symbol: Symbol, command: String, label: String, isEnabled: Bool = true) {
         self.symbol = symbol
         self.command = command
         self.label = label
+        self.isEnabled = isEnabled
     }
 }
 
