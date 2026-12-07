@@ -15,7 +15,8 @@
         // the box it is drawn on.
         @Test func aGlyphOnAFilledShapeStaysReadable() throws {
             #expect(SymbolImages.isLayered(.taskDone) && SymbolImages.isLayered(.clear))
-            #expect(![Symbol.checkmark, .stop, .taskPending, .taskActive, .done].contains(where: SymbolImages.isLayered))
+            let plain: [Symbol] = [.checkmark, .stop, .taskPending, .taskActive, .done]
+            #expect(!plain.contains(where: SymbolImages.isLayered))
             let frame = CGRect(x: 0, y: 0, width: 20, height: 20)
             let row = RowLayout(
                 width: 20, height: 20,
