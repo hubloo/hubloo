@@ -1782,8 +1782,58 @@ components:
           $ref: '#/components/schemas/hubloo.v1.Session'
     hubloo.v1.DeckCard:
       type: object
-      properties: {}
-      description: DeckCard is the card the tool present shows.
+      properties:
+        slides:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.DeckSlide'
+          description: The slides, in the order they are shown.
+      description: |-
+        DeckCard is the card the tool present shows: slides the user reads one at a time in the
+         conversation, or presents full screen in a window of their own.
+    hubloo.v1.DeckFigure:
+      type: object
+      properties:
+        value:
+          type: string
+          description: The figure as it reads, such as "−62 %" or "1 284".
+        label:
+          type: string
+          description: What the figure counts, in a few words.
+      description: 'DeckFigure is a key figure of a slide: a number drawn large, and what it counts.'
+    hubloo.v1.DeckSlide:
+      type: object
+      properties:
+        layout:
+          type: integer
+          description: How the slide lays out its content.
+          format: enum
+        markdown:
+          type: string
+          description: |-
+            The text of the slide, in Markdown: headings, paragraphs, lists, emphasis, code and links. It
+             is empty only on a slide of figures or an image, which may show them alone.
+        aside:
+          type: string
+          description: |-
+            The right column of a slide in two columns, in Markdown; empty on any other layout, and on a
+             slide in two columns whose right column is its image.
+        figures:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.DeckFigure'
+          description: The figures of a slide of figures, side by side under its text; none on any other layout.
+        image_asset_id:
+          type: string
+          description: |-
+            The image of the slide, the asset_id of an asset of the card: the image of a slide of an
+             image, or the right column of a slide in two columns; empty for none.
+        notes:
+          type: string
+          description: |-
+            What the presenter says over the slide, in plain text: the window that presents the deck shows
+             it to the presenter, and the slide never shows it.
+      description: DeckSlide is one slide of a DeckCard.
     hubloo.v1.DeleteSessionRequest:
       type: object
       properties:

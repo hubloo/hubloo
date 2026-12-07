@@ -20,11 +20,128 @@ fileprivate nonisolated struct _GeneratedWithProtocGenSwiftVersion: SwiftProtobu
   typealias Version = _2
 }
 
-/// DeckCard is the card the tool present shows.
+/// DeckLayout is how a slide of a DeckCard lays out its content.
+public nonisolated enum Hubloo_V1_DeckLayout: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+
+  /// The slide reads as a slide of content.
+  case unspecified // = 0
+
+  /// A title slide: its text in the middle of the slide, its first heading large.
+  case title // = 1
+
+  /// A slide of content: its text from the top of the slide.
+  case content // = 2
+
+  /// Two columns: the text on the left, the aside or the image on the right.
+  case twoColumns // = 3
+
+  /// Key figures: the text on top, the figures large under it, side by side.
+  case figures // = 4
+
+  /// An image: the text on top, the image under it, filling what is left of the slide.
+  case image // = 5
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .title
+    case 2: self = .content
+    case 3: self = .twoColumns
+    case 4: self = .figures
+    case 5: self = .image
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .title: return 1
+    case .content: return 2
+    case .twoColumns: return 3
+    case .figures: return 4
+    case .image: return 5
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Hubloo_V1_DeckLayout] = [
+    .unspecified,
+    .title,
+    .content,
+    .twoColumns,
+    .figures,
+    .image,
+  ]
+
+}
+
+/// DeckCard is the card the tool present shows: slides the user reads one at a time in the
+/// conversation, or presents full screen in a window of their own.
 public nonisolated struct Hubloo_V1_DeckCard: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
+
+  /// The slides, in the order they are shown.
+  public var slides: [Hubloo_V1_DeckSlide] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// DeckSlide is one slide of a DeckCard.
+public nonisolated struct Hubloo_V1_DeckSlide: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// How the slide lays out its content.
+  public var layout: Hubloo_V1_DeckLayout = .unspecified
+
+  /// The text of the slide, in Markdown: headings, paragraphs, lists, emphasis, code and links. It
+  /// is empty only on a slide of figures or an image, which may show them alone.
+  public var markdown: String = String()
+
+  /// The right column of a slide in two columns, in Markdown; empty on any other layout, and on a
+  /// slide in two columns whose right column is its image.
+  public var aside: String = String()
+
+  /// The figures of a slide of figures, side by side under its text; none on any other layout.
+  public var figures: [Hubloo_V1_DeckFigure] = []
+
+  /// The image of the slide, the asset_id of an asset of the card: the image of a slide of an
+  /// image, or the right column of a slide in two columns; empty for none.
+  public var imageAssetID: String = String()
+
+  /// What the presenter says over the slide, in plain text: the window that presents the deck shows
+  /// it to the presenter, and the slide never shows it.
+  public var notes: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// DeckFigure is a key figure of a slide: a number drawn large, and what it counts.
+public nonisolated struct Hubloo_V1_DeckFigure: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The figure as it reads, such as "−62 %" or "1 284".
+  public var value: String = String()
+
+  /// What the figure counts, in a few words.
+  public var label: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -35,20 +152,125 @@ public nonisolated struct Hubloo_V1_DeckCard: Sendable {
 
 fileprivate nonisolated let _protobuf_package = "hubloo.v1"
 
+nonisolated extension Hubloo_V1_DeckLayout: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0DECK_LAYOUT_UNSPECIFIED\0\u{1}DECK_LAYOUT_TITLE\0\u{1}DECK_LAYOUT_CONTENT\0\u{1}DECK_LAYOUT_TWO_COLUMNS\0\u{1}DECK_LAYOUT_FIGURES\0\u{1}DECK_LAYOUT_IMAGE\0")
+}
+
 nonisolated extension Hubloo_V1_DeckCard: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".DeckCard"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}slides\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
-    // Load everything into unknown fields
-    while try decoder.nextFieldNumber() != nil {}
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedMessageField(value: &self.slides) }()
+      default: break
+      }
+    }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.slides.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.slides, fieldNumber: 1)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Hubloo_V1_DeckCard, rhs: Hubloo_V1_DeckCard) -> Bool {
+    if lhs.slides != rhs.slides {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_DeckSlide: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".DeckSlide"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}layout\0\u{1}markdown\0\u{1}aside\0\u{1}figures\0\u{3}image_asset_id\0\u{1}notes\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularEnumField(value: &self.layout) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.markdown) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.aside) }()
+      case 4: try { try decoder.decodeRepeatedMessageField(value: &self.figures) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.imageAssetID) }()
+      case 6: try { try decoder.decodeSingularStringField(value: &self.notes) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.layout != .unspecified {
+      try visitor.visitSingularEnumField(value: self.layout, fieldNumber: 1)
+    }
+    if !self.markdown.isEmpty {
+      try visitor.visitSingularStringField(value: self.markdown, fieldNumber: 2)
+    }
+    if !self.aside.isEmpty {
+      try visitor.visitSingularStringField(value: self.aside, fieldNumber: 3)
+    }
+    if !self.figures.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.figures, fieldNumber: 4)
+    }
+    if !self.imageAssetID.isEmpty {
+      try visitor.visitSingularStringField(value: self.imageAssetID, fieldNumber: 5)
+    }
+    if !self.notes.isEmpty {
+      try visitor.visitSingularStringField(value: self.notes, fieldNumber: 6)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_DeckSlide, rhs: Hubloo_V1_DeckSlide) -> Bool {
+    if lhs.layout != rhs.layout {return false}
+    if lhs.markdown != rhs.markdown {return false}
+    if lhs.aside != rhs.aside {return false}
+    if lhs.figures != rhs.figures {return false}
+    if lhs.imageAssetID != rhs.imageAssetID {return false}
+    if lhs.notes != rhs.notes {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_DeckFigure: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".DeckFigure"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}value\0\u{1}label\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.value) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.label) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.value.isEmpty {
+      try visitor.visitSingularStringField(value: self.value, fieldNumber: 1)
+    }
+    if !self.label.isEmpty {
+      try visitor.visitSingularStringField(value: self.label, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_DeckFigure, rhs: Hubloo_V1_DeckFigure) -> Bool {
+    if lhs.value != rhs.value {return false}
+    if lhs.label != rhs.label {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
