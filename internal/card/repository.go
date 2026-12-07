@@ -30,7 +30,8 @@ type Asset struct {
 // Repository keeps the index of the cards of the sessions and the assets they hold. Every call is
 // scoped to a user: the cards and assets of another user are never seen.
 type Repository interface {
-	// Put keeps r, in place of the card of the same session and id.
+	// Put keeps r, in place of the card of the same session and id. A key another card of the
+	// session already uses fails: callers look the key up with ByKey first.
 	Put(ctx context.Context, userID string, r Record) error
 	// Get returns the card of a session, or ErrCardNotFound.
 	Get(ctx context.Context, userID, sessionID, cardID string) (Record, error)
@@ -38,9 +39,11 @@ type Repository interface {
 	ByKey(ctx context.Context, userID, sessionID, key string) (Record, error)
 	// Waiting returns the cards of a session whose tool waits for the user.
 	Waiting(ctx context.Context, userID, sessionID string) ([]Record, error)
-	// Copy gives the session into the cards of the session from named by cardIDs, and every asset
-	// of from, under the same ids; the bytes stay shared.
-	Copy(ctx context.Context, userID, fromSessionID, intoSessionID string, cardIDs []string) error
+	// Copy gives the session into the cards of the session from whose item is a key of items, with
+	// the item the key maps to and the same card id, key and state, and every asset of from under
+	// the same ids; the bytes stay shared. The schema cannot tie an asset to a card, so the assets
+	// are all copied, whichever cards are.
+	Copy(ctx context.Context, userID, fromSessionID, intoSessionID string, items map[string]string) error
 	// PutAsset keeps an asset of a session and its bytes, which the user keeps once whatever the
 	// number of assets that hold them.
 	PutAsset(ctx context.Context, userID, sessionID string, a Asset, data []byte) error

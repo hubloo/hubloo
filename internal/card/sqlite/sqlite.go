@@ -119,16 +119,16 @@ func (r *repository) Waiting(ctx context.Context, userID, sessionID string) ([]c
 	return waiting, nil
 }
 
-func (r *repository) Copy(ctx context.Context, userID, fromSessionID, intoSessionID string, cardIDs []string) error {
+func (r *repository) Copy(ctx context.Context, userID, fromSessionID, intoSessionID string, items map[string]string) error {
 	if err := r.outside(ctx); err != nil {
 		return err
 	}
 	err := database.InTx(ctx, r.conn, func(tx database.Conn) error {
-		for _, cardID := range cardIDs {
+		for from, into := range items {
 			if _, err := tx.ExecContext(ctx, `INSERT INTO cards (user_id, `+columns+`)
-				SELECT user_id, ?, card_id, key, item_id, state FROM cards
-				WHERE user_id = ? AND session_id = ? AND card_id = ?
-				ON CONFLICT DO NOTHING`, intoSessionID, userID, fromSessionID, cardID); err != nil {
+				SELECT user_id, ?, card_id, key, ?, state FROM cards
+				WHERE user_id = ? AND session_id = ? AND item_id = ?
+				ON CONFLICT DO NOTHING`, intoSessionID, into, userID, fromSessionID, from); err != nil {
 				return fmt.Errorf("copy the cards: %w", err)
 			}
 		}

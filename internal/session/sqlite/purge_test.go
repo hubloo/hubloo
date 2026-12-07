@@ -423,7 +423,7 @@ func TestThePurgeKeepsABlobAForkStillUses(t *testing.T) {
 	require.NoError(t, repo.Create(t.Context(), owner, fork))
 	require.NoError(t, cards.Put(t.Context(), owner, card.Record{SessionID: origin.GetId(), CardID: "crd_1", ItemID: "itm_1", State: hubloov1.CardState_CARD_STATE_SHOWN}))
 	require.NoError(t, cards.PutAsset(t.Context(), owner, origin.GetId(), card.Asset{ID: "ast_1", SHA256: "aa", Size: 3}, []byte("png")))
-	require.NoError(t, cards.Copy(t.Context(), owner, origin.GetId(), fork.GetId(), []string{"crd_1"}))
+	require.NoError(t, cards.Copy(t.Context(), owner, origin.GetId(), fork.GetId(), map[string]string{"itm_1": "itm_2"}))
 	_, err := repo.Delete(t.Context(), owner, origin.GetId())
 	require.NoError(t, err)
 

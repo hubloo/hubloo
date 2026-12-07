@@ -140,24 +140,27 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 		require.NoError(t, repos.Cards.Put(t.Context(), owner, record("crd_2", "", hubloov1.CardState_CARD_STATE_SHOWN)))
 		require.NoError(t, repos.Cards.PutAsset(t.Context(), owner, session, asset("ast_1", 3), []byte("png")))
 
-		require.NoError(t, repos.Cards.Copy(t.Context(), owner, session, "ses_2", []string{"crd_1"}))
+		require.NoError(t, repos.Cards.Copy(t.Context(), owner, session, "ses_2", map[string]string{"itm_crd_1": "itm_fork"}))
 
 		got, err := repos.Cards.Get(t.Context(), owner, "ses_2", "crd_1")
 		require.NoError(t, err)
 		want := record("crd_1", "plan", hubloov1.CardState_CARD_STATE_ANSWERED)
-		want.SessionID = "ses_2"
+		want.SessionID, want.ItemID = "ses_2", "itm_fork"
 		assert.Equal(t, want, got)
 		byKey, err := repos.Cards.ByKey(t.Context(), owner, "ses_2", "plan")
 		require.NoError(t, err)
-		assert.Equal(t, "crd_1", byKey.CardID)
+		assert.Equal(t, want, byKey)
 		_, err = repos.Cards.Get(t.Context(), owner, "ses_2", "crd_2")
-		require.ErrorIs(t, err, card.ErrCardNotFound, "only the cards named are copied")
+		require.ErrorIs(t, err, card.ErrCardNotFound, "a card whose item is not in the map is not copied")
 		a, data, err := repos.Cards.Asset(t.Context(), owner, "ses_2", "ast_1")
 		require.NoError(t, err)
 		assert.Equal(t, asset("ast_1", 3), a)
 		assert.Equal(t, []byte("png"), data)
 		_, err = repos.Cards.Get(t.Context(), owner, session, "crd_1")
 		require.NoError(t, err, "the source keeps its cards")
+		source, err := repos.Cards.Get(t.Context(), owner, session, "crd_1")
+		require.NoError(t, err)
+		assert.Equal(t, "itm_crd_1", source.ItemID, "the source keeps its item")
 	})
 }
 
