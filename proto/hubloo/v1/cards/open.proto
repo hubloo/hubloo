@@ -2,5 +2,39 @@ syntax = "proto3";
 
 package hubloo.v1;
 
-// OpenCard is the card the tool open shows.
-message OpenCard {}
+// OpenCard is the card the tool open shows: things the user opens with a click, a file of the
+// worksite in its app, a file or a folder in the Finder, a terminal in a folder, a web page in the
+// browser. The app opens them on the Mac of the session alone, and the agent never does.
+message OpenCard {
+  // The targets, in the order they are shown.
+  repeated OpenTarget targets = 1;
+}
+
+// OpenTarget is one thing an OpenCard opens.
+message OpenTarget {
+  // How the app opens the target.
+  OpenTargetKind kind = 1;
+  // The file or the folder, relative to the worksite, with forward slashes and without "." or
+  // "..": the app resolves it from the folder of the session, and opens nothing that leaves it.
+  // Empty for the worksite itself, and for a web page.
+  string path = 2;
+  // The address of a web page, http or https; empty for the other kinds.
+  string url = 3;
+  // What the target is, in a few words; empty for the name the app gives it, the name of its file
+  // or the host of its page.
+  string label = 4;
+}
+
+// OpenTargetKind is how the app opens an OpenTarget. An app that does not know the kind of a target
+// leaves the target out.
+enum OpenTargetKind {
+  OPEN_TARGET_KIND_UNSPECIFIED = 0;
+  // A file of the worksite, opened in the app the Mac opens it with.
+  OPEN_TARGET_KIND_FILE = 1;
+  // A file or a folder of the worksite, shown in the Finder.
+  OPEN_TARGET_KIND_FINDER = 2;
+  // A folder of the worksite, a window of Terminal opened in it.
+  OPEN_TARGET_KIND_TERMINAL = 3;
+  // A web page, opened in the browser; the app asks the user first unless it is served by this Mac.
+  OPEN_TARGET_KIND_URL = 4;
+}
