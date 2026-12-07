@@ -1,5 +1,6 @@
 import AppKit
 import DesignSystem
+import FeatureTesting
 import Foundation
 import ImageIO
 import SwiftUI
@@ -16,7 +17,8 @@ import UniformTypeIdentifiers
 ///
 /// A fixture is the JSON of a `Hubloo_V1_Card`, `<element>.json`, and more of an element are
 /// `<element>-<case>.json`. The assets it lists are read from the files next to it,
-/// `<fixture>.<asset name>`, as the chat holds them once fetched; one without its file draws
+/// `<fixture>.<asset name>`, as the chat holds them once fetched, and the context of the card gives
+/// those files to an element that asks for the file of an asset; one without its file draws
 /// missing. A card that waits is drawn answered too, `<fixture>-answered`, with the answer and the
 /// time its fixture carries; a card that hosts a view is drawn active too, `<fixture>-active`, its
 /// view rendered into its slot.
@@ -52,49 +54,77 @@ struct CardShotsTests {
         let data = try Data(contentsOf: Self.fixtures.appendingPathComponent("\(element).json"))
         var card = try Hubloo_V1_Card(jsonUTF8Data: data)
         try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-        let context = try Self.context(of: card, element: element)
+        let commands = ShotCommands()
+        let context = try Self.context(of: card, element: element, commands: commands)
 
-        try await write(card, name: element, context: context, to: folder)
+        try await write(card, name: element, context: context, commands: commands, to: folder)
         let active = CardRowState(isActive: true)
-        try await write(card, name: "\(element)-active", state: active, context: context, to: folder)
+        try await write(
+            card, name: "\(element)-active", state: active, context: context, commands: commands, to: folder)
         if card.state == .waiting {
             card.state = .answered
-            try await write(card, name: "\(element)-answered", context: context, to: folder)
+            try await write(card, name: "\(element)-answered", context: context, commands: commands, to: folder)
         }
     }
 
     /// The context of the card of element, with the assets it lists read from the files next to its
-    /// fixture.
-    private static func context(of card: Hubloo_V1_Card, element: String) throws -> CardContext {
+    /// fixture, which it also gives an element that asks for the file of an asset, and the commands
+    /// the element runs told to commands.
+    private static func context(
+        of card: Hubloo_V1_Card, element: String, commands: ShotCommands
+    ) throws -> CardContext {
         let sessionID = "ses_\(element)"
         var ready: [String: Data] = [:]
+        var files: [String: URL] = [:]
         var failed: Set<String> = []
         for asset in card.assets where !asset.assetID.isEmpty {
             let file = fixtures.appendingPathComponent("\(element).\(asset.name)")
             if !asset.name.isEmpty, FileManager.default.fileExists(atPath: file.path) {
                 ready[asset.assetID] = try Data(contentsOf: file)
+                files[asset.assetID] = file
             } else {
                 failed.insert(asset.assetID)
             }
         }
         let assets = CardAssets(ready: ready, failed: failed, machineID: machineID, sessionID: sessionID)
-        return CardContext(machineID: machineID, sessionID: sessionID, assets: assets)
+        let assetFiles = files
+        return CardContext(
+            machineID: machineID, sessionID: sessionID, assets: assets, perform: { commands.record($0) },
+            file: { assetFiles[$0] })
+    }
+
+    /// Whether the element of card reads the file of one of its assets as it lays it out, the first
+    /// frame of a video, and ends that work with a command, which lays it out again.
+    private static func readsFile(_ card: Hubloo_V1_Card, context: CardContext) -> Bool {
+        card.assets.contains { $0.mediaType.hasPrefix("video/") && context.assets.ready.contains($0.assetID) }
     }
 
     /// Draws the card in state after a message of the user and a tool row, and writes
     /// `<name>-light.png` and `<name>-dark.png` into folder. An active card is drawn only when it
-    /// hosts a view, which is rendered into its slot.
+    /// hosts a view, which is rendered into its slot. A card whose element reads a file as it lays
+    /// it out is laid out again after the first command the element runs, as the chat runs it, so
+    /// what it read shows.
     @MainActor
     private func write(
         _ card: Hubloo_V1_Card, name: String, state: CardRowState = CardRowState(), context: CardContext,
-        to folder: String
+        commands: ShotCommands, to folder: String
     ) async throws {
         let entry = CardEntry(id: "itm_shots", sessionID: context.sessionID, card: card)
+        var state = state
         let hosted = state.isActive ? CardRows.hostedView(entry, state: state, context: context) : nil
         if state.isActive, hosted == nil { return }
         // Laid out away from the main thread, as the conversation lays its rows out: the images of the
         // assets decode there.
-        let strip = await Task.detached { Self.strip(entry, state: state, context: context) }.value
+        let laid = state
+        var strip = await Task.detached { Self.strip(entry, state: laid, context: context) }.value
+        if Self.readsFile(card, context: context), commands.commands.isEmpty {
+            await eventually("\(name) runs its first command") { !commands.commands.isEmpty }
+            for command in commands.commands {
+                _ = await CardRows.perform(command, entry: entry, state: &state, context: context)
+            }
+            let again = state
+            strip = await Task.detached { Self.strip(entry, state: again, context: context) }.value
+        }
         let slot = strip.slots.first { $0.key == CardCommand.slot(entry.id) }
         for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             let named = try #require(NSAppearance(named: appearance))
@@ -168,5 +198,16 @@ struct CardShotsTests {
             height: frame.height * scale)
         context.draw(view, in: placed)
         return context.makeImage()
+    }
+}
+
+/// ShotCommands records the commands the element of a card runs on its own, as the work it starts
+/// in its layout ends, which the shot then runs as the chat would.
+@MainActor
+private final class ShotCommands {
+    private(set) var commands: [String] = []
+
+    func record(_ command: String) {
+        commands.append(command)
     }
 }
