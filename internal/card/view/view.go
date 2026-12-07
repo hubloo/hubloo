@@ -3,5 +3,5 @@ package view
 
 import "go.uber.org/fx"
 
-// Module provides the tool show_view; it is empty until the element is built.
+// Module is the Fx module of the card show_view.
 var Module = fx.Module("card-view")

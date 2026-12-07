@@ -3,5 +3,5 @@ package filepreview
 
 import "go.uber.org/fx"
 
-// Module provides the tool preview_file; it is empty until the element is built.
+// Module is the Fx module of the card preview_file.
 var Module = fx.Module("card-filepreview")

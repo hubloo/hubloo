@@ -3,5 +3,5 @@ package deck
 
 import "go.uber.org/fx"
 
-// Module provides the tool present; it is empty until the element is built.
+// Module is the Fx module of the card present.
 var Module = fx.Module("card-deck")

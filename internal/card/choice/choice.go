@@ -3,5 +3,5 @@ package choice
 
 import "go.uber.org/fx"
 
-// Module provides the tool ask_choice; it is empty until the element is built.
+// Module is the Fx module of the card ask_choice.
 var Module = fx.Module("card-choice")

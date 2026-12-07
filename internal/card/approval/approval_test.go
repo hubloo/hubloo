@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/hubloo/hubloo/internal/agenttools"
 	"github.com/hubloo/hubloo/internal/card"
 	"github.com/hubloo/hubloo/internal/card/kindtest"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
@@ -37,7 +38,8 @@ func TestTheApprovalKeepsTheContractOfAKind(t *testing.T) {
 			},
 			Body: func(d card.Draft) bool {
 				a := d.Body.Approval
-				return a != nil && a.GetDestructive() && len(a.GetDetails()) == 2 && a.GetDetails()[0].GetMono()
+				return a != nil && a.GetDestructive() && len(a.GetDetails()) == 2 && a.GetDetails()[0].GetMono() &&
+					a.GetCommand() == "dropdb staging" && a.GetConfirmLabel() == "Delete database"
 			},
 		},
 		Answer: approved(),
@@ -62,4 +64,20 @@ func TestTheAgentReadsWhatWasApproved(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, "The user approved: Push to main", out)
+}
+
+func TestABadDetailIsNamedByItsPlace(t *testing.T) {
+	in := input{Action: "Run", Details: []detail{{Label: "a", Value: "b"}, {Label: "c"}}}
+
+	_, err := kind{}.Build(t.Context(), &kindtest.FakeSite{}, in)
+
+	require.ErrorIs(t, err, agenttools.ErrInvalidInput)
+	assert.Contains(t, err.Error(), "detail 2")
+}
+
+func TestTheCommandIsStoredTrimmed(t *testing.T) {
+	d, err := kind{}.Build(t.Context(), &kindtest.FakeSite{}, input{Action: "Run", Command: "  make test\n"})
+
+	require.NoError(t, err)
+	assert.Equal(t, "make test", d.Body.Approval.GetCommand())
 }

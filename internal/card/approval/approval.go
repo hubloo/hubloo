@@ -86,36 +86,37 @@ func (kind) Tool() card.Tool {
 }
 
 func (kind) Build(_ context.Context, _ card.Site, in input) (card.Draft, error) {
-	action, err := required("action", in.Action, MaxActionLength)
+	action, err := card.Required("action", in.Action, MaxActionLength)
 	if err != nil {
 		return card.Draft{}, err
 	}
 	confirm := strings.TrimSpace(in.ConfirmLabel)
+	command := strings.TrimSpace(in.Command)
 	switch {
 	case !text.Fits(confirm, MaxConfirmLabelLength):
-		return card.Draft{}, invalid("the confirm_label has more than %d characters", MaxConfirmLabelLength)
+		return card.Draft{}, card.Invalid("the confirm_label has more than %d characters", MaxConfirmLabelLength)
 	case in.Destructive && confirm == "":
-		return card.Draft{}, invalid("a destructive action needs a confirm_label naming it, such as Delete database")
-	case !text.Fits(in.Command, MaxCommandLength):
-		return card.Draft{}, invalid("the command has more than %d characters", MaxCommandLength)
+		return card.Draft{}, card.Invalid("a destructive action needs a confirm_label naming it, such as Delete database")
+	case !text.Fits(command, MaxCommandLength):
+		return card.Draft{}, card.Invalid("the command has more than %d characters", MaxCommandLength)
 	case len(in.Details) > MaxDetails:
-		return card.Draft{}, invalid("an approval holds at most %d details, not %d", MaxDetails, len(in.Details))
+		return card.Draft{}, card.Invalid("an approval holds at most %d details, not %d", MaxDetails, len(in.Details))
 	}
 	details := make([]*hubloov1.ApprovalDetail, 0, len(in.Details))
 	lines := []string{action}
-	for _, d := range in.Details {
-		label, err := required("detail label", d.Label, MaxDetailTextLength)
+	for i, d := range in.Details {
+		label, err := card.Required("label", d.Label, MaxDetailTextLength)
 		if err != nil {
-			return card.Draft{}, err
+			return card.Draft{}, fmt.Errorf("detail %d: %w", i+1, err)
 		}
-		value, err := required("detail value", d.Value, MaxDetailTextLength)
+		value, err := card.Required("value", d.Value, MaxDetailTextLength)
 		if err != nil {
-			return card.Draft{}, err
+			return card.Draft{}, fmt.Errorf("detail %d: %w", i+1, err)
 		}
 		details = append(details, &hubloov1.ApprovalDetail{Label: label, Value: value, Mono: d.Mono})
 		lines = append(lines, label+": "+value)
 	}
-	if command := strings.TrimSpace(in.Command); command != "" {
+	if command != "" {
 		lines = append(lines, command)
 	}
 	symbol := "shield"
@@ -129,7 +130,7 @@ func (kind) Build(_ context.Context, _ card.Site, in input) (card.Draft, error) 
 		Body: card.Body{Approval: &hubloov1.ApprovalCard{
 			Action:       action,
 			Details:      details,
-			Command:      strings.TrimSpace(in.Command),
+			Command:      command,
 			Destructive:  in.Destructive,
 			ConfirmLabel: confirm,
 		}},
@@ -143,21 +144,4 @@ func (kind) Reply(_ context.Context, c *hubloov1.Card, a *hubloov1.CardAnswer) (
 		return "", fmt.Errorf("%w: an approval card takes an approval", card.ErrInvalidAnswer)
 	}
 	return "The user approved: " + c.GetTitle(), nil
-}
-
-// required trims value and checks it holds 1 to maxLength characters.
-func required(field, value string, maxLength int) (string, error) {
-	trimmed := strings.TrimSpace(value)
-	switch {
-	case trimmed == "":
-		return "", invalid("the %s is empty", field)
-	case !text.Fits(trimmed, maxLength):
-		return "", invalid("the %s has more than %d characters", field, maxLength)
-	}
-	return trimmed, nil
-}
-
-// invalid is an error the agent reads to fix its input.
-func invalid(format string, args ...any) error {
-	return fmt.Errorf("%w: %s", agenttools.ErrInvalidInput, fmt.Sprintf(format, args...))
 }

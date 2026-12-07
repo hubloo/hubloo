@@ -4,5 +4,5 @@ package summary
 
 import "go.uber.org/fx"
 
-// Module provides the summary card of complete_session; it is empty until the element is built.
+// Module is the Fx module of the card of complete_session.
 var Module = fx.Module("card-summary")

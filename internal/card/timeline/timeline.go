@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/url"
 	"strings"
 	"time"
 
@@ -34,10 +33,6 @@ const (
 	MaxDetailLength = 500
 	// MaxLinks is the most links an event holds.
 	MaxLinks = 4
-	// MaxLabelLength is the most characters the label of a link holds.
-	MaxLabelLength = 80
-	// MaxURLLength is the most characters the address of a link holds.
-	MaxURLLength = 2000
 )
 
 // statuses are the statuses the agent names, by the status they stand for.
@@ -104,12 +99,12 @@ func (kind) Tool() card.Tool {
 }
 
 func (kind) Build(_ context.Context, _ card.Site, in input) (card.Draft, error) {
-	title, err := required("title", in.Title, MaxTitleLength)
+	title, err := card.Required("title", in.Title, MaxTitleLength)
 	if err != nil {
 		return card.Draft{}, err
 	}
 	if len(in.Events) == 0 || len(in.Events) > MaxEvents {
-		return card.Draft{}, invalid("the timeline needs 1 to %d events, not %d", MaxEvents, len(in.Events))
+		return card.Draft{}, card.Invalid("the timeline needs 1 to %d events, not %d", MaxEvents, len(in.Events))
 	}
 	body := &hubloov1.TimelineCard{}
 	lines := make([]string, 0, len(in.Events))
@@ -134,25 +129,26 @@ func (kind) Build(_ context.Context, _ card.Site, in input) (card.Draft, error) 
 func buildEvent(e event) (*hubloov1.TimelineEvent, time.Time, error) {
 	at, err := time.Parse(time.RFC3339, e.At)
 	if err != nil {
-		return nil, time.Time{}, invalid("at %q is not an RFC 3339 time, such as 2026-12-07T09:30:00Z", e.At)
+		return nil, time.Time{}, card.Invalid("at %q is not an RFC 3339 time, such as 2026-12-07T09:30:00Z", e.At)
 	}
-	title, err := required("title", e.Title, MaxEventTitleLength)
+	title, err := card.Required("title", e.Title, MaxEventTitleLength)
 	if err != nil {
 		return nil, time.Time{}, err
 	}
-	if !text.Fits(e.Detail, MaxDetailLength) {
-		return nil, time.Time{}, invalid("the detail has more than %d characters", MaxDetailLength)
+	detail := strings.TrimSpace(e.Detail)
+	if !text.Fits(detail, MaxDetailLength) {
+		return nil, time.Time{}, card.Invalid("the detail has more than %d characters", MaxDetailLength)
 	}
 	status, err := parseStatus(e.Status)
 	if err != nil {
 		return nil, time.Time{}, err
 	}
 	if len(e.Links) > MaxLinks {
-		return nil, time.Time{}, invalid("an event holds at most %d links, not %d", MaxLinks, len(e.Links))
+		return nil, time.Time{}, card.Invalid("an event holds at most %d links, not %d", MaxLinks, len(e.Links))
 	}
 	links := make([]*hubloov1.CardLink, 0, len(e.Links))
 	for _, l := range e.Links {
-		built, err := buildLink(l)
+		built, err := card.Link(l.Label, l.URL)
 		if err != nil {
 			return nil, time.Time{}, err
 		}
@@ -161,7 +157,7 @@ func buildEvent(e event) (*hubloov1.TimelineEvent, time.Time, error) {
 	return &hubloov1.TimelineEvent{
 		Time:   timestamppb.New(at),
 		Title:  title,
-		Detail: strings.TrimSpace(e.Detail),
+		Detail: detail,
 		Status: status,
 		Links:  links,
 	}, at, nil
@@ -174,40 +170,7 @@ func parseStatus(s string) (hubloov1.TimelineStatus, error) {
 	}
 	status, ok := statuses[s]
 	if !ok {
-		return 0, invalid("the status %q is none of neutral, success, attention and failure", s)
+		return 0, card.Invalid("the status %q is none of neutral, success, attention and failure", s)
 	}
 	return status, nil
-}
-
-// buildLink checks l, whose address opens only over http or https.
-func buildLink(l link) (*hubloov1.CardLink, error) {
-	label, err := required("link label", l.Label, MaxLabelLength)
-	if err != nil {
-		return nil, err
-	}
-	if !text.Fits(l.URL, MaxURLLength) {
-		return nil, invalid("a link address has more than %d characters", MaxURLLength)
-	}
-	u, err := url.Parse(l.URL)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return nil, invalid("the link address %q is not an http or https address", l.URL)
-	}
-	return &hubloov1.CardLink{Label: label, Url: l.URL}, nil
-}
-
-// required trims value and checks it holds 1 to maxLength characters.
-func required(field, value string, maxLength int) (string, error) {
-	trimmed := strings.TrimSpace(value)
-	switch {
-	case trimmed == "":
-		return "", invalid("the %s is empty", field)
-	case !text.Fits(trimmed, maxLength):
-		return "", invalid("the %s has more than %d characters", field, maxLength)
-	}
-	return trimmed, nil
-}
-
-// invalid is an error the agent reads to fix its input.
-func invalid(format string, args ...any) error {
-	return fmt.Errorf("%w: %s", agenttools.ErrInvalidInput, fmt.Sprintf(format, args...))
 }

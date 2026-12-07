@@ -3,5 +3,5 @@ package compare
 
 import "go.uber.org/fx"
 
-// Module provides the tool compare_images; it is empty until the element is built.
+// Module is the Fx module of the card compare_images.
 var Module = fx.Module("card-compare")

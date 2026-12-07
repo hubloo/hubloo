@@ -3,5 +3,5 @@ package codetour
 
 import "go.uber.org/fx"
 
-// Module provides the tool code_tour; it is empty until the element is built.
+// Module is the Fx module of the card code_tour.
 var Module = fx.Module("card-codetour")
