@@ -178,6 +178,14 @@ final class TranscriptTableController: NSObject {
         document.configure = { [weak self] canvas, index in self?.configure(canvas, row: index) }
         document.selector = self
         document.onEscape = { [weak model] in model?.escapeInConversation() ?? false }
+        document.onPress = { [weak self] point in self?.pressed(at: point) }
+        document.onCardKey = { [weak self] key in
+            guard let self else { return false }
+            return model.send(key: key, to: keyedCard())
+        }
+        document.holdsCardKeys = { [weak self] in self?.keyedCard() != nil }
+        document.onResign = { [weak model] in model?.giveKeys(to: nil) }
+        model.showQuickLook = { [weak self] files, selected in self?.document.preview(files, selected: selected) }
         document.onReaderScroll = { [weak self] step in self?.readerDidScroll(by: step) }
         document.pointer.isListOpen = { [weak model] in model?.composer.suggestions.isEmpty == false }
         document.accessibilityText = { [weak self] index in self?.accessibilityText(of: index) }
@@ -210,6 +218,7 @@ final class TranscriptTableController: NSObject {
         worker?.cancel()
         worker = nil
         cancelEase()
+        document.endPreview()
         isStopped = true
     }
 

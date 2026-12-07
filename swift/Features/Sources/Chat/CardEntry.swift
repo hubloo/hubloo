@@ -31,6 +31,29 @@ public struct CardRowState: Hashable, Sendable {
         self.isActive = isActive
         self.element = element
     }
+
+    /// Takes what changed from before to after, field by field and key by key of element, onto the
+    /// state as the reader left it meanwhile: a command of an element that awaited keeps what the
+    /// commands that ran during its wait changed.
+    mutating func take(_ after: CardRowState, from before: CardRowState) {
+        if after.isOpen != before.isOpen { isOpen = after.isOpen }
+        if after.isActive != before.isActive { isActive = after.isActive }
+        let keys = Set(before.element.keys).union(after.element.keys)
+        for key in keys where after.element[key] != before.element[key] {
+            element[key] = after.element[key]
+        }
+    }
+}
+
+extension CardEntry {
+    /// Whether the question of the card is settled: answered, declined, cancelled or lost. A card
+    /// that shows something never settles.
+    var isSettled: Bool {
+        switch card.state {
+        case .answered, .declined, .cancelled, .lost: true
+        case .waiting, .shown, .unspecified, .UNRECOGNIZED: false
+        }
+    }
 }
 
 /// CardActionLine is the button of a card a message of the user stands for: the message the user

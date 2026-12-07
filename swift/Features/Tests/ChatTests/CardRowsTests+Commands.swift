@@ -53,15 +53,87 @@ extension CardRowsTests {
         let entry = Self.entry(Self.migration)
 
         await model.perform(card: CardCommand.act("pause"), on: entry)
-        await model.perform(card: CardCommand.act("drop"), on: entry)
+        let drop = Task { await model.perform(card: CardCommand.act("drop"), on: entry) }
+        await eventually("the card asks the user") { model.pendingCardConfirmation != nil }
 
         #expect(commands.cards == [.act(cardID: "crd_2", actionID: "pause")], "a confirm waits for the user")
-        let asked = try #require(model.pendingCardAction)
+        let asked = try #require(model.pendingCardConfirmation)
         let confirmation = Confirmation("Drop the table users?", action: "Drop the table", isDestructive: true)
         #expect(asked.confirmation == confirmation)
-        await model.confirmCardAction(asked)
+        model.answer(asked, confirmed: true)
+        await drop.value
         #expect(commands.cards.last == .act(cardID: "crd_2", actionID: "drop"))
-        #expect(model.pendingCardAction == nil)
+        #expect(model.pendingCardConfirmation == nil)
+
+        let again = Task { await model.perform(card: CardCommand.act("drop"), on: entry) }
+        await eventually("the card asks again") { model.pendingCardConfirmation != nil }
+        model.closeConfirmation(try #require(model.pendingCardConfirmation))
+        await again.value
+        #expect(commands.cards.count == 2, "a sheet closed sends nothing")
+        #expect(model.pendingCardConfirmation == nil)
+    }
+
+    @Test func anElementAsksTheUserInTheSheetOfTheChat() async throws {
+        let (model, _) = model()
+        let context = model.cardContext(for: Self.entry(Self.approval))
+        let question = Confirmation("Open example.com?", action: "Open")
+
+        let yes = Task { await context.confirm(question) }
+        await eventually("the sheet asks") { model.pendingCardConfirmation != nil }
+        #expect(model.pendingCardConfirmation?.confirmation == question)
+        model.answer(try #require(model.pendingCardConfirmation), confirmed: true)
+        #expect(await yes.value)
+
+        let first = Task { await context.confirm(question) }
+        await eventually("the sheet asks again") { model.pendingCardConfirmation != nil }
+        let asked = model.pendingCardConfirmation
+        let second = Task { await context.confirm(question) }
+        await eventually("a second question takes the sheet") { model.pendingCardConfirmation != asked }
+        #expect(await first.value == false, "a new question answers no to the one still open")
+
+        model.close()
+        #expect(await second.value == false, "the chat closing answers no")
+        #expect(model.pendingCardConfirmation == nil)
+    }
+
+    @Test func anElementRunsACommandOfItsCardThroughItsContext() async {
+        let (model, _) = model()
+        let seen = ElementCommands()
+        model.performElement = { command, _, state, _ in
+            state.element["picked"] = command
+            return seen.record(command)
+        }
+        let context = model.cardContext(for: Self.entry(Self.approval))
+
+        await context.perform(CardCommand.open)
+        #expect(model.cardState("itm_1").isOpen, "a command of the chrome")
+        await context.perform("card/approval/pick")
+        #expect(seen.commands == ["card/approval/pick"], "a command of the element reaches its perform")
+        #expect(model.cardState("itm_1") == CardRowState(isOpen: true, element: ["picked": "card/approval/pick"]))
+    }
+
+    @Test func aCommandOfAnElementThatWaitsKeepsWhatTheReaderDidMeanwhile() async {
+        let (model, _) = model()
+        let entry = Self.entry(Self.migration)
+        let gate = CardGate()
+        model.performElement = { command, _, state, _ in
+            if command == "card/shot/render" {
+                await gate.wait()
+                state.element["render"] = "done"
+            } else {
+                state.element["pick"] = "blue"
+            }
+            return true
+        }
+
+        let render = Task { await model.perform(card: "card/shot/render", on: entry) }
+        await eventually("the render waits") { gate.isWaiting }
+        await model.perform(card: "card/shot/pick", on: entry)
+        await model.perform(card: CardCommand.open, on: entry)
+        gate.open()
+        await render.value
+
+        #expect(model.cardState("itm_1") == CardRowState(isOpen: true, element: ["render": "done", "pick": "blue"]))
     }
 
     @Test func aCommandTheChromeDoesNotKnowChangesNothing() async {
@@ -130,6 +202,10 @@ extension CardRowsTests {
         #expect(context.folder == "/repo")
         #expect(!context.isLocal, "a machine of the store reached through no socket of this Mac")
         #expect(context.assets.ready.isEmpty && context.assets.failed.isEmpty)
+        #expect(context.readingSize == .medium)
+        let large = model.cardContext(for: Self.entry(Self.approval), readingSize: .large)
+        #expect(large.readingSize == .large)
+        #expect(large != context, "a card is laid out again at another reading size")
     }
 
     @Test func theFolderOfACardIsTheWorksiteItsSessionHoldsElseTheFolderTheUserChose() throws {
@@ -149,6 +225,60 @@ extension CardRowsTests {
         #expect(model.cardContext(for: entry).folder == "/repo", "a worksite let go leaves the folder the user chose")
     }
 
+    @Test func theRowOfACardFollowsTheReadingSizeOfTheConversation() {
+        var builder = ItemBuilder()
+        builder.card(Self.approval)
+        let (model, _) = model(builder.items)
+        let controller = controller(of: model)
+        #expect(controller.infos["itm_1"]?.state.cardContext.readingSize == .medium)
+
+        controller.configure(readingSize: .large, zoom: .actualSize, bottomInset: 0)
+
+        #expect(controller.infos["itm_1"]?.state.cardContext.readingSize == .large)
+    }
+
+    @Test func aPathOfACardResolvesInItsFolderOnThisMacAlone() {
+        let local = CardContext(folder: "/sites/cards", isLocal: true)
+
+        #expect(local.worksiteFile("docs/a.md")?.path(percentEncoded: false) == "/sites/cards/docs/a.md")
+        #expect(local.worksiteFile("docs/../a.md")?.path(percentEncoded: false) == "/sites/cards/a.md")
+        #expect(local.worksiteFile("../cardsX/a.md") == nil, "a path that leaves the folder")
+        #expect(local.worksiteFile("/etc/hosts") == nil, "an absolute path")
+        #expect(local.worksiteFile("") == nil)
+        #expect(CardContext(folder: "/sites/cards").worksiteFile("docs/a.md") == nil, "a session of another machine")
+        #expect(CardContext(isLocal: true).worksiteFile("docs/a.md") == nil, "a session without a folder")
+    }
+
+    @Test func anElementGetsAFileOfAnAssetAndShowsAssetsInQuickLook() async {
+        var shot = Self.migration
+        shot.assets = ["ast_1", "ast_2", "ast_3"].map { id in .with { $0.assetID = id } }
+        let (model, _) = model()
+        model.fetchAsset = { _, _ in throw CancellationError() }
+        model.fetchAssetFile = { _, asset in
+            if asset.assetID == "ast_2" { throw APIError(status: 404, code: "NOT_FOUND", message: "") }
+            return URL(filePath: "/open/\(asset.assetID)")
+        }
+        var shown: [[URL]] = []
+        var selected: [Int] = []
+        model.showQuickLook = { files, first in
+            shown.append(files)
+            selected.append(first)
+        }
+        let context = model.cardContext(for: Self.entry(shot))
+
+        #expect(await context.file("ast_1") == URL(filePath: "/open/ast_1"))
+        #expect(await context.file("ast_2") == nil, "an asset the store cannot write")
+        #expect(await context.file("ast_9") == nil, "an asset the card does not list")
+
+        await context.quickLook(["ast_1", "ast_2", "ast_3"], selected: 2)
+        await context.quickLook(["ast_1", "ast_2", "ast_3"], selected: 1)
+        await context.quickLook(["ast_2"], selected: 0)
+
+        let files = [URL(filePath: "/open/ast_1"), URL(filePath: "/open/ast_3")]
+        #expect(shown == [files, files], "the asset that cannot be written is left out, and nothing shows for none")
+        #expect(selected == [1, 0], "the one before a selected asset left out shows first")
+    }
+
     @Test func theAssetsOfACardComeToItsRowAsTheyArrive() async throws {
         var shot = Self.migration
         shot.assets = [
@@ -166,6 +296,7 @@ extension CardRowsTests {
         let controller = controller(of: model)
         let shown = try #require(controller.infos["itm_1"]?.state.cardContext.assets)
         #expect(shown.data("ast_1") == nil, "the image is still on its way")
+        #expect(shown.image("ast_1", maxPixelSize: 8) == nil, "a layout asks for it at the size it draws it")
 
         await eventually("the asset that cannot come is told") {
             controller.infos["itm_1"]?.state.cardContext.assets.failed == ["ast_2"]
@@ -177,12 +308,38 @@ extension CardRowsTests {
 
         let assets = try #require(controller.infos["itm_1"]?.state.cardContext.assets)
         #expect(assets.data("ast_1") == (try Self.png()), "a hosted view reads the bytes")
-        #expect(assets.image("ast_1", maxPixelSize: 8) != nil, "a layout draws the image")
+        #expect(assets.image("ast_1", maxPixelSize: 8) != nil, "decoded as it arrived, before its row was laid out")
         #expect(assets.data("ast_2") == nil)
+        #expect(assets.image("ast_1", maxPixelSize: 6) == nil, "the main thread never decodes")
+        await eventually("the image decoded away from the main thread lays the row out again") {
+            controller.infos["itm_1"]?.state.cardContext.assets != assets
+        }
+        let again = try #require(controller.infos["itm_1"]?.state.cardContext.assets)
+        #expect(again.image("ast_1", maxPixelSize: 6) != nil)
         controller.reset()
         controller.apply()
         #expect(fetches.asked.sorted() == ["ast_1", "ast_2"], "each asset is fetched once")
         #expect(fetches.sessions == [ChatPreviewData.sessionID])
+        model.close()
+    }
+
+    @Test func anAssetThatCouldNotComeIsFetchedAgainOnceItsMachineIsBack() async throws {
+        var shot = Self.migration
+        shot.assets = [.with { $0.assetID = "ast_2" }]
+        var builder = ItemBuilder()
+        builder.card(shot)
+        let (model, store) = model(builder.items)
+        let fetches = AssetFetches()
+        model.fetchAsset = { try await fetches.fetch($0, $1) }
+        let controller = controller(of: model)
+        await eventually("the asset that cannot come is told") {
+            controller.infos["itm_1"]?.state.cardContext.assets.failed == ["ast_2"]
+        }
+
+        store.apply(.state(.live), from: "m")
+
+        await eventually("the asset is asked again") { fetches.asked == ["ast_2", "ast_2"] }
+        model.close()
     }
 
     /// The bytes of a small image.
