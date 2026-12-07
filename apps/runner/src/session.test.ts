@@ -267,6 +267,88 @@ describe.concurrent('AgentSession', () => {
     expect(agent.options).not.toHaveProperty('settingsDelivery');
   });
 
+  it('plugs a program into the agent: its hooks after those of the user, its servers beside those of the service', async ({
+    expect,
+  }) => {
+    const own = { matcher: 'Bash', hooks: [{ type: 'command', command: 'audit' }] };
+    const plugged = { hooks: [{ type: 'command', command: '/bin/remember hook session-start' }] };
+    const server = { type: 'stdio', command: '/bin/remember', args: ['mcp'] };
+    const { session, agent } = setup();
+    session.stop();
+
+    await session.run(
+      create(StartSchema, {
+        env: { REMEMBER_HOME: '/data/remember/usr-1' },
+        claudeSettingsJson: JSON.stringify({ hooks: { SessionStart: [own] } }),
+        tools: [setTitle],
+        plug: {
+          hooksJson: JSON.stringify({ SessionStart: [plugged] }),
+          mcpServersJson: JSON.stringify({ remember: server, hubloo: server }),
+        },
+      }),
+    );
+
+    expect(agent.options?.settings).toStrictEqual({ hooks: { SessionStart: [own, plugged] } });
+    expect(agent.options).toMatchObject({
+      settingsDelivery: 'initialize',
+      env: { REMEMBER_HOME: '/data/remember/usr-1' },
+    });
+    expect(agent.options?.hooks).toHaveProperty('PostToolUse');
+    expect(agent.options?.mcpServers?.['remember']).toStrictEqual(server);
+    expect(agent.options?.mcpServers?.['hubloo']).toMatchObject({ type: 'sdk', name: 'hubloo' });
+  });
+
+  it('gives the settings of a plug in the initialize request when the user wrote none', async ({
+    expect,
+  }) => {
+    const hooks = { Stop: [{ hooks: [{ type: 'command', command: '/bin/remember hook stop' }] }] };
+    const server = { type: 'stdio', command: '/bin/remember', args: ['mcp'] };
+    const { session, agent } = setup();
+    session.stop();
+
+    await session.run(
+      create(StartSchema, {
+        plug: {
+          hooksJson: JSON.stringify(hooks),
+          mcpServersJson: JSON.stringify({ remember: server }),
+        },
+      }),
+    );
+
+    expect(agent.options?.settings).toStrictEqual({ hooks });
+    expect(agent.options).toMatchObject({ settingsDelivery: 'initialize' });
+    expect(agent.options?.mcpServers).toStrictEqual({ remember: server });
+    expect(agent.options).not.toHaveProperty('allowedTools');
+  });
+
+  it('loads every settings file of the machine, so that a plug the user settings hold runs once', async ({
+    expect,
+  }) => {
+    const { session, agent } = setup();
+    session.stop();
+
+    await session.run(create(StartSchema, { claudeSettingsJson: '{"model":"opus"}' }));
+
+    expect(agent.options).not.toHaveProperty('settingSources');
+  });
+
+  it('refuses to start with a plug it cannot read, without quoting it', async ({ expect }) => {
+    const { session, agent, events } = setup();
+    session.stop();
+
+    await session.run(create(StartSchema, { plug: { mcpServersJson: '["sk-secret"]' } }));
+
+    expect(agent.options).toBeUndefined();
+    const exited = events.at(-1)?.event;
+    expect(exited?.case === 'exited' && exited.value).toStrictEqual(
+      expect.objectContaining({
+        reason: 'failed',
+        error: 'the MCP servers of the plug are not a JSON object',
+      }),
+    );
+    expect(JSON.stringify(events)).not.toContain('sk-secret');
+  });
+
   it('refuses to start with settings that are not a JSON object, without quoting them', async ({
     expect,
   }) => {

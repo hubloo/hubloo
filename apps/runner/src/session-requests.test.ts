@@ -545,6 +545,32 @@ describe.concurrent('the requests of AgentSession', () => {
     }
   });
 
+  it('keeps what a program plugs into the agent off the agent aside', async ({ expect }) => {
+    const hooks = { SessionStart: [{ hooks: [{ type: 'command', command: '/bin/remember' }] }] };
+    const { session, agent } = setup({
+      announces: { skills: ['pdf'] },
+      commands: [{ name: 'pdf', description: 'Reads a PDF', argumentHint: '' }],
+    });
+    const running = session.run(
+      create(StartSchema, {
+        cwd: '/work',
+        plug: {
+          hooksJson: JSON.stringify(hooks),
+          mcpServersJson: JSON.stringify({ remember: { command: '/bin/remember' } }),
+        },
+      }),
+    );
+
+    await session.listCommands('req-1');
+    session.stop();
+    await running;
+
+    expect(agent.starts).toHaveLength(2);
+    expect(agent.starts[0]).toHaveProperty('mcpServers.remember');
+    expect(agent.starts[1]?.settings).toEqual({ hooks, disableAllHooks: true });
+    expect(agent.starts[1]).not.toHaveProperty('mcpServers');
+  });
+
   it('lists the commands as they are when the agent aside fails or is late', async ({ expect }) => {
     for (const behaviour of [{ failsOn: '/cost' }, { stallsOn: '/cost' }]) {
       const { sdk, agent } = fakeQuery({
