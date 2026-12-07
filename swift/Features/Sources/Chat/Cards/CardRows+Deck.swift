@@ -12,16 +12,16 @@ extension CardRows {
     /// The key of the slide shown in the state of the element.
     static let deckSlideKey = "slide"
 
-    /// The longest side the images of a presented deck are decoded at: a large display, at twice
-    /// its points.
-    static let deckPresentedPixels = 5120
+    /// The longest side the images of a presented deck are decoded at: the most an image of a card
+    /// is decoded at, for a slide as large as a large display.
+    static let deckPresentedPixels = RowImage.maximumPixelSize
 
     /// The deck card laid out at width, in the state the reader left it in.
     static func deck(
         _ entry: CardEntry, state: CardRowState, context: CardContext, width: CGFloat, locale: Locale
     ) -> RowLayout {
         // An image is drawn no wider than the card, at twice its points on a Retina screen.
-        let pixels = Int((width * 2).rounded(.up))
+        let pixels = Int(width * 2)
         guard let content = deckContent(entry.card, state: state, assets: context.assets, pixels: pixels) else {
             return fallback(entry, state: state, width: width, locale: locale)
         }
@@ -29,10 +29,10 @@ extension CardRows {
             header: header(
                 entry, default: .deck, tag: ConversationLayouts.deckTag(content, locale: locale),
                 trailing: ConversationLayouts.deckButtons(content, locale: locale)),
-            state: displayState(entry, locale: locale), isOpen: state.isOpen, footer: actionsFooter(entry),
-            width: width, locale: locale
+            state: displayState(entry, locale: locale), isOpen: state.isOpen, isSending: false, buttons: [],
+            actions: actionButtons(entry), width: width, locale: locale
         ) {
-            ConversationLayouts.deckBody(content, width: $0, locale: locale, readingSize: deckReadingSize(context))
+            ConversationLayouts.deckBody(content, width: $0, locale: locale, readingSize: context.readingSize)
         }
     }
 
@@ -68,19 +68,18 @@ extension CardRows {
         }
     }
 
-    /// The image of a slide, the asset assetID of its card: its pixels once fetched, its shape from
-    /// what the card says of it meanwhile; nil for a slide without one.
+    /// The image of a slide, the asset assetID of its card: its pixels once decoded, its shape from
+    /// what the card says of it meanwhile, missing once it could not be fetched; nil for a slide
+    /// without one.
     static func deckPicture(
         _ assetID: String, listed: [String: Hubloo_V1_CardAsset], assets: CardAssets, pixels: Int
     ) -> DeckCardContent.Picture? {
         guard !assetID.isEmpty else { return nil }
         let asset = listed[assetID]
         let aspect = asset.flatMap { $0.width > 0 && $0.height > 0 ? CGFloat($0.width) / CGFloat($0.height) : nil }
-        let image = assets.image(assetID, maxPixelSize: pixels)
-        // An asset fetched that decodes to no image draws missing too.
-        let isMissing = assets.failed.contains(assetID) || (assets.ready.contains(assetID) && image == nil)
         return DeckCardContent.Picture(
-            id: assetID, name: asset?.name ?? "", image: image, aspect: aspect, isMissing: isMissing)
+            id: assetID, name: asset?.name ?? "", image: assets.image(assetID, maxPixelSize: pixels), aspect: aspect,
+            isMissing: assets.failed.contains(assetID))
     }
 
     /// The slide the reader is on, the first until they step.
@@ -115,7 +114,7 @@ extension CardRows {
         case DeckCommand.previous: target = shown - 1
         case DeckCommand.next: target = shown + 1
         case DeckCommand.present:
-            present(entry, state: state, context: context)
+            await present(entry, from: shown, context: context)
             return false
         default:
             guard let index = DeckCommand.shown(by: command) else { return false }
@@ -128,29 +127,24 @@ extension CardRows {
     }
 
     /// Presents the deck of entry full screen from the slide shown, its images decoded for a large
-    /// display; the card follows the slides the window steps to.
+    /// display off the main thread first; the window runs each slide it steps to on the card, through
+    /// its context, so the card in the conversation shows the slide the window shows.
     @MainActor
-    private static func present(_ entry: CardEntry, state: CardRowState, context: CardContext) {
-        guard
-            let content = deckContent(entry.card, state: state, assets: context.assets, pixels: deckPresentedPixels)
-        else { return }
+    private static func present(_ entry: CardEntry, from shown: Int, context: CardContext) async {
+        let card = entry.card
+        let key = "\(entry.sessionID)/\(card.cardID)"
+        // A deck presented already is brought forward, its images not decoded again.
+        guard !DeckWindows.bringForward(key) else { return }
+        let state = CardRowState(element: [deckSlideKey: String(shown)])
+        let assets = context.assets
+        let decoded = await Task.detached(priority: .userInitiated) {
+            deckContent(card, state: state, assets: assets, pixels: deckPresentedPixels)
+        }.value
+        guard let content = decoded else { return }
         DeckWindows.present(
-            content, title: entry.card.title, key: "\(entry.sessionID)/\(entry.card.cardID)",
-            show: { relay(DeckCommand.show($0), context: context) })
+            content, title: card.title, key: key,
+            show: { index in Task { await context.perform(DeckCommand.show(index)) } })
     }
-
-    // The two calls below are the only places the deck reaches the chat through its context.
-
-    /// The size the messages of the conversation are read at, which the slides take.
-    private static func deckReadingSize(_ context: CardContext) -> ReadingSize {
-        .medium
-    }
-
-    /// Runs a command of the deck card from the window that presents it, as a click in the card
-    /// would, so the card in the conversation shows the slide the window shows. The window reaches
-    /// the card only through its context, whose chat runs the command.
-    @MainActor
-    private static func relay(_ command: String, context: CardContext) {}
 }
 
 /// DeckWindows holds the windows that present a deck, one per card: presenting a deck again brings
@@ -166,10 +160,7 @@ enum DeckWindows {
     static func present(
         _ content: DeckCardContent, title: String, key: String, show: @escaping (Int) -> Void
     ) {
-        if let window = windows[key] {
-            window.makeKeyAndOrderFront(nil)
-            return
-        }
+        guard !bringForward(key) else { return }
         // The window takes the appearance of the window it is presented from, which follows the
         // theme of the settings.
         let appearance = NSApp.keyWindow?.effectiveAppearance ?? NSApp.effectiveAppearance
@@ -197,5 +188,12 @@ enum DeckWindows {
         window.center()
         window.makeKeyAndOrderFront(nil)
         window.toggleFullScreen(nil)
+    }
+
+    /// Brings forward the window kept under key, and returns whether there is one.
+    static func bringForward(_ key: String) -> Bool {
+        guard let window = windows[key] else { return false }
+        window.makeKeyAndOrderFront(nil)
+        return true
     }
 }
