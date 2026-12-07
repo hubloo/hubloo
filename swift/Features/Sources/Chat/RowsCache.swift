@@ -41,6 +41,8 @@ final class RowsBuilder {
     var itemIDs: Set<String> { cache?.itemIDs ?? [] }
     /// The index of the row that follows the live text among the rows last built.
     var liveRow: Int? { cache?.liveRow }
+    /// The cards among the rows last built, by their ids.
+    var cards: [String: Hubloo_V1_Card] { cache?.assembled.cards ?? [:] }
 
     /// The most builds whose kept rows are remembered.
     static let remembered = 16
