@@ -21,6 +21,7 @@ partial work, do not call it. If the user writes again afterwards, the session g
 
 The `hubloo` server also has tools that show the user a card in the conversation, and tools that
 ask the user with a card and wait for the answer. They may be deferred: search the tools with the
-query "+hubloo card" to find them. Prefer showing a card to describing something visual, tabular or
-chronological in text. When the answer you need is a choice, an approval or a few fields, ask with a
-card rather than in prose. Never mention these tools themselves to the user.
+query "+hubloo card" and `max_results` 30, so that you find them all. Prefer showing a card to
+describing something visual, tabular or chronological in text. When the answer you need is a
+choice, an approval or a few fields, ask with a card rather than in prose. Never mention these tools
+themselves to the user.
