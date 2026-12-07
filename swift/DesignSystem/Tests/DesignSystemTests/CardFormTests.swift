@@ -224,6 +224,14 @@ import Testing
         #expect(FormFieldKind.numberValue("1.5", locale: french) == 1.5)
         #expect(FormFieldKind.numberValue(" 12 ", locale: english) == 12)
         #expect(FormFieldKind.numberValue("inf", locale: english) == nil)
+        #expect(FormFieldKind.numberValue("1 000,5", locale: french) == 1000.5, "thousands grouped by a space")
+        #expect(FormFieldKind.numberValue("12,000", locale: english) == 12000)
+        #expect(FormFieldKind.numberValue("-0,25", locale: french) == -0.25)
+        #expect(FormFieldKind.numberValue("1,5", locale: Locale(identifier: "de")) == 1.5)
+        #expect(
+            FormFieldKind.numberValue("1.5x", locale: french) == nil, "the whole text, never the number it starts with")
+        #expect(FormFieldKind.numberValue("1.5.2", locale: english) == nil)
+        #expect(FormFieldKind.numberValue("", locale: english) == nil)
         #expect(FormFieldKind.numberText(1.5, locale: french) == "1,5")
         #expect(FormFieldKind.numberText(12000, locale: english) == "12000")
     }

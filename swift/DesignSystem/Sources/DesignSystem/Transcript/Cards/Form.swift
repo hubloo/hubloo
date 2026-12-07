@@ -166,12 +166,21 @@ extension FormFieldKind {
     }
 
     /// The number a text holds, written in the language of locale or with a point; nil for a text
-    /// that holds none, or no finite one.
+    /// that holds none, or no finite one. The whole text is the number: the separators of thousands
+    /// of locale are left out, spaces too where locale groups with a space, the decimal separator
+    /// of locale reads as a point, and a text with anything else around its number holds none.
     public static func numberValue(_ text: String, locale: Locale) -> Double? {
-        let trimmed = text.trimmingCharacters(in: .whitespaces)
-        let number =
-            (try? Double(trimmed, format: .number.locale(locale), lenient: false)) ?? Double(trimmed)
-        return number.flatMap { $0.isFinite ? $0 : nil }
+        var written = text.trimmingCharacters(in: .whitespaces)
+        if let grouping = locale.groupingSeparator, !grouping.isEmpty, grouping != "." {
+            written = written.replacingOccurrences(of: grouping, with: "")
+            if grouping.allSatisfy(\.isWhitespace) {
+                written.removeAll(where: \.isWhitespace)
+            }
+        }
+        if let decimal = locale.decimalSeparator, !decimal.isEmpty, decimal != "." {
+            written = written.replacingOccurrences(of: decimal, with: ".")
+        }
+        return Double(written).flatMap { $0.isFinite ? $0 : nil }
     }
 
     /// A number as a field shows it, in the language of locale: no separator between its thousands,
