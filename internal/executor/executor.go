@@ -50,6 +50,10 @@ type Spec struct {
 	// agent what the provider of the site asks of agents, such as the guard of Colony. The zero
 	// value is the folder of the session, which asks nothing.
 	Worksite worksite.Site
+	// Aside tells an agent started beside the session to answer a question about it, given no
+	// message: the executor plugs into it nothing that acts on the session as it starts or stops,
+	// such as Remember, which would take it for the session starting or ending.
+	Aside bool
 }
 
 // Answer is the answer of the user to a permission request of the agent.
