@@ -71,7 +71,8 @@
         let labelWidth: CGFloat
         let control: CGRect
         let style: FormControlStyle
-        /// The hint of the field, or what keeps it from being sent in its stead.
+        /// The grey line of the field, "Required" and its hint, or what keeps it from being sent in
+        /// red in its stead.
         let note: TextBlock?
         let noteOrigin: CGPoint
         /// The width the note wraps at.
@@ -96,7 +97,7 @@
             labelOrigin = CGPoint(x: 0, y: labelTop + lift)
             control = CGRect(x: columns.control, y: top + lift, width: size.width, height: size.height)
             noteWidth = columns.room
-            if let text = field.problem?.message(locale: locale) ?? field.hint {
+            if let text = field.note(locale: locale) {
                 let block = TextBlock(
                     fonts.note(text, isProblem: field.problem != nil), width: columns.room, selectable: false)
                 note = block
@@ -146,10 +147,10 @@
         }
 
         /// What VoiceOver reads of the field: its label, its value, then what keeps it from being
-        /// sent or its hint.
+        /// sent, or whether it is required and its hint.
         func spokenText(locale: Locale) -> String {
             AccessibilityText.sentence([
-                field.label, field.kind.shown(locale: locale), field.problem?.message(locale: locale) ?? field.hint,
+                field.label, field.kind.shown(locale: locale), field.spokenNote(locale: locale),
             ])
         }
     }

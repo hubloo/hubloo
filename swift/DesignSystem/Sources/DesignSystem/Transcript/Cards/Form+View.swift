@@ -84,7 +84,7 @@
         var body: some View {
             control
                 .accessibilityLabel(Text(verbatim: row.field.label))
-                .accessibilityHint(Text(verbatim: row.field.problem?.message(locale: locale) ?? row.field.hint ?? ""))
+                .accessibilityHint(Text(verbatim: row.field.spokenNote(locale: locale) ?? ""))
         }
 
         @ViewBuilder private var control: some View {

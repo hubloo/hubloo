@@ -100,6 +100,28 @@
         }
       }
     },
+    "Required" : {
+      "comment" : "The grey line under a required field of a form card, shown from the start.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Obligatoire"
+          }
+        }
+      }
+    },
+    "Required · %@" : {
+      "comment" : "The grey line under a required field of a form card that has a hint, shown from the start. The argument is the hint the agent wrote.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Obligatoire · %@"
+          }
+        }
+      }
+    },
     "Send" : {
       "comment" : "The button of a form card that sends its values to the agent.",
       "localizations" : {

@@ -82,8 +82,8 @@ import Testing
         #expect(rows[3].control.width <= Size.shortField)
         #expect(rows[4].style == .field(lines: FormGeometry.textLines))
         #expect(rows[4].control.height > rows[1].control.height)
-        // The hint under its control.
-        #expect(rows[1].note?.text.string == "The branch the release is cut from.")
+        // The hint under its control, after "Required" for a required field.
+        #expect(rows[1].note?.text.string == "Required · The branch the release is cut from.")
         #expect(rows[1].noteOrigin.y > rows[1].control.maxY)
     }
 
@@ -108,7 +108,8 @@ import Testing
         let strings = poster.texts.map(\.block.text.string)
         #expect(
             strings == [
-                "Version", "patch", "minor", "major", "Branch", "main", "The branch the release is cut from.",
+                "Version", "patch", "minor", "major", "Branch", "main",
+                "Required · The branch the release is cut from.",
                 "Publish as a draft", "Reviewers", "2", "Notes", "What changed",
             ])
         #expect(poster.height == geometry.height)
@@ -144,6 +145,42 @@ import Testing
         #expect(color == NativeColor(TextTone.danger).nsColor)
         let layout = card(broken)
         #expect(layout.texts.contains { $0.block.text.string == "main" }, "the grey placeholder")
+    }
+
+    @Test func aRequiredFieldSaysSoInGreyFromTheStart() throws {
+        let fields: [FormCardContent.Field] = [
+            .init(id: "name", label: "Name", isRequired: true, kind: .text("")),
+            .init(id: "branch", label: "Branch", hint: "Cut from it.", isRequired: true, kind: .text("main")),
+            .init(id: "bump", label: "Version", isRequired: true, kind: .choice(nil, options: ["patch", "minor"])),
+            .init(id: "draft", label: "Draft", isRequired: true, kind: .toggle(false)),
+            .init(id: "notes", label: "Notes", kind: .text("")),
+        ]
+        let content = FormCardContent(fields: fields, canSend: false)
+
+        let rows = FormGeometry(content, width: width, readingSize: .medium, locale: english).rows
+        let notes = rows.map { $0.note?.text.string }
+        #expect(notes == ["Required", "Required · Cut from it.", "Required", nil, nil], "a toggle always holds one")
+        for note in rows.compactMap(\.note) {
+            let color = note.text.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor
+            #expect(color == NativeColor.textSecondary.nsColor, "grey, not red, before the user edits it")
+        }
+        let translated = FormGeometry(content, width: width, readingSize: .medium, locale: french).rows
+        #expect(translated.map { $0.note?.text.string }.prefix(2) == ["Obligatoire", "Obligatoire · Cut from it."])
+
+        // The poster draws the line where the view hosted over it draws it, from the same rows.
+        let poster = ConversationLayouts.formBody(content, width: width, readingSize: .medium, locale: english)
+        let drawn = try #require(poster.texts.first { $0.block.text.string == "Required" })
+        #expect(drawn.origin == rows[0].noteOrigin)
+        let spoken = (poster.accessibilityLabel ?? "").split(separator: "\n").map(String.init)
+        #expect(spoken[0] == "Name, Required" && spoken[1] == "Branch, main, Required, Cut from it.")
+
+        // Once the user empties it, the red line takes its place.
+        var edited = content
+        edited.fields[0].problem = .required
+        let note = try #require(FormGeometry(edited, width: width, readingSize: .medium, locale: english).rows[0].note)
+        #expect(note.text.string == "Fill this in.")
+        let color = note.text.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor
+        #expect(color == NativeColor(TextTone.danger).nsColor)
     }
 
     @Test func eachProblemSaysWhatToDoInEnglishAndFrench() {
@@ -217,7 +254,7 @@ import Testing
         #expect(
             spoken.accessibilityLabel == """
                 Version, minor
-                Branch, main, The branch the release is cut from.
+                Branch, main, Required, The branch the release is cut from.
                 Publish as a draft, On
                 Reviewers, 2
                 Notes

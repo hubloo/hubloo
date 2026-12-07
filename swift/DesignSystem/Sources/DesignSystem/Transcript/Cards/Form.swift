@@ -11,7 +11,8 @@ public struct FormCardContent: Sendable, Hashable {
         public var label: String
         /// The grey line under the field, as the rule its value follows; nil for none.
         public var hint: String?
-        /// Whether the form is sent only once the field holds a value.
+        /// Whether the form is sent only once the field holds a value: its grey line says so from
+        /// the start, before its hint.
         public var isRequired: Bool
         /// The kind of value the field takes, with the value it holds.
         public var kind: FormFieldKind
@@ -97,6 +98,45 @@ public enum FormProblem: Sendable, Hashable {
             }
         return resource.string(in: locale)
     }
+}
+
+extension FormCardContent.Field {
+    /// Whether the grey line under the field says it is required: a required field of a kind the
+    /// user may leave empty, so a Send disabled from the start says why. A toggle always holds a
+    /// value.
+    var marksRequired: Bool {
+        if case .toggle = kind { return false }
+        return isRequired
+    }
+
+    /// The line under the field: what keeps its value from being sent, once the user changed it;
+    /// else "Required" for a required field, before its hint, or its hint alone; nil for nothing.
+    func note(locale: Locale) -> String? {
+        if let problem { return problem.message(locale: locale) }
+        guard marksRequired else { return hint }
+        let resource =
+            if let hint {
+                LocalizedStringResource("Required · \(hint)", table: "CardForm", bundle: #bundle)
+            } else {
+                FormWords.required
+            }
+        return resource.string(in: locale)
+    }
+
+    /// What VoiceOver reads of the line under the field: what keeps its value from being sent, or
+    /// "Required" and its hint as parts of a sentence.
+    func spokenNote(locale: Locale) -> String? {
+        if let problem { return problem.message(locale: locale) }
+        let required = marksRequired ? FormWords.required.string(in: locale) : nil
+        let spoken = AccessibilityText.sentence([required, hint])
+        return spoken.isEmpty ? nil : spoken
+    }
+}
+
+/// FormWords are the words of the form card that more than one place says.
+enum FormWords {
+    /// The grey line under a required field: "Required".
+    static let required = LocalizedStringResource("Required", table: "CardForm", bundle: #bundle)
 }
 
 extension FormFieldKind {

@@ -180,6 +180,18 @@ extension CardRowsTests {
         #expect(!content.canSend)
     }
 
+    @Test func aRequiredFieldLeftEmptySaysWhySendIsDisabledBeforeAnyEdit() {
+        var form = Self.release
+        form.form.fields[4].required = true
+
+        let laid = cardLayout(form)
+
+        #expect(hit(CardCommand.answer, in: laid) == nil, "Send disabled: the notes are empty")
+        #expect(texts(laid).contains("Required"), "the empty field says it is required, in grey")
+        #expect(texts(laid).contains("Required · The branch the release is cut from."))
+        #expect(!texts(laid).contains("Fill this in."), "the red line waits for an edit")
+    }
+
     @Test func cancelDeclinesAtOnce() async {
         let (model, _) = model()
 
