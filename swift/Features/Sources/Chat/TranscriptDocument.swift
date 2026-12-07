@@ -29,6 +29,16 @@ final class TranscriptDocument: NSView {
     var configure: ((RowCanvas, Int) -> Void)?
     /// What Escape does in the conversation; false lets the key go on.
     var onEscape: (() -> Bool)?
+    /// What a press in the conversation does first, at its point: the card under it takes the keys.
+    var onPress: ((CGPoint) -> Void)?
+    /// What a key for the card clicked last does (`CardKey`); false lets the key go on.
+    var onCardKey: ((String) -> Bool)?
+    /// Whether a card holds the keys, which keeps the focus in the conversation.
+    var holdsCardKeys: (() -> Bool)?
+    /// What the conversation does as it lets go of the focus, as the composer takes it.
+    var onResign: (() -> Void)?
+    /// The files Quick Look shows from the conversation, while it holds the panel.
+    var previewItems: PreviewItems?
     /// The controller that keeps the document in step with the conversation.
     weak var controller: TranscriptTableController?
     /// What follows a scroll the reader asked with the keys, by how far it went.

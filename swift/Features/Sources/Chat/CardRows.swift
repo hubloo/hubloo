@@ -7,14 +7,17 @@ import SwiftUI
 /// its own card in a file of its own, `Cards/CardRows+<Element>.swift`, through four seams, each
 /// handed the entry, the state the reader left the card in (`CardRowState`, whose `element` holds
 /// what the element keeps) and the context of the card (`CardContext`: its machine and session,
-/// the folder of the session and whether its machine is this Mac, the assets fetched so far, and
-/// the senders of an answer and a decline):
+/// the folder its agent works in and whether its machine is this Mac, the reading size, the assets
+/// fetched so far, and the ways back into the chat: answer, decline, perform, confirm, a file of an
+/// asset and Quick Look):
 ///
 /// - `<element>(_:state:context:width:locale:)`, its layout, on any thread;
 /// - `<element>View(_:state:context:)`, the view it hosts in `CardCommand.slot(entry.id)`, if any;
 /// - `<element>Answer(for:state:context:)`, the answer `CardCommand.answer` sends, if any;
-/// - `perform<Element>(_:entry:state:context:)`, the commands of its own, which change its state or
-///   answer through the context.
+/// - `perform<Element>(_:entry:state:context:)`, the commands of its own, a click on a hit, a key
+///   (`CardKey`) or a command its view sends (`CardContext.perform`), which change its state or
+///   answer through the context. What it changes after an await lands on the state as the reader
+///   left it meanwhile, field by field and key by key of `element`.
 ///
 /// The switches here call them by the case of the body, so an element never edits this file, the
 /// dispatch of the chat nor any file of the chat it shares with the others. Its commands start with

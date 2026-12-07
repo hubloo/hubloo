@@ -11,19 +11,27 @@ extension TranscriptDocument: FocusKeeping {
     override var canBecomeKeyView: Bool { !isHiddenOrHasHiddenAncestor }
 
     /// The conversation keeps the focus as its window takes the keys again while it holds a
-    /// selection, which ⌘C copies; the composer takes it back otherwise.
-    var keepsFocus: Bool { selector?.hasSelection ?? false }
+    /// selection, which ⌘C copies, or a card holds its keys; the composer takes it back otherwise.
+    var keepsFocus: Bool { (selector?.hasSelection ?? false) || (holdsCardKeys?() ?? false) }
 
-    /// A press out of the actions of a row selects text: a drag selects to where the pointer is,
-    /// scrolling the conversation when it nears an edge, a double click a word, a triple click a
-    /// whole text, a press with Shift extends the selection. The press is followed until it lifts,
-    /// as a text view does. Once it lifts, the conversation holds the focus if the press left text
-    /// selected, which ⌘C copies, and gives it up otherwise, for the chat to hand it back to its
-    /// composer.
+    /// The conversation lets go of the focus, as the composer takes it: no card holds the keys.
+    override func resignFirstResponder() -> Bool {
+        let resigned = super.resignFirstResponder()
+        if resigned { onResign?() }
+        return resigned
+    }
+
+    /// A press out of the actions of a row gives the keys to the card under it, or to none, and
+    /// selects text: a drag selects to where the pointer is, scrolling the conversation when it nears
+    /// an edge, a double click a word, a triple click a whole text, a press with Shift extends the
+    /// selection. The press is followed until it lifts, as a text view does. Once it lifts, the
+    /// conversation holds the focus if the press left text selected, which ⌘C copies, or gave a card
+    /// the keys, and gives it up otherwise, for the chat to hand it back to its composer.
     override func mouseDown(with event: NSEvent) {
-        guard let selector else { return }
         defer { focusFollowsSelection() }
         let start = convert(event.locationInWindow, from: nil)
+        onPress?(start)
+        guard let selector else { return }
         selector.beginSelection(
             at: start, clickCount: event.clickCount, extending: event.modifierFlags.contains(.shift))
         guard let window else { return }
@@ -45,11 +53,12 @@ extension TranscriptDocument: FocusKeeping {
         }
     }
 
-    /// Takes the focus while text is selected, and gives it up, to the window, once nothing is.
+    /// Takes the focus while text is selected or a card holds the keys, and gives it up, to the
+    /// window, once neither is.
     private func focusFollowsSelection() {
         guard let window else { return }
         let holds = window.firstResponder === self
-        if selector?.hasSelection == true {
+        if keepsFocus {
             if !holds { window.makeFirstResponder(self) }
         } else if holds {
             window.makeFirstResponder(nil)
@@ -86,15 +95,28 @@ extension TranscriptDocument: FocusKeeping {
         return menu
     }
 
-    /// The keys that scroll a conversation once it has the focus, and Escape, which lets go of the
-    /// selection when there is one, or else stops the agent or goes on to the views around it.
+    /// The keys that scroll a conversation once it has the focus, a digit and Return, which go to the
+    /// card clicked last while one holds the keys, and Escape, which lets go of the selection when
+    /// there is one, or else stops the agent or goes on to the views around it.
     override func keyDown(with event: NSEvent) {
         if event.keyCode == Self.escapeKey {
             if selector?.clearSelection() == true { return }
             if onEscape?() != true { super.keyDown(with: event) }
             return
         }
+        if let key = Self.cardKey(of: event), onCardKey?(key) == true { return }
         interpretKeyEvents([event])
+    }
+
+    /// The command a key sends to a card (`CardKey`): a digit or Return pressed without ⌘, ⌃ or ⌥;
+    /// nil for any other.
+    static func cardKey(of event: NSEvent) -> String? {
+        guard event.modifierFlags.isDisjoint(with: [.command, .control, .option]) else { return nil }
+        if event.keyCode == returnKey || event.keyCode == enterKey { return CardKey.return }
+        guard let typed = event.charactersIgnoringModifiers, typed.count == 1, let digit = Int(typed) else {
+            return nil
+        }
+        return CardKey.digit(digit)
     }
 
     override func scrollPageDown(_ sender: Any?) { scrollBy(page: 1) }
@@ -108,8 +130,10 @@ extension TranscriptDocument: FocusKeeping {
     override func moveToBeginningOfDocument(_ sender: Any?) { scrollTo(offset: -.greatestFiniteMagnitude) }
     override func moveToEndOfDocument(_ sender: Any?) { scrollTo(offset: .greatestFiniteMagnitude) }
 
-    /// The key code of Escape.
+    /// The key codes of Escape, Return and the Enter of the keypad.
     static let escapeKey: UInt16 = 53
+    static let returnKey: UInt16 = 36
+    static let enterKey: UInt16 = 76
     /// How far an arrow key scrolls.
     static var lineStep: CGFloat { Spacing.xl * 2 }
 

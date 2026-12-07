@@ -74,19 +74,40 @@ public final class ChatModel {
     /// What the reader did with each card, by the id of its entry: the conversation reads it as it
     /// lays the card out, once told it changed.
     @ObservationIgnored var cardStates: [String: CardRowState] = [:]
-    /// The button of a card whose message waits for the user to confirm it.
-    public internal(set) var pendingCardAction: PendingCardAction?
+    /// The question a card asks the user in the sheet of the chat: the confirm of one of its buttons,
+    /// or one its element asks.
+    public internal(set) var pendingCardConfirmation: PendingCardConfirmation?
+    /// The questions of the cards asked so far, which names each.
+    @ObservationIgnored var cardQuestions = 0
     /// The card whose question the user declines, while the chat asks them why.
     public internal(set) var pendingDecline: PendingCardDecline?
     /// The cards an answer, a decline or an action is being sent for, by their ids: one at a time.
     @ObservationIgnored var cardsSending: Set<String> = []
+    /// The card the reader clicked last, by the id of its entry, which the keys pressed in the
+    /// conversation go to (`CardKey`); nil for none.
+    @ObservationIgnored var keyedCardID: String?
+    /// Runs a command of the element of a card: `CardRows.perform`, which a test replaces to record
+    /// what reaches the elements.
+    @ObservationIgnored var performElement: ElementCommand = {
+        await CardRows.perform($0, entry: $1, state: &$2, context: $3)
+    }
     /// The assets of the cards: their bytes once fetched, where each fetch stands, by the id of the
-    /// asset, and the entries that show each, which are laid out again as it arrives.
+    /// asset, the entries that show each, which are laid out again as it arrives, the images of each
+    /// decoded after a layout on the main thread missed them, and the fetches that failed, waiting
+    /// for their machine to come back.
     @ObservationIgnored let assetBytes = CardAssetBytes()
     @ObservationIgnored var assetFetches: [String: AssetFetch] = [:]
     @ObservationIgnored var assetEntries: [String: Set<String>] = [:]
+    @ObservationIgnored var assetDecodes: [String: Int] = [:]
+    @ObservationIgnored var assetRetries: [String: Task<Void, Never>] = [:]
     /// Fetches the bytes of an asset of a card of a session: through the store, which keeps them.
     @ObservationIgnored var fetchAsset: @MainActor (_ sessionID: String, _ assetID: String) async throws -> Data
+    /// Writes an asset of a card of a session to a file in clear, for a viewer that reads only files:
+    /// through the store, which writes the one copy; nil for a store that keeps no assets.
+    @ObservationIgnored var fetchAssetFile:
+        @MainActor (_ sessionID: String, _ asset: Hubloo_V1_CardAsset) async throws -> URL?
+    /// Shows files in Quick Look, the one at an index first: the conversation holds the panel.
+    @ObservationIgnored var showQuickLook: (@MainActor (_ files: [URL], _ selected: Int) -> Void)?
     @ObservationIgnored let logger = Logger(subsystem: "com.hubloo.app", category: "chat")
 
     /// The chat of the session sessionID. The commands and the history commands default to the
@@ -104,10 +125,12 @@ public final class ChatModel {
         self.history = history ?? store
         self.copy = copy
         fetchAsset = { [store] sessionID, assetID in try await store.asset(sessionID, assetID: assetID) }
+        fetchAssetFile = { [store] sessionID, asset in try await store.assetFile(sessionID, asset: asset) }
         composer = ComposerModel(sessionID: sessionID, store: store, commands: commands, settings: settings)
         composer.onRewind = { [weak self] in self?.startRewind() }
         composer.waitingCardIDs = { [weak self] in self?.waitingCardIDs ?? [] }
         composer.relaunch = relaunch
+        assetBytes.onDecoded { [weak self] assetID in self?.assetDecoded(assetID) }
     }
 
     // MARK: - What the chat shows

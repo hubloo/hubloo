@@ -106,9 +106,10 @@ struct ChatContent: View {
                         }
                     }
                 }
-                // A button of a card that asks first: its own sheet, apart from the alert of a failure.
-                .confirmation(model.pendingCardAction?.confirmation, subject: pendingCardAction) { action in
-                    Task { await model.confirmCardAction(action) }
+                // A question of a card, a button that asks first or its element: its own sheet, apart
+                // from the alert of a failure.
+                .confirmation(model.pendingCardConfirmation?.confirmation, subject: pendingCardConfirmation) {
+                    model.answer($0, confirmed: true)
                 }
                 // A decline that asks why: a sheet of the Mac, whose title and field are the app's
                 // words, the question of the agent quoted under the title, its reason optional. An
@@ -145,6 +146,7 @@ struct ChatContent: View {
         .onChange(of: navigation?.mainChatRequest) { _, request in model.follow(request) }
         .task { await model.load() }
         .task(id: model.isReadOnly) { await model.followLiveness() }
+        .onDisappear { model.close() }
     }
 
     @ViewBuilder private var header: some View {
@@ -196,10 +198,15 @@ struct ChatContent: View {
         Binding(get: { model.failure }, set: { if $0 == nil { model.dismissFailure() } })
     }
 
-    /// pendingCardAction is the button of a card whose message the sheet asks to confirm; closing the
-    /// sheet lets go of it.
-    private var pendingCardAction: Binding<PendingCardAction?> {
-        Binding(get: { model.pendingCardAction }, set: { if $0 == nil { model.cancelCardAction() } })
+    /// pendingCardConfirmation is the question of a card the sheet asks; closing the sheet answers no,
+    /// unless its action answered yes first.
+    private var pendingCardConfirmation: Binding<PendingCardConfirmation?> {
+        Binding(
+            get: { model.pendingCardConfirmation },
+            set: { closed in
+                guard closed == nil, let question = model.pendingCardConfirmation else { return }
+                model.closeConfirmation(question)
+            })
     }
 
     /// isDeclining tells the sheet asking why the user declines a card shows; closing it lets go of
