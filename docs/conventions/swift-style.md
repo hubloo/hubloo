@@ -485,7 +485,10 @@ the block, and the chat renders again only the chunk a token lands in.
 
 SwiftLint refuses a color, a font or a spacing written outside the design system. When a screen
 needs something new, it is added to the design system first. `DesignSystemGallery` shows every
-component, and each has previews in light and dark.
+component, and each has previews in light and dark. A layout the conversation draws with no view of
+SwiftUI of its own, as a card, has no SwiftUI twin to keep in step with it: its gallery entry and its
+previews show the drawn layout itself through `DrawnPreview`, which draws it as the bands of the
+conversation do (`RowSnapshot`), in the color scheme of its environment.
 
 ## Visual rules
 

@@ -31,6 +31,16 @@
             return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary).map(RowImage.init)
         }
 
+        /// The rectangle the image fits a frame with, whole, centered: clear bands along its short side.
+        func fitting(_ frame: CGRect) -> CGRect {
+            guard frame.width > 0, frame.height > 0 else { return frame }
+            let scale = min(frame.width / CGFloat(image.width), frame.height / CGFloat(image.height))
+            let size = CGSize(width: CGFloat(image.width) * scale, height: CGFloat(image.height) * scale)
+            return CGRect(
+                x: frame.midX - size.width / 2, y: frame.midY - size.height / 2, width: size.width,
+                height: size.height)
+        }
+
         /// The rectangle the image fills a frame with, cropped on its long side, centered.
         func filling(_ frame: CGRect) -> CGRect {
             guard frame.width > 0, frame.height > 0 else { return frame }
@@ -66,9 +76,16 @@
             self.limit = limit
         }
 
-        /// The image of key, decoded from data the first time; nil when data is no image.
+        /// The image of key, decoded from data the first time at the size of a thumbnail; nil when
+        /// data is no image.
         public func image(for key: String, data: Data) -> RowImage? {
-            let pixels = Self.maxPixelSize
+            image(for: key, data: data, maxPixelSize: Self.maxPixelSize)
+        }
+
+        /// The image of key, decoded from data the first time at most maxPixelSize on its long edge,
+        /// as an asset of a card is, at the size it is drawn; nil when data is no image. Each size is
+        /// kept apart.
+        public func image(for key: String, data: Data, maxPixelSize pixels: Int) -> RowImage? {
             let key = "\(key)@\(pixels)"
             if let image = held.withLock({ $0.images[key] }) { return image }
             // Decoded outside the lock: two threads may decode the same image, never wait on each other.

@@ -55,7 +55,7 @@ import UniformTypeIdentifiers
         #expect(layout.imageCount == 2)
         #expect(layout.texts.map(\.block.text.string) == ["Look"])
         let bottom = layout.items.compactMap { item -> CGFloat? in
-            if case .image(_, let frame, _) = item { frame.maxY } else { nil }
+            if case .image(_, let frame, _, _) = item { frame.maxY } else { nil }
         }.max()
         #expect((bottom ?? .infinity) < (layout.texts.first?.origin.y ?? 0))
     }

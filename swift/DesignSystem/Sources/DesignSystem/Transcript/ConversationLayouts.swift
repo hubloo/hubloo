@@ -104,7 +104,7 @@
                 if top > 0 { top += Spacing.xs }
                 for size in line {
                     let frame = CGRect(x: left, y: top + height - size.height, width: size.width, height: size.height)
-                    result.items.append(.image(images[index], frame: frame, radius: Radius.card))
+                    result.items.append(.image(images[index], frame: frame, radius: Radius.card, fit: .fill))
                     left += size.width + Spacing.xs
                     index += 1
                 }
