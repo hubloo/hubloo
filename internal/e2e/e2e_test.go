@@ -824,3 +824,78 @@ func TestAStopSendsTheMessagesWaitingNext(t *testing.T) {
 	h.stop()
 	assert.NotContains(t, string(h.logs.Bytes()), `"level":"error"`)
 }
+
+// cardOf returns the card the last item of the session that holds one shows.
+func cardOf(t *testing.T, h *harness, sessionID string) *hubloov1.Card {
+	t.Helper()
+	var items hubloov1.ListItemsResponse
+	h.call(http.MethodGet, "/v1/sessions/"+sessionID+"/items", nil, &items)
+	for _, it := range slices.Backward(items.GetItems()) {
+		if it.GetCard() != nil {
+			return it.GetCard()
+		}
+	}
+	require.FailNow(t, "the session shows no card")
+	return nil
+}
+
+func TestAnApprovalWaitsForTheUserAndARestartLosesIt(t *testing.T) {
+	h := newHarness(t)
+	cwd := t.TempDir()
+	h.start()
+	live, _ := h.dial()
+	live.subscribe(0)
+	create := &hubloov1.CreateSessionRequest{
+		Cwd: cwd, Text: approveText, ClientMessageId: "77777777-7777-4777-8777-777777777777",
+	}
+	var created hubloov1.CreateSessionResponse
+	h.call(http.MethodPost, "/v1/sessions", create, &created)
+	sessionID := created.GetSession().GetId()
+
+	// The agent asks: the session waits for the user, the card shows the action.
+	asked := live.until(isSession(func(s *hubloov1.Session) bool { return s.GetState() == hubloov1.SessionState_SESSION_STATE_WAITING }))
+	requireInOrder(t, asked, `item user_message "Approve"`, "session WORKING", "item *hubloov1.Item_Card", "session WAITING")
+	waiting := cardOf(t, h, sessionID)
+	assert.Equal(t, hubloov1.CardState_CARD_STATE_WAITING, waiting.GetState())
+	assert.Equal(t, approvedAction, waiting.GetTitle())
+
+	// The user approves: the tool returns it to the agent, which says so, and the turn ends.
+	answer := &hubloov1.AnswerCardRequest{
+		Answer: &hubloov1.CardAnswer{Answer: &hubloov1.CardAnswer_Approval{Approval: &hubloov1.ApprovalAnswer{}}}, CommandId: "cmd_approve",
+	}
+	h.call(http.MethodPost, "/v1/sessions/"+sessionID+"/cards/"+waiting.GetCardId()+"/answer", answer, nil)
+	answered := untilTurnEnds(live)
+	requireInOrder(t, answered, "item *hubloov1.Item_Card", `item agent_text "`+approvedSaid+`The user approved: `+approvedAction+`"`, "item turn_ended", "session WAITING")
+	done := cardOf(t, h, sessionID)
+	assert.Equal(t, hubloov1.CardState_CARD_STATE_ANSWERED, done.GetState())
+	assert.NotNil(t, done.GetAnswer().GetApproval())
+
+	// An answer that arrives once the card no longer waits changes nothing.
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "http://hubloo/v1/sessions/"+sessionID+"/cards/"+waiting.GetCardId()+"/answer",
+		strings.NewReader(`{"answer":{"approval":{}}}`))
+	require.NoError(t, err)
+	resp, err := h.client().Do(req)
+	require.NoError(t, err)
+	_ = resp.Body.Close()
+	assert.Equal(t, http.StatusConflict, resp.StatusCode)
+
+	// A second approval waits when the service crashes: the data left behind, the card is lost once
+	// the service starts again, never answered. A graceful stop would cancel it, so the second
+	// service starts on a copy of the data of the first, taken while the card waits.
+	h.call(http.MethodPost, "/v1/sessions/"+sessionID+"/messages",
+		&hubloov1.SendMessageRequest{ClientMessageId: "88888888-8888-4888-8888-888888888888", Text: approveText}, nil)
+	live.until(func(frame *hubloov1.ServerFrame) bool {
+		c := frame.GetEvent().GetItem().GetCard()
+		return c != nil && c.GetCardId() != waiting.GetCardId() && c.GetState() == hubloov1.CardState_CARD_STATE_WAITING
+	})
+	left := h.crashed()
+	h.stop()
+	live.closed()
+	left.start()
+
+	lost := cardOf(t, left, sessionID)
+	assert.Equal(t, hubloov1.CardState_CARD_STATE_LOST, lost.GetState())
+	assert.Nil(t, lost.GetAnswer())
+	left.stop()
+	assert.NotContains(t, string(left.logs.Bytes()), `"level":"error"`)
+}

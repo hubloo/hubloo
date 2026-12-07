@@ -18,7 +18,8 @@ package e2e_test
 // works until an Interrupt, or a SendNow for a message waiting, ends its turn as an interrupted
 // one, the messages sent meanwhile coming next in a turn of their own, together, as Claude Code
 // takes its queue. It writes each Interrupt and SendNow to controls in the folder of the session.
-// A message of the service, which asks the agent to go
+// "Approve" asks the user to approve approvedAction with request_approval, waits for the answer
+// and says what the tool returned. A message of the service, which asks the agent to go
 // on with a turn a restart cut short, is answered with wentOn. Stop, or the end of stdin, ends the
 // session as the runner does once the agent has stopped.
 
@@ -56,7 +57,15 @@ const (
 	delegateText = "Delegate"
 	holdText     = "Hold"
 	busyText     = "Busy"
+	approveText  = "Approve"
 	summary      = "Completed by the fake agent."
+)
+
+// approvedAction is the action "Approve" asks the user to approve, and approvedSaid what the agent
+// says once the tool returned.
+const (
+	approvedAction = "Deploy the site"
+	approvedSaid   = "The tool returned: "
 )
 
 // What the agent says as it holds its turn, and as it goes on with a turn a restart cut short.
@@ -177,6 +186,8 @@ func (a *fakeAgent) turn(send *runnerv1.Send) {
 		a.completeTurn(send)
 	case send.GetText() == askText:
 		a.askTurn()
+	case send.GetText() == approveText:
+		a.approveTurn(send)
 	case send.GetText() == streamText:
 		a.streamTurn(send)
 	case send.GetText() == moveText:
@@ -335,6 +346,24 @@ func (a *fakeAgent) askTurn() {
 		}})
 		a.interrupted()
 	}
+}
+
+// approveTurn asks the user to approve an action with request_approval, which returns once the user
+// answered, and says what it returned. A stop ends the wait as it ends the turn of an interrupted
+// agent.
+func (a *fakeAgent) approveTurn(send *runnerv1.Send) {
+	a.assistant("", map[string]any{
+		"type": "tool_use", "id": "toolu_approve", "name": "mcp__hubloo__request_approval",
+		"input": map[string]any{"action": approvedAction},
+	})
+	input, _ := json.Marshal(map[string]any{"action": approvedAction})
+	invocation := fmt.Sprintf("inv_approve_%d", a.turns)
+	fakeEmit(&runnerv1.Event{Event: &runnerv1.Event_ToolInvocation{ToolInvocation: &runnerv1.ToolInvocation{
+		InvocationId: invocation, Name: "request_approval", InputJson: string(input),
+	}}})
+	result := a.await(func(cmd *runnerv1.Command) bool { return cmd.GetToolResult().GetInvocationId() == invocation })
+	a.toolResult("toolu_approve", result.GetToolResult().GetOutputText(), result.GetToolResult().GetIsError())
+	a.assistant(send.GetId(), map[string]any{"type": "text", "text": approvedSaid + result.GetToolResult().GetOutputText()})
 }
 
 // busyTurn works until an Interrupt, or a SendNow for a message waiting in its queue, ends its turn
