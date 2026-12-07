@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -39,16 +40,24 @@ var mediaTypes = map[string]bool{
 	"font/ttf": true, "font/otf": true, "font/woff2": true,
 }
 
-// The media types the content of a file cannot tell: the sniffing of net/http reads HEIC and
-// QuickTime as bytes, and SVG as text.
+// The media types the sniffing of net/http cannot tell: it reads HEIC and QuickTime as bytes, and
+// SVG as text.
 const (
 	mediaHEIC      = "image/heic"
 	mediaQuickTime = "video/quicktime"
 	mediaSVG       = "image/svg+xml"
 )
 
-// byExtension are the media types the content cannot tell, by the extension of their files.
+// byExtension are the media types the sniffing cannot tell, by the extension of their files.
 var byExtension = map[string]string{".heic": mediaHEIC, ".mov": mediaQuickTime, ".svg": mediaSVG}
+
+// brands are the brands the ftyp box of a HEIC image or a QuickTime video names, its major brand
+// or a compatible one: HEIC is a HEIF image coded in HEVC, which the generic HEIF brand (mif1)
+// alone does not tell, as an AVIF image carries it too.
+var brands = map[string][]string{
+	mediaHEIC:      {"heic", "heix", "heim", "heis", "hevc", "hevx", "hevm", "hevs"},
+	mediaQuickTime: {"qt  "},
+}
 
 // site is the worksite of a session as its cards read it: the folder its agent works in, which
 // holds every path it is given.
@@ -254,9 +263,10 @@ func tooLarge(size, most int64) error {
 }
 
 // mediaTypeOf returns the media type of the file at path whose content is data, among those the
-// app draws: the one its content tells, else, for a type its content cannot tell, the one its
-// extension names, when its content is of no other type: an SVG is an XML document whose root is
-// svg, never a page of HTML that holds one.
+// app draws: the one the sniffing tells, else, for a type the sniffing cannot tell, the one its
+// extension names, when its content proves it: an SVG is an XML document whose root is svg, never
+// a page of HTML that holds one, and a HEIC image or a QuickTime video opens with an ftyp box that
+// names a brand of its type, never bytes of any kind under its name.
 func mediaTypeOf(path string, data []byte) (string, error) {
 	sniffed, _, err := mime.ParseMediaType(http.DetectContentType(data))
 	if err == nil && mediaTypes[sniffed] {
@@ -266,10 +276,33 @@ func mediaTypeOf(path string, data []byte) (string, error) {
 	switch {
 	case named == mediaSVG && (sniffed == "text/xml" || sniffed == "text/plain") && isSVG(data):
 		return named, nil
-	case (named == mediaHEIC || named == mediaQuickTime) && sniffed == "application/octet-stream":
+	case (named == mediaHEIC || named == mediaQuickTime) && sniffed == "application/octet-stream" &&
+		hasBrand(data, brands[named]):
 		return named, nil
 	}
 	return "", fmt.Errorf("%w: %s", card.ErrUnsupportedMedia, sniffed)
+}
+
+// hasBrand tells whether data opens with the ftyp box of an ISO base media file, whole within
+// data, whose major brand or one of whose compatible brands is among want.
+func hasBrand(data []byte, want []string) bool {
+	const head = 16 // the size, the type, the major brand and the minor version
+	if len(data) < head || string(data[4:8]) != "ftyp" {
+		return false
+	}
+	size := int(data[0])<<24 | int(data[1])<<16 | int(data[2])<<8 | int(data[3])
+	if size < head || size > len(data) || size%4 != 0 {
+		return false
+	}
+	if slices.Contains(want, string(data[8:12])) {
+		return true
+	}
+	for at := head; at < size; at += 4 {
+		if slices.Contains(want, string(data[at:at+4])) {
+			return true
+		}
+	}
+	return false
 }
 
 // isSVG tells whether data is a well-formed XML document whose root element is svg.
