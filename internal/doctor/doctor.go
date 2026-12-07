@@ -299,6 +299,9 @@ func (d *doctor) toolChecks(ctx context.Context) []check {
 }
 
 func toolResult(status tool.Status) result {
+	if status.Usable() && status.Account != nil {
+		return passed("%s at %s, in use, for %s at %s", status.Version, status.Path, status.Account.Name, status.Account.Server)
+	}
 	if status.Usable() {
 		return passed("%s at %s, in use", status.Version, status.Path)
 	}
