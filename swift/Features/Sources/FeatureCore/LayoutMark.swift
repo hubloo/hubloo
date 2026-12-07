@@ -5,6 +5,8 @@ import SwiftUI
 public enum LayoutMark: Hashable, Sendable {
     /// chatTitle is the title of the chat, or the breadcrumb that takes its place.
     case chatTitle
+    /// conversation is the conversation of the chat, under its title.
+    case conversation
     /// chatComposer is the composer of the chat, or the mark of a read-only session.
     case chatComposer
     /// composerLines is the pills of the lines the composer pins above its bubble while it shows
