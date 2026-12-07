@@ -298,8 +298,9 @@ extension ChatModel {
     }
 
     /// Fetches, once each, the assets the card of entry lists, decodes the images the layouts asked
-    /// for off the main thread, and has the cards that show each lay out again as it arrives. A
-    /// fetch that fails is tried again once the machine comes back after a break.
+    /// for off the main thread, as the media type the card declares, and has the cards that show
+    /// each lay out again as it arrives. A fetch that fails is tried again once the machine comes
+    /// back after a break.
     private func fetchAssets(of entry: CardEntry) {
         let machineID = store.machine(of: entry.sessionID) ?? ""
         for asset in entry.card.assets where !asset.assetID.isEmpty {
@@ -307,6 +308,7 @@ extension ChatModel {
             assetEntries[assetID, default: []].insert(entry.id)
             guard assetFetches[assetID] == nil else { continue }
             assetFetches[assetID] = .fetching
+            assetBytes.declare(asset.mediaType, for: assetID)
             let fetch = fetchAsset
             let bytes = assetBytes
             let key = CardAssets.imageKey(machineID: machineID, sessionID: entry.sessionID, assetID: assetID)

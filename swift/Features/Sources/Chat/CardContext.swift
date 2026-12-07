@@ -189,8 +189,8 @@ public struct CardAssets: Hashable, Sendable {
     /// to come.
     public let failed: Set<String>
     /// The ids of the assets fetched whose bytes decode to no image: a type `RowImage` refuses, more
-    /// pixels than it takes, or a truncated file. The element draws them as it draws an asset it
-    /// could not fetch, never to come.
+    /// pixels than it takes, a truncated file, or bytes that are not the media type the asset
+    /// declares. The element draws them as it draws an asset it could not fetch, never to come.
     public let undecodable: Set<String>
     private let machineID: String
     private let sessionID: String
@@ -276,12 +276,13 @@ public struct CardAssets: Hashable, Sendable {
 
 /// CardAssetBytes holds the bytes of the assets a chat fetched, by their ids, for the layouts of
 /// every thread and the views it hosts, as long as the chat is open, and what their images need to
-/// decode off the main thread: the sizes the layouts asked for an asset before it was ready, the
-/// images decoded, held weakly, as `RowImages` keeps them, and the assets whose bytes decode to no
-/// image, which are never tried again.
+/// decode off the main thread: the media types their cards declare, the sizes the layouts asked for
+/// an asset before it was ready, the images decoded, held weakly, as `RowImages` keeps them, and the
+/// assets whose bytes decode to no image, which are never tried again.
 final class CardAssetBytes: Sendable {
     private struct Held {
         var data: [String: Data] = [:]
+        var mediaTypes: [String: String] = [:]
         var wanted: [String: Set<Int>] = [:]
         var decoded: [String: WeakImage] = [:]
         var decoding: Set<String> = []
@@ -305,6 +306,13 @@ final class CardAssetBytes: Sendable {
         held.withLock { $0.data[assetID] }
     }
 
+    /// Notes the media type the card declares for assetID: its bytes decode only as an image of that
+    /// type. Those of an asset nothing declared, as the gallery and the tests hold them, decode as
+    /// any image a row decodes.
+    func declare(_ mediaType: String, for assetID: String) {
+        held.withLock { $0.mediaTypes[assetID] = mediaType }
+    }
+
     /// Notes that a layout draws the image of assetID, not ready yet, at pixels.
     func want(_ assetID: String, pixels: Int) {
         held.withLock { _ = $0.wanted[assetID, default: []].insert(pixels) }
@@ -326,10 +334,12 @@ final class CardAssetBytes: Sendable {
         held.withLock { $0.onDecoded = action }
     }
 
-    /// Decodes the image of assetID at pixels on the spot, off the main thread; bytes that decode to
-    /// no image mark it undecodable.
+    /// Decodes the image of assetID at pixels on the spot, off the main thread, as the media type
+    /// its card declares; bytes that decode to no image of that type mark it undecodable.
     func decode(_ assetID: String, key: String, data: Data, pixels: Int) -> RowImage? {
-        guard let image = RowImages.shared.image(for: key, data: data, maxPixelSize: pixels) else {
+        let mediaType = held.withLock { $0.mediaTypes[assetID] }
+        guard let image = RowImages.shared.image(for: key, data: data, maxPixelSize: pixels, mediaType: mediaType)
+        else {
             held.withLock { _ = $0.undecodable.insert(assetID) }
             return nil
         }
