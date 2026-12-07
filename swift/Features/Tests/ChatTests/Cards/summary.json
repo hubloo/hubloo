@@ -1,9 +1,38 @@
 {
   "cardId": "crd_18summary",
   "toolName": "complete_session",
-  "title": "Idle compaction is done",
-  "fallbackText": "12 files changed (+186 -41). Tests: 1,284 passed. Pull request #418 is open.",
+  "title": "Session complete",
+  "fallbackText": "Idle sessions are compacted before the prompt cache expires, and the conversation marks where it happened.\n14 files changed, +186 -41\nTests: 1284 passed\nPull request: https://github.com/acme/hubloo/pull/431\nTo do: Measure the savings in production for a week",
+  "symbol": "flag.checkered",
   "state": "CARD_STATE_SHOWN",
   "componentVersion": 1,
-  "summary": {}
+  "assets": [
+    {
+      "assetId": "ast_01compaction",
+      "mediaType": "image/png",
+      "sizeBytes": "8285",
+      "width": 1440,
+      "height": 900,
+      "name": "compaction-mark.png"
+    },
+    {
+      "assetId": "ast_01detail",
+      "mediaType": "image/png",
+      "sizeBytes": "6548",
+      "width": 900,
+      "height": 900,
+      "name": "compaction-detail.png"
+    }
+  ],
+  "summary": {
+    "summary": "Idle sessions are compacted before the prompt cache expires, and the conversation marks where it happened.",
+    "changes": { "files": 14, "added": 186, "removed": 41 },
+    "tests": { "passed": 1284 },
+    "pullRequest": { "label": "#431", "url": "https://github.com/acme/hubloo/pull/431" },
+    "images": [
+      { "assetId": "ast_01compaction", "caption": "The mark of a compaction" },
+      { "assetId": "ast_01detail", "caption": "Its detail, opened" }
+    ],
+    "followUps": ["Measure the savings in production for a week"]
+  }
 }
