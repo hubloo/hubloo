@@ -14,12 +14,12 @@ extension CardRows {
         _ entry: CardEntry, state: CardRowState, context: CardContext, width: CGFloat, locale: Locale
     ) -> RowLayout {
         let content = approvalContent(entry.card.approval)
-        let footer =
-            entry.card.state == .waiting ? ConversationLayouts.approvalFooter(content, locale: locale) : nil
         return ConversationLayouts.card(
             header: header(entry, default: .shield),
             state: displayState(entry, summary: ConversationLayouts.approvalSummary(locale: locale), locale: locale),
-            isOpen: state.isOpen, footer: footer, width: width, locale: locale
+            isOpen: state.isOpen, isSending: false,
+            buttons: ConversationLayouts.approvalButtons(content, locale: locale), actions: actionButtons(entry),
+            width: width, locale: locale
         ) { ConversationLayouts.approvalBody(content, width: $0, locale: locale) }
     }
 

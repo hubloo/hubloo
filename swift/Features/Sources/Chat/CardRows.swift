@@ -164,10 +164,9 @@ enum CardRows {
         _ entry: CardEntry, state: CardRowState, width: CGFloat, locale: Locale, decline: CardDecline? = nil
     ) -> RowLayout {
         let card = entry.card
-        let footer = actionsFooter(entry, decline: card.state == .waiting ? decline ?? .refuse(locale: locale) : nil)
         return ConversationLayouts.card(
-            header: header(entry), state: displayState(entry, locale: locale), isOpen: state.isOpen, footer: footer,
-            width: width, locale: locale
+            header: header(entry), state: displayState(entry, locale: locale, decline: decline), isOpen: state.isOpen,
+            isSending: false, buttons: [], actions: actionButtons(entry), width: width, locale: locale
         ) { CardBody.text(card.fallbackText, width: $0) }
     }
 
@@ -189,13 +188,16 @@ enum CardRows {
 
     /// Where a card stands, as the chrome draws it, its times written for the reader. summary is the
     /// answer of an answered card in a few words, which its element writes; an answer the user typed
-    /// in the composer says itself.
-    static func displayState(_ entry: CardEntry, summary: String = "", locale: Locale) -> CardDisplayState {
+    /// in the composer says itself. decline is what the footer of a card that waits offers to
+    /// decline it, "Refuse…" unless given.
+    static func displayState(
+        _ entry: CardEntry, summary: String = "", locale: Locale, decline: CardDecline? = nil
+    ) -> CardDisplayState {
         let card = entry.card
         let time = card.hasAnswerTime ? Self.time(card.answerTime.date, locale: locale) : ""
         switch card.state {
         case .waiting:
-            return .waiting
+            return .waiting(decline: decline ?? .refuse(locale: locale))
         case .answered:
             if case .text(let text) = card.answer.answer { return .answered(summary: text, time: time) }
             return .answered(summary: summary, time: time)
@@ -218,13 +220,12 @@ enum CardRows {
         return date.formatted(style.locale(locale))
     }
 
-    /// The footer of a card: decline, then the buttons the agent put on it, whose click sends it a
-    /// message, in their order; nil for a card without any.
-    static func actionsFooter(_ entry: CardEntry, decline: CardDecline? = nil) -> CardFooter? {
-        let buttons = entry.card.actions.map {
+    /// The buttons the agent put on a card, whose click sends it a message, in their order: the
+    /// actions every element hands the chrome.
+    static func actionButtons(_ entry: CardEntry) -> [CardFooterButton] {
+        entry.card.actions.map {
             CardFooterButton(title: $0.label, command: CardCommand.act($0.actionID), style: buttonStyle($0.style))
         }
-        return buttons.isEmpty && decline == nil ? nil : CardFooter(decline: decline, buttons: buttons)
     }
 
     /// The emphasis of a button of a card, as the agent asked for it.
