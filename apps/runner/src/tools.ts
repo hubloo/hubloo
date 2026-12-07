@@ -53,7 +53,7 @@ export class AgentTools {
 
   /** Builds the server that offers the tools of definitions. */
   server(definitions: ToolDefinition[]): McpSdkServerConfigWithInstance {
-    return createSdkMcpServer({
+    const server = createSdkMcpServer({
       name: serverName,
       tools: definitions.map((definition) =>
         tool(
@@ -64,7 +64,12 @@ export class AgentTools {
         ),
       ),
       timeout: serverTimeout,
-    });
+    }) as McpSdkServerConfigWithInstance & { disableAutoBackground: boolean };
+    // As a message comes, the agent would move a running call to the background and carry on
+    // without its result, while the call still waits for the user. The 0.3.332 typings lack the
+    // option.
+    server.disableAutoBackground = true;
+    return server;
   }
 
   /** Answers the invocation result names; ignored once answered, timed out or abandoned. */

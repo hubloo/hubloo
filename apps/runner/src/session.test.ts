@@ -1084,8 +1084,11 @@ describe.concurrent('AgentSession', () => {
     expect(agent.toolResults).toEqual([
       { content: [{ type: 'text', text: 'Approved.' }], isError: false },
     ]);
-    const server = agent.options?.mcpServers?.['hubloo'] as { timeout?: number } | undefined;
+    const server = agent.options?.mcpServers?.['hubloo'] as
+      | { timeout?: number; disableAutoBackground?: boolean }
+      | undefined;
     expect(server?.timeout).toBeGreaterThanOrEqual(24 * 60 * 60 * 1000);
+    expect(server?.disableAutoBackground).toBe(true);
   });
 
   it('an aborted call is told to the service and its late result ignored', async ({ expect }) => {
