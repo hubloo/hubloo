@@ -40,7 +40,10 @@ type RunError struct {
 	ExitCode int
 	// Codes are the stable codes of Remember its stderr holds, among those this package knows.
 	Codes []string
-	err   error
+	// Outdated tells that remember knows no command or flag it was given, as a remember older than
+	// what the service asks of it.
+	Outdated bool
+	err      error
 }
 
 // Error says how remember ended, and the codes it printed.
@@ -162,7 +165,9 @@ func run(ctx context.Context, path string, environ []string, cmd Command) ([]byt
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			err = fmt.Errorf("%w: %w", ctxErr, err)
 		}
-		return stdout.Bytes(), &RunError{ExitCode: exitCode, Codes: codesIn(stderr.Bytes()), err: err}
+		return stdout.Bytes(), &RunError{
+			ExitCode: exitCode, Codes: codesIn(stderr.Bytes()), Outdated: unknownIn(stderr.Bytes()), err: err,
+		}
 	}
 	return stdout.Bytes(), nil
 }
@@ -182,6 +187,15 @@ func codesIn(text []byte) []string {
 		}
 	}
 	return codes
+}
+
+// unknownPhrases are what the command line of remember prints for a command or a flag it does not
+// know.
+var unknownPhrases = []string{"unknown command", "unknown flag", "unknown shorthand flag"}
+
+// unknownIn tells whether text says that remember knows no command or flag it was given.
+func unknownIn(text []byte) bool {
+	return slices.ContainsFunc(unknownPhrases, func(phrase string) bool { return bytes.Contains(text, []byte(phrase)) })
 }
 
 // withVariables returns environ with the variables of vars set over it.

@@ -62,7 +62,7 @@ func (c *cli) Status(ctx context.Context) tool.Status {
 func toolStatus(path string, status Status, err error) tool.Status {
 	st := tool.Status{Name: Name, Title: Title, Installed: true, Path: path, Version: status.Version}
 	switch {
-	case errors.Is(err, errNoStatus):
+	case errors.Is(err, errNoStatus) || outdated(err):
 		st.Problem = tool.ProblemOutdated
 		st.Reason = "remember prints no status hubloo reads (remember status --json): update it"
 		return st
@@ -89,4 +89,10 @@ func toolStatus(path string, status Status, err error) tool.Status {
 			status.Server, status.Version)
 	}
 	return st
+}
+
+// outdated tells whether err is a run of a remember that knows no command or flag it was given.
+func outdated(err error) bool {
+	runErr, ok := errors.AsType[*RunError](err)
+	return ok && runErr.Outdated
 }

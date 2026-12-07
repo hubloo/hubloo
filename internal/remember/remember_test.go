@@ -359,6 +359,20 @@ func TestARememberThatPrintsNoStatusIsOutdated(t *testing.T) {
 	assert.Contains(t, status.Reason, "update it")
 }
 
+func TestARememberWithoutTheFlagsOfItsStatusIsOutdated(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	r.fake.answer(t, "status", "", "remember: unknown flag: --json\n", 1)
+
+	status := r.cli.Status(t.Context())
+
+	assert.Equal(t, tool.ProblemOutdated, status.Problem)
+	_, err := r.cli.StatusOf(t.Context(), defaultUser)
+	runErr, ok := errors.AsType[*remember.RunError](err)
+	require.True(t, ok)
+	assert.True(t, runErr.Outdated)
+}
+
 func TestARememberThatFailsDoesNotAnswer(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
