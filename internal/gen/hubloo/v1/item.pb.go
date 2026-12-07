@@ -308,6 +308,7 @@ type Item struct {
 	//	*Item_Plan
 	//	*Item_TurnEnded
 	//	*Item_Notice
+	//	*Item_Card
 	Content       isItem_Content `protobuf_oneof:"content"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -439,6 +440,15 @@ func (x *Item) GetNotice() *Notice {
 	return nil
 }
 
+func (x *Item) GetCard() *Card {
+	if x != nil {
+		if x, ok := x.Content.(*Item_Card); ok {
+			return x.Card
+		}
+	}
+	return nil
+}
+
 type isItem_Content interface {
 	isItem_Content()
 }
@@ -467,6 +477,10 @@ type Item_Notice struct {
 	Notice *Notice `protobuf:"bytes,15,opt,name=notice,proto3,oneof"`
 }
 
+type Item_Card struct {
+	Card *Card `protobuf:"bytes,16,opt,name=card,proto3,oneof"`
+}
+
 func (*Item_UserMessage) isItem_Content() {}
 
 func (*Item_AgentText) isItem_Content() {}
@@ -478,6 +492,8 @@ func (*Item_Plan) isItem_Content() {}
 func (*Item_TurnEnded) isItem_Content() {}
 
 func (*Item_Notice) isItem_Content() {}
+
+func (*Item_Card) isItem_Content() {}
 
 // UserMessage is a message of the user.
 type UserMessage struct {
@@ -494,7 +510,11 @@ type UserMessage struct {
 	Unacknowledged bool `protobuf:"varint,4,opt,name=unacknowledged,proto3" json:"unacknowledged,omitempty"`
 	// The images the message carried, in the order the user attached them, as previews: the agent
 	// was given the images themselves, which only its own conversation keeps.
-	Images        []*ImagePreview `protobuf:"bytes,5,rep,name=images,proto3" json:"images,omitempty"`
+	Images []*ImagePreview `protobuf:"bytes,5,rep,name=images,proto3" json:"images,omitempty"`
+	// The button of a card the user clicked to send the message, unset for a message the user
+	// typed. The text then holds the sentence the agent was given, in English; the app draws the
+	// message from the title of the card and the label of the button instead.
+	CardAction    *CardActionRef `protobuf:"bytes,6,opt,name=card_action,json=cardAction,proto3" json:"card_action,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -560,6 +580,13 @@ func (x *UserMessage) GetUnacknowledged() bool {
 func (x *UserMessage) GetImages() []*ImagePreview {
 	if x != nil {
 		return x.Images
+	}
+	return nil
+}
+
+func (x *UserMessage) GetCardAction() *CardActionRef {
+	if x != nil {
+		return x.CardAction
 	}
 	return nil
 }
@@ -1062,7 +1089,7 @@ var File_hubloo_v1_item_proto protoreflect.FileDescriptor
 
 const file_hubloo_v1_item_proto_rawDesc = "" +
 	"\n" +
-	"\x14hubloo/v1/item.proto\x12\thubloo.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xe7\x03\n" +
+	"\x14hubloo/v1/item.proto\x12\thubloo.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x14hubloo/v1/card.proto\"\x8e\x04\n" +
 	"\x04Item\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
@@ -1079,14 +1106,17 @@ const file_hubloo_v1_item_proto_rawDesc = "" +
 	"\x04plan\x18\r \x01(\v2\x0f.hubloo.v1.PlanH\x00R\x04plan\x125\n" +
 	"\n" +
 	"turn_ended\x18\x0e \x01(\v2\x14.hubloo.v1.TurnEndedH\x00R\tturnEnded\x12+\n" +
-	"\x06notice\x18\x0f \x01(\v2\x11.hubloo.v1.NoticeH\x00R\x06noticeB\t\n" +
-	"\acontent\"\xbe\x01\n" +
+	"\x06notice\x18\x0f \x01(\v2\x11.hubloo.v1.NoticeH\x00R\x06notice\x12%\n" +
+	"\x04card\x18\x10 \x01(\v2\x0f.hubloo.v1.CardH\x00R\x04cardB\t\n" +
+	"\acontent\"\xf9\x01\n" +
 	"\vUserMessage\x12*\n" +
 	"\x11client_message_id\x18\x01 \x01(\tR\x0fclientMessageId\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x12\x16\n" +
 	"\x06queued\x18\x03 \x01(\bR\x06queued\x12&\n" +
 	"\x0eunacknowledged\x18\x04 \x01(\bR\x0eunacknowledged\x12/\n" +
-	"\x06images\x18\x05 \x03(\v2\x17.hubloo.v1.ImagePreviewR\x06images\"o\n" +
+	"\x06images\x18\x05 \x03(\v2\x17.hubloo.v1.ImagePreviewR\x06images\x129\n" +
+	"\vcard_action\x18\x06 \x01(\v2\x18.hubloo.v1.CardActionRefR\n" +
+	"cardAction\"o\n" +
 	"\fImagePreview\x12\x1d\n" +
 	"\n" +
 	"media_type\x18\x01 \x01(\tR\tmediaType\x12\x12\n" +
@@ -1197,6 +1227,8 @@ var file_hubloo_v1_item_proto_goTypes = []any{
 	(*TurnEnded)(nil),             // 9: hubloo.v1.TurnEnded
 	(*Notice)(nil),                // 10: hubloo.v1.Notice
 	(*timestamppb.Timestamp)(nil), // 11: google.protobuf.Timestamp
+	(*Card)(nil),                  // 12: hubloo.v1.Card
+	(*CardActionRef)(nil),         // 13: hubloo.v1.CardActionRef
 }
 var file_hubloo_v1_item_proto_depIdxs = []int32{
 	11, // 0: hubloo.v1.Item.create_time:type_name -> google.protobuf.Timestamp
@@ -1206,16 +1238,18 @@ var file_hubloo_v1_item_proto_depIdxs = []int32{
 	8,  // 4: hubloo.v1.Item.plan:type_name -> hubloo.v1.Plan
 	9,  // 5: hubloo.v1.Item.turn_ended:type_name -> hubloo.v1.TurnEnded
 	10, // 6: hubloo.v1.Item.notice:type_name -> hubloo.v1.Notice
-	5,  // 7: hubloo.v1.UserMessage.images:type_name -> hubloo.v1.ImagePreview
-	0,  // 8: hubloo.v1.ToolCall.status:type_name -> hubloo.v1.ToolCallStatus
-	11, // 9: hubloo.v1.ToolCall.start_time:type_name -> google.protobuf.Timestamp
-	1,  // 10: hubloo.v1.Notice.kind:type_name -> hubloo.v1.NoticeKind
-	2,  // 11: hubloo.v1.Notice.api_error:type_name -> hubloo.v1.ApiErrorKind
-	12, // [12:12] is the sub-list for method output_type
-	12, // [12:12] is the sub-list for method input_type
-	12, // [12:12] is the sub-list for extension type_name
-	12, // [12:12] is the sub-list for extension extendee
-	0,  // [0:12] is the sub-list for field type_name
+	12, // 7: hubloo.v1.Item.card:type_name -> hubloo.v1.Card
+	5,  // 8: hubloo.v1.UserMessage.images:type_name -> hubloo.v1.ImagePreview
+	13, // 9: hubloo.v1.UserMessage.card_action:type_name -> hubloo.v1.CardActionRef
+	0,  // 10: hubloo.v1.ToolCall.status:type_name -> hubloo.v1.ToolCallStatus
+	11, // 11: hubloo.v1.ToolCall.start_time:type_name -> google.protobuf.Timestamp
+	1,  // 12: hubloo.v1.Notice.kind:type_name -> hubloo.v1.NoticeKind
+	2,  // 13: hubloo.v1.Notice.api_error:type_name -> hubloo.v1.ApiErrorKind
+	14, // [14:14] is the sub-list for method output_type
+	14, // [14:14] is the sub-list for method input_type
+	14, // [14:14] is the sub-list for extension type_name
+	14, // [14:14] is the sub-list for extension extendee
+	0,  // [0:14] is the sub-list for field type_name
 }
 
 func init() { file_hubloo_v1_item_proto_init() }
@@ -1223,6 +1257,7 @@ func file_hubloo_v1_item_proto_init() {
 	if File_hubloo_v1_item_proto != nil {
 		return
 	}
+	file_hubloo_v1_card_proto_init()
 	file_hubloo_v1_item_proto_msgTypes[0].OneofWrappers = []any{
 		(*Item_UserMessage)(nil),
 		(*Item_AgentText)(nil),
@@ -1230,6 +1265,7 @@ func file_hubloo_v1_item_proto_init() {
 		(*Item_Plan)(nil),
 		(*Item_TurnEnded)(nil),
 		(*Item_Notice)(nil),
+		(*Item_Card)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

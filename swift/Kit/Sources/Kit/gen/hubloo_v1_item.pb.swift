@@ -401,6 +401,14 @@ public nonisolated struct Hubloo_V1_Item: @unchecked Sendable {
     set {_uniqueStorage()._content = .notice(newValue)}
   }
 
+  public var card: Hubloo_V1_Card {
+    get {
+      if case .card(let v)? = _storage._content {return v}
+      return Hubloo_V1_Card()
+    }
+    set {_uniqueStorage()._content = .card(newValue)}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public nonisolated enum OneOf_Content: Equatable, Sendable {
@@ -410,6 +418,7 @@ public nonisolated struct Hubloo_V1_Item: @unchecked Sendable {
     case plan(Hubloo_V1_Plan)
     case turnEnded(Hubloo_V1_TurnEnded)
     case notice(Hubloo_V1_Notice)
+    case card(Hubloo_V1_Card)
 
   }
 
@@ -442,9 +451,23 @@ public nonisolated struct Hubloo_V1_UserMessage: Sendable {
   /// was given the images themselves, which only its own conversation keeps.
   public var images: [Hubloo_V1_ImagePreview] = []
 
+  /// The button of a card the user clicked to send the message, unset for a message the user
+  /// typed. The text then holds the sentence the agent was given, in English; the app draws the
+  /// message from the title of the card and the label of the button instead.
+  public var cardAction: Hubloo_V1_CardActionRef {
+    get {_cardAction ?? Hubloo_V1_CardActionRef()}
+    set {_cardAction = newValue}
+  }
+  /// Returns true if `cardAction` has been explicitly set.
+  public var hasCardAction: Bool {self._cardAction != nil}
+  /// Clears the value of `cardAction`. Subsequent reads from it will return its default value.
+  public mutating func clearCardAction() {self._cardAction = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
+
+  fileprivate var _cardAction: Hubloo_V1_CardActionRef? = nil
 }
 
 /// ImagePreview is a small copy of an image a message of the user carried, for the conversation to
@@ -632,7 +655,7 @@ nonisolated extension Hubloo_V1_ApiErrorKind: SwiftProtobuf._ProtoNameProviding 
 
 nonisolated extension Hubloo_V1_Item: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Item"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}session_id\0\u{1}position\0\u{3}create_time\0\u{3}agent_id\0\u{4}\u{5}user_message\0\u{3}agent_text\0\u{3}tool_call\0\u{1}plan\0\u{3}turn_ended\0\u{1}notice\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}session_id\0\u{1}position\0\u{3}create_time\0\u{3}agent_id\0\u{4}\u{5}user_message\0\u{3}agent_text\0\u{3}tool_call\0\u{1}plan\0\u{3}turn_ended\0\u{1}notice\0\u{1}card\0")
 
   fileprivate class _StorageClass {
     var _id: String = String()
@@ -758,6 +781,19 @@ nonisolated extension Hubloo_V1_Item: SwiftProtobuf.Message, SwiftProtobuf._Mess
             _storage._content = .notice(v)
           }
         }()
+        case 16: try {
+          var v: Hubloo_V1_Card?
+          var hadOneofValue = false
+          if let current = _storage._content {
+            hadOneofValue = true
+            if case .card(let m) = current {v = m}
+          }
+          try decoder.decodeSingularMessageField(value: &v)
+          if let v = v {
+            if hadOneofValue {try decoder.handleConflictingOneOf()}
+            _storage._content = .card(v)
+          }
+        }()
         default: break
         }
       }
@@ -810,6 +846,10 @@ nonisolated extension Hubloo_V1_Item: SwiftProtobuf.Message, SwiftProtobuf._Mess
         guard case .notice(let v)? = _storage._content else { preconditionFailure() }
         try visitor.visitSingularMessageField(value: v, fieldNumber: 15)
       }()
+      case .card?: try {
+        guard case .card(let v)? = _storage._content else { preconditionFailure() }
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 16)
+      }()
       case nil: break
       }
     }
@@ -838,7 +878,7 @@ nonisolated extension Hubloo_V1_Item: SwiftProtobuf.Message, SwiftProtobuf._Mess
 
 nonisolated extension Hubloo_V1_UserMessage: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".UserMessage"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}client_message_id\0\u{1}text\0\u{1}queued\0\u{1}unacknowledged\0\u{1}images\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}client_message_id\0\u{1}text\0\u{1}queued\0\u{1}unacknowledged\0\u{1}images\0\u{3}card_action\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -851,12 +891,17 @@ nonisolated extension Hubloo_V1_UserMessage: SwiftProtobuf.Message, SwiftProtobu
       case 3: try { try decoder.decodeSingularBoolField(value: &self.queued) }()
       case 4: try { try decoder.decodeSingularBoolField(value: &self.unacknowledged) }()
       case 5: try { try decoder.decodeRepeatedMessageField(value: &self.images) }()
+      case 6: try { try decoder.decodeSingularMessageField(value: &self._cardAction) }()
       default: break
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
     if !self.clientMessageID.isEmpty {
       try visitor.visitSingularStringField(value: self.clientMessageID, fieldNumber: 1)
     }
@@ -872,6 +917,9 @@ nonisolated extension Hubloo_V1_UserMessage: SwiftProtobuf.Message, SwiftProtobu
     if !self.images.isEmpty {
       try visitor.visitRepeatedMessageField(value: self.images, fieldNumber: 5)
     }
+    try { if let v = self._cardAction {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 6)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -881,6 +929,7 @@ nonisolated extension Hubloo_V1_UserMessage: SwiftProtobuf.Message, SwiftProtobu
     if lhs.queued != rhs.queued {return false}
     if lhs.unacknowledged != rhs.unacknowledged {return false}
     if lhs.images != rhs.images {return false}
+    if lhs._cardAction != rhs._cardAction {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
