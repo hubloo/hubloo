@@ -21,9 +21,76 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// AnnotationCard is the card the tool annotate_image shows.
+// AnnotationShape is what a mark of an AnnotationCard draws.
+type AnnotationShape int32
+
+const (
+	AnnotationShape_ANNOTATION_SHAPE_UNSPECIFIED AnnotationShape = 0
+	// A rectangle around a zone.
+	AnnotationShape_ANNOTATION_SHAPE_BOX AnnotationShape = 1
+	// An arrow that points at a place.
+	AnnotationShape_ANNOTATION_SHAPE_ARROW AnnotationShape = 2
+	// A line drawn by hand.
+	AnnotationShape_ANNOTATION_SHAPE_PEN AnnotationShape = 3
+	// Words written on the image.
+	AnnotationShape_ANNOTATION_SHAPE_TEXT AnnotationShape = 4
+)
+
+// Enum value maps for AnnotationShape.
+var (
+	AnnotationShape_name = map[int32]string{
+		0: "ANNOTATION_SHAPE_UNSPECIFIED",
+		1: "ANNOTATION_SHAPE_BOX",
+		2: "ANNOTATION_SHAPE_ARROW",
+		3: "ANNOTATION_SHAPE_PEN",
+		4: "ANNOTATION_SHAPE_TEXT",
+	}
+	AnnotationShape_value = map[string]int32{
+		"ANNOTATION_SHAPE_UNSPECIFIED": 0,
+		"ANNOTATION_SHAPE_BOX":         1,
+		"ANNOTATION_SHAPE_ARROW":       2,
+		"ANNOTATION_SHAPE_PEN":         3,
+		"ANNOTATION_SHAPE_TEXT":        4,
+	}
+)
+
+func (x AnnotationShape) Enum() *AnnotationShape {
+	p := new(AnnotationShape)
+	*p = x
+	return p
+}
+
+func (x AnnotationShape) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (AnnotationShape) Descriptor() protoreflect.EnumDescriptor {
+	return file_hubloo_v1_cards_annotation_proto_enumTypes[0].Descriptor()
+}
+
+func (AnnotationShape) Type() protoreflect.EnumType {
+	return &file_hubloo_v1_cards_annotation_proto_enumTypes[0]
+}
+
+func (x AnnotationShape) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use AnnotationShape.Descriptor instead.
+func (AnnotationShape) EnumDescriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_annotation_proto_rawDescGZIP(), []int{0}
+}
+
+// AnnotationCard is the card the tool annotate_image shows: an image of the worksite the agent asks
+// the user to mark up, to point at what words would describe poorly. The agent waits for the marks.
 type AnnotationCard struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The asset of the card that holds the image, by its asset_id: a PNG, a JPEG, a GIF or a WebP,
+	// whose width and height the asset gives, in pixels.
+	AssetId string `protobuf:"bytes,1,opt,name=asset_id,json=assetId,proto3" json:"asset_id,omitempty"`
+	// The path of the image in the worksite, relative to it, as the agent gave it: the text the agent
+	// reads of the marks names the image by it.
+	Path          string `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -58,9 +125,28 @@ func (*AnnotationCard) Descriptor() ([]byte, []int) {
 	return file_hubloo_v1_cards_annotation_proto_rawDescGZIP(), []int{0}
 }
 
-// AnnotationAnswer is what the user answered a AnnotationCard.
+func (x *AnnotationCard) GetAssetId() string {
+	if x != nil {
+		return x.AssetId
+	}
+	return ""
+}
+
+func (x *AnnotationCard) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+// AnnotationAnswer is what the user answered an AnnotationCard: the marks they drew on its image,
+// one at least, in the order they drew them, which numbers them from 1. A refusal is a decline.
+// The agent reads the marks and their notes as text, the place of each in pixels of the image: the
+// service draws no annotated copy of the image and writes no file.
 type AnnotationAnswer struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The marks, in the order they were drawn.
+	Marks         []*AnnotationMark `protobuf:"bytes,1,rep,name=marks,proto3" json:"marks,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -95,13 +181,156 @@ func (*AnnotationAnswer) Descriptor() ([]byte, []int) {
 	return file_hubloo_v1_cards_annotation_proto_rawDescGZIP(), []int{1}
 }
 
+func (x *AnnotationAnswer) GetMarks() []*AnnotationMark {
+	if x != nil {
+		return x.Marks
+	}
+	return nil
+}
+
+// AnnotationMark is one mark the user drew on the image of an AnnotationCard.
+type AnnotationMark struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// What the mark draws.
+	Shape AnnotationShape `protobuf:"varint,1,opt,name=shape,proto3,enum=hubloo.v1.AnnotationShape" json:"shape,omitempty"`
+	// Where the mark lies, in pixels of the image, within its width and height: two opposite corners
+	// for a box, its tail then its head for an arrow, the points of the line in the order they were
+	// drawn for a pen, and the top left corner of its words for a text.
+	Points []*AnnotationPoint `protobuf:"bytes,2,rep,name=points,proto3" json:"points,omitempty"`
+	// What the user wrote: the words a text writes on the image, which it never lacks, and what the
+	// user says of the zone of any other mark, empty for nothing.
+	Note          string `protobuf:"bytes,3,opt,name=note,proto3" json:"note,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AnnotationMark) Reset() {
+	*x = AnnotationMark{}
+	mi := &file_hubloo_v1_cards_annotation_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AnnotationMark) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AnnotationMark) ProtoMessage() {}
+
+func (x *AnnotationMark) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_cards_annotation_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AnnotationMark.ProtoReflect.Descriptor instead.
+func (*AnnotationMark) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_annotation_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *AnnotationMark) GetShape() AnnotationShape {
+	if x != nil {
+		return x.Shape
+	}
+	return AnnotationShape_ANNOTATION_SHAPE_UNSPECIFIED
+}
+
+func (x *AnnotationMark) GetPoints() []*AnnotationPoint {
+	if x != nil {
+		return x.Points
+	}
+	return nil
+}
+
+func (x *AnnotationMark) GetNote() string {
+	if x != nil {
+		return x.Note
+	}
+	return ""
+}
+
+// AnnotationPoint is a point of the image of an AnnotationCard, in pixels from its top left corner.
+type AnnotationPoint struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	X             int32                  `protobuf:"varint,1,opt,name=x,proto3" json:"x,omitempty"`
+	Y             int32                  `protobuf:"varint,2,opt,name=y,proto3" json:"y,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AnnotationPoint) Reset() {
+	*x = AnnotationPoint{}
+	mi := &file_hubloo_v1_cards_annotation_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AnnotationPoint) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AnnotationPoint) ProtoMessage() {}
+
+func (x *AnnotationPoint) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_cards_annotation_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AnnotationPoint.ProtoReflect.Descriptor instead.
+func (*AnnotationPoint) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_annotation_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *AnnotationPoint) GetX() int32 {
+	if x != nil {
+		return x.X
+	}
+	return 0
+}
+
+func (x *AnnotationPoint) GetY() int32 {
+	if x != nil {
+		return x.Y
+	}
+	return 0
+}
+
 var File_hubloo_v1_cards_annotation_proto protoreflect.FileDescriptor
 
 const file_hubloo_v1_cards_annotation_proto_rawDesc = "" +
 	"\n" +
-	" hubloo/v1/cards/annotation.proto\x12\thubloo.v1\"\x10\n" +
-	"\x0eAnnotationCard\"\x12\n" +
-	"\x10AnnotationAnswerB\x9f\x01\n" +
+	" hubloo/v1/cards/annotation.proto\x12\thubloo.v1\"?\n" +
+	"\x0eAnnotationCard\x12\x19\n" +
+	"\basset_id\x18\x01 \x01(\tR\aassetId\x12\x12\n" +
+	"\x04path\x18\x02 \x01(\tR\x04path\"C\n" +
+	"\x10AnnotationAnswer\x12/\n" +
+	"\x05marks\x18\x01 \x03(\v2\x19.hubloo.v1.AnnotationMarkR\x05marks\"\x8a\x01\n" +
+	"\x0eAnnotationMark\x120\n" +
+	"\x05shape\x18\x01 \x01(\x0e2\x1a.hubloo.v1.AnnotationShapeR\x05shape\x122\n" +
+	"\x06points\x18\x02 \x03(\v2\x1a.hubloo.v1.AnnotationPointR\x06points\x12\x12\n" +
+	"\x04note\x18\x03 \x01(\tR\x04note\"-\n" +
+	"\x0fAnnotationPoint\x12\f\n" +
+	"\x01x\x18\x01 \x01(\x05R\x01x\x12\f\n" +
+	"\x01y\x18\x02 \x01(\x05R\x01y*\x9e\x01\n" +
+	"\x0fAnnotationShape\x12 \n" +
+	"\x1cANNOTATION_SHAPE_UNSPECIFIED\x10\x00\x12\x18\n" +
+	"\x14ANNOTATION_SHAPE_BOX\x10\x01\x12\x1a\n" +
+	"\x16ANNOTATION_SHAPE_ARROW\x10\x02\x12\x18\n" +
+	"\x14ANNOTATION_SHAPE_PEN\x10\x03\x12\x19\n" +
+	"\x15ANNOTATION_SHAPE_TEXT\x10\x04B\x9f\x01\n" +
 	"\rcom.hubloo.v1B\x0fAnnotationProtoP\x01Z8github.com/hubloo/hubloo/internal/gen/hubloo/v1;hubloov1\xa2\x02\x03HXX\xaa\x02\tHubloo.V1\xca\x02\tHubloo\\V1\xe2\x02\x15Hubloo\\V1\\GPBMetadata\xea\x02\n" +
 	"Hubloo::V1b\x06proto3"
 
@@ -117,17 +346,24 @@ func file_hubloo_v1_cards_annotation_proto_rawDescGZIP() []byte {
 	return file_hubloo_v1_cards_annotation_proto_rawDescData
 }
 
-var file_hubloo_v1_cards_annotation_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_hubloo_v1_cards_annotation_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_hubloo_v1_cards_annotation_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_hubloo_v1_cards_annotation_proto_goTypes = []any{
-	(*AnnotationCard)(nil),   // 0: hubloo.v1.AnnotationCard
-	(*AnnotationAnswer)(nil), // 1: hubloo.v1.AnnotationAnswer
+	(AnnotationShape)(0),     // 0: hubloo.v1.AnnotationShape
+	(*AnnotationCard)(nil),   // 1: hubloo.v1.AnnotationCard
+	(*AnnotationAnswer)(nil), // 2: hubloo.v1.AnnotationAnswer
+	(*AnnotationMark)(nil),   // 3: hubloo.v1.AnnotationMark
+	(*AnnotationPoint)(nil),  // 4: hubloo.v1.AnnotationPoint
 }
 var file_hubloo_v1_cards_annotation_proto_depIdxs = []int32{
-	0, // [0:0] is the sub-list for method output_type
-	0, // [0:0] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	3, // 0: hubloo.v1.AnnotationAnswer.marks:type_name -> hubloo.v1.AnnotationMark
+	0, // 1: hubloo.v1.AnnotationMark.shape:type_name -> hubloo.v1.AnnotationShape
+	4, // 2: hubloo.v1.AnnotationMark.points:type_name -> hubloo.v1.AnnotationPoint
+	3, // [3:3] is the sub-list for method output_type
+	3, // [3:3] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_hubloo_v1_cards_annotation_proto_init() }
@@ -140,13 +376,14 @@ func file_hubloo_v1_cards_annotation_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hubloo_v1_cards_annotation_proto_rawDesc), len(file_hubloo_v1_cards_annotation_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   2,
+			NumEnums:      1,
+			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
 		GoTypes:           file_hubloo_v1_cards_annotation_proto_goTypes,
 		DependencyIndexes: file_hubloo_v1_cards_annotation_proto_depIdxs,
+		EnumInfos:         file_hubloo_v1_cards_annotation_proto_enumTypes,
 		MessageInfos:      file_hubloo_v1_cards_annotation_proto_msgTypes,
 	}.Build()
 	File_hubloo_v1_cards_annotation_proto = out.File

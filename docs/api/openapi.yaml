@@ -1224,12 +1224,64 @@ components:
       description: AgentText is text the agent wrote, in Markdown.
     hubloo.v1.AnnotationAnswer:
       type: object
-      properties: {}
-      description: AnnotationAnswer is what the user answered a AnnotationCard.
+      properties:
+        marks:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.AnnotationMark'
+          description: The marks, in the order they were drawn.
+      description: |-
+        AnnotationAnswer is what the user answered an AnnotationCard: the marks they drew on its image,
+         one at least, in the order they drew them, which numbers them from 1. A refusal is a decline.
+         The agent reads the marks and their notes as text, the place of each in pixels of the image: the
+         service draws no annotated copy of the image and writes no file.
     hubloo.v1.AnnotationCard:
       type: object
-      properties: {}
-      description: AnnotationCard is the card the tool annotate_image shows.
+      properties:
+        asset_id:
+          type: string
+          description: |-
+            The asset of the card that holds the image, by its asset_id: a PNG, a JPEG, a GIF or a WebP,
+             whose width and height the asset gives, in pixels.
+        path:
+          type: string
+          description: |-
+            The path of the image in the worksite, relative to it, as the agent gave it: the text the agent
+             reads of the marks names the image by it.
+      description: |-
+        AnnotationCard is the card the tool annotate_image shows: an image of the worksite the agent asks
+         the user to mark up, to point at what words would describe poorly. The agent waits for the marks.
+    hubloo.v1.AnnotationMark:
+      type: object
+      properties:
+        shape:
+          type: integer
+          description: What the mark draws.
+          format: enum
+        points:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.AnnotationPoint'
+          description: |-
+            Where the mark lies, in pixels of the image, within its width and height: two opposite corners
+             for a box, its tail then its head for an arrow, the points of the line in the order they were
+             drawn for a pen, and the top left corner of its words for a text.
+        note:
+          type: string
+          description: |-
+            What the user wrote: the words a text writes on the image, which it never lacks, and what the
+             user says of the zone of any other mark, empty for nothing.
+      description: AnnotationMark is one mark the user drew on the image of an AnnotationCard.
+    hubloo.v1.AnnotationPoint:
+      type: object
+      properties:
+        x:
+          type: integer
+          format: int32
+        y:
+          type: integer
+          format: int32
+      description: AnnotationPoint is a point of the image of an AnnotationCard, in pixels from its top left corner.
     hubloo.v1.AnswerCardRequest:
       type: object
       properties:
