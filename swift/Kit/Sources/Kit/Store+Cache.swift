@@ -68,9 +68,11 @@ extension Store {
         await writeCache()?.value
     }
 
-    /// Empties the cache. The store keeps what it shows; the cache holds a machine again from its
-    /// next reload.
+    /// Empties the cache, and erases the assets of the cards kept on the disk. The store keeps what
+    /// it shows; the cache holds a machine again from its next reload, and a card fetches its assets
+    /// again.
     public func wipeCache() async {
+        await assets?.wipe()
         guard let cache else { return }
         cacheTask?.cancel()
         cacheTask = nil
