@@ -178,10 +178,12 @@ struct RowsCache {
             return nil
         }
         if reusesHead, let head, items.count > head.itemCount {
-            // The rows assembled are taken whole, the only copy held: they change in place.
+            // The rows assembled are taken whole, the only copy held: they change in place. The
+            // cards they showed name the messages their buttons sent after them.
             var kept = assembled
             assembled = AssembledRows()
-            kept.replaceRows(from: head.rowCount, with: builder.assemble(items[head.itemCount...]))
+            kept.replaceRows(
+                from: head.rowCount, with: builder.assemble(items[head.itemCount...], cards: kept.cards))
             return Reuse(assembled: kept, keptRows: head.rowCount)
         }
         if reusesFirstMessage, let firstMessage {
