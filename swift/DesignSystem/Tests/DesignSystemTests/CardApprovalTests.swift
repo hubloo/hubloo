@@ -10,16 +10,14 @@ import Testing
     private let french = Locale(identifier: "fr")
     private let header = CardHeader(symbol: .shield, title: "Deploy to production?")
     private let content = ApprovalCardContent(
-        details: [
-            (label: "Branch", value: "main", mono: false), (label: "Commit", value: "a1b2c3d", mono: true),
-        ],
+        details: [.init(label: "Branch", value: "main"), .init(label: "Commit", value: "a1b2c3d", mono: true)],
         command: "make deploy ENV=production")
 
     private func card(_ content: ApprovalCardContent, state: CardDisplayState = .waiting) -> RowLayout {
         ConversationLayouts.card(
             header: header, state: state, isOpen: false,
             footer: ConversationLayouts.approvalFooter(content, locale: english), width: width, locale: english
-        ) { ConversationLayouts.approvalBody(content, width: $0) }
+        ) { ConversationLayouts.approvalBody(content, width: $0, locale: english) }
     }
 
     private func hit(_ command: String, in layout: RowLayout) throws -> RowHit {
@@ -46,7 +44,7 @@ import Testing
 
         // The facts as labels and values, a value monospaced where it says so, then the command in
         // its well.
-        let body = ConversationLayouts.approvalBody(content, width: 466)
+        let body = ConversationLayouts.approvalBody(content, width: 466, locale: english)
         let texts = body.texts
         let strings = texts.map(\.block.text.string)
         #expect(strings == ["Branch", "main", "Commit", "a1b2c3d", "make deploy ENV=production"])
@@ -58,8 +56,11 @@ import Testing
         #expect(wells.first.map { $0.0.minY > texts[3].origin.y } == true)
         #expect(body.height == wells.first?.0.maxY)
 
-        let bare = ConversationLayouts.approvalBody(ApprovalCardContent(details: []), width: 466)
+        let bare = ConversationLayouts.approvalBody(ApprovalCardContent(details: []), width: 466, locale: english)
         #expect(bare.height == 0 && bare.items.isEmpty, "nothing to show, nothing drawn")
+        // Two cards that say the same are the same, as the conversation compares them.
+        #expect(content == ApprovalCardContent(details: content.details, command: content.command))
+        #expect(ApprovalCardContent.Detail(label: "Branch", value: "main").mono == false, "proportional by default")
     }
 
     @Test func aDestructiveApprovalUsesTheDangerButtonNamedAfterTheAction() throws {
@@ -92,7 +93,7 @@ import Testing
         let expected: [ApprovalVerb: (english: String, french: String)] = [
             .approve: ("Approve", "Approuver"), .delete: ("Delete", "Supprimer"), .deploy: ("Deploy", "Déployer"),
             .publish: ("Publish", "Publier"), .release: ("Release", "Livrer"), .push: ("Push", "Pousser"),
-            .forcePush: ("Force push", "Forcer l'envoi"), .merge: ("Merge", "Fusionner"), .run: ("Run", "Exécuter"),
+            .forcePush: ("Force push", "Pousser de force"), .merge: ("Merge", "Fusionner"), .run: ("Run", "Exécuter"),
             .send: ("Send", "Envoyer"), .overwrite: ("Overwrite", "Écraser"), .reset: ("Reset", "Réinitialiser"),
             .restart: ("Restart", "Redémarrer"), .install: ("Install", "Installer"), .migrate: ("Migrate", "Migrer"),
             .remove: ("Remove", "Retirer"),

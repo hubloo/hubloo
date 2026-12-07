@@ -14,30 +14,40 @@ public enum TimelineTone: Sendable, Hashable, CaseIterable {
     case attention
     /// It failed.
     case failure
+
+    /// What VoiceOver says of an event of the tone, after its title, as its dot tells it by color
+    /// alone; nil for a neutral one, which has nothing to say.
+    func spokenName(locale: Locale) -> String? {
+        let name: LocalizedStringResource? =
+            switch self {
+            case .neutral: nil
+            case .success: LocalizedStringResource("success", table: "CardTimeline", bundle: #bundle)
+            case .attention: LocalizedStringResource("warning", table: "CardTimeline", bundle: #bundle)
+            case .failure: LocalizedStringResource("failure", table: "CardTimeline", bundle: #bundle)
+            }
+        return name?.string(in: locale)
+    }
 }
 
 /// TimelineCardContent is what a timeline card shows: events in the order they happened.
 public struct TimelineCardContent: Sendable, Hashable {
     /// Event is one event of a timeline.
     public struct Event: Sendable, Hashable {
-        /// When it happened, written for the reader ("14:02"); empty when it is not known.
-        public var time: String
-        /// The instant it happened, which tells how long passed between two events; nil when it is
-        /// not known.
-        public var date: Date?
+        /// The instant it happened: the card writes its time in the clock of the reader, and says
+        /// how long passed since the event before.
+        public var date: Date
         /// What happened, in a few words.
         public var title: String
         /// More about it, in plain text; nil for nothing.
         public var detail: String?
+        /// How it went: the color of its dot, and the word VoiceOver says of it.
         public var status: TimelineTone
         /// The links it shows under its text.
         public var links: [Link]
 
         public init(
-            time: String, date: Date? = nil, title: String, detail: String? = nil, status: TimelineTone = .neutral,
-            links: [Link] = []
+            date: Date, title: String, detail: String? = nil, status: TimelineTone = .neutral, links: [Link] = []
         ) {
-            self.time = time
             self.date = date
             self.title = title
             self.detail = detail
@@ -48,7 +58,10 @@ public struct TimelineCardContent: Sendable, Hashable {
 
     /// Link is a link an event shows: its text, and the address a click opens.
     public struct Link: Sendable, Hashable {
+        /// The text the link shows.
         public var label: String
+        /// The address a click opens, when a link of the agent may open it; otherwise the label
+        /// shows as plain text.
         public var url: URL
 
         public init(label: String, url: URL) {
@@ -72,12 +85,29 @@ public struct TimelineCardContent: Sendable, Hashable {
 
         /// The body of a timeline card: its events one under the other, oldest first. Each is a dot
         /// on one thin rail, in the color of its tone, a neutral one grey; its time stands in a
-        /// column on the left of the rail, and its title on the right, its detail in grey and its
-        /// links under it, written as the links of a message, but for an address no link of the
-        /// agent may open, drawn as plain text. Two events more than two hours apart
-        /// have a grey line between them saying how long passed, the rail dashed beside it.
+        /// column on the left of the rail, its day too when it is not the day of the event before,
+        /// and its title on the right, its detail in grey and its links under it, written as the
+        /// links of a message, but for an address no link of the agent may open, drawn as plain
+        /// text. Two events more than two hours apart have a grey line between them saying how long
+        /// passed, the rail dashed beside it.
         public static func timelineBody(_ content: TimelineCardContent, width: CGFloat, locale: Locale) -> RowLayout {
             TimelineLayout(content, width: width, locale: locale).layout()
+        }
+
+        /// What VoiceOver says of the body of a timeline card, in place of its texts: a sentence per
+        /// event, its time, its title, the word of its tone the dot tells by color, its detail and
+        /// its links, and the lines saying how long passed between two, one a line.
+        static func timelineSpokenText(_ content: TimelineCardContent, locale: Locale) -> String {
+            let words = TimelineWords(content.events, locale: locale)
+            var lines: [String] = []
+            for (index, event) in content.events.enumerated() {
+                if index > 0, let later = words.later(before: index) { lines.append(later) }
+                let parts = [
+                    words.times[index], event.title, event.status.spokenName(locale: locale), event.trimmedDetail,
+                ]
+                lines.append(AccessibilityText.sentence(parts + event.links.map { Optional($0.label) }))
+            }
+            return lines.joined(separator: "\n")
         }
     }
 
@@ -94,14 +124,60 @@ public struct TimelineCardContent: Sendable, Hashable {
         }
     }
 
+    extension TimelineCardContent.Event {
+        /// The detail without the blanks around it, nil when nothing is left.
+        var trimmedDetail: String? {
+            guard let detail = detail?.trimmingCharacters(in: .whitespacesAndNewlines), !detail.isEmpty else {
+                return nil
+            }
+            return detail
+        }
+    }
+
+    /// TimelineWords writes what a timeline says in the language of its reader: the time of each
+    /// event and how long passed between two. The drawing and VoiceOver read the same words.
+    private struct TimelineWords {
+        let events: [TimelineCardContent.Event]
+        let locale: Locale
+        /// The time of each event, in the clock of the reader, with its day when the event before
+        /// happened on another day.
+        let times: [String]
+
+        init(_ events: [TimelineCardContent.Event], locale: Locale) {
+            self.events = events
+            self.locale = locale
+            let clock = Date.FormatStyle.dateTime.hour().minute().locale(locale)
+            let dated = Date.FormatStyle.dateTime.day().month(.abbreviated).hour().minute().locale(locale)
+            times = events.indices.map { index in
+                let date = events[index].date
+                let isSameDay = index == 0 || Calendar.current.isDate(date, inSameDayAs: events[index - 1].date)
+                return date.formatted(isSameDay ? clock : dated)
+            }
+        }
+
+        /// How long passed between the event at index and the one before, nil when they are two
+        /// hours apart or less, or out of order. Past two days, hours read worse than days.
+        func later(before index: Int) -> String? {
+            let interval = events[index].date.timeIntervalSince(events[index - 1].date)
+            guard interval.isFinite, interval > ConversationLayouts.timelineLongGap else { return nil }
+            let hours = Int((min(interval, Format.longestInterval) / 3600).rounded())
+            let days = Int((Double(hours) / 24).rounded())
+            let text =
+                hours < 48
+                ? LocalizedStringResource("\(hours) h later", table: "CardTimeline", bundle: #bundle)
+                : LocalizedStringResource("\(days) days later", table: "CardTimeline", bundle: #bundle)
+            return text.string(in: locale)
+        }
+    }
+
     /// TimelineLayout lays out the body of a timeline card: the column of the times, the rail and
     /// the column of the texts.
     private struct TimelineLayout {
         let events: [TimelineCardContent.Event]
         let width: CGFloat
-        let locale: Locale
-        /// The times, laid out once, nil for an event whose time is not known.
-        let times: [TextBlock?]
+        let words: TimelineWords
+        /// The times, laid out once.
+        let times: [TextBlock]
         /// The center of the rail and of its dots.
         let railX: CGFloat
         /// Where the texts of the events start.
@@ -113,16 +189,15 @@ public struct TimelineCardContent: Sendable, Hashable {
         init(_ content: TimelineCardContent, width: CGFloat, locale: Locale) {
             events = content.events
             self.width = width
-            self.locale = locale
-            let times = content.events.map { event -> TextBlock? in
-                guard !event.time.isEmpty else { return nil }
-                return TextBlock(
-                    NativeText.label(event.time, style: .mono, color: .textSecondary),
+            words = TimelineWords(content.events, locale: locale)
+            let times = words.times.map { time in
+                TextBlock(
+                    NativeText.label(time, style: .mono, color: .textSecondary),
                     width: max(width * Self.timeShare, 1), maximumLines: 1, lineBreak: .byTruncatingTail)
             }
             self.times = times
-            let column = times.compactMap { $0?.size.width }.max() ?? 0
-            railX = (column > 0 ? column + Spacing.s : 0) + Size.dot / 2
+            let column = times.map(\.size.width).max() ?? 0
+            railX = column + Spacing.s + Size.dot / 2
             textLeft = railX + Size.dot / 2 + Spacing.s
         }
 
@@ -133,7 +208,7 @@ public struct TimelineCardContent: Sendable, Hashable {
             for (index, event) in events.enumerated() {
                 if index > 0 {
                     top += Spacing.xs
-                    if let later = later(from: events[index - 1], to: event) {
+                    if let later = later(before: index) {
                         marks[index - 1].isFollowedByGap = true
                         result.items.append(.text(later, origin: CGPoint(x: textLeft, y: top), clip: nil))
                         top += later.size.height + Spacing.xs
@@ -152,25 +227,23 @@ public struct TimelineCardContent: Sendable, Hashable {
         /// The time, the dot and the texts of an event whose top is top, and where it stands on the
         /// rail.
         private func event(
-            _ event: TimelineCardContent.Event, time: TextBlock?, top: CGFloat
+            _ event: TimelineCardContent.Event, time: TextBlock, top: CGFloat
         ) -> (items: [DrawItem], mark: Mark) {
             let textWidth = max(width - textLeft, 1)
             let title = TextBlock(NativeText.label(event.title, style: .text), width: textWidth)
             let baseline = top + title.firstBaseline
-            var items: [DrawItem] = []
-            if let time {
-                // The times end at the same place, before the rail, on the baseline of their title.
-                let right = railX - Size.dot / 2 - Spacing.s
-                let origin = CGPoint(x: right - time.size.width, y: baseline - time.firstBaseline)
-                items.append(.text(time, origin: origin, clip: nil))
-            }
+            // The times end at the same place, before the rail, on the baseline of their title.
+            let right = railX - Size.dot / 2 - Spacing.s
+            var items: [DrawItem] = [
+                .text(time, origin: CGPoint(x: right - time.size.width, y: baseline - time.firstBaseline), clip: nil)
+            ]
             // The dot sits on the middle of the capitals of the title.
             let center = baseline - NativeFont.style(.text).capHeight / 2
             let dot = CGRect(x: railX - Size.dot / 2, y: center - Size.dot / 2, width: Size.dot, height: Size.dot)
             items.append(.fill(dot, radius: Size.dot / 2, color: event.status.dotColor))
             items.append(.text(title, origin: CGPoint(x: textLeft, y: top), clip: nil))
             var bottom = top + title.size.height
-            if let detail = event.detail?.trimmingCharacters(in: .whitespacesAndNewlines), !detail.isEmpty {
+            if let detail = event.trimmedDetail {
                 let block = TextBlock(NativeText.label(detail, style: .text, color: .textSecondary), width: textWidth)
                 items.append(.text(block, origin: CGPoint(x: textLeft, y: bottom), clip: nil))
                 bottom += block.size.height
@@ -196,22 +269,12 @@ public struct TimelineCardContent: Sendable, Hashable {
             return result
         }
 
-        /// The grey line saying how long passed between two events, nil when they are close or a
-        /// time is not known.
-        private func later(from previous: TimelineCardContent.Event, to next: TimelineCardContent.Event) -> TextBlock? {
-            guard let start = previous.date, let end = next.date else { return nil }
-            let interval = end.timeIntervalSince(start)
-            guard interval.isFinite, interval > ConversationLayouts.timelineLongGap else { return nil }
-            // Past two days, hours read worse than days.
-            let hours = Int((min(interval, Format.longestInterval) / 3600).rounded())
-            let days = Int((Double(hours) / 24).rounded())
-            let text =
-                hours < 48
-                ? LocalizedStringResource("\(hours) h later", table: "CardTimeline", bundle: #bundle)
-                : LocalizedStringResource("\(days) days later", table: "CardTimeline", bundle: #bundle)
+        /// The grey line saying how long passed before the event at index, nil when nothing is said.
+        private func later(before index: Int) -> TextBlock? {
+            guard let text = words.later(before: index) else { return nil }
             return TextBlock(
-                NativeText.label(text.string(in: locale), style: .subtitle, color: .textSecondary),
-                width: max(width - textLeft, 1), maximumLines: 1, selectable: false)
+                NativeText.label(text, style: .subtitle, color: .textSecondary), width: max(width - textLeft, 1),
+                maximumLines: 1, selectable: false)
         }
 
         /// The rail between the dots, a gap around each: solid beside an event, dashed from the end

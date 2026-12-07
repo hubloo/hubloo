@@ -20,26 +20,24 @@
         static var content: TimelineCardContent {
             let start = Date(timeIntervalSinceReferenceDate: 818_000_000)
             func event(
-                _ minutes: Int, _ time: String, _ title: String, detail: String? = nil, status: TimelineTone = .neutral,
+                _ minutes: Int, _ title: String, detail: String? = nil, status: TimelineTone = .neutral,
                 links: [TimelineCardContent.Link] = []
             ) -> TimelineCardContent.Event {
                 TimelineCardContent.Event(
-                    time: time, date: start.addingTimeInterval(TimeInterval(minutes * 60)), title: title,
-                    detail: detail, status: status, links: links)
+                    date: start.addingTimeInterval(TimeInterval(minutes * 60)), title: title, detail: detail,
+                    status: status, links: links)
             }
             let links =
                 URL(string: "https://github.com/hubloo/hubloo/pull/412").map {
                     [TimelineCardContent.Link(label: "PR #412", url: $0)]
                 } ?? []
             return TimelineCardContent(events: [
-                event(0, "14:02", "v1.8.2 deployed", detail: "Rolled out to every region at once."),
-                event(
-                    3, "14:05", "Errors rise to 6 %", detail: "Checkout fails for one request in twenty.",
-                    status: .attention),
-                event(9, "14:11", "Back to v1.8.1", status: .success),
-                event(18, "14:20", "Cause found", detail: "A migration dropped an index under load.", links: links),
-                event(260, "18:22", "Fix merged", status: .success),
-                event(275, "18:37", "v1.8.3 deployed", status: .success),
+                event(0, "v1.8.2 deployed", detail: "Rolled out to every region at once."),
+                event(3, "Errors rise to 6 %", detail: "Checkout fails for one request in twenty.", status: .attention),
+                event(9, "Back to v1.8.1", status: .success),
+                event(18, "Cause found", detail: "A migration dropped an index under load.", links: links),
+                event(260, "Fix merged", status: .success),
+                event(275, "v1.8.3 deployed", status: .success),
             ])
         }
     }

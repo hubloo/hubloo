@@ -4,13 +4,27 @@ import Foundation
     import AppKit
 #endif
 
-// The details are written inline by the chat, as a literal of three values reads.
-// swiftlint:disable large_tuple
 /// ApprovalCardContent is what an approval card shows: the facts the user needs to decide whether
 /// the agent takes an action, the command it runs, and how the action is approved.
-public struct ApprovalCardContent: Sendable {
-    /// The facts, in the order they are shown, a value in the monospaced style where mono says so.
-    public var details: [(label: String, value: String, mono: Bool)]
+public struct ApprovalCardContent: Sendable, Hashable {
+    /// Detail is one fact of an approval card: what it is about, and its value.
+    public struct Detail: Sendable, Hashable {
+        /// What the fact is about ("Branch").
+        public var label: String
+        /// The fact itself ("main").
+        public var value: String
+        /// Whether the value is code, a name or a hash, shown in the monospaced style.
+        public var mono: Bool
+
+        public init(label: String, value: String, mono: Bool = false) {
+            self.label = label
+            self.value = value
+            self.mono = mono
+        }
+    }
+
+    /// The facts, in the order they are shown.
+    public var details: [Detail]
     /// The command the action runs; nil when it runs none.
     public var command: String?
     /// Whether the action cannot be undone: the button that approves it is then a danger button.
@@ -18,17 +32,13 @@ public struct ApprovalCardContent: Sendable {
     /// The verb the button that approves says.
     public var verb: ApprovalVerb
 
-    public init(
-        details: [(label: String, value: String, mono: Bool)], command: String? = nil, destructive: Bool = false,
-        verb: ApprovalVerb = .approve
-    ) {
+    public init(details: [Detail], command: String? = nil, destructive: Bool = false, verb: ApprovalVerb = .approve) {
         self.details = details
         self.command = command
         self.destructive = destructive
         self.verb = verb
     }
 }
-// swiftlint:enable large_tuple
 
 /// ApprovalVerb is what the button that approves an action says. The app writes each verb in the
 /// language of the reader, and the agent only picks one: the agent is the party the approval gates,
@@ -82,8 +92,10 @@ public enum ApprovalVerb: Sendable, Hashable, CaseIterable {
 #if os(macOS)
     extension ConversationLayouts {
         /// The body of an approval card: its facts as the Get Info of the Finder, labels and values,
-        /// then its command in the faint well code sits in. Nothing for a card with neither.
-        public static func approvalBody(_ content: ApprovalCardContent, width: CGFloat) -> RowLayout {
+        /// then its command in the faint well code sits in. Nothing for a card with neither. It
+        /// takes the locale of the reader as the body of every element does, though it writes no
+        /// word of its own.
+        public static func approvalBody(_ content: ApprovalCardContent, width: CGFloat, locale: Locale) -> RowLayout {
             var result = RowLayout(width: width, height: 0)
             if !content.details.isEmpty {
                 let grid = CardBody.keyValues(content.details.map { ($0.label, $0.value, mono: $0.mono) }, width: width)
