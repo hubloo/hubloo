@@ -1,9 +1,13 @@
 package api_test
 
 import (
+	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -33,17 +37,32 @@ import (
 
 func serveTools(t *testing.T, tools tool.Tools, users identity.Identity, accept string) *httptest.ResponseRecorder {
 	t.Helper()
-	handler := api.NewHandler(mocks.NewMachineService(t), tools, streammocks.NewStream(t), searchmocks.NewSearchIndex(t),
-		users, projectmocks.NewProjectRepository(t), projectmocks.NewFolderInspector(t),
-		sessionmocks.NewSessionService(t), modulemocks.NewRunner(t), inspectormocks.NewInspector(t),
-		importermocks.NewService(t), directorymocks.NewDisk(t), usermocks.NewKeyRepository(t), zerolog.Nop())
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/machine/tools", nil)
 	if accept != "" {
 		req.Header.Set("Accept", accept)
 	}
+	return serveToolRequest(t, tools, users, req)
+}
+
+func serveToolRequest(t *testing.T, tools tool.Tools, users identity.Identity, req *http.Request) *httptest.ResponseRecorder {
+	t.Helper()
+	handler := api.NewHandler(mocks.NewMachineService(t), tools, streammocks.NewStream(t), searchmocks.NewSearchIndex(t),
+		users, projectmocks.NewProjectRepository(t), projectmocks.NewFolderInspector(t),
+		sessionmocks.NewSessionService(t), modulemocks.NewRunner(t), inspectormocks.NewInspector(t),
+		importermocks.NewService(t), directorymocks.NewDisk(t), usermocks.NewKeyRepository(t), zerolog.Nop())
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	return rec
+}
+
+// join posts body to the join of the tool named name.
+func join(t *testing.T, tools tool.Tools, users identity.Identity, name, contentType string, body []byte) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/v1/machine/tools/"+name+"/join", bytes.NewReader(body))
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
+	return serveToolRequest(t, tools, users, req)
 }
 
 func TestListToolsGivesTheInstalledTools(t *testing.T) {
@@ -67,6 +86,22 @@ func TestListToolsGivesTheInstalledTools(t *testing.T) {
 		{Name: "old", Title: "Old", Version: "v0.0.1", Problem: tool.ProblemOutdated},
 	}}
 	assert.True(t, proto.Equal(want, &got), "%v", &got)
+}
+
+func TestListToolsGivesTheAccountOfAToolPerUser(t *testing.T) {
+	tools := toolmocks.NewTools(t)
+	tools.EXPECT().Statuses(mock.Anything).Return([]tool.Status{{
+		Name: "remember", Title: "Remember", Installed: true, Version: "v0.2.0", Path: "/Users/ada/go/bin/remember",
+		Account: &tool.Account{Server: "https://100.96.140.41:7444", Name: "ada"},
+	}})
+
+	rec := serveTools(t, tools, theUser(t), "")
+
+	require.Equal(t, http.StatusOK, rec.Code)
+	got := decodeJSON(t, rec, &hubloov1.ListToolsResponse{}).GetTools()
+	require.Len(t, got, 1)
+	assert.Equal(t, "https://100.96.140.41:7444", got[0].GetAccount().GetServer())
+	assert.Equal(t, "ada", got[0].GetAccount().GetName())
 }
 
 func TestListToolsWithoutAToolSaysSo(t *testing.T) {
@@ -103,4 +138,93 @@ func TestListToolsNeedsAUser(t *testing.T) {
 
 	assert.Equal(t, http.StatusUnauthorized, rec.Code)
 	assert.Equal(t, "UNAUTHENTICATED", decodeJSON(t, rec, &hubloov1.Error{}).GetCode())
+}
+
+func TestJoinToolJoinsTheUserOfTheRequestWithTheSealedCode(t *testing.T) {
+	tools := toolmocks.NewTools(t)
+	tools.EXPECT().Join(mock.Anything, tool.JoinRequest{Name: "remember", UserID: "usr_1", SealedCode: []byte("sealed")}).
+		Return(tool.Status{
+			Name: "remember", Title: "Remember", Installed: true, Version: "v0.2.0", Path: "/opt/remember", Reason: "never shown",
+			Account: &tool.Account{Server: "https://host:7444", Name: "ada"},
+		}, nil)
+	body, err := proto.Marshal(&hubloov1.JoinToolRequest{SealedCode: []byte("sealed")})
+	require.NoError(t, err)
+
+	rec := join(t, tools, theUser(t), "remember", api.ContentTypeProtobuf, body)
+
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	got := decodeJSON(t, rec, &hubloov1.JoinToolResponse{}).GetTool()
+	want := &hubloov1.Tool{
+		Name: "remember", Title: "Remember", Version: "v0.2.0",
+		Account: &hubloov1.ToolAccount{Server: "https://host:7444", Name: "ada"},
+	}
+	assert.True(t, proto.Equal(want, got), "%v", got)
+}
+
+func TestJoinToolTakesJSONAndIgnoresTheFieldsOfANewerApp(t *testing.T) {
+	tools := toolmocks.NewTools(t)
+	tools.EXPECT().Join(mock.Anything, tool.JoinRequest{Name: "remember", UserID: "usr_1", Code: "remember1:abc"}).
+		Return(tool.Status{Name: "remember", Installed: true}, nil)
+
+	rec := join(t, tools, theUser(t), "remember", "", []byte(`{"name":"remember","code":"remember1:abc","later":1}`))
+
+	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+}
+
+func TestJoinToolRefusesABodyForAnotherToolOrUnreadable(t *testing.T) {
+	for name, body := range map[string]string{
+		"another tool": `{"name":"colony","code":"remember1:abc"}`,
+		"not JSON":     `{"code":`,
+		"too large":    `{"code":"` + strings.Repeat("a", 70<<10) + `"}`,
+	} {
+		rec := join(t, toolmocks.NewTools(t), theUser(t), "remember", "", []byte(body))
+
+		assert.Equal(t, http.StatusBadRequest, rec.Code, name)
+		assert.Equal(t, "INVALID_ARGUMENT", decodeJSON(t, rec, &hubloov1.Error{}).GetCode(), name)
+	}
+}
+
+func TestJoinToolAnswersEachFailureWithItsStatusAndNeverTheCode(t *testing.T) {
+	for _, tc := range []struct {
+		err    error
+		status int
+		code   string
+	}{
+		{tool.ErrNotFound, http.StatusNotFound, "TOOL_NOT_FOUND"},
+		{fmt.Errorf("%w: a code in clear", tool.ErrInvalidArgument), http.StatusBadRequest, "INVALID_ARGUMENT"},
+		{&tool.RefusedError{Code: "PAIRING_REFUSED"}, http.StatusBadRequest, "PAIRING_REFUSED"},
+		{fmt.Errorf("join remember: %w", tool.ErrNotInstalled), http.StatusConflict, "TOOL_NOT_INSTALLED"},
+		{fmt.Errorf("join remember: %w", tool.ErrUnreachable), http.StatusServiceUnavailable, "TOOL_UNREACHABLE"},
+		{errors.New("remember exited with code 1"), http.StatusInternalServerError, "INTERNAL"},
+	} {
+		tools := toolmocks.NewTools(t)
+		tools.EXPECT().Join(mock.Anything, mock.Anything).Return(tool.Status{}, tc.err)
+
+		rec := join(t, tools, theUser(t), "remember", "", []byte(`{"code":"remember1:secret"}`))
+
+		assert.Equal(t, tc.status, rec.Code, tc.code)
+		assert.Equal(t, tc.code, decodeJSON(t, rec, &hubloov1.Error{}).GetCode())
+		assert.NotContains(t, rec.Body.String(), "secret", "an answer never quotes the code")
+	}
+}
+
+func TestJoinToolJoinsTheToolOfThePath(t *testing.T) {
+	tools := toolmocks.NewTools(t)
+	tools.EXPECT().Join(mock.Anything, tool.JoinRequest{Name: "colony", UserID: "usr_1", SealedCode: []byte("sealed")}).
+		Return(tool.Status{}, tool.ErrNotFound)
+	body, err := proto.Marshal(&hubloov1.JoinToolRequest{SealedCode: []byte("sealed")})
+	require.NoError(t, err)
+
+	rec := join(t, tools, theUser(t), "colony", api.ContentTypeProtobuf, body)
+
+	assert.Equal(t, http.StatusNotFound, rec.Code)
+}
+
+func TestJoinToolNeedsAUser(t *testing.T) {
+	users := identitymocks.NewIdentity(t)
+	users.EXPECT().UserID(mock.Anything).Return("", identity.ErrUnauthenticated)
+
+	rec := join(t, toolmocks.NewTools(t), users, "remember", "", []byte(`{"code":"remember1:abc"}`))
+
+	assert.Equal(t, http.StatusUnauthorized, rec.Code)
 }
