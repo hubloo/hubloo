@@ -21,9 +21,19 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// FilePreviewCard is the card the tool preview_file shows.
+// FilePreviewCard is the card the tool preview_file shows: a file the user does not read as text,
+// a PDF or a font, drawn as a thumbnail the app makes from the copy of the file, which a click
+// opens in Quick Look.
 type FilePreviewCard struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The path of the file, relative to the worksite, as the agent named it.
+	Path string `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	// The asset of the card that holds the copy of the file, made as the card was shown: the app
+	// draws the file as it was then. Its media type tells a PDF and a font apart.
+	AssetId string `protobuf:"bytes,2,opt,name=asset_id,json=assetId,proto3" json:"asset_id,omitempty"`
+	// The page of a PDF the thumbnail shows, from 1; 0 for the first page, and for a file that is
+	// not a PDF.
+	Page          int32 `protobuf:"varint,3,opt,name=page,proto3" json:"page,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -58,12 +68,36 @@ func (*FilePreviewCard) Descriptor() ([]byte, []int) {
 	return file_hubloo_v1_cards_file_preview_proto_rawDescGZIP(), []int{0}
 }
 
+func (x *FilePreviewCard) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *FilePreviewCard) GetAssetId() string {
+	if x != nil {
+		return x.AssetId
+	}
+	return ""
+}
+
+func (x *FilePreviewCard) GetPage() int32 {
+	if x != nil {
+		return x.Page
+	}
+	return 0
+}
+
 var File_hubloo_v1_cards_file_preview_proto protoreflect.FileDescriptor
 
 const file_hubloo_v1_cards_file_preview_proto_rawDesc = "" +
 	"\n" +
-	"\"hubloo/v1/cards/file_preview.proto\x12\thubloo.v1\"\x11\n" +
-	"\x0fFilePreviewCardB\xa0\x01\n" +
+	"\"hubloo/v1/cards/file_preview.proto\x12\thubloo.v1\"T\n" +
+	"\x0fFilePreviewCard\x12\x12\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\x12\x19\n" +
+	"\basset_id\x18\x02 \x01(\tR\aassetId\x12\x12\n" +
+	"\x04page\x18\x03 \x01(\x05R\x04pageB\xa0\x01\n" +
 	"\rcom.hubloo.v1B\x10FilePreviewProtoP\x01Z8github.com/hubloo/hubloo/internal/gen/hubloo/v1;hubloov1\xa2\x02\x03HXX\xaa\x02\tHubloo.V1\xca\x02\tHubloo\\V1\xe2\x02\x15Hubloo\\V1\\GPBMetadata\xea\x02\n" +
 	"Hubloo::V1b\x06proto3"
 
