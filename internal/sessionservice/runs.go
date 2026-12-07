@@ -812,12 +812,14 @@ func (s *service) withdrawn(ctx context.Context, lr *liveRun, executorID string)
 // nobody withdrew it, and gives the message again, its images as the previews its item kept: the
 // item of the message given again takes its place after what the agent wrote. A message let go a
 // second time is not given again, which would never end: it stays in the conversation as a message
-// the agent never got, for the user to see.
+// the agent never got, for the user to see, with the button of a card it was the click of.
 func (s *service) untaken(ctx context.Context, lr *liveRun, u executor.Untaken) error {
 	if err := s.withdrawn(ctx, lr, u.ItemID); err != nil {
 		return err
 	}
-	undelivered := &hubloov1.UserMessage{ClientMessageId: u.ClientMessageID, Text: u.Text, Images: u.Images}
+	undelivered := &hubloov1.UserMessage{
+		ClientMessageId: u.ClientMessageID, Text: u.Text, Images: u.Images, CardAction: lr.action(u.ClientMessageID),
+	}
 	if lr.givenAgain[u.ClientMessageID] {
 		lr.log.Warn().Msg("the agent let a message given again go: it stays undelivered")
 		s.keep(context.WithoutCancel(ctx), lr.userID, lr.sessionID, undelivered)

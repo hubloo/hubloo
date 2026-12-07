@@ -677,6 +677,32 @@ func TestACardActionGivenAgainAfterARestartKeepsItsCard(t *testing.T) {
 	assert.Equal(t, "act_pause", clicked[0].GetCardAction().GetActionId())
 }
 
+func TestAClickTheAgentLetGoTwiceKeepsItsCard(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	shown, err := e.cards.Show(t.Context(), e.invocation(s.GetId(), "show_timeline"), migrationDraft())
+	require.NoError(t, err)
+	require.NoError(t, e.service.ActOnCard(t.Context(), e.owner, &hubloov1.ActOnCardRequest{
+		SessionId: s.GetId(), CardId: shown.GetCardId(), ActionId: "act_pause", CommandId: "cmd_pause",
+	}))
+	run.emit(executor.ItemUpserted{Item: queuedItem("q1", "cmd_pause", paused)})
+	e.waitItem(t, s.GetId(), func(it *hubloov1.Item) bool { return it.GetUserMessage().GetQueued() })
+	untaken := executor.Untaken{ClientMessageID: "cmd_pause", ItemID: "q1", Text: paused}
+
+	run.emit(untaken)
+	require.Eventually(t, func() bool { return len(run.messages()) == 3 }, waitFor, time.Millisecond)
+	untaken.ItemID = "q2"
+	run.emit(executor.ItemUpserted{Item: queuedItem("q2", "cmd_pause", paused)}, untaken)
+
+	e.waitItem(t, s.GetId(), func(it *hubloov1.Item) bool {
+		return it.GetUserMessage().GetText() == paused && !it.GetUserMessage().GetQueued()
+	})
+	clicked := clickedItems(t, e, s.GetId())
+	require.Len(t, clicked, 1, "the click stays as a message the agent never got")
+	assert.True(t, proto.Equal(&hubloov1.CardActionRef{CardId: shown.GetCardId(), ActionId: "act_pause"}, clicked[0].GetCardAction()),
+		"the message still names its button: %v", clicked[0].GetCardAction())
+}
+
 func TestAMessageWhileCardsWaitAnswersThemAll(t *testing.T) {
 	e := newEnv(t)
 	s, run := e.create(t)
