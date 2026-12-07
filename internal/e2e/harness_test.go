@@ -199,7 +199,13 @@ func (h *harness) crashed() *harness {
 	}))
 	cfg := h.cfg
 	cfg.DataDir = dir
-	return &harness{t: h.t, cfg: cfg, logs: &syncBuffer{}, seen: &syncBuffer{}}
+	left := &harness{t: h.t, cfg: cfg, logs: &syncBuffer{}, seen: &syncBuffer{}}
+	h.t.Cleanup(func() {
+		if h.t.Failed() {
+			h.t.Logf("logs of the service started on the copy:\n%s", left.logs.Bytes())
+		}
+	})
+	return left
 }
 
 // stop stops the service and waits for its agents to stop.
