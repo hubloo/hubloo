@@ -42,6 +42,10 @@ func NewSetTitle(updater SessionUpdater) agenttools.Tool {
 }
 
 // NewCompleteSession returns the tool complete_session, which marks the session as complete.
+//
+// The card that sums up a session is shown by this tool, never by a second complete_session, which
+// the registry refuses under the same name: the element of that card changes this tool, and keeps
+// working the call the agent makes without one (docs/cards.md).
 func NewCompleteSession(updater SessionUpdater) agenttools.Tool {
 	return &completeSession{updater: updater}
 }
