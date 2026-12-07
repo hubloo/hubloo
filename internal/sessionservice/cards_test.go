@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -870,6 +871,24 @@ func TestAMessageNamingCardsThatEndedGoesToTheAgent(t *testing.T) {
 
 	assert.Equal(t, []sent{{id: "msg_1", text: "hello"}, {id: "msg_late", text: "yes"}}, run.messages())
 	assert.Equal(t, hubloov1.CardState_CARD_STATE_CANCELLED, e.cardRecord(t, s.GetId(), cardID).State)
+}
+
+func TestACommentLongerThanAMessageIsRefused(t *testing.T) {
+	e := newEnv(t)
+	s, _ := e.create(t)
+	cardID, ended := e.ask(t.Context(), t, s.GetId())
+	long := &hubloov1.AnswerCardRequest{
+		SessionId: s.GetId(), CardId: cardID, Decline: true,
+		Answer: &hubloov1.CardAnswer{Comment: strings.Repeat("a", sessionservice.MaxText+1)},
+	}
+
+	err := e.service.AnswerCard(t.Context(), e.owner, long)
+
+	require.ErrorIs(t, err, sessionservice.ErrInvalidArgument)
+	assert.Equal(t, []string{cardID}, e.waits.Waiting(s.GetId()), "the card still waits")
+	long.Answer.Comment = strings.Repeat("a", sessionservice.MaxText)
+	require.NoError(t, e.service.AnswerCard(t.Context(), e.owner, long))
+	assert.Equal(t, hubloov1.CardState_CARD_STATE_DECLINED, end(t, ended).card.GetState())
 }
 
 func TestAMessageWithImagesAnswersNoCard(t *testing.T) {
