@@ -1,7 +1,83 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-
+    "%@ pt" : {
+      "comment" : "The delta of a figure that is a percentage, in percentage points: +1.3 pt. The number comes with its sign.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ pt"
+          }
+        }
+      }
+    },
+    "better" : {
+      "comment" : "What VoiceOver says of a figure of a metrics card that went the better way, as its green delta tells it.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "mieux"
+          }
+        }
+      }
+    },
+    "compared with %@" : {
+      "comment" : "The grey tag after the title of a metrics card: what its deltas compare the figures with, such as a branch or last week.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "comparé à %@"
+          }
+        }
+      }
+    },
+    "down %@" : {
+      "comment" : "What VoiceOver says of a figure of a metrics card that went down, with how much: down 9 s.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "en baisse de %@"
+          }
+        }
+      }
+    },
+    "unchanged" : {
+      "comment" : "What VoiceOver says of a figure of a metrics card whose delta is zero.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "inchangé"
+          }
+        }
+      }
+    },
+    "up %@" : {
+      "comment" : "What VoiceOver says of a figure of a metrics card that went up, with how much: up 12.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "en hausse de %@"
+          }
+        }
+      }
+    },
+    "worse" : {
+      "comment" : "What VoiceOver says of a figure of a metrics card that went the worse way, as its red delta tells it.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "moins bien"
+          }
+        }
+      }
+    }
   },
   "version" : "1.0"
 }
