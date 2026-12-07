@@ -1177,7 +1177,7 @@ func (s *service) ListItems(ctx context.Context, userID string, req *hubloov1.Li
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the error of the repository
 	}
-	return &hubloov1.ListItemsResponse{Items: items, HasMore: more}, nil
+	return &hubloov1.ListItemsResponse{Items: s.withStreamed(userID, sessionID, items), HasMore: more}, nil
 }
 
 // keyedMutex is a mutex per key, kept while someone holds or waits for it.

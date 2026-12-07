@@ -303,3 +303,18 @@ func TestPruningForgetsTheOldMenusInMemoryToo(t *testing.T) {
 	assert.Contains(t, s.menus.entries, recent)
 	assert.Contains(t, s.menus.entries, theirs, "the menus of another user are pruned with that user")
 }
+
+func TestTheTextStreamedIsGivenOnlyAfterTheTextItFollows(t *testing.T) {
+	lr := &liveRun{streamed: map[string]*streamedText{}}
+	lr.keepText("itm_1", 5)
+
+	assert.Equal(t, int64(5), lr.streamText("itm_1", "!"))
+	assert.Equal(t, int64(6), lr.streamText("itm_1", "?"))
+
+	assert.Equal(t, "!?", lr.streamedPast("itm_1", 5))
+	assert.Empty(t, lr.streamedPast("itm_1", 3), "a page read before the text kept now")
+	assert.Empty(t, lr.streamedPast("itm_2", 0), "an item the agent writes nothing into")
+	lr.keepText("itm_1", 7)
+	assert.Empty(t, lr.streamedPast("itm_1", 7), "the text kept holds what was streamed")
+	assert.Equal(t, int64(0), lr.streamText("itm_3", "a"), "an item kept without text")
+}
