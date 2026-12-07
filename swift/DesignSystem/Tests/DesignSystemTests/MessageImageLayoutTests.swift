@@ -119,15 +119,19 @@ import UniformTypeIdentifiers
         #expect(filled.alpha(x: 50, y: 10) == 255, "a filled image covers its frame")
     }
 
-    @Test func theImagesOfTheRowsAreDecodedAtTheSizeAsked() throws {
+    @Test func theImagesOfTheRowsAreDecodedAtTheBucketOfTheSizeAsked() throws {
         let images = RowImages(limit: 4)
         let png = try Self.png(width: 800, height: 400)
 
         let small = try #require(images.image(for: "ast_1", data: png, maxPixelSize: 100))
         let large = try #require(images.image(for: "ast_1", data: png, maxPixelSize: 400))
 
-        #expect(small.image.width == 100 && large.image.width == 400)
+        #expect(small.image.width == 256 && large.image.width == 512)
         #expect(images.image(for: "ast_1", data: Data(), maxPixelSize: 100) === small, "kept by its size")
+        // The widths a resize goes through share one decode.
+        #expect(images.image(for: "ast_1", data: Data(), maxPixelSize: 200) === small)
+        #expect(images.cachedImage(for: "ast_1", maxPixelSize: 300) === large)
+        #expect(images.count == 2)
     }
 
     /// The band of a row of items drawn in frame, at scale 1, over nothing.
