@@ -516,9 +516,11 @@ message of the user and a tool row, as the conversation does:
 The fixture of an element is `swift/Features/Tests/ChatTests/Cards/<element>.json`, a
 `Hubloo_V1_Card` in JSON; more cases of it are `<element>-<case>.json` (`diagram-sequence.json`),
 which a run of the element renders too. Each asset a fixture lists is read from the file next to it,
-`<fixture>.<asset name>`; one without its file draws missing. The assets of each fixture are held
-under the machine `shots` and the session `ses_<fixture>`, so two fixtures that list the same asset
-id never swap images. Times are drawn in UTC (the script sets `TZ=UTC`), text in English.
+`<fixture>.<asset name>`, which `context.file` gives as well, so a recording shows its first frame:
+a card that lists a video is laid out again after the first command its element runs. An asset
+without its file draws missing. The assets of each fixture are held under the machine `shots` and
+the session `ses_<fixture>`, so two fixtures that list the same asset id never swap images. Times
+are drawn in UTC (the script sets `TZ=UTC`), text in English.
 
 The command runs the `CardShots` suite of `ChatTests`, which is skipped unless
 `HUBLOO_CARD_SHOTS_DIR` names a folder. It lays the rows out off the main thread, at the default
