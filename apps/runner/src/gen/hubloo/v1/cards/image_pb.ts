@@ -10,14 +10,21 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file hubloo/v1/cards/image.proto.
  */
 export const file_hubloo_v1_cards_image: GenFile = /*@__PURE__*/
-  fileDesc("ChtodWJsb28vdjEvY2FyZHMvaW1hZ2UucHJvdG8SCWh1Ymxvby52MSILCglJbWFnZUNhcmRCmgEKDWNvbS5odWJsb28udjFCCkltYWdlUHJvdG9QAVo4Z2l0aHViLmNvbS9odWJsb28vaHVibG9vL2ludGVybmFsL2dlbi9odWJsb28vdjE7aHVibG9vdjGiAgNIWFiqAglIdWJsb28uVjHKAglIdWJsb29cVjHiAhVIdWJsb29cVjFcR1BCTWV0YWRhdGHqAgpIdWJsb286OlYxYgZwcm90bzM");
+  fileDesc("ChtodWJsb28vdjEvY2FyZHMvaW1hZ2UucHJvdG8SCWh1Ymxvby52MSI2CglJbWFnZUNhcmQSKQoGaW1hZ2VzGAEgAygLMhkuaHVibG9vLnYxLkltYWdlQ2FyZEltYWdlIjMKDkltYWdlQ2FyZEltYWdlEhAKCGFzc2V0X2lkGAEgASgJEg8KB2NhcHRpb24YAiABKAlCmgEKDWNvbS5odWJsb28udjFCCkltYWdlUHJvdG9QAVo4Z2l0aHViLmNvbS9odWJsb28vaHVibG9vL2ludGVybmFsL2dlbi9odWJsb28vdjE7aHVibG9vdjGiAgNIWFiqAglIdWJsb28uVjHKAglIdWJsb29cVjHiAhVIdWJsb29cVjFcR1BCTWV0YWRhdGHqAgpIdWJsb286OlYxYgZwcm90bzM");
 
 /**
- * ImageCard is the card the tool show_image shows.
+ * ImageCard is the card the tool show_image shows: one image, or a gallery of a few. A click on an
+ * image opens it large in the app.
  *
  * @generated from message hubloo.v1.ImageCard
  */
 export type ImageCard = Message<"hubloo.v1.ImageCard"> & {
+  /**
+   * The images, in the order they are shown.
+   *
+   * @generated from field: repeated hubloo.v1.ImageCardImage images = 1;
+   */
+  images: ImageCardImage[];
 };
 
 /**
@@ -26,4 +33,32 @@ export type ImageCard = Message<"hubloo.v1.ImageCard"> & {
  */
 export const ImageCardSchema: GenMessage<ImageCard> = /*@__PURE__*/
   messageDesc(file_hubloo_v1_cards_image, 0);
+
+/**
+ * ImageCardImage is one image of an ImageCard.
+ *
+ * @generated from message hubloo.v1.ImageCardImage
+ */
+export type ImageCardImage = Message<"hubloo.v1.ImageCardImage"> & {
+  /**
+   * The asset of the card that holds the image, by its asset_id.
+   *
+   * @generated from field: string asset_id = 1;
+   */
+  assetId: string;
+
+  /**
+   * What the image shows, in a few words; empty for none.
+   *
+   * @generated from field: string caption = 2;
+   */
+  caption: string;
+};
+
+/**
+ * Describes the message hubloo.v1.ImageCardImage.
+ * Use `create(ImageCardImageSchema)` to create a new message.
+ */
+export const ImageCardImageSchema: GenMessage<ImageCardImage> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_cards_image, 1);
 

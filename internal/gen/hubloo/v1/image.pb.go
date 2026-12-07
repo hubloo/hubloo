@@ -21,9 +21,12 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// ImageCard is the card the tool show_image shows.
+// ImageCard is the card the tool show_image shows: one image, or a gallery of a few. A click on an
+// image opens it large in the app.
 type ImageCard struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The images, in the order they are shown.
+	Images        []*ImageCardImage `protobuf:"bytes,1,rep,name=images,proto3" json:"images,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -58,12 +61,78 @@ func (*ImageCard) Descriptor() ([]byte, []int) {
 	return file_hubloo_v1_cards_image_proto_rawDescGZIP(), []int{0}
 }
 
+func (x *ImageCard) GetImages() []*ImageCardImage {
+	if x != nil {
+		return x.Images
+	}
+	return nil
+}
+
+// ImageCardImage is one image of an ImageCard.
+type ImageCardImage struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The asset of the card that holds the image, by its asset_id.
+	AssetId string `protobuf:"bytes,1,opt,name=asset_id,json=assetId,proto3" json:"asset_id,omitempty"`
+	// What the image shows, in a few words; empty for none.
+	Caption       string `protobuf:"bytes,2,opt,name=caption,proto3" json:"caption,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ImageCardImage) Reset() {
+	*x = ImageCardImage{}
+	mi := &file_hubloo_v1_cards_image_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ImageCardImage) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ImageCardImage) ProtoMessage() {}
+
+func (x *ImageCardImage) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_cards_image_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ImageCardImage.ProtoReflect.Descriptor instead.
+func (*ImageCardImage) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_image_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *ImageCardImage) GetAssetId() string {
+	if x != nil {
+		return x.AssetId
+	}
+	return ""
+}
+
+func (x *ImageCardImage) GetCaption() string {
+	if x != nil {
+		return x.Caption
+	}
+	return ""
+}
+
 var File_hubloo_v1_cards_image_proto protoreflect.FileDescriptor
 
 const file_hubloo_v1_cards_image_proto_rawDesc = "" +
 	"\n" +
-	"\x1bhubloo/v1/cards/image.proto\x12\thubloo.v1\"\v\n" +
-	"\tImageCardB\x9a\x01\n" +
+	"\x1bhubloo/v1/cards/image.proto\x12\thubloo.v1\">\n" +
+	"\tImageCard\x121\n" +
+	"\x06images\x18\x01 \x03(\v2\x19.hubloo.v1.ImageCardImageR\x06images\"E\n" +
+	"\x0eImageCardImage\x12\x19\n" +
+	"\basset_id\x18\x01 \x01(\tR\aassetId\x12\x18\n" +
+	"\acaption\x18\x02 \x01(\tR\acaptionB\x9a\x01\n" +
 	"\rcom.hubloo.v1B\n" +
 	"ImageProtoP\x01Z8github.com/hubloo/hubloo/internal/gen/hubloo/v1;hubloov1\xa2\x02\x03HXX\xaa\x02\tHubloo.V1\xca\x02\tHubloo\\V1\xe2\x02\x15Hubloo\\V1\\GPBMetadata\xea\x02\n" +
 	"Hubloo::V1b\x06proto3"
@@ -80,16 +149,18 @@ func file_hubloo_v1_cards_image_proto_rawDescGZIP() []byte {
 	return file_hubloo_v1_cards_image_proto_rawDescData
 }
 
-var file_hubloo_v1_cards_image_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
+var file_hubloo_v1_cards_image_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
 var file_hubloo_v1_cards_image_proto_goTypes = []any{
-	(*ImageCard)(nil), // 0: hubloo.v1.ImageCard
+	(*ImageCard)(nil),      // 0: hubloo.v1.ImageCard
+	(*ImageCardImage)(nil), // 1: hubloo.v1.ImageCardImage
 }
 var file_hubloo_v1_cards_image_proto_depIdxs = []int32{
-	0, // [0:0] is the sub-list for method output_type
-	0, // [0:0] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	1, // 0: hubloo.v1.ImageCard.images:type_name -> hubloo.v1.ImageCardImage
+	1, // [1:1] is the sub-list for method output_type
+	1, // [1:1] is the sub-list for method input_type
+	1, // [1:1] is the sub-list for extension type_name
+	1, // [1:1] is the sub-list for extension extendee
+	0, // [0:1] is the sub-list for field type_name
 }
 
 func init() { file_hubloo_v1_cards_image_proto_init() }
@@ -103,7 +174,7 @@ func file_hubloo_v1_cards_image_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hubloo_v1_cards_image_proto_rawDesc), len(file_hubloo_v1_cards_image_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   1,
+			NumMessages:   2,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
