@@ -208,6 +208,32 @@ import Testing
         #expect(texts(layout(row)) == ["A button of “PostgreSQL migration”"], "never the sentence of the agent")
     }
 
+    @Test func aQueuedActionMessageNeverShowsItsText() throws {
+        var builder = ItemBuilder()
+        builder.card(Self.migration)
+        builder.cardAction(
+            "The user clicked “Pause” on the card “PostgreSQL migration”.", cardID: "crd_2", actionID: "pause",
+            queued: true)
+        let (model, _) = model(builder.items, state: .working)
+        let controller = controller(of: model)
+
+        let queued = try #require(model.composer.queuedMessages.first)
+        #expect(queued.cardAction?.actionID == "pause")
+        #expect(model.queuedLine(of: queued) == "Pause · PostgreSQL migration")
+        let row = try #require(controller.rows.first { $0.id.hasPrefix("queued:") })
+        #expect(row == .queued(queued))
+        #expect(controller.accessibilityText(of: row) == "Pause · PostgreSQL migration")
+        let typed = QueuedMessage(id: "itm_9", clientMessageID: "msg_9", text: "and the tests")
+        #expect(model.queuedLine(of: typed) == nil, "a message the user typed shows its text")
+        let elsewhere = QueuedMessage(
+            id: "itm_9", clientMessageID: "msg_9", text: "The user clicked “Go”.",
+            cardAction: .with {
+                $0.cardID = "crd_9"
+                $0.actionID = "go"
+            })
+        #expect(model.queuedLine(of: elsewhere) == "A button of a card")
+    }
+
     @Test func theOpenStateOfACardSurvivesARelayout() async throws {
         var answered = Self.approval
         answered.state = .answered

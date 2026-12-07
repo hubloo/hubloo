@@ -91,7 +91,7 @@ extension TranscriptTableController {
         case .agentPrompt, .peerMessage: return PeerMessageText.content(of: row).map(PeerMessageText.accessibility)
         case .notice(_, let text): return text
         case .compaction(_, _, let idle): return NoticeText.compactionTitle(idle: idle)
-        case .queued(let message): return message.text
+        case .queued(let message): return model.queuedLine(of: message) ?? message.text
         case .streaming: return infos["streaming"]?.state.streaming.map(\.text).joined(separator: "\n\n")
         case .card(let entry): return CardRows.accessibilityText(entry, locale: .current)
         }
@@ -149,13 +149,21 @@ extension TranscriptTableController {
         content.combine(message.text)
         // The previews of a message never change: their number tells its content.
         content.combine(message.images.count)
+        content.combine(model.queuedLine(of: message))
         return hostedHeight(key: TranscriptRow.queued(message).id, content: content.finalize()) {
             self.queuedView(message)
         }
     }
 
+    /// The view of a message waiting in the queue: its bubble, or the line of the button of a card
+    /// it was sent by, which shows none of its text and is only removed.
     func queuedView(_ message: QueuedMessage) -> AnyView {
         let composer = model.composer
+        if let line = model.queuedLine(of: message) {
+            return AnyView(
+                QueuedActionLine(line, onRemove: { Task { await composer.remove(message) } })
+                    .environment(\.readingSize, readingSize))
+        }
         return AnyView(
             QueuedMessageBubble(
                 message.text,

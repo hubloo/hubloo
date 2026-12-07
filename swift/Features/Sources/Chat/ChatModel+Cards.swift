@@ -1,3 +1,4 @@
+import Composer
 import DesignSystem
 import Foundation
 import Kit
@@ -105,6 +106,13 @@ extension ChatModel {
     /// Lets go of the card the user no longer declines.
     public func cancelDecline() {
         pendingDecline = nil
+    }
+
+    /// The line a message waiting in the queue draws for the button of a card it was sent by, named
+    /// by the cards among the rows; nil for a message the user typed, which shows its text.
+    public func queuedLine(of message: QueuedMessage) -> String? {
+        guard let ref = message.cardAction else { return nil }
+        return CardActionLine(ref, in: rowsBuilder.cards[ref.cardID]).line ?? CardActionLine.unknownLine
     }
 
     /// The commands of the buttons of a card start with it, followed by the id of the button.
