@@ -1,9 +1,47 @@
 {
   "cardId": "crd_16annotation",
   "toolName": "annotate_image",
-  "title": "Which part of the toolbar is too tight?",
-  "fallbackText": "Screenshot of the toolbar: circle the area that needs more room.",
-  "state": "CARD_STATE_SHOWN",
+  "title": "Circle what looks wrong on the dashboard",
+  "fallbackText": "Circle what looks wrong on the dashboard\nImage: shots/dashboard.png",
+  "symbol": "pencil.tip.crop.circle",
+  "state": "CARD_STATE_WAITING",
   "componentVersion": 1,
-  "annotation": {}
+  "assets": [
+    {
+      "assetId": "ast_16dashboard",
+      "mediaType": "image/png",
+      "sizeBytes": "48213",
+      "width": 1200,
+      "height": 750,
+      "name": "dashboard.png"
+    }
+  ],
+  "annotation": { "assetId": "ast_16dashboard", "path": "shots/dashboard.png" },
+  "answer": {
+    "annotation": {
+      "marks": [
+        {
+          "shape": "ANNOTATION_SHAPE_BOX",
+          "points": [
+            { "x": 612, "y": 100 },
+            { "x": 1176, "y": 340 }
+          ],
+          "note": "The number of subscribers overflows its card"
+        },
+        {
+          "shape": "ANNOTATION_SHAPE_ARROW",
+          "points": [
+            { "x": 760, "y": 712 },
+            { "x": 990, "y": 664 }
+          ],
+          "note": "The button touches the edge"
+        },
+        {
+          "shape": "ANNOTATION_SHAPE_TEXT",
+          "points": [{ "x": 360, "y": 440 }],
+          "note": "Same grey as the labels?"
+        }
+      ]
+    }
+  }
 }
