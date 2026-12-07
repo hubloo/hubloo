@@ -6,10 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/hubloo/hubloo/internal/agenttools"
 	"github.com/hubloo/hubloo/internal/card"
@@ -398,4 +401,40 @@ func TestDraftRefusesABodyOfNoneOrSeveralKinds(t *testing.T) {
 
 		require.Error(t, err, name)
 	}
+}
+
+func TestDraftRefusesACardHeavierThanTheCap(t *testing.T) {
+	// The bytes of a field add a tag and a length to the card: the fallback is cut to fit the cap.
+	draft := func(fallback int) card.Draft {
+		return card.Draft{
+			Title: "Changes", Fallback: strings.Repeat("secret ", fallback/7) + strings.Repeat("x", fallback%7),
+			Body: card.Body{Timeline: &hubloov1.TimelineCard{}},
+		}
+	}
+	fits := card.MaxCardBytes - 64
+	c, err := draft(fits).Card()
+	require.NoError(t, err)
+	fits += card.MaxCardBytes - proto.Size(c)
+
+	c, err = draft(fits).Card()
+	require.NoError(t, err)
+	assert.Equal(t, card.MaxCardBytes, proto.Size(c), "a card of the cap fits")
+	_, err = draft(fits + 1).Card()
+
+	require.ErrorIs(t, err, agenttools.ErrInvalidInput, "the agent reads why, to show less")
+	assert.NotContains(t, err.Error(), "secret", "the error quotes nothing of the card")
+	assert.Contains(t, err.Error(), strconv.Itoa(card.MaxCardBytes+1))
+}
+
+func TestToolsRefuseACardHeavierThanTheCapBeforeShowingIt(t *testing.T) {
+	cards := &fakeCards{ended: ended(hubloov1.CardState_CARD_STATE_ANSWERED, approval())}
+	name := strings.Repeat("n", card.MaxCardBytes)
+
+	for _, tool := range []agenttools.Tool{card.AsTool[input](toy{}, cards), card.AsTool[input](question{}, cards)} {
+		_, err := call(t, tool, `{"name":"`+name+`"}`)
+
+		require.ErrorIs(t, err, agenttools.ErrInvalidInput, tool.Name())
+	}
+	assert.Empty(t, cards.shown)
+	assert.Empty(t, cards.asked)
 }

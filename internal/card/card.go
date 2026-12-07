@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 
+	"google.golang.org/protobuf/proto"
+
 	"github.com/hubloo/hubloo/internal/agenttools"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 )
@@ -21,6 +23,10 @@ const (
 	// MaxReadBytes is the most bytes Site.Read returns, embedded in the card: it caps its limit
 	// there.
 	MaxReadBytes = 1 << 20
+	// MaxCardBytes is the most bytes a card weighs encoded, its assets apart, which the service
+	// serves on their own: a card is one item, sent whole in one frame of the stream at every
+	// replay, and laid out whole in the conversation.
+	MaxCardBytes = 1 << 20
 	// ComponentVersion is the version of the catalogue of cards the cards of the service need,
 	// which Cards gives every card. It increases when a card gains a property an older app would
 	// draw wrong if it ignored it: such an app draws the card as its title and fallback text.
@@ -97,7 +103,8 @@ type Draft struct {
 }
 
 // Card returns the card d describes, without its id, tool, state or version. It fails unless the
-// body of d sets exactly one kind.
+// body of d sets exactly one kind, and with an error wrapping agenttools.ErrInvalidInput when the
+// card weighs more than MaxCardBytes encoded, for the agent to show less in it.
 func (d Draft) Card() (*hubloov1.Card, error) {
 	c := &hubloov1.Card{
 		Key:          d.Key,
@@ -109,6 +116,11 @@ func (d Draft) Card() (*hubloov1.Card, error) {
 	}
 	if err := d.Body.put(c); err != nil {
 		return nil, err
+	}
+	// The error names sizes alone, never what the card holds.
+	if size := proto.Size(c); size > MaxCardBytes {
+		return nil, Invalid("the card weighs %d bytes, past %d: show less in it, or split it into several cards",
+			size, MaxCardBytes)
 	}
 	return c, nil
 }

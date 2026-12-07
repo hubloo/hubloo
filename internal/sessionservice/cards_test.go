@@ -180,6 +180,27 @@ func TestShowRefusesADraftWithoutOneBody(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestShowAndAskRefuseACardHeavierThanTheCap(t *testing.T) {
+	e := newEnv(t)
+	s, _ := e.create(t)
+	shown := timelineDraft("", "Build")
+	shown.Fallback = strings.Repeat("x", card.MaxCardBytes)
+	asked := approvalDraft()
+	asked.Fallback = shown.Fallback
+
+	_, err := e.cards.Show(t.Context(), e.invocation(s.GetId(), "show_timeline"), shown)
+	require.ErrorIs(t, err, agenttools.ErrInvalidInput)
+	_, err = e.cards.Ask(t.Context(), e.invocation(s.GetId(), "request_approval"), asked, nil)
+	require.ErrorIs(t, err, agenttools.ErrInvalidInput)
+
+	assert.Empty(t, e.waits.Waiting(s.GetId()), "no card waits")
+	items, err := e.service.ListItems(t.Context(), e.owner, &hubloov1.ListItemsRequest{SessionId: s.GetId()})
+	require.NoError(t, err)
+	for _, it := range items.GetItems() {
+		assert.Nil(t, it.GetCard(), "no card is kept")
+	}
+}
+
 func TestShowWithTheSameKeyReplacesTheCardInPlace(t *testing.T) {
 	e := newEnv(t)
 	s, _ := e.create(t)
