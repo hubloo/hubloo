@@ -48,7 +48,7 @@ func (_m *GitRepository) EXPECT() *GitRepository_Expecter {
 }
 
 // Changes provides a mock function for the type GitRepository
-func (_mock *GitRepository) Changes(ctx context.Context, folder string, paths ...string) ([]workspace.FileChange, error) {
+func (_mock *GitRepository) Changes(ctx context.Context, folder string, paths ...string) (workspace.ChangedFiles, error) {
 	var tmpRet mock.Arguments
 	if len(paths) > 0 {
 		tmpRet = _mock.Called(ctx, folder, paths)
@@ -61,17 +61,15 @@ func (_mock *GitRepository) Changes(ctx context.Context, folder string, paths ..
 		panic("no return value specified for Changes")
 	}
 
-	var r0 []workspace.FileChange
+	var r0 workspace.ChangedFiles
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, ...string) ([]workspace.FileChange, error)); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, ...string) (workspace.ChangedFiles, error)); ok {
 		return returnFunc(ctx, folder, paths...)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, ...string) []workspace.FileChange); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, ...string) workspace.ChangedFiles); ok {
 		r0 = returnFunc(ctx, folder, paths...)
 	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]workspace.FileChange)
-		}
+		r0 = ret.Get(0).(workspace.ChangedFiles)
 	}
 	if returnFunc, ok := ret.Get(1).(func(context.Context, string, ...string) error); ok {
 		r1 = returnFunc(ctx, folder, paths...)
@@ -120,12 +118,12 @@ func (_c *GitRepository_Changes_Call) Run(run func(ctx context.Context, folder s
 	return _c
 }
 
-func (_c *GitRepository_Changes_Call) Return(fileChanges []workspace.FileChange, err error) *GitRepository_Changes_Call {
-	_c.Call.Return(fileChanges, err)
+func (_c *GitRepository_Changes_Call) Return(changedFiles workspace.ChangedFiles, err error) *GitRepository_Changes_Call {
+	_c.Call.Return(changedFiles, err)
 	return _c
 }
 
-func (_c *GitRepository_Changes_Call) RunAndReturn(run func(ctx context.Context, folder string, paths ...string) ([]workspace.FileChange, error)) *GitRepository_Changes_Call {
+func (_c *GitRepository_Changes_Call) RunAndReturn(run func(ctx context.Context, folder string, paths ...string) (workspace.ChangedFiles, error)) *GitRepository_Changes_Call {
 	_c.Call.Return(run)
 	return _c
 }
