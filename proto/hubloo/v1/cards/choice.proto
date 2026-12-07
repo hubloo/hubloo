@@ -2,8 +2,37 @@ syntax = "proto3";
 
 package hubloo.v1;
 
-// ChoiceCard is the card the tool ask_choice shows.
-message ChoiceCard {}
+// ChoiceCard is the card the tool ask_choice shows: a question, which is the title of the card, and
+// the options the user picks from. The agent waits for the answer; dismissing the card declines it.
+message ChoiceCard {
+  // The options, in the order they are shown and numbered from 1, the number the keys 1 to 4 pick.
+  repeated ChoiceOption options = 1;
+  // Whether the user may pick several options; one only when false.
+  bool multiple = 2;
+  // Whether the user may answer in their own words instead of, or besides, the options.
+  bool allow_other = 3;
+}
 
-// ChoiceAnswer is what the user answered a ChoiceCard.
-message ChoiceAnswer {}
+// ChoiceOption is one option of a ChoiceCard. It is an answer the user gives, never the text of a
+// button that approves an action.
+message ChoiceOption {
+  // The answer, in a few words.
+  string label = 1;
+  // What picking it means, in a sentence or two; empty for none.
+  string detail = 2;
+  // Whether the agent recommends it.
+  bool recommended = 3;
+  // The asset of the card that shows the option, an image such as a mockup; empty for none.
+  string preview_asset_id = 4;
+}
+
+// ChoiceAnswer is what the user answered a ChoiceCard: the options picked, the answer written in
+// their own words, or both when the card takes several. Dismissing the card is a decline, never an
+// answer.
+message ChoiceAnswer {
+  // The positions of the options picked, from 0, each once: one at most for a card that takes one
+  // option.
+  repeated int32 picked = 1;
+  // The answer the user wrote in their own words, for a card that allows one; empty for none.
+  string other = 2;
+}
