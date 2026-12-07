@@ -319,3 +319,16 @@ func TestTheTextStreamedIsGivenOnlyAfterTheTextItFollows(t *testing.T) {
 	assert.Empty(t, lr.streamedPast("itm_1", 7), "the text kept holds what was streamed")
 	assert.Equal(t, int64(0), lr.streamText("itm_3", "a"), "an item kept without text")
 }
+
+func TestAPendingEffortWaitsForTheCards(t *testing.T) {
+	s, _, _ := newService(t)
+	lr := &liveRun{sessionID: "ses_1"}
+	idle := &hubloov1.Session{Id: "ses_1", State: hubloov1.SessionState_SESSION_STATE_WAITING, EffortPending: true}
+	require.True(t, s.restartDue(lr, idle), "an idle agent takes its pending effort at once")
+
+	s.waits.Open("ses_1", "crd_1", nil)
+
+	assert.False(t, s.restartDue(lr, idle), "an agent whose card waits is in the middle of its turn")
+	s.waits.Close("ses_1", "crd_1")
+	assert.True(t, s.restartDue(lr, idle))
+}

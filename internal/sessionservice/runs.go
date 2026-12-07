@@ -961,10 +961,16 @@ func (s *service) state(ctx context.Context, lr *liveRun, state hubloov1.Session
 	}
 	// The run decides here, in the order of its updates, that its agent is idle with nothing left in
 	// its queue; a message given afterwards cancels the restart.
-	if sess.GetEffortPending() && !busy(sess) && !s.cardsWait(lr.sessionID) && len(lr.queued) == 0 && lr.settled() {
+	if s.restartDue(lr, sess) {
 		s.restartLater(lr, lr.sends.Load())
 	}
 	return nil
+}
+
+// restartDue tells whether the agent of a run, whose session is now sess, is idle with an effort
+// waiting for it: no question nor card waits for the user, and nothing is left in its queue.
+func (s *service) restartDue(lr *liveRun, sess *hubloov1.Session) bool {
+	return sess.GetEffortPending() && !busy(sess) && !s.cardsWait(lr.sessionID) && len(lr.queued) == 0 && lr.settled()
 }
 
 // turnEnded names the session its agent left untitled, and marks done the session whose agent

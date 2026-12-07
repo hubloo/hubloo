@@ -452,11 +452,13 @@ func TestANewEffortWaitsWhileACardIsWaiting(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.True(t, resp.GetEffortPending(), "the agent waiting for the card takes it at its next start")
+	assert.Equal(t, 1, e.exec.count(), "the update starts no agent while the card waits")
+	// What the agent reports meanwhile schedules no restart either: TestAPendingEffortWaitsForTheCards
+	// holds the decision of the run to it, which runs away from the run.
 	run.emit(executor.StateChanged{State: working}, executor.ItemUpserted{Item: &hubloov1.Item{
 		Id: "exec_text", Content: &hubloov1.Item_AgentText{AgentText: &hubloov1.AgentText{Text: "still asking"}},
 	}})
 	e.waitItem(t, s.GetId(), func(it *hubloov1.Item) bool { return it.GetAgentText().GetText() == "still asking" })
-	assert.Equal(t, 1, e.exec.count(), "the agent is not started again while the card waits")
 	require.NoError(t, e.waits.Resolve(s.GetId(), cardID, card.Outcome{State: hubloov1.CardState_CARD_STATE_ANSWERED, Answer: approved()}))
 	require.NoError(t, end(t, ended).err)
 	run.emit(executor.StateChanged{State: waiting})
