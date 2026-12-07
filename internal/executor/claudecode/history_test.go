@@ -6,12 +6,16 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/hubloo/hubloo/internal/agenttools"
 	"github.com/hubloo/hubloo/internal/executor/claudecode"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/history"
@@ -43,7 +47,7 @@ func TestTranslateKeepsAPreviewOfTheImagesTheUserGave(t *testing.T) {
 		`"tool_use_id":"toolu_9","content":[` + imageBlock("image/png", shot) + `]}]}}`
 	fromAgent := subagent(line(3, alone), "agent-1")
 
-	items := claudecode.NewHistoryTranslator().Translate("ses_1", []history.Entry{
+	items := claudecode.NewHistoryTranslator(newTools(t)).Translate("ses_1", []history.Entry{
 		line(0, withText), line(1, alone), line(2, toolImage), fromAgent,
 	}, map[string]*hubloov1.Item{})
 
@@ -90,7 +94,7 @@ const (
 )
 
 func TestTranslateTurnsTheHistoryIntoItems(t *testing.T) {
-	translator := claudecode.NewHistoryTranslator()
+	translator := claudecode.NewHistoryTranslator(newTools(t))
 	open := map[string]*hubloov1.Item{}
 
 	items := translator.Translate("ses_1", []history.Entry{
@@ -117,11 +121,11 @@ func TestTranslateTurnsTheHistoryIntoItems(t *testing.T) {
 }
 
 func TestTheHistoryBecomesSessionsOfClaudeCode(t *testing.T) {
-	assert.Equal(t, claudecode.Kind, claudecode.NewHistoryTranslator().Kind())
+	assert.Equal(t, claudecode.Kind, claudecode.NewHistoryTranslator(newTools(t)).Kind())
 }
 
 func TestTranslateCompletesACallOfAnEarlierBatch(t *testing.T) {
-	translator := claudecode.NewHistoryTranslator()
+	translator := claudecode.NewHistoryTranslator(newTools(t))
 	open := map[string]*hubloov1.Item{}
 
 	first := translator.Translate("ses_1", []history.Entry{line(0, readCall)}, open)
@@ -141,7 +145,7 @@ func TestTranslateCompletesACallOfAnEarlierBatch(t *testing.T) {
 }
 
 func TestTranslateKeepsTheCallsStillRunning(t *testing.T) {
-	translator := claudecode.NewHistoryTranslator()
+	translator := claudecode.NewHistoryTranslator(newTools(t))
 	running := &hubloov1.Item{
 		Id: "itm_9", SessionId: "ses_1",
 		Content: &hubloov1.Item_ToolCall{ToolCall: &hubloov1.ToolCall{
@@ -157,7 +161,7 @@ func TestTranslateKeepsTheCallsStillRunning(t *testing.T) {
 }
 
 func TestTranslateNamesTheSubagents(t *testing.T) {
-	translator := claudecode.NewHistoryTranslator()
+	translator := claudecode.NewHistoryTranslator(newTools(t))
 
 	items := translator.Translate("ses_1", []history.Entry{
 		started(subagent(line(0, text), "agent-0"), "toolu_7"),
@@ -188,7 +192,7 @@ func agentNotified(status string) string {
 }
 
 func TestTranslateEndsABackgroundAgentOfAnEarlierBatchAsItsNotificationSays(t *testing.T) {
-	translator := claudecode.NewHistoryTranslator()
+	translator := claudecode.NewHistoryTranslator(newTools(t))
 	open := map[string]*hubloov1.Item{}
 
 	first := translator.Translate("ses_1", []history.Entry{line(0, agentCall), line(1, agentLaunched)}, open)
@@ -207,7 +211,7 @@ func TestTranslateEndsABackgroundAgentOfAnEarlierBatchAsItsNotificationSays(t *t
 }
 
 func TestTranslateEndsABackgroundAgentThatCompleted(t *testing.T) {
-	translator := claudecode.NewHistoryTranslator()
+	translator := claudecode.NewHistoryTranslator(newTools(t))
 	open := map[string]*hubloov1.Item{}
 
 	items := translator.Translate("ses_1", []history.Entry{
@@ -220,7 +224,7 @@ func TestTranslateEndsABackgroundAgentThatCompleted(t *testing.T) {
 }
 
 func TestTranslateLeavesWhatANotificationDoesNotEndAsItIs(t *testing.T) {
-	translator := claudecode.NewHistoryTranslator()
+	translator := claudecode.NewHistoryTranslator(newTools(t))
 	open := map[string]*hubloov1.Item{}
 	notices := []string{
 		`{"type":"user","uuid":"u9","message":{"role":"user","content":"<task-notification>\n<task-id>a1</task-id>\n<tool-use-id>toolu_3</tool-use-id>\n<status>running</status>\n</task-notification>"}}`,
@@ -251,7 +255,7 @@ func TestTranslateEndsABackgroundAgentTheNotificationNamesByItsAgent(t *testing.
 	}
 	ends := []history.Entry{byAgent("u12", "", "completed"), byAgent("u13", `<tool-use-id>toolu_send</tool-use-id>\n`, "failed")}
 	for _, batches := range [][][]history.Entry{{ends}, {ends[:1], ends[1:]}} {
-		translator := claudecode.NewHistoryTranslator()
+		translator := claudecode.NewHistoryTranslator(newTools(t))
 		open := map[string]*hubloov1.Item{}
 		first := translator.Translate("ses_1", []history.Entry{line(0, agentCall), line(1, agentLaunched)}, open)
 		require.Len(t, first, 1)
@@ -271,7 +275,7 @@ func TestTranslateEndsABackgroundAgentTheNotificationNamesByItsAgent(t *testing.
 }
 
 func TestTranslateEndsABackgroundAgentTheModelHearsOfInATurn(t *testing.T) {
-	translator := claudecode.NewHistoryTranslator()
+	translator := claudecode.NewHistoryTranslator(newTools(t))
 	open := map[string]*hubloov1.Item{}
 	queued := `{"type":"attachment","uuid":"x1","attachment":{"type":"queued_command","prompt":` +
 		`"<task-notification>\n<task-id>a1</task-id>\n<tool-use-id>toolu_3</tool-use-id>\n<status>completed</status>\n</task-notification>"}}`
@@ -288,7 +292,7 @@ func TestTranslateEndsABackgroundAgentTheModelHearsOfInATurn(t *testing.T) {
 }
 
 func TestTranslateEndsABackgroundAgentTheNotificationNamesByItsCall(t *testing.T) {
-	translator := claudecode.NewHistoryTranslator()
+	translator := claudecode.NewHistoryTranslator(newTools(t))
 	notified := `{"type":"user","uuid":"u14","message":{"role":"user","content":"<task-notification>\n<tool-use-id>toolu_3</tool-use-id>\n<status>killed</status>\n</task-notification>"}}`
 
 	items := translator.Translate("ses_1", []history.Entry{line(0, agentCall), line(1, agentLaunched), line(2, notified)},
@@ -296,4 +300,19 @@ func TestTranslateEndsABackgroundAgentTheNotificationNamesByItsCall(t *testing.T
 
 	require.Len(t, items, 1)
 	assert.Equal(t, hubloov1.ToolCallStatus_TOOL_CALL_STATUS_FAILED, items[0].GetToolCall().GetStatus())
+}
+
+func TestTheHistoryHidesTheToolsOfHubloo(t *testing.T) {
+	registry, err := agenttools.NewRegistryOf(&tool{name: "set_title"}, &tool{name: "complete_session"})
+	require.NoError(t, err)
+	content, err := os.ReadFile(filepath.Join("testdata", "hidden.jsonl"))
+	require.NoError(t, err)
+	var entries []history.Entry
+	for raw := range strings.SplitSeq(strings.TrimSpace(string(content)), "\n") {
+		entries = append(entries, line(len(entries), raw))
+	}
+
+	items := claudecode.NewHistoryTranslator(registry).Translate("ses_1", entries, map[string]*hubloov1.Item{})
+
+	assert.Empty(t, items)
 }
