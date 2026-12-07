@@ -598,7 +598,7 @@ func TestASearchThatRequiresTheServerOfHublooIsHidden(t *testing.T) {
 	for _, it := range upserts(updates) {
 		shown = append(shown, it.GetToolCall().GetToolUseId())
 	}
-	assert.NotContains(t, shown, "toolu_01Cards", "a search of +hubloo is hidden, its result with it")
+	assert.NotContains(t, shown, "toolu_01Cards", "the search the system prompt asks for is hidden, its result with it")
 	assert.Contains(t, shown, "toolu_01Other", "a search that requires another server shows")
 }
 
