@@ -99,6 +99,11 @@ type liveRun struct {
 	// givenAgain holds the messages of the user given again once the agent let them go, by the
 	// identifier the app gave them; guarded by the loop of the run.
 	givenAgain map[string]bool
+	// actions holds the buttons of cards the messages given to the agent were sent by, by the
+	// identifier the app gave each message: the agent says nothing of them, and their items name
+	// them. A command writes it under actionsMu, under which the loop of the run reads it.
+	actionsMu sync.Mutex
+	actions   map[string]*hubloov1.CardActionRef
 	// rewinding holds, by the message of the user a rewind goes back to, the channel that gets the
 	// outcome of the withdrawal of the items the rewind dropped; guarded by rewindMu.
 	rewindMu  sync.Mutex
@@ -186,6 +191,22 @@ func (lr *liveRun) waits(clientMessageID string) bool {
 		}
 	}
 	return false
+}
+
+// act records that the message of the user clientMessageID, about to be given to the agent, was
+// sent by the button ref of a card.
+func (lr *liveRun) act(clientMessageID string, ref *hubloov1.CardActionRef) {
+	lr.actionsMu.Lock()
+	defer lr.actionsMu.Unlock()
+	lr.actions[clientMessageID] = ref
+}
+
+// action returns the button of a card the message of the user clientMessageID was sent by, nil for
+// a message the user typed.
+func (lr *liveRun) action(clientMessageID string) *hubloov1.CardActionRef {
+	lr.actionsMu.Lock()
+	defer lr.actionsMu.Unlock()
+	return lr.actions[clientMessageID]
 }
 
 // give gives the agent of a run a message of the user and its images, counted for the restarts.
@@ -285,7 +306,7 @@ func (s *service) start(
 				userID: userID, sessionID: sessionID, run: run, log: log, done: make(chan struct{}),
 				items: map[string]string{}, streamed: map[string]*streamedText{}, queued: map[string]string{},
 				withdrawn: map[string]bool{}, givenAgain: map[string]bool{},
-				rewinding: map[string]chan rewindOutcome{},
+				rewinding: map[string]chan rewindOutcome{}, actions: map[string]*hubloov1.CardActionRef{},
 			}
 			s.mu.Lock()
 			if s.closing {
@@ -597,6 +618,11 @@ func (s *service) upsert(ctx context.Context, lr *liveRun, it *hubloov1.Item) er
 	stored := proto.CloneOf(it)
 	stored.Id = lr.items[executorID]
 	stored.SessionId = lr.sessionID
+	if m := stored.GetUserMessage(); m != nil {
+		if ref := lr.action(m.GetClientMessageId()); ref != nil {
+			m.CardAction = proto.CloneOf(ref)
+		}
+	}
 	// A message of the user leaving the queue takes its place in the conversation when the agent
 	// takes it, after what the agent wrote meanwhile: its item queued is withdrawn for a new one.
 	var left *hubloov1.Item
@@ -1399,6 +1425,9 @@ func (s *service) giveQueued(
 		return
 	}
 	for _, m := range queued {
+		if ref := m.GetCardAction(); ref != nil {
+			lr.act(m.GetClientMessageId(), ref)
+		}
 		if err := lr.giveAgain(ctx, m.GetClientMessageId(), m.GetText(), fromPreviews(m.GetImages())); err != nil {
 			log.Warn().Err(err).Msg("give a queued message to the agent started again")
 			s.keep(ctx, userID, sessionID, m)

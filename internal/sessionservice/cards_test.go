@@ -3,6 +3,7 @@ package sessionservice_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -13,8 +14,10 @@ import (
 
 	"github.com/hubloo/hubloo/internal/agenttools"
 	"github.com/hubloo/hubloo/internal/card"
+	"github.com/hubloo/hubloo/internal/database/sqlite/sqlitetest"
 	"github.com/hubloo/hubloo/internal/executor"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/session"
 	"github.com/hubloo/hubloo/internal/store"
 	"github.com/hubloo/hubloo/pkg/kit/id"
 )
@@ -93,9 +96,19 @@ type asked struct {
 // it waits and its session says so, and where the end of the call comes.
 func (e *env) ask(ctx context.Context, t *testing.T, sessionID string) (string, <-chan asked) {
 	t.Helper()
+	return e.askWith(ctx, t, sessionID, approvalDraft(), nil)
+}
+
+// askWith asks the user with the card of d in the background, its answers checked by check, and
+// returns the id of the card once it waits and its session says so, and where the end of the call
+// comes. No other card of the session may wait.
+func (e *env) askWith(
+	ctx context.Context, t *testing.T, sessionID string, d card.Draft, check func(*hubloov1.CardAnswer) error,
+) (string, <-chan asked) {
+	t.Helper()
 	ended := make(chan asked, 1)
 	go func() {
-		c, err := e.cards.Ask(ctx, e.invocation(sessionID, "request_approval"), approvalDraft(), nil)
+		c, err := e.cards.Ask(ctx, e.invocation(sessionID, "request_approval"), d, check)
 		ended <- asked{card: c, err: err}
 	}()
 	var cardID string
@@ -420,4 +433,298 @@ func TestANewEffortWaitsWhileACardIsWaiting(t *testing.T) {
 	run.emit(executor.StateChanged{State: waiting})
 	e.exec.next(t)
 	assert.Equal(t, "max", e.exec.spec(1).Settings.GetEffort())
+}
+
+// approvals checks that an answer approves, as the kind of request_approval does.
+func approvals(a *hubloov1.CardAnswer) error {
+	if a.GetApproval() == nil {
+		return errors.New("the answer approves nothing")
+	}
+	return nil
+}
+
+// picked is an answer that picks an option of a choice card.
+func picked() *hubloov1.CardAnswer {
+	return &hubloov1.CardAnswer{Answer: &hubloov1.CardAnswer_Choice{Choice: &hubloov1.ChoiceAnswer{}}}
+}
+
+// answer is the request that answers a card of a session with a.
+func answer(sessionID, cardID string, a *hubloov1.CardAnswer) *hubloov1.AnswerCardRequest {
+	return &hubloov1.AnswerCardRequest{SessionId: sessionID, CardId: cardID, Answer: a}
+}
+
+func TestAnswerCardReleasesTheTool(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	run.emit(executor.StateChanged{State: working})
+	e.session(t, s.GetId(), inState(working))
+	cardID, ended := e.ask(t.Context(), t, s.GetId())
+	req := answer(s.GetId(), cardID, approved())
+	req.CommandId = "cmd_answer"
+
+	require.NoError(t, e.service.AnswerCard(t.Context(), e.owner, req))
+
+	got := end(t, ended)
+	require.NoError(t, got.err)
+	assert.Equal(t, hubloov1.CardState_CARD_STATE_ANSWERED, got.card.GetState())
+	assert.True(t, proto.Equal(approved(), got.card.GetAnswer()))
+	assert.Equal(t, hubloov1.CardState_CARD_STATE_ANSWERED, e.cardItem(t, s.GetId(), cardID).GetCard().GetState())
+	assert.Equal(t, hubloov1.CardState_CARD_STATE_ANSWERED, e.cardRecord(t, s.GetId(), cardID).State)
+	e.session(t, s.GetId(), inState(working))
+	require.NoError(t, e.service.AnswerCard(t.Context(), e.owner, req), "a repeat changes nothing")
+}
+
+func TestAnswerCardOnACardThatStoppedWaitingIsRefused(t *testing.T) {
+	e := newEnv(t)
+	s, _ := e.create(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	cardID, ended := e.ask(ctx, t, s.GetId())
+	cancel()
+	require.NoError(t, end(t, ended).err)
+	before := e.cardItem(t, s.GetId(), cardID)
+	req := answer(s.GetId(), cardID, approved())
+	req.CommandId = "cmd_late"
+
+	err := e.service.AnswerCard(t.Context(), e.owner, req)
+
+	require.ErrorIs(t, err, card.ErrCardNotWaiting)
+	assert.True(t, proto.Equal(before, e.cardItem(t, s.GetId(), cardID)), "the card stays as it ended")
+	assert.Equal(t, hubloov1.CardState_CARD_STATE_CANCELLED, e.cardRecord(t, s.GetId(), cardID).State)
+	require.ErrorIs(t, e.service.AnswerCard(t.Context(), e.owner, req), card.ErrCardNotWaiting, "nothing was recorded")
+	decline := &hubloov1.AnswerCardRequest{SessionId: s.GetId(), CardId: cardID, Decline: true}
+	require.ErrorIs(t, e.service.AnswerCard(t.Context(), e.owner, decline), card.ErrCardNotWaiting)
+	require.ErrorIs(t, e.service.AnswerCard(t.Context(), e.owner, answer(s.GetId(), "crd_never", approved())),
+		card.ErrCardNotWaiting)
+	require.ErrorIs(t, e.service.AnswerCard(t.Context(), "usr_other", answer(s.GetId(), cardID, approved())),
+		session.ErrNotFound)
+}
+
+func TestAnswerCardWithAnAnswerTheKindRefusesKeepsItWaiting(t *testing.T) {
+	e := newEnv(t)
+	s, _ := e.create(t)
+	cardID, ended := e.askWith(t.Context(), t, s.GetId(), approvalDraft(), approvals)
+	req := answer(s.GetId(), cardID, picked())
+	req.CommandId = "cmd_answer"
+
+	err := e.service.AnswerCard(t.Context(), e.owner, req)
+
+	require.ErrorIs(t, err, card.ErrInvalidAnswer)
+	require.ErrorIs(t, e.service.AnswerCard(t.Context(), e.owner, answer(s.GetId(), cardID, nil)), card.ErrInvalidAnswer,
+		"an answer is required unless the card is declined")
+	assert.Equal(t, []string{cardID}, e.waits.Waiting(s.GetId()))
+	assert.Equal(t, hubloov1.CardState_CARD_STATE_WAITING, e.cardItem(t, s.GetId(), cardID).GetCard().GetState())
+	assert.Equal(t, hubloov1.CardState_CARD_STATE_WAITING, e.cardRecord(t, s.GetId(), cardID).State)
+	select {
+	case <-ended:
+		t.Fatal("the question ended on an answer it refused")
+	default:
+	}
+	req.Answer = approved()
+	require.NoError(t, e.service.AnswerCard(t.Context(), e.owner, req), "the command refused applies once its answer fits")
+	got := end(t, ended)
+	require.NoError(t, got.err)
+	assert.Equal(t, hubloov1.CardState_CARD_STATE_ANSWERED, got.card.GetState())
+}
+
+func TestADeclineEndsDeclinedWithItsReason(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	run.emit(executor.StateChanged{State: working})
+	e.session(t, s.GetId(), inState(working))
+	refuseAll := func(*hubloov1.CardAnswer) error { return errors.New("no answer fits") }
+	cardID, ended := e.askWith(t.Context(), t, s.GetId(), approvalDraft(), refuseAll)
+
+	require.NoError(t, e.service.AnswerCard(t.Context(), e.owner, &hubloov1.AnswerCardRequest{
+		SessionId: s.GetId(), CardId: cardID, Decline: true, Answer: &hubloov1.CardAnswer{Comment: "not on a Friday"},
+	}))
+
+	got := end(t, ended)
+	require.NoError(t, got.err)
+	assert.Equal(t, hubloov1.CardState_CARD_STATE_DECLINED, got.card.GetState())
+	assert.Equal(t, "not on a Friday", got.card.GetAnswer().GetComment())
+	assert.Nil(t, got.card.GetAnswer().GetAnswer())
+	assert.Equal(t, hubloov1.CardState_CARD_STATE_DECLINED, e.cardRecord(t, s.GetId(), cardID).State)
+	e.session(t, s.GetId(), inState(working))
+}
+
+// migrationDraft is a card of show_timeline that follows a migration, with a button that pauses it.
+func migrationDraft() card.Draft {
+	d := timelineDraft("", "PostgreSQL migration")
+	d.Actions = []*hubloov1.CardAction{{ActionId: "act_pause", Label: "Pause"}}
+	return d
+}
+
+// paused is the sentence the agent is given when the user pauses the migration of migrationDraft.
+const paused = "The user clicked “Pause” on the card “PostgreSQL migration”."
+
+// clickedItems returns the messages of the user of a session that pause the migration of
+// migrationDraft.
+func clickedItems(t *testing.T, e *env, sessionID string) []*hubloov1.UserMessage {
+	t.Helper()
+	items, err := e.service.ListItems(t.Context(), e.owner, &hubloov1.ListItemsRequest{SessionId: sessionID})
+	require.NoError(t, err)
+	var clicked []*hubloov1.UserMessage
+	for _, it := range items.GetItems() {
+		if m := it.GetUserMessage(); m.GetText() == paused {
+			clicked = append(clicked, m)
+		}
+	}
+	return clicked
+}
+
+func TestActOnCardSendsTheAgentAMessageMarkedWithTheAction(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	shown, err := e.cards.Show(t.Context(), e.invocation(s.GetId(), "show_timeline"), migrationDraft())
+	require.NoError(t, err)
+	req := &hubloov1.ActOnCardRequest{SessionId: s.GetId(), CardId: shown.GetCardId(), ActionId: "act_pause", CommandId: "cmd_pause"}
+
+	require.NoError(t, e.service.ActOnCard(t.Context(), e.owner, req))
+	require.NoError(t, e.service.ActOnCard(t.Context(), e.owner, req), "a repeat changes nothing")
+
+	assert.Equal(t, []sent{{id: "msg_1", text: "hello"}, {id: "cmd_pause", text: paused}}, run.messages())
+	queued := userItem("exec_click", "cmd_pause", paused)
+	queued.GetUserMessage().Queued = true
+	run.emit(executor.ItemUpserted{Item: queued})
+	e.waitItem(t, s.GetId(), func(it *hubloov1.Item) bool { return it.GetUserMessage().GetQueued() })
+	run.emit(executor.ItemUpserted{Item: userItem("exec_click", "cmd_pause", paused)})
+	e.waitItem(t, s.GetId(), func(it *hubloov1.Item) bool {
+		return it.GetUserMessage().GetText() == paused && !it.GetUserMessage().GetQueued()
+	})
+	clicked := clickedItems(t, e, s.GetId())
+	require.Len(t, clicked, 1)
+	assert.True(t, proto.Equal(&hubloov1.CardActionRef{CardId: shown.GetCardId(), ActionId: "act_pause"}, clicked[0].GetCardAction()),
+		"the message names the button: %v", clicked[0].GetCardAction())
+	assert.True(t, proto.Equal(shown, e.cardItem(t, s.GetId(), shown.GetCardId()).GetCard()), "the card itself is unchanged")
+	unknown := &hubloov1.ActOnCardRequest{SessionId: s.GetId(), CardId: shown.GetCardId(), ActionId: "act_none"}
+	require.ErrorIs(t, e.service.ActOnCard(t.Context(), e.owner, unknown), card.ErrCardNotFound)
+	unknown = &hubloov1.ActOnCardRequest{SessionId: s.GetId(), CardId: "crd_none", ActionId: "act_pause"}
+	require.ErrorIs(t, e.service.ActOnCard(t.Context(), e.owner, unknown), card.ErrCardNotFound)
+	assert.Len(t, run.messages(), 2, "a button the session does not hold sends nothing")
+	require.NoError(t, e.service.ActOnCard(t.Context(), e.owner, &hubloov1.ActOnCardRequest{
+		SessionId: s.GetId(), CardId: shown.GetCardId(), ActionId: "act_pause",
+	}))
+	messages := run.messages()
+	require.Len(t, messages, 3)
+	assert.True(t, id.HasPrefix(messages[2].id, "msg"), "a click without a command is a message of its own: %s", messages[2].id)
+	assert.Equal(t, paused, messages[2].text)
+}
+
+func TestACardActionGivenAgainAfterARestartKeepsItsCard(t *testing.T) {
+	db := sqlitetest.Open(t)
+	before := newEnvWith(t, db, fakeMachine{})
+	s, run := before.create(t)
+	run.emit(executor.ExecutorSessionKnown{ExecutorSessionID: "claude-1"}, executor.StateChanged{State: working})
+	before.session(t, s.GetId(), inState(working))
+	shown, err := before.cards.Show(t.Context(), before.invocation(s.GetId(), "show_timeline"), migrationDraft())
+	require.NoError(t, err)
+	require.NoError(t, before.service.ActOnCard(t.Context(), before.owner, &hubloov1.ActOnCardRequest{
+		SessionId: s.GetId(), CardId: shown.GetCardId(), ActionId: "act_pause", CommandId: "cmd_pause",
+	}))
+	queued := userItem("exec_click", "cmd_pause", paused)
+	queued.GetUserMessage().Queued = true
+	run.emit(executor.ItemUpserted{Item: queued})
+	before.waitItem(t, s.GetId(), func(it *hubloov1.Item) bool { return it.GetUserMessage().GetCardAction() != nil })
+	stopBefore(t, before)
+	after := newEnvWith(t, db, fakeMachine{})
+
+	require.NoError(t, after.service.Resume(t.Context()))
+
+	again := after.exec.next(t)
+	require.Eventually(t, func() bool {
+		return slices.ContainsFunc(again.messages(), func(m sent) bool {
+			return m.id == "cmd_pause" && m.text == paused && m.again
+		})
+	}, waitFor, time.Millisecond)
+	again.emit(executor.ItemUpserted{Item: userItem("exec_again", "cmd_pause", paused)})
+	after.waitItem(t, s.GetId(), func(it *hubloov1.Item) bool {
+		return it.GetUserMessage().GetText() == paused && !it.GetUserMessage().GetQueued()
+	})
+	clicked := clickedItems(t, after, s.GetId())
+	require.Len(t, clicked, 1)
+	assert.Equal(t, shown.GetCardId(), clicked[0].GetCardAction().GetCardId(), "the message given again still names its button")
+	assert.Equal(t, "act_pause", clicked[0].GetCardAction().GetActionId())
+}
+
+func TestAMessageWhileCardsWaitAnswersThemAll(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	run.emit(executor.StateChanged{State: working})
+	e.session(t, s.GetId(), inState(working))
+	_, firstEnded := e.ask(t.Context(), t, s.GetId())
+	secondEnded := make(chan asked, 1)
+	go func() {
+		c, err := e.cards.Ask(t.Context(), e.invocation(s.GetId(), "request_approval"), approvalDraft(), approvals)
+		secondEnded <- asked{card: c, err: err}
+	}()
+	require.Eventually(t, func() bool { return len(e.waits.Waiting(s.GetId())) == 2 }, waitFor, time.Millisecond)
+	words := &hubloov1.SendMessageRequest{
+		SessionId: s.GetId(), ClientMessageId: "msg_words", Text: "Deploy it on Monday",
+		Images: []*hubloov1.ImageAttachment{screenshot(t, 4, 4)},
+	}
+
+	require.NoError(t, e.service.Send(t.Context(), e.owner, words))
+	require.NoError(t, e.service.Send(t.Context(), e.owner, words), "a repeat changes nothing")
+
+	typed := &hubloov1.CardAnswer{Answer: &hubloov1.CardAnswer_Text{Text: "Deploy it on Monday"}}
+	for _, ended := range []<-chan asked{firstEnded, secondEnded} {
+		got := end(t, ended)
+		require.NoError(t, got.err)
+		assert.Equal(t, hubloov1.CardState_CARD_STATE_ANSWERED, got.card.GetState())
+		assert.True(t, proto.Equal(typed, got.card.GetAnswer()), "answer %v", got.card.GetAnswer())
+	}
+	assert.Equal(t, []sent{{id: "msg_1", text: "hello"}}, run.messages(), "the agent reads the message as the answer of its cards")
+	items, err := e.service.ListItems(t.Context(), e.owner, &hubloov1.ListItemsRequest{SessionId: s.GetId()})
+	require.NoError(t, err)
+	var kept []*hubloov1.UserMessage
+	for _, it := range items.GetItems() {
+		if m := it.GetUserMessage(); m.GetClientMessageId() == "msg_words" {
+			kept = append(kept, m)
+		}
+	}
+	require.Len(t, kept, 1, "the message is kept once")
+	assert.Equal(t, "Deploy it on Monday", kept[0].GetText())
+	assert.False(t, kept[0].GetQueued())
+	assert.False(t, kept[0].GetUnacknowledged(), "no agent is to be given it again")
+	assert.Len(t, kept[0].GetImages(), 1)
+	e.session(t, s.GetId(), inState(working))
+
+	require.NoError(t, e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{
+		SessionId: s.GetId(), ClientMessageId: "msg_after", Text: "and then?",
+	}))
+	assert.Equal(t, []sent{{id: "msg_1", text: "hello"}, {id: "msg_after", text: "and then?"}}, run.messages(),
+		"a message while no card waits goes to the agent")
+}
+
+func TestAnInterruptCancelsTheWaitingCards(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	cardID, ended := e.ask(t.Context(), t, s.GetId())
+
+	require.NoError(t, e.service.Interrupt(t.Context(), e.owner, &hubloov1.InterruptSessionRequest{
+		SessionId: s.GetId(), CommandId: "cmd_interrupt",
+	}))
+
+	got := end(t, ended)
+	require.NoError(t, got.err)
+	assert.Equal(t, hubloov1.CardState_CARD_STATE_CANCELLED, got.card.GetState())
+	assert.Equal(t, hubloov1.CardState_CARD_STATE_CANCELLED, e.cardRecord(t, s.GetId(), cardID).State)
+	run.mu.Lock()
+	assert.Equal(t, 1, run.interrupts)
+	run.mu.Unlock()
+	require.ErrorIs(t, e.service.AnswerCard(t.Context(), e.owner, answer(s.GetId(), cardID, approved())),
+		card.ErrCardNotWaiting, "an answer after the interrupt finds nothing waiting")
+}
+
+func TestDeletingASessionCancelsItsWaitingCards(t *testing.T) {
+	e := newEnv(t)
+	s, _ := e.create(t)
+	_, ended := e.ask(t.Context(), t, s.GetId())
+
+	require.NoError(t, e.service.Delete(t.Context(), e.owner, &hubloov1.DeleteSessionRequest{SessionId: s.GetId()}))
+
+	got := end(t, ended)
+	require.NoError(t, got.err, "the card of a deleted session ends with nothing left to keep")
+	assert.Equal(t, hubloov1.CardState_CARD_STATE_CANCELLED, got.card.GetState())
+	assert.Empty(t, e.waits.Waiting(s.GetId()))
 }

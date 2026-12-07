@@ -14,6 +14,7 @@ import (
 	"github.com/hubloo/hubloo/internal/card"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/item"
+	"github.com/hubloo/hubloo/internal/session"
 	"github.com/hubloo/hubloo/internal/store"
 	"github.com/hubloo/hubloo/internal/workspace"
 	"github.com/hubloo/hubloo/pkg/kit/id"
@@ -144,6 +145,11 @@ func (c *cards) Ask(
 			return w.backToWork(inv.SessionID, c.waits)
 		}
 	})
+	if errors.Is(err, item.ErrNotFound) || errors.Is(err, session.ErrNotFound) {
+		// The session was deleted while the card waited, which cancels it: nothing is left to keep.
+		log.Debug().Str("state", asked.GetState().String()).Msg("card of a deleted session ended")
+		return asked, nil
+	}
 	if err != nil {
 		log.Error().Err(err).Str("state", asked.GetState().String()).Msg("record how a card ended")
 		return nil, err

@@ -31,6 +31,7 @@ import (
 	"github.com/hubloo/hubloo/internal/store"
 	"github.com/hubloo/hubloo/internal/user"
 	"github.com/hubloo/hubloo/internal/worksite"
+	"github.com/hubloo/hubloo/pkg/kit/id"
 	"github.com/hubloo/hubloo/pkg/kit/text"
 )
 
@@ -653,40 +654,80 @@ func (s *service) Send(ctx context.Context, userID string, req *hubloov1.SendMes
 		}
 	}
 	return s.acted(ctx, userID, req.GetSessionId(), req.GetClientMessageId(), func() error {
-		gone, err := s.folderGone(ctx, userID, req.GetSessionId())
-		if err != nil {
-			return err
-		}
-		if err := s.relaunch(ctx, userID, req.GetSessionId(), settings); err != nil {
-			return err
-		}
-		s.forgetResumes(req.GetSessionId())
-		// The lock of the session holds from the start of the agent to the message, so that no
-		// restart stops the agent before it has the message.
-		unlock := s.starting.lock(req.GetSessionId())
-		defer unlock()
-		// An agent that cannot start fails the session, the message kept in its conversation.
-		first := &hubloov1.UserMessage{
+		m := &hubloov1.UserMessage{
 			ClientMessageId: req.GetClientMessageId(), Text: req.GetText(), Images: previews(images),
 		}
-		lr, err := s.ensureRunLocked(ctx, userID, req.GetSessionId(), first)
-		if errors.Is(err, errMessageKept) {
-			// The conversation holds the message and says why its agent did not start: the app has
-			// nothing to send again, and a repeat finds the message recorded.
-			return nil
-		}
-		if err != nil {
+		answered, err := s.answerCards(ctx, userID, req.GetSessionId(), m)
+		if err != nil || answered {
 			return err
 		}
-		if gone {
-			s.noticeFolderMissing(lr, req.GetClientMessageId())
-		}
-		if err := lr.give(ctx, req.GetClientMessageId(), req.GetText(), images, req.GetNow()); err != nil {
-			s.forgetFolderNotice(lr)
-			return fmt.Errorf("%w: %w", ErrUnavailable, err)
-		}
-		return nil
+		return s.deliver(ctx, userID, req.GetSessionId(), m, images, settings, req.GetNow())
 	})
+}
+
+// deliver gives the agent of a session the message m of the user and its images, starting the
+// agent when it is not running, as Send does; settings are those of the request, for a session
+// taken back from the import.
+func (s *service) deliver(
+	ctx context.Context, userID, sessionID string, m *hubloov1.UserMessage, images []executor.Image,
+	settings *hubloov1.SessionSettings, now bool,
+) error {
+	gone, err := s.folderGone(ctx, userID, sessionID)
+	if err != nil {
+		return err
+	}
+	if err := s.relaunch(ctx, userID, sessionID, settings); err != nil {
+		return err
+	}
+	s.forgetResumes(sessionID)
+	// The lock of the session holds from the start of the agent to the message, so that no restart
+	// stops the agent before it has the message.
+	unlock := s.starting.lock(sessionID)
+	defer unlock()
+	// An agent that cannot start fails the session, the message kept in its conversation.
+	lr, err := s.ensureRunLocked(ctx, userID, sessionID, m)
+	if errors.Is(err, errMessageKept) {
+		// The conversation holds the message and says why its agent did not start: the app has
+		// nothing to send again, and a repeat finds the message recorded.
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if gone {
+		s.noticeFolderMissing(lr, m.GetClientMessageId())
+	}
+	if ref := m.GetCardAction(); ref != nil {
+		lr.act(m.GetClientMessageId(), ref)
+	}
+	if err := lr.give(ctx, m.GetClientMessageId(), m.GetText(), images, now); err != nil {
+		s.forgetFolderNotice(lr)
+		return fmt.Errorf("%w: %w", ErrUnavailable, err)
+	}
+	return nil
+}
+
+// answerCards answers every card of a session that waits with the message m of the user, in the
+// user's own words, and tells whether one was: the message is then kept in the conversation and
+// given to no agent, whose tools return it. The cards are answered before the message is kept, so
+// that a message whose cards all ended meanwhile goes to the agent; the agent writes nothing after
+// it before the model has answered its tool.
+func (s *service) answerCards(ctx context.Context, userID, sessionID string, m *hubloov1.UserMessage) (bool, error) {
+	answered := 0
+	for _, cardID := range s.waits.Waiting(sessionID) {
+		// A typed answer passes every check: only a card that ended since it was listed refuses it.
+		if s.waits.Resolve(sessionID, cardID, card.Outcome{
+			State:  hubloov1.CardState_CARD_STATE_ANSWERED,
+			Answer: &hubloov1.CardAnswer{Answer: &hubloov1.CardAnswer_Text{Text: m.GetText()}},
+		}) == nil {
+			answered++
+		}
+	}
+	if answered == 0 {
+		return false, nil
+	}
+	s.log.Debug().Str("session_id", sessionID).Int("cards", answered).Msg("cards answered in the words of the user")
+	return true, s.journal.run(ctx, userID, func(w *work) error { return w.message(sessionID, m) })
 }
 
 // folderGone tells whether the folder of a session is gone while its agent still runs there. With
@@ -874,6 +915,9 @@ func (s *service) SendNow(ctx context.Context, userID string, req *hubloov1.Send
 
 func (s *service) Interrupt(ctx context.Context, userID string, req *hubloov1.InterruptSessionRequest) error {
 	return s.acted(ctx, userID, req.GetSessionId(), req.GetCommandId(), func() error {
+		// The agent is not known to abandon a call that waits for the user as it stops: the cards
+		// stop waiting first.
+		s.cancelCards(req.GetSessionId())
 		lr := s.run(req.GetSessionId())
 		if lr == nil {
 			return nil
@@ -912,6 +956,92 @@ func (s *service) Answer(ctx context.Context, userID string, req *hubloov1.Answe
 		}
 		return nil
 	})
+}
+
+func (s *service) AnswerCard(ctx context.Context, userID string, req *hubloov1.AnswerCardRequest) error {
+	o := card.Outcome{State: hubloov1.CardState_CARD_STATE_ANSWERED, Answer: req.GetAnswer()}
+	switch {
+	case req.GetDecline():
+		o = card.Outcome{State: hubloov1.CardState_CARD_STATE_DECLINED, Comment: req.GetAnswer().GetComment()}
+	case req.GetAnswer().GetAnswer() == nil:
+		return fmt.Errorf("%w: the answer is missing", card.ErrInvalidAnswer)
+	}
+	return s.acted(ctx, userID, req.GetSessionId(), req.GetCommandId(), func() error {
+		if err := s.waits.Resolve(req.GetSessionId(), req.GetCardId(), o); err != nil {
+			return err //nolint:wrapcheck // CARD_NOT_WAITING or INVALID_ANSWER, which the app is told
+		}
+		s.log.Debug().Str("session_id", req.GetSessionId()).Str("card_id", req.GetCardId()).Str("state", o.State.String()).
+			Msg("card answered")
+		return nil
+	})
+}
+
+func (s *service) ActOnCard(ctx context.Context, userID string, req *hubloov1.ActOnCardRequest) error {
+	if err := s.waitPrepared(ctx, req.GetSessionId()); err != nil {
+		return err
+	}
+	return s.acted(ctx, userID, req.GetSessionId(), req.GetCommandId(), func() error {
+		sentence, err := s.clicked(ctx, userID, req)
+		if err != nil {
+			return err
+		}
+		// The message takes the identifier of the command, by which the app knows the item of its
+		// click.
+		clientMessageID := req.GetCommandId()
+		if clientMessageID == "" {
+			if clientMessageID, err = id.New("msg"); err != nil {
+				return err //nolint:wrapcheck // the error of the kit
+			}
+		}
+		m := &hubloov1.UserMessage{
+			ClientMessageId: clientMessageID, Text: sentence,
+			CardAction: &hubloov1.CardActionRef{CardId: req.GetCardId(), ActionId: req.GetActionId()},
+		}
+		// The cards that wait keep waiting: a button of a card is no answer to another.
+		if err := s.deliver(ctx, userID, req.GetSessionId(), m, nil, nil, false); err != nil {
+			return err
+		}
+		s.log.Debug().Str("session_id", req.GetSessionId()).Str("card_id", req.GetCardId()).Str("action_id", req.GetActionId()).
+			Msg("card acted on")
+		return nil
+	})
+}
+
+// clicked returns the message the agent is given for the button of a card the user clicked: a
+// sentence in English, whatever the language of the app, naming the button and the card as the
+// user saw them. A card withdrawn, as by a rewind, holds no button any more.
+func (s *service) clicked(ctx context.Context, userID string, req *hubloov1.ActOnCardRequest) (string, error) {
+	var c *hubloov1.Card
+	err := s.journal.store.Read(ctx, func(ctx context.Context, tx store.Tx) error {
+		rec, err := tx.Cards().Get(ctx, userID, req.GetSessionId(), req.GetCardId())
+		if err != nil {
+			return err //nolint:wrapcheck // the error of the repository
+		}
+		it, err := tx.Items().Get(ctx, userID, rec.ItemID)
+		if err != nil && !errors.Is(err, item.ErrNotFound) {
+			return err //nolint:wrapcheck // the error of the repository
+		}
+		c = it.GetCard()
+		return nil
+	})
+	if err != nil {
+		return "", err //nolint:wrapcheck // the error of the unit of work
+	}
+	for _, a := range c.GetActions() {
+		if a.GetActionId() == req.GetActionId() {
+			return fmt.Sprintf("The user clicked “%s” on the card “%s”.", a.GetLabel(), c.GetTitle()), nil
+		}
+	}
+	return "", fmt.Errorf("%w: the card shows no button %s", card.ErrCardNotFound, req.GetActionId())
+}
+
+// cancelCards cancels every card of a session that waits: their tools return at once, whether or
+// not the agent abandons their calls.
+func (s *service) cancelCards(sessionID string) {
+	for _, cardID := range s.waits.Waiting(sessionID) {
+		// A card that ended since it was listed is left as it ended.
+		_ = s.waits.Resolve(sessionID, cardID, card.Outcome{State: hubloov1.CardState_CARD_STATE_CANCELLED})
+	}
 }
 
 func (s *service) Stop(ctx context.Context, userID string, req *hubloov1.StopSessionRequest) error {
@@ -1147,6 +1277,9 @@ func (s *service) Delete(ctx context.Context, userID string, req *hubloov1.Delet
 		released = siteOf(sess)
 	}
 	s.stopBehind(lr, sessionID, released)
+	// The tools of the cards end with the agent, which stops behind the answer: they stop waiting
+	// now, and find the session gone.
+	s.cancelCards(sessionID)
 	if replayed(err) {
 		return nil
 	}

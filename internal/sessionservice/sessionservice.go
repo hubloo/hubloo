@@ -89,6 +89,9 @@ type SessionService interface {
 	// session, the message kept in its conversation with the notice of the failure: the message is
 	// sent, and a repeat of it changes nothing. A failure that cannot be recorded, or a running
 	// agent that cannot take the message, refuses it with ErrUnavailable, the message kept nowhere.
+	// While cards of the session wait, the message answers them all instead, in the words of the
+	// user: it is kept in the conversation, the previews of its images with it, and given to no
+	// agent.
 	Send(ctx context.Context, userID string, req *hubloov1.SendMessageRequest) error
 	// Withdraw takes a message of the user out of the queue before the agent takes it, its item
 	// withdrawn, and tells whether it did: false when the agent took it first, or no agent runs.
@@ -99,12 +102,23 @@ type SessionService interface {
 	SendNow(ctx context.Context, userID string, req *hubloov1.SendMessageNowRequest) (bool, error)
 	// Interrupt stops what the agent does; the messages in the queue go to it afterwards. A turn
 	// that one of the messages the request names as queued opened since goes on: the user stopped
-	// the turn before it.
+	// the turn before it. The cards that wait are cancelled first.
 	Interrupt(ctx context.Context, userID string, req *hubloov1.InterruptSessionRequest) error
 	// Answer answers a question of the agent: a tool to allow, questions, a plan. An answer that
 	// does not fit the question is refused with ErrInvalidArgument, one the agent no longer waits
 	// for with ErrPermissionNotFound.
 	Answer(ctx context.Context, userID string, req *hubloov1.AnswerPermissionRequest) error
+	// AnswerCard gives a card that asks the answer of the user, or declines it with req.Decline, the
+	// reason in the comment of the answer: the tool that waits for it returns. A card nothing waits
+	// for, as once its agent stopped waiting or the service started again, is refused with
+	// card.ErrCardNotWaiting; an answer the card refuses, or none for a card not declined, with an
+	// error that wraps card.ErrInvalidAnswer, the card still waiting. Neither changes anything.
+	AnswerCard(ctx context.Context, userID string, req *hubloov1.AnswerCardRequest) error
+	// ActOnCard sends the agent a message for the button of a card the user clicked, as Send sends
+	// one, but for the cards that wait, which it leaves waiting: its text is a sentence in English
+	// naming the button and the card, and its item names them. A card or a button the session does
+	// not hold is refused with card.ErrCardNotFound. The card itself is left as it is.
+	ActOnCard(ctx context.Context, userID string, req *hubloov1.ActOnCardRequest) error
 	// Stop ends the agent of a session; its next message starts it again where it stopped.
 	Stop(ctx context.Context, userID string, req *hubloov1.StopSessionRequest) error
 	// Complete marks a session as done.
@@ -119,7 +133,8 @@ type SessionService interface {
 	// Delete deletes a session for good, with its sub-agents, their items and what the journal kept
 	// of them, and ends its agent behind the answer; a session event marked deleted tells the
 	// clients to forget each. A sub-agent alone is refused with ErrInvalidArgument. The import of
-	// the history leaves the conversations of the sessions deleted alone from then on.
+	// the history leaves the conversations of the sessions deleted alone from then on. The cards
+	// that wait are cancelled.
 	Delete(ctx context.Context, userID string, req *hubloov1.DeleteSessionRequest) error
 	// Unarchive brings an archived session back.
 	Unarchive(ctx context.Context, userID string, req *hubloov1.UnarchiveSessionRequest) error
