@@ -34,8 +34,20 @@ const setTitle = {
   }),
 };
 
+const ask = {
+  name: 'ask',
+  description: 'Asks the user.',
+  inputSchemaJson: JSON.stringify({ type: 'object' }),
+  waitsForUser: true,
+};
+
 const invocations = (events: Event[]) =>
   events.flatMap((event) => (event.event.case === 'toolInvocation' ? [event.event.value] : []));
+
+const cancellations = (events: Event[]) =>
+  events.flatMap((event) =>
+    event.event.case === 'toolCancelled' ? [event.event.value.invocationId] : [],
+  );
 
 const send = (id: string, text: string) => create(SendSchema, { id, text });
 
@@ -1048,6 +1060,52 @@ describe.concurrent('AgentSession', () => {
         isError: true,
       },
     ]);
+  });
+
+  it('a tool that waits for the user is never timed out', async ({ expect }) => {
+    const { session, agent, events } = setup({ toolTimeout: 5 });
+    session.send(send('msg-1', 'call:ask {}'));
+    const running = session.run(create(StartSchema, { tools: [ask] }));
+
+    await waitFor(() => invocations(events).length === 1);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const pending = [...agent.toolResults];
+    session.answer(
+      create(ToolResultSchema, {
+        invocationId: invocations(events)[0]?.invocationId ?? '',
+        outputText: 'Approved.',
+      }),
+    );
+    await waitFor(() => agent.toolResults.length === 1);
+    session.stop();
+    await running;
+
+    expect(pending).toEqual([]);
+    expect(agent.toolResults).toEqual([
+      { content: [{ type: 'text', text: 'Approved.' }], isError: false },
+    ]);
+    const server = agent.options?.mcpServers?.['hubloo'] as { timeout?: number } | undefined;
+    expect(server?.timeout).toBeGreaterThanOrEqual(24 * 60 * 60 * 1000);
+  });
+
+  it('an aborted call is told to the service and its late result ignored', async ({ expect }) => {
+    const { session, agent, events } = setup();
+    session.send(send('msg-1', 'call:set_title {"title":"Waiting"}'));
+    const running = session.run(create(StartSchema, { tools: [setTitle] }));
+
+    await waitFor(() => invocations(events).length === 1);
+    agent.toolAborts[0]?.abort();
+    await waitFor(() => cancellations(events).length === 1);
+    const invocationId = invocations(events)[0]?.invocationId ?? '';
+    const told = events.length;
+    session.answer(create(ToolResultSchema, { invocationId, outputText: 'Titled.' }));
+    const afterAnswer = events.length;
+    session.stop();
+    await running;
+
+    expect(cancellations(events)).toEqual([invocationId]);
+    expect(afterAnswer).toBe(told);
+    expect(agent.toolResults).toEqual(['aborted']);
   });
 
   it('stops waiting for a permission the agent cancels', async ({ expect }) => {
