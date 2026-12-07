@@ -22,7 +22,26 @@ import (
 	"github.com/hubloo/hubloo/internal/api"
 	"github.com/hubloo/hubloo/internal/bus/memory"
 	"github.com/hubloo/hubloo/internal/card"
+	cardannotation "github.com/hubloo/hubloo/internal/card/annotation"
+	cardapproval "github.com/hubloo/hubloo/internal/card/approval"
+	cardchart "github.com/hubloo/hubloo/internal/card/chart"
+	cardchoice "github.com/hubloo/hubloo/internal/card/choice"
+	cardcodetour "github.com/hubloo/hubloo/internal/card/codetour"
+	cardcompare "github.com/hubloo/hubloo/internal/card/compare"
+	carddeck "github.com/hubloo/hubloo/internal/card/deck"
+	carddiagram "github.com/hubloo/hubloo/internal/card/diagram"
+	carddiff "github.com/hubloo/hubloo/internal/card/diff"
+	cardfilepreview "github.com/hubloo/hubloo/internal/card/filepreview"
+	cardform "github.com/hubloo/hubloo/internal/card/form"
+	cardimage "github.com/hubloo/hubloo/internal/card/image"
+	cardmetrics "github.com/hubloo/hubloo/internal/card/metrics"
+	cardopen "github.com/hubloo/hubloo/internal/card/open"
+	cardrecording "github.com/hubloo/hubloo/internal/card/recording"
 	cardsqlite "github.com/hubloo/hubloo/internal/card/sqlite"
+	cardsummary "github.com/hubloo/hubloo/internal/card/summary"
+	cardtable "github.com/hubloo/hubloo/internal/card/table"
+	cardtimeline "github.com/hubloo/hubloo/internal/card/timeline"
+	cardview "github.com/hubloo/hubloo/internal/card/view"
 	"github.com/hubloo/hubloo/internal/compat"
 	"github.com/hubloo/hubloo/internal/config"
 	"github.com/hubloo/hubloo/internal/connector"
@@ -104,6 +123,25 @@ func Modules(cfg config.Config, log zerolog.Logger) fx.Option {
 		machine.Module,
 		agenttools.Module,
 		agenttoolsbuiltin.Module,
+		cardannotation.Module,
+		cardapproval.Module,
+		cardchart.Module,
+		cardchoice.Module,
+		cardcodetour.Module,
+		cardcompare.Module,
+		carddeck.Module,
+		carddiagram.Module,
+		carddiff.Module,
+		cardfilepreview.Module,
+		cardform.Module,
+		cardimage.Module,
+		cardmetrics.Module,
+		cardopen.Module,
+		cardrecording.Module,
+		cardsummary.Module,
+		cardtable.Module,
+		cardtimeline.Module,
+		cardview.Module,
 		executor.Module,
 		claudecode.Module,
 		module.Module,
