@@ -123,8 +123,14 @@ func (c *cards) Ask(
 	}
 	log := c.log.With().Str("session_id", inv.SessionID).Str("card_id", rec.CardID).Logger()
 	log.Debug().Str("tool", asked.GetToolName()).Msg("card waits for the user")
-	o := c.wait(ctx, inv.SessionID, rec.CardID, outcome)
+	o, answered := c.wait(ctx, inv.SessionID, rec.CardID, outcome)
 	endCard(asked, o)
+	if !answered && c.waits.Abandoned() {
+		// The service stops, which ends the call: the card stays waiting, for the next start to
+		// find it lost and to give the agent it starts the messages queued behind it.
+		log.Debug().Msg("card left waiting as the service stops")
+		return asked, nil
+	}
 	// The card ends even once the call is cancelled.
 	err = c.journal.run(context.WithoutCancel(ctx), inv.UserID, func(w *work) error {
 		if err := w.putEnded(&rec, asked); err != nil {
@@ -158,20 +164,21 @@ func (c *cards) Ask(
 	return asked, nil
 }
 
-// wait waits for the outcome of a card, or for ctx to end, which cancels the card. The wait is
-// closed once it returns: an outcome that came as ctx ended wins over the cancel.
-func (c *cards) wait(ctx context.Context, sessionID, cardID string, outcome <-chan card.Outcome) card.Outcome {
+// wait waits for the outcome of a card, or for ctx to end, which cancels the card, and tells
+// whether an outcome came. The wait is closed once it returns: an outcome that came as ctx ended
+// wins over the cancel.
+func (c *cards) wait(ctx context.Context, sessionID, cardID string, outcome <-chan card.Outcome) (card.Outcome, bool) {
 	select {
 	case o := <-outcome:
-		return o
+		return o, true
 	case <-ctx.Done():
 	}
 	c.waits.Close(sessionID, cardID)
 	select {
 	case o := <-outcome:
-		return o
+		return o, true
 	default:
-		return card.Outcome{State: hubloov1.CardState_CARD_STATE_CANCELLED}
+		return card.Outcome{State: hubloov1.CardState_CARD_STATE_CANCELLED}, false
 	}
 }
 

@@ -1516,6 +1516,8 @@ func active(state hubloov1.SessionState) bool {
 func (s *service) Shutdown(ctx context.Context) error {
 	s.mu.Lock()
 	s.closing = true
+	// The cards that wait stay so as their tools stop, for Resume to find them lost.
+	s.waits.Abandon()
 	s.stopBackground()
 	if s.stopPruning != nil {
 		s.stopPruning()
