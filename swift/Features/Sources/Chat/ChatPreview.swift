@@ -105,6 +105,22 @@ struct ItemBuilder {
         append(.plan(plan))
     }
 
+    /// card writes a card the agent shows.
+    mutating func card(_ card: Hubloo_V1_Card) {
+        append(.card(card))
+    }
+
+    /// cardAction writes the message the user sent by clicking the button actionID of the card
+    /// cardID: text is the sentence the agent was given.
+    mutating func cardAction(_ text: String, cardID: String, actionID: String) {
+        var message = Hubloo_V1_UserMessage()
+        message.text = text
+        message.clientMessageID = "msg_\(items.count + 1)"
+        message.cardAction.cardID = cardID
+        message.cardAction.actionID = actionID
+        append(.userMessage(message))
+    }
+
     mutating func tool(
         _ name: String, input: String, output: String = "", filePath: String = "", diff: String = "",
         status: Hubloo_V1_ToolCallStatus = .succeeded

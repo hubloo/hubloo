@@ -30,6 +30,8 @@ struct RowState: Hashable, Sendable {
     var hostedHeight: CGFloat = 0
     /// The texts streaming into items not received yet, by item.
     var streaming: [StreamingText] = []
+    /// What the reader did with a card.
+    var card = CardRowState()
 }
 
 /// StreamingText is a text streaming into an item not received yet.
@@ -77,6 +79,8 @@ enum NativeRows {
         Zoom.with(context.zoom) { layoutAtZoom(row, state: state, in: context) }
     }
 
+    // One case per kind of row: the switch grows with them, and stays exhaustive.
+    // swiftlint:disable:next cyclomatic_complexity
     private static func layoutAtZoom(_ row: TranscriptRow, state: RowState, in context: RowContext) -> RowLayout {
         let width = context.width
         switch row {
@@ -103,6 +107,8 @@ enum NativeRows {
         case .queued:
             let frame = CGRect(x: 0, y: 0, width: width, height: state.hostedHeight)
             return RowLayout(width: width, height: state.hostedHeight, slots: [RowSlot(key: hostedSlot, frame: frame)])
+        case .card(let entry):
+            return CardRows.layout(entry, state: state.card, width: width, locale: .current)
         }
     }
 
@@ -150,7 +156,9 @@ enum NativeRows {
         return message(text, id: key, state: own, in: context.inner(width: width))
     }
 
+    /// A message of the user: its bubble, or the grey line of the button of a card it stands for.
     private static func userMessage(_ user: UserRow, state: RowState, width: CGFloat) -> RowLayout {
+        if user.cardAction != nil { return ConversationLayouts.notice(user.shownText, width: width) }
         let pasted = PastedText(user.text, lineLimit: ChatMetrics.pastedLineLimit)
         let isCut = pasted.pastedLineCount != nil && !state.pastedExpanded
         return ConversationLayouts.userMessage(

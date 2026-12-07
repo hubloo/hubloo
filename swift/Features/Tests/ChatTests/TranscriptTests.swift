@@ -20,6 +20,7 @@ import Testing
             case .plan(_, let text, _): "plan:\(PlanOutline(markdown: text).steps.count)"
             case .notice(_, let text): "notice:\(text)"
             case .queued(let message): "queued:\(message.text)"
+            case .card(let entry): "card:\(entry.card.title)"
             case .streaming, .compaction, .agentPrompt, .peerMessage: nil
             }
         }
@@ -44,6 +45,20 @@ import Testing
         builder.tool("ExitPlanMode", input: "{}")
         builder.tool("Bash", input: #"{"command":"ls"}"#)
         #expect(describe(TranscriptBuilder().rows(for: builder.items)) == ["tools:Bash"])
+    }
+
+    @Test func aCardShowsWhereTheHiddenCallOfItsToolStood() {
+        var builder = ItemBuilder()
+        builder.tool("Bash", input: #"{"command":"ls"}"#)
+        builder.tool("mcp__hubloo__show_timeline", input: "{}")
+        builder.card(
+            .with {
+                $0.title = "Deploys"
+                $0.timeline = .init()
+            })
+        builder.tool("Bash", input: #"{"command":"make"}"#)
+        #expect(
+            describe(TranscriptBuilder().rows(for: builder.items)) == ["tools:Bash", "card:Deploys", "tools:Bash"])
     }
 
     @Test func groupsConsecutiveSubAgents() {

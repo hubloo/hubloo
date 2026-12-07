@@ -37,8 +37,17 @@ final class RecordingHistory: HistoryCommands {
 
 @MainActor
 final class NoCommands: SessionCommands {
+    /// CardSent is a command sent to a card.
+    enum CardSent: Equatable {
+        case answer(cardID: String, answer: Hubloo_V1_CardAnswer)
+        case decline(cardID: String, comment: String)
+        case act(cardID: String, actionID: String)
+    }
+
     private(set) var titles: [String] = []
     private(set) var interrupts = 0
+    /// The commands sent to the cards, in order.
+    private(set) var cards: [CardSent] = []
 
     func sendMessage(_ sessionID: String, text: String, images: [MessageImage], now: Bool) async throws {}
     func withdrawMessage(_ sessionID: String, clientMessageID: String) async throws -> Bool { true }
@@ -56,9 +65,15 @@ final class NoCommands: SessionCommands {
         if let title { titles.append(title) }
     }
     func reconnectNow(machine machineID: String) async {}
-    func answerCard(sessionID: String, cardID: String, answer: Hubloo_V1_CardAnswer) async throws {}
-    func declineCard(sessionID: String, cardID: String, comment: String) async throws {}
-    func actOnCard(sessionID: String, cardID: String, actionID: String) async throws {}
+    func answerCard(sessionID: String, cardID: String, answer: Hubloo_V1_CardAnswer) async throws {
+        cards.append(.answer(cardID: cardID, answer: answer))
+    }
+    func declineCard(sessionID: String, cardID: String, comment: String) async throws {
+        cards.append(.decline(cardID: cardID, comment: comment))
+    }
+    func actOnCard(sessionID: String, cardID: String, actionID: String) async throws {
+        cards.append(.act(cardID: cardID, actionID: actionID))
+    }
 }
 
 @MainActor

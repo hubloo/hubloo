@@ -100,6 +100,8 @@ extension TranscriptTableController {
             state.openTools = Self.opened([id], in: snapshot)
         case .agents(_, let entries):
             state.openTools = Self.opened(entries.map(\.id), in: snapshot)
+        case .card(let entry):
+            state.card = model.cardState(entry.id)
         case .notice, .agentPrompt, .peerMessage:
             break
         }

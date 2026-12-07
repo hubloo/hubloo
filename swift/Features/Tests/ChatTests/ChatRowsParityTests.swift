@@ -10,7 +10,8 @@ import Testing
 /// The rows built again from the items that changed alone always equal the rows built whole,
 /// whatever a long run of random edits does: items appended, updated anywhere, inserted between
 /// others, pages put before, the list set whole, compactions, messages between agents, sub-agents
-/// with their prompts, and the chat moving between the session and a sub-agent.
+/// with their prompts, cards and the messages their buttons send, and the chat moving between the
+/// session and a sub-agent.
 @MainActor
 @Suite struct ChatRowsParityTests {
     /// SplitMix64: the same edits for a seed, on every machine.
@@ -61,7 +62,7 @@ import Testing
             item.sessionID = "ses_1"
             item.position = position
             item.agentID = agent ?? self.agent
-            switch kind ?? pick(0..<12) {
+            switch kind ?? pick(0..<14) {
             case 0: item.userMessage = .with { $0.text = "m\(pick(0..<9))" }
             case 1: item.agentText = .with { $0.text = "t\(pick(0..<9))" }
             case 2: item.plan = .with { $0.text = "p" }
@@ -71,9 +72,32 @@ import Testing
                     $0.summary = "s"
                 }
             case 4: item.turnEnded = .init()
+            case 12: item.card = card(id: item.id)
+            case 13:
+                // The button of a card shown before, or of a card the list does not hold.
+                item.userMessage = .with {
+                    $0.text = "clicked"
+                    $0.clientMessageID = "msg_\(item.id)"
+                    $0.cardAction = .with {
+                        $0.cardID = "crd_itm_\(pick(1..<count + 1))"
+                        $0.actionID = pick(0..<3) == 0 ? "gone" : "go"
+                    }
+                }
             default: item.toolCall = call(id: item.id)
             }
             return item
+        }
+
+        /// A card shown, with a button, its id after its item.
+        func card(id: String) -> Hubloo_V1_Card {
+            .with {
+                $0.cardID = "crd_\(id)"
+                $0.title = "c\(pick(0..<9))"
+                $0.state = pick(0..<2) == 0 ? .shown : .waiting
+                $0.actions = [.with { $0.actionID = "go" }]
+                $0.actions[0].label = "Go"
+                $0.timeline = .init()
+            }
         }
 
         /// A call of a random tool: a command, a read, an edit, a sub-agent, a message to one.
@@ -130,6 +154,8 @@ import Testing
         switch item.content {
         case .toolCall: item.toolCall.status = nearEnd ? .failed : .succeeded
         case .agentText: item.agentText.text += "!"
+        // A card shown again under its key keeps its item and changes in place.
+        case .card: item.card.title += "!"
         default: return
         }
         session.store.apply(item)

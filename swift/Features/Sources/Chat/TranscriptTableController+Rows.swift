@@ -49,6 +49,7 @@ extension TranscriptTableController {
             entries.first { ConversationLayouts.detailSlot($0.id) == slot.key }.flatMap {
                 hosted["detail:\($0.id)"]?.view
             }
+        case .card(let entry): slot.key == CardCommand.slot(entry.id) ? hostedCard(entry) : nil
         default: nil
         }
     }
@@ -69,10 +70,13 @@ extension TranscriptTableController {
         return accessibilityText(of: rows[index])
     }
 
+    // One case per kind of row: the switch grows with them, and stays exhaustive.
+    // swiftlint:disable cyclomatic_complexity
+
     /// What VoiceOver reads of a row, from its content.
     func accessibilityText(of row: TranscriptRow) -> String? {
         switch row {
-        case .user(let user): return user.text
+        case .user(let user): return user.shownText
         case .agentText(let id, let text, _), .plan(let id, let text, _):
             return text + (infos[id]?.state.live ?? "")
         case .tools(let id, let entries):
@@ -89,8 +93,10 @@ extension TranscriptTableController {
         case .compaction(_, _, let idle): return NoticeText.compactionTitle(idle: idle)
         case .queued(let message): return message.text
         case .streaming: return infos["streaming"]?.state.streaming.map(\.text).joined(separator: "\n\n")
+        case .card(let entry): return CardRows.accessibilityText(entry, locale: .current)
         }
     }
+    // swiftlint:enable cyclomatic_complexity
 
     // MARK: - Views of their own
 
@@ -110,6 +116,27 @@ extension TranscriptTableController {
                 )
                 .environment(\.readingSize, self.readingSize))
         }
+    }
+
+    /// The view the card of an entry hosts in its slot, made again only when the card changes; nil
+    /// when its element hosts none.
+    func hostedCard(_ entry: CardEntry) -> NSView? {
+        let key = CardCommand.slot(entry.id)
+        if let hosting = hosted[key], hostedCards[key] == entry { return hosting.view }
+        guard let view = CardRows.hostedView(entry, commands: model.commands) else {
+            hosted[key] = nil
+            hostedCards[key] = nil
+            return nil
+        }
+        if let hosting = hosted[key] {
+            hosting.rootView = view
+        } else {
+            let hosting = NSHostingController(rootView: view)
+            hosting.sizingOptions = []
+            hosted[key] = hosting
+        }
+        hostedCards[key] = entry
+        return hosted[key]?.view
     }
 
     func queuedHeight(_ message: QueuedMessage) -> CGFloat {
@@ -171,6 +198,10 @@ extension TranscriptTableController {
         case .command(let name): command = name
         case .copy(_, let key): command = key
         }
+        if command.hasPrefix(CardRows.commandPrefix), case .card(let entry) = rows.first(where: { $0.id == rowID }) {
+            Task { await model.perform(card: command, on: entry) }
+            return
+        }
         if performOnCode(command, rowID: rowID) { return }
         switch command {
         case ConversationLayouts.toggleFileCommand:
@@ -216,6 +247,7 @@ extension TranscriptTableController {
             case .tools(_, let entries): entries.contains { $0.id == entryID }
             case .compaction(let id, _, _): id == entryID
             case .agents(_, let entries): entries.contains { $0.id == entryID }
+            case .card(let entry): entry.id == entryID
             default: false
             }
         }
@@ -334,12 +366,14 @@ extension TranscriptTableController {
                 switch row {
                 case .tools(_, let entries): entries.map { "detail:\($0.id)" }
                 case .queued: [row.id]
+                case .card(let entry): [CardCommand.slot(entry.id)]
                 default: []
                 }
             })
         for key in hosted.keys where !entries.contains(key) {
             hosted[key] = nil
             hostedHeights[key] = nil
+            hostedCards[key] = nil
         }
     }
 }

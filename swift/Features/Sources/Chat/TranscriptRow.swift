@@ -4,7 +4,7 @@ import Foundation
 import Kit
 
 /// TranscriptRow is one row of the conversation as the chat lays it out: a message, a group of
-/// tool rows, a file card, a group of sub-agents, a plan.
+/// tool rows, a file card, a group of sub-agents, a plan, a card the agent shows.
 public enum TranscriptRow: Identifiable, Equatable, Sendable {
     /// A message of the user; a pending one has no item yet.
     case user(UserRow)
@@ -32,6 +32,8 @@ public enum TranscriptRow: Identifiable, Equatable, Sendable {
     /// A message of the user waiting in the queue of the agent, which shows after the
     /// conversation until the agent takes it.
     case queued(QueuedMessage)
+    /// A card the agent shows, through a tool of the service.
+    case card(CardEntry)
     /// The text streaming into items not received yet.
     case streaming
 
@@ -43,6 +45,7 @@ public enum TranscriptRow: Identifiable, Equatable, Sendable {
             id
         case .agentPrompt(let id, _): id
         case .peerMessage(let message): message.id
+        case .card(let entry): entry.id
         case .queued(let message): "queued:\(message.id)"
         case .streaming: "streaming"
         }
@@ -96,15 +99,39 @@ public struct UserRow: Equatable, Sendable {
     /// Whether the service knows the message by the identifier the app gave it, which a rewind and
     /// a fork name it by; a message imported from the history has none.
     public let isAddressable: Bool
+    /// The button of a card the user sent the message by clicking, nil for a message they typed:
+    /// its text is the sentence the agent was given, and the row draws one grey line instead.
+    public let cardAction: CardActionLine?
 
     public init(
-        id: String, itemID: String?, text: String, images: [TranscriptImage] = [], isAddressable: Bool = true
+        id: String, itemID: String?, text: String, images: [TranscriptImage] = [], isAddressable: Bool = true,
+        cardAction: CardActionLine? = nil
     ) {
         self.id = id
         self.itemID = itemID
         self.text = text
         self.images = images
         self.isAddressable = isAddressable
+        self.cardAction = cardAction
+    }
+
+    /// What the row says of the message: its text, or the line of the button of a card it stands
+    /// for, once the card is known.
+    public var shownText: String {
+        cardAction?.line ?? text
+    }
+
+    /// The same message, its button named in the cards known; itself when it stands for no button,
+    /// or its button is named already.
+    func naming(in cards: [String: Hubloo_V1_Card]) -> UserRow {
+        guard let cardAction, !cardAction.isNamed, let card = cards[cardAction.cardID] else { return self }
+        let ref = Hubloo_V1_CardActionRef.with {
+            $0.cardID = cardAction.cardID
+            $0.actionID = cardAction.actionID
+        }
+        return UserRow(
+            id: id, itemID: itemID, text: text, images: images, isAddressable: isAddressable,
+            cardAction: CardActionLine(ref, in: card))
     }
 
     /// The row of a message the service has not reflected yet, showing the previews the app made.
@@ -208,13 +235,14 @@ enum ToolKinds {
     /// The tools through which an agent writes to another, shown as messages: SendMessage reaches
     /// an agent by its name, SubagentHandback hands a report to the agent that started the sender.
     static let messages: Set<String> = ["SendMessage", "SubagentHandback"]
-    /// The tools never shown in the chat: the tasks go to the inspector, the plan to its card, and
-    /// the tools of the app work unseen.
-    static let hidden: Set<String> = [
-        "TodoWrite", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "ExitPlanMode", "set_title", "complete_session",
-    ]
+    /// The tools never shown in the chat: the tasks go to the inspector and the plan to its card.
+    static let hidden: Set<String> = ["TodoWrite", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "ExitPlanMode"]
+    /// The MCP server of the service, whose tools work unseen: those of the cards show their card,
+    /// an item of its own.
+    static let serviceServer = "hubloo"
 
     static func isHidden(_ call: Hubloo_V1_ToolCall) -> Bool {
-        hidden.contains(ToolName(call.name).tool)
+        let name = ToolName(call.name)
+        return name.server == serviceServer || hidden.contains(name.tool)
     }
 }

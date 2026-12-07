@@ -121,7 +121,7 @@ public struct TranscriptBuilder: Sendable {
 
     /// The rows of the items before the last one that closes the groups among them, which items
     /// coming after never change: a row of its own (a message, a text, a file, a plan, a notice, a
-    /// message to an agent) closes the group of tools or agents before it. It stands before the
+    /// message to an agent, a card) closes the group of tools or agents before it. It stands before the
     /// first message waiting in the queue of the agent, whose item leaves the queue for a new one
     /// once the agent takes it: what comes after the message is assembled again, not all the
     /// conversation. Nil when none stands among them.
@@ -158,7 +158,7 @@ public struct TranscriptBuilder: Sendable {
     /// Whether an item takes a row of its own, which closes the group of tools or agents before it.
     private func closesGroups(_ item: Hubloo_V1_Item) -> Bool {
         switch item.content {
-        case .userMessage, .agentText, .plan, .notice: true
+        case .userMessage, .agentText, .plan, .notice, .card: true
         case .toolCall(let call):
             !ToolKinds.isHidden(call) && (ToolKinds.files.contains(call.name) || ToolKinds.messages.contains(call.name))
         case .turnEnded, nil: false
@@ -187,12 +187,14 @@ public struct TranscriptBuilder: Sendable {
     private func add(_ item: Hubloo_V1_Item, to assembly: inout Assembly) {
         switch item.content {
         case .userMessage(let message):
-            assembly.append(
-                .user(
-                    UserRow(
-                        id: item.id, itemID: item.id, text: message.text,
-                        images: TranscriptImage.previews(message.images.map(\.data), of: item.id),
-                        isAddressable: !message.clientMessageID.isEmpty)))
+            assembly.addUser(
+                UserRow(
+                    id: item.id, itemID: item.id, text: message.text,
+                    images: TranscriptImage.previews(message.images.map(\.data), of: item.id),
+                    isAddressable: !message.clientMessageID.isEmpty,
+                    cardAction: message.hasCardAction
+                        ? CardActionLine(message.cardAction, in: assembly.assembled.cards[message.cardAction.cardID])
+                        : nil))
         case .agentText(let text):
             assembly.append(.agentText(id: item.id, text: text.text, followsLive: false))
         case .toolCall(let call):
@@ -203,6 +205,8 @@ public struct TranscriptBuilder: Sendable {
             assembly.append(.compaction(id: item.id, summary: notice.summary, idle: notice.idle))
         case .notice(let notice):
             assembly.append(.notice(id: item.id, text: NoticeText.line(of: notice)))
+        case .card(let card):
+            assembly.addCard(CardEntry(id: item.id, sessionID: item.sessionID, card: card))
         case .turnEnded, nil:
             break
         }
@@ -254,6 +258,19 @@ private struct Assembly {
     mutating func append(_ row: TranscriptRow) {
         closeGroups()
         assembled.rows.append(row)
+    }
+
+    /// Adds a message of the user; one that stands for the button of a card not seen so far is
+    /// kept for the cards that come after it.
+    mutating func addUser(_ user: UserRow) {
+        append(.user(user))
+        if user.cardAction?.isNamed == false { assembled.unresolved.append(assembled.rows.count - 1) }
+    }
+
+    /// Adds a card, which names the messages its buttons send.
+    mutating func addCard(_ entry: CardEntry) {
+        append(.card(entry))
+        assembled.cards[entry.card.cardID] = entry.card
     }
 
     /// Adds a message, named by the sub-agents seen so far; one still unnamed is kept for the
