@@ -89,7 +89,8 @@
             return min(index + (fraction > 0.5 ? 1 : 0), length)
         }
 
-        /// The link under a point given from the top left corner of the text, if any.
+        /// The link under a point given from the top left corner of the text, if any and if a link of
+        /// the agent may open it (`SafeLink`): whatever drew the text, a click opens nothing else.
         public func link(at point: CGPoint) -> URL? {
             guard point.x >= 0, point.y >= 0, point.x <= size.width, point.y <= size.height else { return nil }
             lock.lock()
@@ -102,11 +103,19 @@
             let glyph = layoutManager.glyphIndexForCharacter(at: index)
             let bounds = layoutManager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: container)
             guard bounds.insetBy(dx: -1, dy: -1).contains(point) else { return nil }
-            switch text.attribute(.link, at: index, effectiveRange: nil) {
-            case let url as URL: return url
-            case let string as String: return URL(string: string)
-            default: return nil
-            }
+            return Self.safeLink(text.attribute(.link, at: index, effectiveRange: nil))
+        }
+
+        /// The address a link attribute holds, as a URL or as a string, nil when it holds none or one
+        /// no link of the agent may open: the one check the click, the pointer and VoiceOver share.
+        static func safeLink(_ value: Any?) -> URL? {
+            let url: URL? =
+                switch value {
+                case let url as URL: url
+                case let string as String: URL(string: string)
+                default: nil
+                }
+            return url.flatMap { SafeLink.allows($0) ? $0 : nil }
         }
 
         /// The baseline of the first line, from the top of the text: what a marker beside the text
