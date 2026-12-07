@@ -44,6 +44,7 @@ struct HublooApp: App {
                 .environment(delegate.services.store)
                 .environment(delegate.services.settings)
                 .environment(delegate.services.machines)
+                .environment(\.pinnedKeys, delegate.services.machines)
                 .environment(delegate.services.keyChange)
                 .appearance(of: delegate.services.settings.settings)
             }
