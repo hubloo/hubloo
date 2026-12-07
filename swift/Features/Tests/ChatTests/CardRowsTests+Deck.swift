@@ -86,22 +86,30 @@ extension CardRowsTests {
         #expect(CardRows.deckContent(Self.deck([]), state: CardRowState(), assets: CardAssets(), pixels: 1) == nil)
     }
 
-    @Test func theImageOfASlideIsDrawnOnceFetchedAndMissingOnceFailed() throws {
+    /// The picture of the one slide of card, laid out away from the main thread, as the conversation
+    /// lays its rows out.
+    static func picture(_ card: Hubloo_V1_Card, assets: CardAssets) async -> DeckCardContent.Picture? {
+        await Task.detached {
+            CardRows.deckContent(card, state: CardRowState(), assets: assets, pixels: 100)?.slides[0].picture
+        }.value
+    }
+
+    @Test func theImageOfASlideIsDrawnOnceDecodedAndMissingOnceFailed() async throws {
         let card = Self.deck([Self.slide(.image, "", image: "ast_1")])
         let ready = CardAssets(ready: ["ast_1": try Self.png(width: 40, height: 20)], sessionID: "ses_deck_ready")
         let garbled = CardAssets(ready: ["ast_1": Data("no image".utf8)], sessionID: "ses_deck_garbled")
 
-        let drawn = try #require(
-            CardRows.deckContent(card, state: CardRowState(), assets: ready, pixels: 100)?.slides[0].picture)
-        let failed = try #require(
-            CardRows.deckContent(card, state: CardRowState(), assets: CardAssets(failed: ["ast_1"]), pixels: 100)?
-                .slides[0].picture)
-        let undecoded = try #require(
-            CardRows.deckContent(card, state: CardRowState(), assets: garbled, pixels: 100)?.slides[0].picture)
+        let drawn = try #require(await Self.picture(card, assets: ready))
+        let failed = try #require(await Self.picture(card, assets: CardAssets(failed: ["ast_1"])))
+        let undecoded = try #require(await Self.picture(card, assets: garbled))
+        let fetched = CardAssets(ready: ["ast_1": try Self.png(width: 40, height: 20)], sessionID: "ses_deck_main")
+        let onMain = try #require(
+            CardRows.deckContent(card, state: CardRowState(), assets: fetched, pixels: 100)?.slides[0].picture)
 
         #expect(drawn.image?.aspect == 2 && !drawn.isMissing)
         #expect(failed.image == nil && failed.isMissing)
-        #expect(undecoded.image == nil && undecoded.isMissing, "bytes that are no image draw missing")
+        #expect(undecoded.image == nil && !undecoded.isMissing, "bytes that are no image keep the room of one")
+        #expect(onMain.image == nil && !onMain.isMissing, "the main thread draws its room until it is decoded")
     }
 
     @Test func aDeckCardDrawsTheSlideTheReaderIsOn() throws {
@@ -134,6 +142,8 @@ extension CardRowsTests {
         let other = await CardRows.perform(
             "card/deck/0/code-copy/0", entry: entry, state: &state, context: CardContext())
         #expect(!other, "the deck takes no command of its blocks of code")
+        let key = await CardRows.perform(CardKey.digit(1), entry: entry, state: &state, context: CardContext())
+        #expect(!key && CardRows.deckSlide(state) == 1, "the deck takes no key")
 
         var shrunk = CardRowState(element: [CardRows.deckSlideKey: "7"])
         let fromPast = await CardRows.perform(
