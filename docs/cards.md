@@ -232,7 +232,8 @@ What each element must know:
 - **open**: chips that open a file, a folder, a terminal or a page on the Mac. Paths are relative to
   `context.folder`, the folder the agent works in: its worksite while the session holds one it has
   not let go, else the folder the user chose, as the service resolves them.
-  `context.worksiteFile(path)` resolves a path and refuses one that leaves the folder;
+  `context.worksiteFile(path)` resolves a path and refuses one that leaves the folder, even through
+  a symbolic link;
   `context.openFile(path)` opens it through `SafeFile`, which shows a program, a script or an
   installer in the Finder instead, and the chip then says "Show in Finder". A Finder target on a
   file selects it in its folder (`context.revealFile(path)`), and a terminal opens through
@@ -407,8 +408,9 @@ never reaches into the chat nor edits it.
   machine is this Mac. `context.worksiteFile(path)` and `context.openFile(path)` resolve and open a
   path in it; `context.revealFile(path)` shows a file of it selected in the Finder, and
   `await context.openTerminal(path)` opens a window of Terminal at a folder of it. Each works on
-  this Mac alone and refuses a path that leaves the folder. They are the only way to the files of
-  the folder: an element never calls NSWorkspace on a path of the worksite.
+  this Mac alone and refuses a path that leaves the folder, as written or through a symbolic link.
+  They are the only way to the files of the folder: an element never calls NSWorkspace on a path
+  of the worksite.
 - `context.readingSize`: the reading size of the conversation, which the text follows. A drawn
   element lays its Markdown out at it; a hosted one sizes its slot from it, as its view grows with
   it. The row is laid out again when it changes.
@@ -487,9 +489,12 @@ The agent writes what a card shows, and a card must not let it do more than show
   bundle, a script, an installer, a file that opens another address or one with an execute bit is
   shown in the Finder instead, never run. An element hands a path of the worksite to the Mac only
   through the seams of `CardContext` (`openFile`, `revealFile`, `openTerminal`), never through
-  NSWorkspace. `openTerminal`, which starts a shell, opens a folder only: one by `lstat`, so a link
-  fails, under no link that leads out of the worksite. An asset is written in clear only by
-  `context.file`.
+  NSWorkspace. Each goes through `worksiteFile`, which resolves every symbolic link of the path and
+  of the worksite folder (`realpath`) and refuses the path unless its real target is inside the real
+  folder: a link that leads out, the last part of the path or a folder in its middle, is refused,
+  and so is a link that leads nowhere; a link that stays in the worksite is fine. `openTerminal`,
+  which starts a shell, opens a folder only, one by `lstat`, so even a link that stays inside
+  fails. An asset is written in clear only by `context.file`.
 - **Text.** A prompt, a response, a key or a token is never logged or stored in clear
   (AGENTS.md); a card body is the user's content and is logged by size alone. An error never quotes
   the content of a card or an answer.

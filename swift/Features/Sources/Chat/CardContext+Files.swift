@@ -7,12 +7,16 @@ import Foundation
 /// NSWorkspace on a path of the folder.
 extension CardContext {
     /// The file at path, relative to the folder the agent works in, on this Mac; nil for a session of
-    /// another machine, an absolute path, or a path that leaves the folder.
+    /// another machine, an absolute path, or a path that leaves the folder, as written or through a
+    /// link: every link of the path and of the folder resolved, the file must stay in the folder. A
+    /// link that leads elsewhere in the folder is fine.
     public func worksiteFile(_ path: String) -> URL? {
         guard isLocal, !folder.isEmpty, !path.isEmpty, !path.hasPrefix("/") else { return nil }
         let root = URL(filePath: folder, directoryHint: .isDirectory).standardizedFileURL
         let file = root.appending(path: path).standardizedFileURL
-        guard file.pathComponents.starts(with: root.pathComponents) else { return nil }
+        guard file.pathComponents.starts(with: root.pathComponents),
+            let realFile = Self.resolved(file), let realRoot = Self.resolved(root), realFile.starts(with: realRoot)
+        else { return nil }
         return file
     }
 
@@ -46,8 +50,8 @@ extension CardContext {
 
     /// Opens a window of Terminal at the folder at path of the worksite, "." for the worksite
     /// itself: the one way a card starts a shell. It opens only a folder of the worksite on this
-    /// Mac, itself a folder and no link to one, under no link that leads out of the worksite.
-    /// Returns false when it opens nothing.
+    /// Mac (`worksiteFile(_:)`), itself a folder and no link to one. Returns false when it opens
+    /// nothing.
     ///
     ///     _ = await context.openTerminal("apps/runner")
     @MainActor
@@ -60,8 +64,7 @@ extension CardContext {
     }
 
     /// The folder at path of the worksite a terminal may open in: a folder by `lstat`, so a link to
-    /// one is refused, whose path with its links resolved stays in the worksite with its own; nil
-    /// otherwise.
+    /// one is refused; nil otherwise.
     func terminalFolder(_ path: String) -> URL? {
         guard let folder = worksiteFile(path) else { return nil }
         // A last slash would have lstat follow a link.
@@ -69,9 +72,28 @@ extension CardContext {
         while bare.count > 1, bare.hasSuffix("/") { bare.removeLast() }
         var status = stat()
         guard lstat(bare, &status) == 0, status.st_mode & S_IFMT == S_IFDIR else { return nil }
-        let root = URL(filePath: self.folder, directoryHint: .isDirectory).resolvingSymlinksInPath()
-        guard folder.resolvingSymlinksInPath().pathComponents.starts(with: root.pathComponents) else { return nil }
         return folder
+    }
+
+    /// The components of the path of url as the file system reaches it, every link resolved: the
+    /// longest part `realpath` resolves, then the rest as written, which does not exist and so holds
+    /// no link. Nil when a part `realpath` cannot resolve still exists, a link that leads nowhere
+    /// for one: what it would lead to is unknown.
+    private static func resolved(_ url: URL) -> [String]? {
+        let components = url.pathComponents
+        var count = components.count
+        while count > 1 {
+            // Joined without a last slash, which would have lstat follow a link.
+            let path = NSString.path(withComponents: Array(components[..<count]))
+            if let real = realpath(path, nil) {
+                defer { free(real) }
+                return URL(filePath: String(cString: real)).pathComponents + components[count...]
+            }
+            var status = stat()
+            guard lstat(path, &status) != 0 else { return nil }
+            count -= 1
+        }
+        return components
     }
 
     /// The file at path of the worksite when there is one, through its links.
