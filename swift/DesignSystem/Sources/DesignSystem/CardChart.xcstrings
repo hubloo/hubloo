@@ -1,7 +1,143 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-
+    "%lld points" : {
+      "comment" : "What VoiceOver says of a chart, after its kind: how many points each series has along the horizontal axis.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld point"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld points"
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld point"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld points"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld series" : {
+      "comment" : "What VoiceOver says of a chart, after its kind: how many series it draws.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld series"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld series"
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld série"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld séries"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Bar chart" : {
+      "comment" : "What VoiceOver says first of a chart drawn as bars.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Graphique en barres"
+          }
+        }
+      }
+    },
+    "from %@ to %@" : {
+      "comment" : "What VoiceOver says of a series of a line chart: its first value, then its last, each with its unit.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "de %1$@ à %2$@"
+          }
+        }
+      }
+    },
+    "highest %@ (%@)" : {
+      "comment" : "What VoiceOver says of a series of a chart: its highest value, with its unit, then the label of the point it stands at.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "au plus haut %1$@ (%2$@)"
+          }
+        }
+      }
+    },
+    "Line chart" : {
+      "comment" : "What VoiceOver says first of a chart drawn as lines.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Graphique en courbes"
+          }
+        }
+      }
+    },
+    "lowest %@ (%@)" : {
+      "comment" : "What VoiceOver says of a series of a chart: its lowest value, with its unit, then the label of the point it stands at.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "au plus bas %1$@ (%2$@)"
+          }
+        }
+      }
+    }
   },
   "version" : "1.0"
 }
