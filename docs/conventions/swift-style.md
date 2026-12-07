@@ -505,14 +505,17 @@ conversation do (`RowSnapshot`), in the color scheme of its environment.
 - No borders around cards: filled surfaces, a very light shadow at most. The one exception is the
   faint accent line of the active chat of a group of chats (`activeOutline`).
 - States are icons, never words; nothing pulses.
-- Every card the agent shows stands on one chrome (`ConversationLayouts.card`): a grey group as the
-  card of a file, its header (a symbol, the title, a tag, up to three icon buttons), the body the
-  element lays out inside it, and the footer of its buttons, the decline on the left of the
-  others. A card waiting on the user takes the faint accent fill and its symbol the accent, never an
-  outline nor a word; one answered, declined, cancelled or lost folds into one grey line, its state
-  an icon (`success`, `danger`, grey), the answer and the time, which the reader opens. An element
-  lays out its body alone, from the pieces of `CardBody` (the well, labels and values, the slot of
-  a body SwiftUI draws behind its drawn poster); a body the app cannot draw shows the title of the
+- Every card the agent shows stands on one chrome (`ConversationLayouts.card`): one grey group as
+  the card of a file, never a surface nested in it; its header, a line of tools (a symbol in the
+  column of their icons, the title and a grey tag in the column of their labels, up to three icon
+  buttons); the body the element lays out under the title; and its push buttons at its end, small
+  rounded rectangles as a sheet of the Mac draws them, the decline on the left of the others. A card
+  waiting on the user takes its symbol in the accent, never a fill, an outline nor a word; one
+  answered, declined, cancelled or lost folds into one grey line of tools, out of any group: the
+  title, the answer, its state an icon after them (`success`, `danger`, grey), and the time, which
+  the reader opens. An element lays out its body alone, from the pieces of `CardBody` (labels and
+  values as the Get Info of the Finder, the faint well code or a command sits in, the slot of a
+  body SwiftUI draws behind its drawn poster); a body the app cannot draw shows the title of the
   card and the text it falls back to (`fallbackCard`), never nothing.
 - The tool lines of the chat are grey, so the text of the agent alone takes the primary color: a
   success shows nothing, a failure its red cross. A block of five lines or more shows its first

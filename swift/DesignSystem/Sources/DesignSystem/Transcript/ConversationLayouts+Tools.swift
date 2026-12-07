@@ -79,12 +79,12 @@
         }
 
         /// The height of a line of a block of tools, its icon or its text, whichever is taller.
-        private static var toolLineHeight: CGFloat {
+        static var toolLineHeight: CGFloat {
             max(ceil(NativeFont.style(.heading).boundingRectForFont.height), IconSize.medium.points) + Spacing.xxs * 2
         }
 
         /// Where the label of a line starts, past the slot of its icon.
-        private static var toolLabelLeft: CGFloat {
+        static var toolLabelLeft: CGFloat {
             Spacing.sm + IconSize.medium.slot + Spacing.xs
         }
 

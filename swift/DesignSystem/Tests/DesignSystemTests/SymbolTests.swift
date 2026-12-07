@@ -16,7 +16,7 @@
             #expect(Symbol(rawValue: "clock") == .clock)
             #expect(Symbol(rawValue: "shield") == .shield)
             #expect(Symbol(rawValue: "exclamationmark.triangle") == .warning)
-            #expect(Symbol(rawValue: "rectangle.stack") == .card)
+            #expect(Symbol(rawValue: "text.rectangle") == .card)
         }
     }
 #endif

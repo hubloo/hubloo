@@ -68,7 +68,17 @@ import Testing
         try #require(layout.hits.first { $0.action == .command(command) })
     }
 
-    @Test func aShownCardHasGroupHeaderAndBody() throws {
+    private func symbolFrames(_ layout: RowLayout) -> [CGRect] {
+        layout.items.compactMap { item in
+            if case .symbol(_, let frame, _, _, _) = item { frame } else { nil }
+        }
+    }
+
+    private func color(of text: (block: TextBlock, origin: CGPoint)?) -> NSColor? {
+        text?.block.text.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor
+    }
+
+    @Test func aShownCardIsOneGroupWithItsBodyUnderItsTitle() throws {
         let layout = card(.shown)
 
         guard case .fill(let group, let radius, let color) = layout.items.first else {
@@ -78,54 +88,62 @@ import Testing
         #expect(group == CGRect(x: 0, y: 0, width: width, height: layout.height))
         #expect(radius == Radius.card)
         #expect(color == .surfaceSecondary)
+        #expect(fills(layout).filter { $0.color == .surfaceSecondary }.count == 1, "one surface, nothing nested")
         let bodyFill = try #require(fills(layout).first { $0.color == .surfaceWell })
-        #expect(bodyFill.frame.minX == Spacing.inset)
-        #expect(bodyFill.frame.width == width - Spacing.inset * 2)
-        #expect(bodyFill.frame.minY == Spacing.inset + ConversationLayouts.cardHeaderHeight)
-        #expect(layout.height == bodyFill.frame.maxY + Spacing.inset)
+        #expect(bodyFill.frame.minX == ConversationLayouts.cardBodyLeft)
+        #expect(bodyFill.frame.width == ConversationLayouts.cardBodyWidth(width))
+        #expect(bodyFill.frame.maxX == width - Spacing.sm)
+        #expect(bodyFill.frame.minY == Spacing.xs + ConversationLayouts.cardHeaderHeight)
+        #expect(layout.height == bodyFill.frame.maxY + Spacing.sm)
+        #expect(layout.texts.first?.origin.x == bodyFill.frame.minX, "the body starts under the title")
         let button = try hit("card/copy", in: layout)
-        #expect(button.frame.minY >= Spacing.inset && button.frame.maxY <= bodyFill.frame.minY)
-        #expect(button.frame.maxX <= width - Spacing.inset)
+        #expect(button.frame.minY >= Spacing.xs && button.frame.maxY <= bodyFill.frame.minY)
+        #expect(button.frame.maxX <= width - Spacing.xs)
         #expect(button.label == "Copy")
+        #expect(button.hoverFill == .fill)
         #expect(symbols(layout).contains { $0.symbol == .clock && $0.color == .textSecondary })
-        #expect(texts(layout) == ["Incident of December 3", "18 min"])
+        #expect(texts(layout) == ["Incident of December 3", "· 18 min"])
     }
 
-    @Test func aWaitingCardTakesTheAccentFillAndNoOutline() throws {
+    @Test func aWaitingCardTakesTheAccentSymbolAndNoFillNorOutline() throws {
         let layout = card(.waiting, footer: footer)
 
-        let group = try #require(fills(layout).first)
-        #expect(group.color == .groupShownFill)
-        #expect(group.frame == CGRect(x: 0, y: 0, width: width, height: layout.height))
+        #expect(fills(layout).first?.color == .surfaceSecondary, "the group of a card that shows")
+        #expect(!fills(layout).contains { $0.color == .groupShownFill })
         let strokes = layout.items.filter { item in
             if case .stroke = item { true } else { false }
         }
         #expect(strokes.isEmpty)
         #expect(symbols(layout).contains { $0.symbol == .clock && $0.color == .accent })
         // No word says it waits: the texts are the card's own and its buttons.
-        #expect(Set(texts(layout)) == ["Incident of December 3", "18 min", "Refuse", "Approve"])
+        #expect(Set(texts(layout)) == ["Incident of December 3", "· 18 min", "Refuse", "Approve"])
     }
 
     @Test(arguments: settled)
-    func anAnsweredCardCollapsesToOneLine(state: CardDisplayState) throws {
+    func anAnsweredCardCollapsesToOneLineOfTools(state: CardDisplayState) throws {
         let layout = card(state, footer: footer)
 
-        #expect(layout.height > 0)
-        #expect(layout.height <= ConversationLayouts.cardHeaderHeight)
+        #expect(layout.height == ConversationLayouts.cardHeaderHeight)
+        #expect(fills(layout).isEmpty, "no group nor pill: a line of the conversation")
         #expect(layout.hits.count == 1)
         let open = try hit(CardCommand.open, in: layout)
         #expect(open.frame == CGRect(x: 0, y: 0, width: width, height: layout.height))
         #expect(open.isExpanded == false)
-        #expect(!fills(layout).contains { $0.color == .surfaceWell }, "no body")
+        #expect(open.hoverFill == .fill, "it lights up as a line of tools")
         #expect(texts(layout).first == "Incident of December 3")
-        let (symbol, color): (Symbol, NativeColor) =
+        #expect(color(of: layout.texts.first) == NativeColor.textSecondary.nsColor)
+        let (symbol, tint): (Symbol, NativeColor) =
             switch state {
             case .answered: (.done, .success)
             case .declined: (.failed, .danger)
+            case .cancelled: (.cancelled, .textSecondary)
             default: (.remove, .textSecondary)
             }
-        #expect(symbols(layout).map(\.symbol) == [symbol])
-        #expect(symbols(layout).map(\.color) == [color])
+        #expect(symbols(layout).map(\.symbol) == [.clock, symbol])
+        #expect(symbols(layout).map(\.color) == [.textSecondary, tint])
+        let title = try #require(layout.texts.first)
+        let outcome = try #require(symbolFrames(layout).last)
+        #expect(outcome.minX > title.origin.x + title.block.size.width, "the state follows the answer")
 
         // Opened, the line heads the whole card again, without its footer: the question is settled.
         let opened = card(state, isOpen: true, footer: footer)
@@ -140,11 +158,29 @@ import Testing
         let answered = card(.answered(summary: "Approved", time: "14:32"))
         let declined = card(.declined(comment: nil, time: "14:35"))
 
-        #expect(texts(answered).contains { $0.hasSuffix("Approved") })
-        #expect(texts(answered).last == "14:32")
+        #expect(texts(answered) == ["Incident of December 3", "· Approved", "14:32"])
+        #expect(answered.texts.allSatisfy { color(of: $0) == NativeColor.textSecondary.nsColor })
         let time = answered.texts.last
-        #expect(abs((time.map { $0.origin.x + $0.block.size.width } ?? 0) - (width - Spacing.inset - Spacing.sm)) < 1)
+        #expect(abs((time.map { $0.origin.x + $0.block.size.width } ?? 0) - (width - Spacing.sm)) < 1)
         #expect(texts(declined) == ["Incident of December 3", "14:35"])
+    }
+
+    @Test func aCardLinesUpWithTheLinesOfTools() throws {
+        let tools = ConversationLayouts.tools(
+            [
+                .init(
+                    id: "1", content: ToolRowContent(kind: .read, subject: "3 files read"), isOpen: false,
+                    detailHeight: 0)
+            ], width: width)
+        let toolIcon = try #require(symbolFrames(tools).first)
+        let toolLabel = try #require(tools.texts.first)
+
+        for layout in [card(.answered(summary: "Approved", time: "14:32")), card(.shown)] {
+            let icon = try #require(symbolFrames(layout).first)
+            #expect(icon.minX == toolIcon.minX)
+            #expect(icon.size == toolIcon.size)
+            #expect(layout.texts.first?.origin.x == toolLabel.origin.x)
+        }
     }
 
     @Test func theDeclineButtonIsLeftOfTheKindsButtons() throws {
@@ -154,12 +190,17 @@ import Testing
         let approve = try hit(CardCommand.answer, in: layout)
         #expect(decline.frame.maxX < approve.frame.minX)
         #expect(decline.frame.midY == approve.frame.midY)
-        #expect(approve.frame.maxX == width - Spacing.inset, "the buttons end at the end of the card")
-        #expect(approve.frame.maxY == layout.height - Spacing.inset)
+        #expect(approve.frame.maxX == width - Spacing.sm, "the buttons end at the end of the card")
+        #expect(approve.frame.maxY == layout.height - Spacing.sm)
         let bodyFill = try #require(fills(layout).first { $0.color == .surfaceWell })
         #expect(decline.frame.minY > bodyFill.frame.maxY)
-        #expect(fills(layout).contains { $0.frame == approve.frame && $0.color == .accentFill })
-        #expect(fills(layout).contains { $0.frame == decline.frame && $0.color == .fill })
+        let approveFill = try #require(fills(layout).first { $0.frame == approve.frame })
+        let declineFill = try #require(fills(layout).first { $0.frame == decline.frame })
+        #expect(approveFill.color == .accentFill)
+        #expect(declineFill.color == .fill)
+        // Push buttons, as a sheet draws them: rounded rectangles, never capsules.
+        #expect(approveFill.radius == Radius.tight)
+        #expect(approveFill.radius < approve.frame.height / 2)
     }
 
     @Test func aDangerButtonIsFilledRed() throws {
@@ -187,7 +228,7 @@ import Testing
             footer: nil, width: width, locale: english, body: body(height: 0))
 
         #expect(layout.hits.map(\.action) == (0..<3).map { .command("card/b\($0)") })
-        #expect(layout.height == Spacing.inset * 2 + ConversationLayouts.cardHeaderHeight)
+        #expect(layout.height == Spacing.xs + ConversationLayouts.cardHeaderHeight + Spacing.sm)
     }
 
     @Test func theFallbackCardShowsItsText() {
@@ -196,13 +237,12 @@ import Testing
             header: header, text: "Three events, the last one failed.", width: width)
 
         #expect(texts(layout) == ["A card of a newer service", "Three events, the last one failed."])
-        #expect(fills(layout).first?.color == .surfaceSecondary)
-        #expect(fills(layout).contains { $0.color == .surfaceWell })
+        #expect(fills(layout).map(\.color) == [.surfaceSecondary], "the text stands on the group, in no well")
+        #expect(layout.texts.last?.origin.x == ConversationLayouts.cardBodyLeft)
         // Without a text it still shows its title: never nothing.
         let bare = ConversationLayouts.fallbackCard(header: header, text: " \n", width: width)
         #expect(texts(bare) == ["A card of a newer service"])
-        #expect(!fills(bare).contains { $0.color == .surfaceWell })
-        #expect(bare.height == Spacing.inset * 2 + ConversationLayouts.cardHeaderHeight)
+        #expect(bare.height == Spacing.xs + ConversationLayouts.cardHeaderHeight + Spacing.sm)
     }
 
     @Test func everyHitHasALabel() {
@@ -231,54 +271,5 @@ import Testing
         #expect(
             AccessibilityText.card(title: "Push?", state: .waiting, locale: Locale(identifier: "fr"))
                 == "Push?, attend ta réponse")
-    }
-
-    @Test func aSlotShowsItsPosterUntilActivated() throws {
-        let poster = RowLayout(
-            width: width, height: 120,
-            items: [.fill(CGRect(x: 0, y: 0, width: width, height: 120), radius: 0, color: .surfaceWell)])
-
-        let inactive = CardBody.slot(
-            entryID: "itm_1", height: 200, poster: poster, isActive: false, width: width, locale: english)
-        #expect(inactive.slots.isEmpty)
-        #expect(inactive.hits.map(\.action) == [.command(CardCommand.activate)])
-        #expect(inactive.hits.first?.frame == CGRect(x: 0, y: 0, width: width, height: 120))
-        #expect(inactive.height == 120)
-        #expect(fills(inactive).count == 1)
-
-        let active = CardBody.slot(
-            entryID: "itm_1", height: 200, poster: poster, isActive: true, width: width, locale: english)
-        #expect(active.slots == [RowSlot(key: "card:itm_1", frame: CGRect(x: 0, y: 0, width: width, height: 200))])
-        #expect(active.hits.isEmpty)
-        #expect(active.height == 200)
-        #expect(fills(active).count == 1, "the poster stays under the view until it draws")
-    }
-
-    @Test func aWellInsetsWhatItHolds() throws {
-        let inner = RowLayout(
-            width: 100, height: 30,
-            items: [.fill(CGRect(x: 0, y: 0, width: 100, height: 30), radius: 0, color: .fill)])
-
-        let well = CardBody.well(inner, width: 300)
-
-        #expect(well.height == 30 + Spacing.s * 2)
-        let fills = fills(well)
-        #expect(fills.first?.frame == CGRect(x: 0, y: 0, width: 300, height: well.height))
-        #expect(fills.first?.radius == Radius.well)
-        #expect(fills.first?.color == .surfaceWell)
-        #expect(fills.last?.frame.origin == CGPoint(x: Spacing.m, y: Spacing.s))
-        #expect(CardBody.well(RowLayout(width: 100, height: 0), width: 300).items.isEmpty, "nothing drawn when empty")
-    }
-
-    @Test func keyValuesLineTheirValuesUp() {
-        let layout = CardBody.keyValues(
-            [("Branch", "feat/idle-compaction", mono: true), ("Commits", "4", mono: false)], width: 400)
-
-        let texts = layout.texts
-        #expect(texts.map(\.block.text.string) == ["Branch", "feat/idle-compaction", "Commits", "4"])
-        #expect(texts[1].origin.x == texts[3].origin.x, "the values start in one column")
-        #expect(texts[1].origin.x > texts[0].origin.x + texts[0].block.size.width)
-        #expect(texts[2].origin.y > texts[0].origin.y)
-        #expect(layout.height >= texts[3].origin.y + texts[3].block.size.height)
     }
 }

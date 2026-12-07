@@ -35,8 +35,8 @@
     }
 
     extension GallerySample {
-        /// A drawn row of the gallery: the accent fill of a card the agent waits on, a symbol, the line
-        /// of a chart and its dashed baseline.
+        /// A drawn row of the gallery: the faint accent fill of what the window shows, a symbol, the
+        /// line of a chart and its dashed baseline.
         static func drawing(width: CGFloat) -> RowLayout {
             let height = Spacing.xl * 3
             let row = CGRect(x: 0, y: 0, width: width, height: height)
