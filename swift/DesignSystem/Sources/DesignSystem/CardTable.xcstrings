@@ -1,7 +1,135 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-
+    "%@ (%@)" : {
+      "comment" : "The header of a column of a table card: the name of the column, then the unit of its numbers.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ (%2$@)"
+          }
+        }
+      }
+    },
+    "%@: %@" : {
+      "comment" : "What VoiceOver says of a cell of a table card: the header of its column, then its value.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ : %2$@"
+          }
+        }
+      }
+    },
+    "Copy as CSV" : {
+      "comment" : "The icon button of a table card that copies the table as CSV, as its tooltip and VoiceOver say it.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copier en CSV"
+          }
+        }
+      }
+    },
+    "Copy as Markdown" : {
+      "comment" : "The icon button of a table card that copies the table as a Markdown table, as its tooltip and VoiceOver say it.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copier en Markdown"
+          }
+        }
+      }
+    },
+    "Show all %lld rows" : {
+      "comment" : "The grey line under the first rows of a long table card, which shows every row: how many the table holds.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Show %lld row"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Show all %lld rows"
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Voir %lld ligne"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Voir les %lld lignes"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Show less" : {
+      "comment" : "The grey line under every row of a long table card, which folds it back to its first rows.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réduire"
+          }
+        }
+      }
+    },
+    "Sort by %@" : {
+      "comment" : "What VoiceOver says of the header of a column of a table card, a click on which sorts the rows by that column.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trier par %@"
+          }
+        }
+      }
+    },
+    "Sorted by %@, ascending" : {
+      "comment" : "What VoiceOver says first of a table card sorted by a column, from the smallest value to the largest or from A to Z.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trié par %@, croissant"
+          }
+        }
+      }
+    },
+    "Sorted by %@, descending" : {
+      "comment" : "What VoiceOver says first of a table card sorted by a column, from the largest value to the smallest or from Z to A.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trié par %@, décroissant"
+          }
+        }
+      }
+    }
   },
   "version" : "1.0"
 }
