@@ -1,7 +1,50 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-
+    "Couldn’t load the video." : {
+      "comment" : "The grey line a recording card shows in place of its video when the video could not be fetched or played.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de charger la vidéo."
+          }
+        }
+      }
+    },
+    "Play from %@" : {
+      "comment" : "What VoiceOver says of a chapter of a recording card, after its label: a click plays the video from its start, written in words, such as 9 seconds.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lire depuis %@"
+          }
+        }
+      }
+    },
+    "Video" : {
+      "comment" : "What VoiceOver says of the video of a recording card whose length is not known.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vidéo"
+          }
+        }
+      }
+    },
+    "Video of %@" : {
+      "comment" : "What VoiceOver says of the video of a recording card: its length, written in words, such as 1 minute, 12 seconds.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vidéo de %@"
+          }
+        }
+      }
+    }
   },
   "version" : "1.0"
 }
