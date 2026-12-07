@@ -861,6 +861,12 @@ public nonisolated struct Hubloo_V1_SendMessageRequest: Sendable {
   /// a preview of each (UserMessage.images), never the image itself.
   public var images: [Hubloo_V1_ImageAttachment] = []
 
+  /// The cards the message answers: those the conversation showed waiting when the user sent it.
+  /// The ones that still wait are answered in the words of the message, which then goes to no
+  /// agent; the others are passed over. A message that names none, or none still waiting, or that
+  /// carries images, answers no card and goes to the agent, queued behind its cards.
+  public var answersCardIds: [String] = []
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -1022,8 +1028,8 @@ public nonisolated struct Hubloo_V1_AnswerCardRequest: Sendable {
   public var cardID: String = String()
 
   /// The answer, required unless the card is declined; a decline may carry its reason in
-  /// answer.comment. An answer in words (text) is refused with INVALID_ANSWER: only a message
-  /// answers a card in words (SendMessage).
+  /// answer.comment, at most 4 MiB, or INVALID_ARGUMENT. An answer in words (text) is refused with
+  /// INVALID_ANSWER: only a message answers a card in words (SendMessage).
   public var answer: Hubloo_V1_CardAnswer {
     get {_answer ?? Hubloo_V1_CardAnswer()}
     set {_answer = newValue}
@@ -2533,7 +2539,7 @@ nonisolated extension Hubloo_V1_UpdateSessionResponse: SwiftProtobuf.Message, Sw
 
 nonisolated extension Hubloo_V1_SendMessageRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".SendMessageRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{3}client_message_id\0\u{1}text\0\u{1}now\0\u{1}settings\0\u{1}images\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{3}client_message_id\0\u{1}text\0\u{1}now\0\u{1}settings\0\u{1}images\0\u{3}answers_card_ids\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2547,6 +2553,7 @@ nonisolated extension Hubloo_V1_SendMessageRequest: SwiftProtobuf.Message, Swift
       case 4: try { try decoder.decodeSingularBoolField(value: &self.now) }()
       case 5: try { try decoder.decodeSingularMessageField(value: &self._settings) }()
       case 6: try { try decoder.decodeRepeatedMessageField(value: &self.images) }()
+      case 7: try { try decoder.decodeRepeatedStringField(value: &self.answersCardIds) }()
       default: break
       }
     }
@@ -2575,6 +2582,9 @@ nonisolated extension Hubloo_V1_SendMessageRequest: SwiftProtobuf.Message, Swift
     if !self.images.isEmpty {
       try visitor.visitRepeatedMessageField(value: self.images, fieldNumber: 6)
     }
+    if !self.answersCardIds.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.answersCardIds, fieldNumber: 7)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -2585,6 +2595,7 @@ nonisolated extension Hubloo_V1_SendMessageRequest: SwiftProtobuf.Message, Swift
     if lhs.now != rhs.now {return false}
     if lhs._settings != rhs._settings {return false}
     if lhs.images != rhs.images {return false}
+    if lhs.answersCardIds != rhs.answersCardIds {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

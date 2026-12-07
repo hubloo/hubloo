@@ -106,8 +106,8 @@ type Card struct {
 	ToolName string `protobuf:"bytes,3,opt,name=tool_name,json=toolName,proto3" json:"tool_name,omitempty"`
 	// The title of the card.
 	Title string `protobuf:"bytes,4,opt,name=title,proto3" json:"title,omitempty"`
-	// The plain text the card reads as where its body cannot be drawn: by an app too old to know its
-	// body, or by the agent when it reads the conversation again.
+	// The plain text the card reads as where its body cannot be drawn, as by an app too old to know
+	// its body.
 	FallbackText string `protobuf:"bytes,5,opt,name=fallback_text,json=fallbackText,proto3" json:"fallback_text,omitempty"`
 	// The name of an SF Symbol of the design system the card is marked with; the app uses the
 	// default symbol of the kind when it does not know the name or when it is empty.
@@ -720,7 +720,8 @@ type CardAsset struct {
 	MediaType string `protobuf:"bytes,2,opt,name=media_type,json=mediaType,proto3" json:"media_type,omitempty"`
 	// The size of the bytes.
 	SizeBytes int64 `protobuf:"varint,3,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
-	// The size in pixels of an image or a video, zero for another file.
+	// The size in pixels of a PNG, JPEG, GIF or WebP image, zero for another file: HEIC, SVG and
+	// videos included.
 	Width  int32 `protobuf:"varint,4,opt,name=width,proto3" json:"width,omitempty"`
 	Height int32 `protobuf:"varint,5,opt,name=height,proto3" json:"height,omitempty"`
 	// The base name of the source file, for display only.

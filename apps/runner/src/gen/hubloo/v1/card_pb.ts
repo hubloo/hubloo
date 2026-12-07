@@ -92,8 +92,8 @@ export type Card = Message<"hubloo.v1.Card"> & {
   title: string;
 
   /**
-   * The plain text the card reads as where its body cannot be drawn: by an app too old to know its
-   * body, or by the agent when it reads the conversation again.
+   * The plain text the card reads as where its body cannot be drawn, as by an app too old to know
+   * its body.
    *
    * @generated from field: string fallback_text = 5;
    */
@@ -376,7 +376,8 @@ export type CardAsset = Message<"hubloo.v1.CardAsset"> & {
   sizeBytes: bigint;
 
   /**
-   * The size in pixels of an image or a video, zero for another file.
+   * The size in pixels of a PNG, JPEG, GIF or WebP image, zero for another file: HEIC, SVG and
+   * videos included.
    *
    * @generated from field: int32 width = 4;
    */
