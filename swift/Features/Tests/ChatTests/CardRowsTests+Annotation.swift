@@ -51,10 +51,10 @@ extension CardRowsTests {
         ]
     }
 
-    static func point(_ x: Int32, _ y: Int32) -> Hubloo_V1_AnnotationPoint {
+    static func point(_ left: Int32, _ top: Int32) -> Hubloo_V1_AnnotationPoint {
         .with {
-            $0.x = x
-            $0.y = y
+            $0.x = left
+            $0.y = top
         }
     }
 

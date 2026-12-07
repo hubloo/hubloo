@@ -59,10 +59,8 @@ extension CardRows {
         return AnyView(
             AnnotationEditor(
                 pixelSize: annotationPixelSize(card), marks: annotationMarks(state),
-                image: { assets.image(assetID, maxPixelSize: $0) }
-            ) { marks in
-                Task { await relay(annotationCommand(marks), context: context) }
-            })
+                image: { assets.image(assetID, maxPixelSize: $0) },
+                onChange: { marks in Task { await relay(annotationCommand(marks), context: context) } }))
     }
 
     /// The answer the annotation card sends: the marks it keeps, in the order drawn, but for words
