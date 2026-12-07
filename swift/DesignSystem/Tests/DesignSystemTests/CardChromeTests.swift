@@ -11,9 +11,11 @@ import Testing
     private let header = CardHeader(
         symbol: .clock, title: "Incident of December 3", tag: "18 min",
         trailing: [CardHeaderButton(symbol: .copy, command: "card/copy", label: "Copy")])
-    private let footer = CardFooter(
-        decline: CardDecline(label: "Refuse", asksReason: false),
-        buttons: [CardFooterButton(title: "Approve", command: CardCommand.answer, style: .primary)])
+    private let approve = [CardFooterButton(title: "Approve", command: CardCommand.answer, style: .primary)]
+    /// A button the agent put on the card.
+    static let pause = CardFooterButton(title: "Pause", command: CardCommand.act("pause"), style: .secondary)
+    /// A card that waits, declined at once.
+    private var waiting: CardDisplayState { .waiting(decline: .cancel(locale: english)) }
 
     static let settled: [CardDisplayState] = [
         .answered(summary: "Approved", time: "14:32"), .declined(comment: "keep chore/deps", time: "14:35"),
@@ -30,11 +32,18 @@ import Testing
     }
 
     private func card(
-        _ state: CardDisplayState, isOpen: Bool = false, footer: CardFooter? = nil, locale: Locale? = nil
+        _ state: CardDisplayState, isOpen: Bool = false, isSending: Bool = false, buttons: [CardFooterButton] = [],
+        actions: [CardFooterButton] = [], locale: Locale? = nil
     ) -> RowLayout {
         ConversationLayouts.card(
-            header: header, state: state, isOpen: isOpen, footer: footer, width: width, locale: locale ?? english,
-            body: body(height: 40))
+            header: header, state: state, isOpen: isOpen, isSending: isSending, buttons: buttons, actions: actions,
+            width: width, locale: locale ?? english, body: body(height: 40))
+    }
+
+    private func hits(_ layout: RowLayout) -> [String] {
+        layout.hits.compactMap { hit in
+            if case .command(let command) = hit.action { command } else { nil }
+        }
     }
 
     /// A filled rectangle a layout draws.
@@ -106,7 +115,7 @@ import Testing
     }
 
     @Test func aWaitingCardIsToldByItsButtonsAlone() throws {
-        let layout = card(.waiting, footer: footer)
+        let layout = card(waiting, buttons: approve)
         let shown = card(.shown)
 
         #expect(fills(layout).first?.color == .surfaceSecondary, "the group of a card that shows")
@@ -122,12 +131,12 @@ import Testing
         #expect(fills(layout).filter { $0.color == .accentFill }.map(\.frame) == [approve.frame])
         #expect(!symbols(layout).contains { $0.color == .accent || $0.color == .accentText })
         // No word says it waits: the texts are the card's own and its buttons.
-        #expect(Set(texts(layout)) == ["Incident of December 3", "· 18 min", "Refuse", "Approve"])
+        #expect(Set(texts(layout)) == ["Incident of December 3", "· 18 min", "Cancel", "Approve"])
     }
 
     @Test(arguments: settled)
     func anAnsweredCardCollapsesToOneLineOfTools(state: CardDisplayState) throws {
-        let layout = card(state, footer: footer)
+        let layout = card(state, buttons: approve, actions: [Self.pause])
 
         #expect(layout.height == ConversationLayouts.cardHeaderHeight)
         #expect(fills(layout).isEmpty, "no group nor pill: a line of the conversation")
@@ -152,12 +161,11 @@ import Testing
         #expect(outcome.minX > title.origin.x + title.block.size.width, "the state follows the answer")
 
         // Opened, the line heads the whole card again, without its footer: the question is settled.
-        let opened = card(state, isOpen: true, footer: footer)
+        let opened = card(state, isOpen: true, buttons: approve, actions: [Self.pause])
         #expect(fills(opened).first?.color == .surfaceSecondary)
         #expect(fills(opened).contains { $0.color == .surfaceWell })
         #expect(try hit(CardCommand.open, in: opened).isExpanded == true)
-        #expect(!opened.hits.contains { $0.action == .command(CardCommand.answer) })
-        #expect(!opened.hits.contains { $0.action == .command(CardCommand.decline) })
+        #expect(hits(opened) == [CardCommand.open, "card/copy"], "no footer: the question is settled")
     }
 
     @Test func aSettledLineSaysTheAnswerAndItsTime() {
@@ -190,7 +198,7 @@ import Testing
     }
 
     @Test func theDeclineButtonIsLeftOfTheKindsButtons() throws {
-        let layout = card(.waiting, footer: footer)
+        let layout = card(waiting, buttons: approve)
 
         let decline = try hit(CardCommand.decline, in: layout)
         let approve = try hit(CardCommand.answer, in: layout)
@@ -210,23 +218,19 @@ import Testing
     }
 
     @Test func aDeclineThatAsksAReasonRunsTheCommandThatAsksIt() throws {
-        let layout = card(.waiting, footer: CardFooter(decline: .refuse(locale: english), buttons: []))
+        let layout = card(.waiting(decline: .refuse(locale: english)))
 
         let refuse = try hit(CardCommand.declineWithReason, in: layout)
         #expect(refuse.label == "Refuse…")
         #expect(!layout.hits.contains { $0.action == .command(CardCommand.decline) })
         #expect(fills(layout).contains { $0.frame == refuse.frame && $0.color == .fill }, "grey, as every decline")
-        let french = card(.waiting, footer: CardFooter(decline: .refuse(locale: Locale(identifier: "fr")), buttons: []))
+        let french = card(.waiting(decline: .refuse(locale: Locale(identifier: "fr"))))
         #expect(texts(french).contains("Refuser…"))
-        #expect(CardDecline.cancel(locale: english) == CardDecline(label: "Cancel", asksReason: false))
-        #expect(CardDecline.cancel(locale: english).command == CardCommand.decline, "a cancel declines at once")
     }
 
     @Test func aDangerButtonIsFilledRed() throws {
-        let danger = CardFooter(
-            decline: nil,
-            buttons: [CardFooterButton(title: "Delete 3 branches", command: "card/answer", style: .danger)])
-        let layout = card(.waiting, footer: danger)
+        let danger = [CardFooterButton(title: "Delete", command: CardCommand.answer, style: .danger)]
+        let layout = card(waiting, buttons: danger)
 
         let delete = try hit(CardCommand.answer, in: layout)
         #expect(fills(layout).contains { $0.frame == delete.frame && $0.color == .dangerFill })
@@ -234,7 +238,8 @@ import Testing
 
     @Test func anEmptyFooterDrawsNothing() {
         let bare = card(.shown)
-        let empty = card(.shown, footer: CardFooter(decline: nil, buttons: []))
+        // A card that shows draws no button of its element: they answer a question it does not ask.
+        let empty = card(.shown, buttons: approve)
 
         #expect(empty.height == bare.height)
         #expect(empty.hits.count == bare.hits.count)
@@ -244,7 +249,7 @@ import Testing
         let buttons = (0..<5).map { CardHeaderButton(symbol: .copy, command: "card/b\($0)", label: "B\($0)") }
         let layout = ConversationLayouts.card(
             header: CardHeader(symbol: .card, title: "Title", trailing: buttons), state: .shown, isOpen: false,
-            footer: nil, width: width, locale: english, body: body(height: 0))
+            isSending: false, buttons: [], actions: [], width: width, locale: english, body: body(height: 0))
 
         #expect(layout.hits.map(\.action) == (0..<3).map { .command("card/b\($0)") })
         #expect(layout.height == Spacing.xs + ConversationLayouts.cardHeaderHeight + Spacing.sm)
@@ -268,7 +273,8 @@ import Testing
         let state = CardDisplayState.declined(comment: "not now", time: "14:35")
 
         let layout = ConversationLayouts.card(
-            header: header, state: state, isOpen: true, footer: footer, width: width, locale: english
+            header: header, state: state, isOpen: true, isSending: false, buttons: approve, actions: [], width: width,
+            locale: english
         ) { CardBody.text("Three events, the last one failed.", width: $0) }
 
         #expect(texts(layout).last == "Three events, the last one failed.")

@@ -31,15 +31,16 @@ import Testing
             items: [.fill(CGRect(x: 0, y: 0, width: width, height: 120), radius: 0, color: .surfaceWell)])
 
         let inactive = CardBody.slot(
-            entryID: "itm_1", height: 200, poster: poster, isActive: false, width: width, locale: english)
+            entryID: "itm_1", height: 200, poster: poster, isActive: false, activateLabel: "Play", width: width)
         #expect(inactive.slots.isEmpty)
         #expect(inactive.hits.map(\.action) == [.command(CardCommand.activate)])
+        #expect(inactive.hits.map(\.label) == ["Play"], "VoiceOver says the verb of the element")
         #expect(inactive.hits.first?.frame == CGRect(x: 0, y: 0, width: width, height: 120))
         #expect(inactive.height == 120)
         #expect(fills(inactive).count == 1)
 
         let active = CardBody.slot(
-            entryID: "itm_1", height: 200, poster: poster, isActive: true, width: width, locale: english)
+            entryID: "itm_1", height: 200, poster: poster, isActive: true, activateLabel: "Play", width: width)
         #expect(active.slots == [RowSlot(key: "card:itm_1", frame: CGRect(x: 0, y: 0, width: width, height: 200))])
         #expect(active.hits.isEmpty)
         #expect(active.height == 200)
@@ -62,7 +63,7 @@ import Testing
             ])
 
         let active = CardBody.slot(
-            entryID: "itm_1", height: 40, poster: poster, isActive: true, width: width, locale: english)
+            entryID: "itm_1", height: 40, poster: poster, isActive: true, activateLabel: "Fill in", width: width)
 
         #expect(active.height == 40)
         let bounds = CGRect(x: 0, y: 0, width: width, height: 40)
@@ -71,7 +72,7 @@ import Testing
         #expect(active.texts.count == 1, "the text is cut, not left out")
         #expect(active.items.count == 3, "the symbol under the slot is left out, the one inside kept")
         let inactive = CardBody.slot(
-            entryID: "itm_1", height: 40, poster: poster, isActive: false, width: width, locale: english)
+            entryID: "itm_1", height: 40, poster: poster, isActive: false, activateLabel: "Fill in", width: width)
         #expect(inactive.items.count == poster.items.count, "the poster shows whole until activated")
     }
 

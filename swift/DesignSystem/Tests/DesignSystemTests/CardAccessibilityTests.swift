@@ -11,15 +11,15 @@ import Testing
     private let header = CardHeader(
         symbol: .clock, title: "Incident of December 3", tag: "18 min",
         trailing: [CardHeaderButton(symbol: .copy, command: "card/copy", label: "Copy")])
-    private let footer = CardFooter(
-        decline: CardDecline(label: "Refuse", asksReason: false),
-        buttons: [CardFooterButton(title: "Approve", command: CardCommand.answer, style: .primary)])
+    private let approve = [CardFooterButton(title: "Approve", command: CardCommand.answer, style: .primary)]
+    private var waiting: CardDisplayState { .waiting(decline: .refuse(locale: english)) }
 
     private func card(
-        _ state: CardDisplayState, isOpen: Bool = false, footer: CardFooter? = nil, locale: Locale? = nil
+        _ state: CardDisplayState, isOpen: Bool = false, buttons: [CardFooterButton] = [], locale: Locale? = nil
     ) -> RowLayout {
         ConversationLayouts.card(
-            header: header, state: state, isOpen: isOpen, footer: footer, width: width, locale: locale ?? english
+            header: header, state: state, isOpen: isOpen, isSending: false, buttons: buttons, actions: [],
+            width: width, locale: locale ?? english
         ) { RowLayout(width: $0, height: 40) }
     }
 
@@ -31,9 +31,9 @@ import Testing
         let french = Locale(identifier: "fr")
 
         #expect(
-            card(.waiting, footer: footer).spokenText == "Incident of December 3, waiting for your answer, 18 min")
+            card(waiting, buttons: approve).spokenText == "Incident of December 3, waiting for your answer, 18 min")
         #expect(
-            card(.waiting, footer: footer, locale: french).spokenText
+            card(waiting, buttons: approve, locale: french).spokenText
                 == "Incident of December 3, attend ta réponse, 18 min")
         #expect(card(.shown).spokenText == "Incident of December 3, 18 min")
         let declined = CardDisplayState.declined(comment: "keep chore/deps", time: "14:35")
@@ -41,7 +41,8 @@ import Testing
         #expect(card(declined, isOpen: true).spokenText == "Incident of December 3, declined, keep chore/deps, 14:35")
         // The body follows the line, and the label stays with the card in the row that holds it.
         let withText = ConversationLayouts.card(
-            header: header, state: .waiting, isOpen: false, footer: footer, width: width, locale: english
+            header: header, state: waiting, isOpen: false, isSending: false, buttons: approve, actions: [],
+            width: width, locale: english
         ) { CardBody.text("Push 4 commits to main.", width: $0) }
         #expect(
             withText.spokenText == "Incident of December 3, waiting for your answer, 18 min\nPush 4 commits to main.")
@@ -52,7 +53,7 @@ import Testing
 
     @MainActor @Test func theRowOfAWaitingCardSaysItWaits() {
         let canvas = RowCanvas(frame: CGRect(x: 0, y: 0, width: width, height: 200))
-        canvas.rowLayout = card(.waiting, footer: footer)
+        canvas.rowLayout = card(waiting, buttons: approve)
 
         #expect(canvas.accessibilityLabel() == "Incident of December 3, waiting for your answer, 18 min")
         let tools = ConversationLayouts.tools(
@@ -67,9 +68,15 @@ import Testing
 
     @Test func everyHitHasALabel() {
         let poster = RowLayout(width: width, height: 80)
+        let pause = CardFooterButton(title: "Pause", command: CardCommand.act("pause"), style: .secondary)
         var layouts = [
-            card(.shown, footer: footer), card(.waiting, footer: footer),
-            CardBody.slot(entryID: "itm_1", height: 80, poster: poster, isActive: false, width: width, locale: english),
+            card(.shown, buttons: approve), card(waiting, buttons: approve),
+            ConversationLayouts.card(
+                header: header, state: waiting, isOpen: false, isSending: false, buttons: approve, actions: [pause],
+                width: width, locale: english
+            ) { RowLayout(width: $0, height: 40) },
+            CardBody.slot(
+                entryID: "itm_1", height: 80, poster: poster, isActive: false, activateLabel: "Play", width: width),
         ]
         for state in CardChromeTests.settled {
             layouts += [card(state), card(state, isOpen: true)]
@@ -89,7 +96,7 @@ import Testing
         #expect(english == "Incident of December 3, declined, keep chore/deps, 14:35")
         #expect(french == "Incident of December 3, refusé, keep chore/deps, 14:35")
         #expect(
-            AccessibilityText.card(title: "Push?", state: .waiting, locale: Locale(identifier: "fr"))
+            AccessibilityText.card(title: "Push?", state: waiting, locale: Locale(identifier: "fr"))
                 == "Push?, attend ta réponse")
     }
 }

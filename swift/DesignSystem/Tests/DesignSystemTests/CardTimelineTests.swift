@@ -213,8 +213,8 @@ import Testing
         #expect(tones == [nil, "success", "warning", "failure"], "nothing said of a neutral event")
         // The card reads it after its heading.
         let card = ConversationLayouts.card(
-            header: CardHeader(symbol: .clock, title: "Incident"), state: .shown, isOpen: false, footer: nil,
-            width: width, locale: english
+            header: CardHeader(symbol: .clock, title: "Incident"), state: .shown, isOpen: false, isSending: false,
+            buttons: [], actions: [], width: width, locale: english
         ) { ConversationLayouts.timelineBody(content, width: $0, locale: english) }
         #expect(card.spokenText.hasPrefix("Incident") && card.spokenText.hasSuffix("\n" + inEnglish))
     }

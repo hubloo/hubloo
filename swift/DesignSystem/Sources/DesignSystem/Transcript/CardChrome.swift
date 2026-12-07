@@ -38,10 +38,14 @@ public struct CardHeaderButton: Sendable, Hashable {
 /// CardDisplayState is where a card stands, as the chrome draws it. The times are written for the
 /// reader already.
 public enum CardDisplayState: Sendable, Hashable {
-    /// A card that shows something and asks nothing.
+    /// A card that shows something and asks nothing: its footer holds the actions of the agent
+    /// alone, never a decline.
     case shown
-    /// A card the agent waits on for an answer.
-    case waiting
+    /// A card the agent waits on for an answer. Its footer starts with decline, on the left of the
+    /// actions of the agent and of the buttons of its element: every card that waits can be
+    /// declined, the same way, and only one that waits. An asking element passes the decline of
+    /// its kind, `.refuse(locale:)`, `.cancel(locale:)` or `.dismiss(locale:)`.
+    case waiting(decline: CardDecline)
     /// The user answered: summary is the answer in a few words.
     case answered(summary: String, time: String)
     /// The user declined, with the reason they gave, if any.
@@ -60,29 +64,19 @@ public enum CardDisplayState: Sendable, Hashable {
     }
 }
 
-/// CardFooter is the line of buttons under a card: the decline button on the left of the buttons of
-/// its kind, so every asking card declines the same way.
-public struct CardFooter: Sendable, Hashable {
-    /// The button that declines the question, nil for a card without one.
-    public var decline: CardDecline?
-    public var buttons: [CardFooterButton]
-
-    public init(decline: CardDecline?, buttons: [CardFooterButton]) {
-        self.decline = decline
-        self.buttons = buttons
-    }
-}
-
-/// CardDecline is the button that declines the question of an asking card. The chrome owns it: it
-/// draws it grey on the left of the buttons of the kind and gives it its command, so every card
-/// declines the same way. The kind gives its label alone, and whether a click asks the user for a
-/// reason first, in a sheet of the chat, or declines at once.
+/// CardDecline is the button that declines the question of a card that waits. The chrome owns it:
+/// it draws it grey on the left of the other buttons and gives it its command, so every card
+/// declines the same way, and its label is always the app's, never the agent's nor the element's.
+/// An element picks one of the factories, `.refuse(locale:)`, `.cancel(locale:)` or
+/// `.dismiss(locale:)`, and hands it to `CardDisplayState.waiting(decline:)`; a kind that needs
+/// another adds its factory here.
 public struct CardDecline: Sendable, Hashable {
-    public var label: String
+    /// What the button says, in the language of the reader.
+    public let label: String
     /// Whether a click asks the user why before declining: the label then ends with an ellipsis.
-    public var asksReason: Bool
+    public let asksReason: Bool
 
-    public init(label: String, asksReason: Bool) {
+    init(label: String, asksReason: Bool) {
         self.label = label
         self.asksReason = asksReason
     }
@@ -93,27 +87,39 @@ public struct CardDecline: Sendable, Hashable {
     }
 
     /// "Refuse…", which asks for a reason first: the decline of a card that asks for leave.
-    public static func refuse(locale: Locale = .current) -> CardDecline {
+    public static func refuse(locale: Locale) -> CardDecline {
         CardDecline(label: LocalizedStringResource("Refuse…", bundle: #bundle).string(in: locale), asksReason: true)
     }
 
     /// "Cancel", which declines at once: the decline of a card the user fills in.
-    public static func cancel(locale: Locale = .current) -> CardDecline {
+    public static func cancel(locale: Locale) -> CardDecline {
         CardDecline(label: LocalizedStringResource("Cancel", bundle: #bundle).string(in: locale), asksReason: false)
+    }
+
+    /// "Dismiss", which declines at once: the decline of a card that offers a choice the user may
+    /// leave unmade.
+    public static func dismiss(locale: Locale) -> CardDecline {
+        CardDecline(label: LocalizedStringResource("Dismiss", bundle: #bundle).string(in: locale), asksReason: false)
     }
 }
 
-/// CardFooterButton is a button of the footer of a card: its label, the command it runs and its
-/// emphasis.
+/// CardFooterButton is a push button of a card: its label, the command it runs, its emphasis and
+/// whether it runs at all. The footer draws the buttons of an element and the actions of the agent
+/// (`ConversationLayouts.card`), and a body draws a row of its own (`CardBody.buttons`).
 public struct CardFooterButton: Sendable, Hashable {
     public var title: String
     public var command: String
     public var style: CardButtonStyle
+    /// Whether a click runs it. A button that cannot run yet, as "Send" before anything is chosen,
+    /// is drawn as a disabled push button of the Mac, grey with a grey label whatever its style,
+    /// and takes no click.
+    public var isEnabled: Bool
 
-    public init(title: String, command: String, style: CardButtonStyle) {
+    public init(title: String, command: String, style: CardButtonStyle, isEnabled: Bool = true) {
         self.title = title
         self.command = command
         self.style = style
+        self.isEnabled = isEnabled
     }
 }
 
@@ -152,7 +158,7 @@ extension AccessibilityText {
     /// card says a card as its line shows it: its title, then whether it waits for the user or how
     /// its question was settled, with the answer or the reason and the time: "Push the branch?,
     /// answered, Approved, 14:32".
-    public static func card(title: String, state: CardDisplayState, locale: Locale = .current) -> String {
+    public static func card(title: String, state: CardDisplayState, locale: Locale) -> String {
         switch state {
         case .shown:
             title

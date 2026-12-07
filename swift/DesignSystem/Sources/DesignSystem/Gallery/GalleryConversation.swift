@@ -177,11 +177,19 @@ struct GalleryComposer: View {
             GalleryCardEntry("Card: shown, a tag and a header button") { width in
                 GallerySample.card(.shown, header: GallerySample.timelineHeader, width: width)
             }
+            GalleryCardEntry("Card: shown, the buttons of the agent") { width in
+                GallerySample.card(
+                    .shown, header: GallerySample.timelineHeader, actions: GallerySample.actions, width: width)
+            }
             GalleryCardEntry("Card: waiting, its footer the decline then the answer") { width in
-                GallerySample.card(.waiting, footer: GallerySample.approvalFooter, width: width)
+                GallerySample.card(GallerySample.refusing, buttons: GallerySample.approveButtons, width: width)
             }
             GalleryCardEntry("Card: waiting, an answer that cannot be undone") { width in
-                GallerySample.card(.waiting, footer: GallerySample.dangerFooter, width: width)
+                GallerySample.card(GallerySample.cancelling, buttons: GallerySample.dangerButtons, width: width)
+            }
+            GalleryCardEntry("Card: waiting, its answer on its way") { width in
+                GallerySample.card(
+                    GallerySample.refusing, isSending: true, buttons: GallerySample.approveButtons, width: width)
             }
             GalleryCardEntry("Card: answered, declined, cancelled and lost, folded") { width in
                 GallerySample.settledCards(width: width)
@@ -244,22 +252,37 @@ struct GalleryComposer: View {
             symbol: .clock, title: "Incident of December 3", tag: "18 min",
             trailing: [CardHeaderButton(symbol: .copy, command: "card/copy", label: "Copy")])
 
-        static let approvalFooter = CardFooter(
-            decline: .refuse(),
-            buttons: [CardFooterButton(title: "Approve", command: CardCommand.answer, style: .primary)])
+        /// A card that waits, declined by "Refuse…", which asks why.
+        static var refusing: CardDisplayState { .waiting(decline: .refuse(locale: .current)) }
 
-        static let dangerFooter = CardFooter(
-            decline: .cancel(),
-            buttons: [CardFooterButton(title: "Delete 3 branches", command: CardCommand.answer, style: .danger)])
+        /// A card that waits, declined at once by "Cancel".
+        static var cancelling: CardDisplayState { .waiting(decline: .cancel(locale: .current)) }
+
+        /// The button that approves, as an approval card draws it.
+        static var approveButtons: [CardFooterButton] {
+            ConversationLayouts.approvalButtons(ApprovalCardContent(details: []), locale: .current)
+        }
+
+        /// The button that approves an action that cannot be undone, named after its verb.
+        static var dangerButtons: [CardFooterButton] {
+            ConversationLayouts.approvalButtons(
+                ApprovalCardContent(details: [], destructive: true, verb: .delete), locale: .current)
+        }
+
+        /// The buttons the agent put on a card, whose click sends it a message.
+        static let actions = [
+            CardFooterButton(title: "Open the runbook", command: CardCommand.act("runbook"), style: .secondary)
+        ]
 
         /// A card of the gallery in a state, its body the details of a push, then its command in a
         /// well.
         static func card(
             _ state: CardDisplayState, header: CardHeader = approvalHeader, isOpen: Bool = false,
-            footer: CardFooter? = nil, width: CGFloat
+            isSending: Bool = false, buttons: [CardFooterButton] = [], actions: [CardFooterButton] = [], width: CGFloat
         ) -> RowLayout {
             ConversationLayouts.card(
-                header: header, state: state, isOpen: isOpen, footer: footer, width: width, locale: .current
+                header: header, state: state, isOpen: isOpen, isSending: isSending, buttons: buttons,
+                actions: actions, width: width, locale: .current
             ) { inner in
                 var body = CardBody.keyValues(
                     [
@@ -289,26 +312,27 @@ struct GalleryComposer: View {
             var result = RowLayout(width: width, height: 0)
             for state in states {
                 if result.height > 0 { result.height += Spacing.s }
-                let line = card(state, footer: approvalFooter, width: width)
+                let line = card(state, buttons: approveButtons, width: width)
                 result.append(line.offset(down: result.height))
                 result.height += line.height
             }
             return result
         }
 
-        /// A card whose body SwiftUI draws, as a form, showing its drawn poster.
+        /// A card whose body SwiftUI draws, as a form, showing its drawn poster; it sends with a fixed
+        /// "Send".
         static func slotCard(width: CGFloat) -> RowLayout {
-            let footer = CardFooter(
-                decline: .cancel(),
-                buttons: [CardFooterButton(title: "Save", command: CardCommand.answer, style: .primary)])
-            return ConversationLayouts.card(
-                header: CardHeader(symbol: .card, title: "Settings of the new connector"), state: .waiting,
-                isOpen: false, footer: footer, width: width, locale: .current
+            ConversationLayouts.card(
+                header: CardHeader(symbol: .card, title: "Settings of the new connector"), state: cancelling,
+                isOpen: false, isSending: false,
+                buttons: [CardFooterButton(title: "Send", command: CardCommand.answer, style: .primary)], actions: [],
+                width: width, locale: .current
             ) { inner in
                 let poster = CardBody.keyValues(
                     [("Name", "Linear", mono: false), ("Poll every", "5 min", mono: false)], width: inner)
                 return CardBody.slot(
-                    entryID: "gallery", height: poster.height, poster: poster, isActive: false, width: inner)
+                    entryID: "gallery", height: poster.height, poster: poster, isActive: false,
+                    activateLabel: "Fill in", width: inner)
             }
         }
     }
