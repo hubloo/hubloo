@@ -60,6 +60,10 @@ struct Palette: Sendable {
     var syntaxProperty: Swatch
     var syntaxMeta: Swatch
     var rule: Swatch
+    var chartSeries1: Swatch
+    var chartSeries2: Swatch
+    var chartSeries3: Swatch
+    var chartSeries4: Swatch
 
     static let standard = Palette(
         background: Swatch(light: 0xF2F2F5, dark: 0x18181B),
@@ -112,6 +116,13 @@ struct Palette: Sendable {
         syntaxFunction: Swatch(light: 0x8250DF, dark: 0xD2A8FF),
         syntaxProperty: Swatch(light: 0x116329, dark: 0x7EE787),
         syntaxMeta: Swatch(light: 0x0550AE, dark: 0x79C0FF),
-        rule: Swatch(light: 0xD0D7DE, dark: 0x3D444D)
+        rule: Swatch(light: 0xD0D7DE, dark: 0x3D444D),
+        // The series of a chart, on the grey of a card: each reaches 3 to 1 on it, and every pair
+        // stays apart for a reader blind to red or green, the dark magenta and teal just enough
+        // with the names of the series beside them.
+        chartSeries1: Swatch(light: 0x0A6FD9, dark: 0x3D8BFF),
+        chartSeries2: Swatch(light: 0xD9580D, dark: 0xE0742A),
+        chartSeries3: Swatch(light: 0x00997A, dark: 0x26B5A0),
+        chartSeries4: Swatch(light: 0xA83C8C, dark: 0xC9509A)
     )
 }
