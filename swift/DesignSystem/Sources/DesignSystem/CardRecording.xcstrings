@@ -12,6 +12,17 @@
         }
       }
     },
+    "Play" : {
+      "comment" : "What VoiceOver says of the first frame of the video of a recording card: a click plays the video.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lire"
+          }
+        }
+      }
+    },
     "Play from %@" : {
       "comment" : "What VoiceOver says of a chapter of a recording card, after its label: a click plays the video from its start, written in words, such as 9 seconds.",
       "localizations" : {

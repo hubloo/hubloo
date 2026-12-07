@@ -101,23 +101,29 @@
 
         /// The body of a recording card: its video, then its chapters. The video stands left at its
         /// own shape, as wide as the body unless it would stand taller than three quarters of it, its
-        /// first frame drawn until the reader plays it, which hosts the player in its slot
-        /// (`CardBody.slot`). While it comes, a faint box of its shape keeps its room; one that never
-        /// comes says so in grey. Each chapter is a line, its start in a column of grey clocks, its
-        /// label after it, which plays the video from there unless it never came; a chapter past the
-        /// end of the video is left out.
+        /// first frame drawn with a quiet play symbol until the reader plays it, which hosts the
+        /// player in its slot (`CardBody.slot`). While it comes, a faint box of its shape keeps its
+        /// room; one that never comes says so in grey. Each chapter is a line, its start in a column
+        /// of grey clocks, its label after it, which plays the video from there unless it never came;
+        /// a chapter past the end of the video is left out.
         public static func recordingBody(_ content: RecordingCardContent, width: CGFloat, locale: Locale) -> RowLayout {
             var result = RowLayout(width: width, height: 0)
             switch content.video {
             case .ready(let poster):
                 let frame = recordingFrame(aspect: poster.image.aspect, width: width)
+                let side = IconSize.large.slot
+                let glyph = CGRect(x: frame.midX - side / 2, y: frame.midY - side / 2, width: side, height: side)
                 let image = RowLayout(
                     width: frame.width, height: frame.height,
-                    items: [.image(poster.image, frame: frame, radius: Radius.small, fit: .fill)])
+                    items: [
+                        .image(poster.image, frame: frame, radius: Radius.small, fit: .fill),
+                        .symbol(.play, frame: glyph, size: .large, color: .textSecondary, rotation: 0),
+                    ])
+                let play = LocalizedStringResource("Play", table: "CardRecording", bundle: #bundle)
                 result.append(
                     CardBody.slot(
                         entryID: content.entryID, height: frame.height, poster: image, isActive: content.isPlaying,
-                        width: frame.width, locale: locale))
+                        activateLabel: play.string(in: locale), width: frame.width))
                 result.height = frame.height
             case .loading(let aspect):
                 let frame = recordingFrame(aspect: aspect ?? recordingDefaultAspect, width: width)
@@ -272,16 +278,19 @@
             held.withLock { $0.failed.contains(key) }
         }
 
-        /// Reads the movie at url as the video of key, unless it is read, being read or failed, then
-        /// runs done, which lays the card out again.
-        public func read(_ url: URL, key: String, then done: @escaping @Sendable () async -> Void) {
+        /// Reads the video of key from the movie file gives, unless it is read, being read or failed,
+        /// then runs done, which lays the card out again. A video whose file does not come failed.
+        public func read(
+            _ key: String, file: @escaping @Sendable () async -> URL?, then done: @escaping @Sendable () async -> Void
+        ) {
             let starts = held.withLock { held in
                 guard held.posters[key] == nil, !held.failed.contains(key) else { return false }
                 return held.reading.insert(key).inserted
             }
             guard starts else { return }
             Task.detached(priority: .utility) { [self] in
-                let poster = await Self.poster(of: url)
+                var poster: RecordingPoster?
+                if let url = await file() { poster = await Self.poster(of: url) }
                 held.withLock { held in
                     held.reading.remove(key)
                     guard let poster else {
@@ -315,9 +324,9 @@
     }
 
     /// RecordingPlayer is the player a recording card hosts in its slot once the reader plays it: the
-    /// movie at url under the controls of the Mac, playing at once from its start, or from the
-    /// chapter the reader chose, and again from each chapter chosen after. Its first frame stands
-    /// under it until the movie draws; it pauses as it leaves the window.
+    /// movie file gives under the controls of the Mac, playing as it comes from its start, or from
+    /// the chapter the reader chose, and again from each chapter chosen after. Its first frame stands
+    /// under it until the movie draws, on the surface of the card; it pauses as it leaves the window.
     public struct RecordingPlayer: View {
         /// Seek is the chapter the reader chose last: its start, and how many the reader chose, so a
         /// chapter chosen twice plays from its start twice.
@@ -331,13 +340,14 @@
             }
         }
 
-        let url: URL
+        let file: @Sendable () async -> URL?
         let poster: RowImage?
         let seek: Seek?
         @State private var player: AVPlayer?
+        @Environment(\.theme) private var theme
 
-        public init(url: URL, poster: RowImage?, seek: Seek?) {
-            self.url = url
+        public init(file: @escaping @Sendable () async -> URL?, poster: RowImage?, seek: Seek?) {
+            self.file = file
             self.poster = poster
             self.seek = seek
         }
@@ -348,9 +358,10 @@
                 if let player { RecordingPlayerView(player: player) }
             }
             .clipShape(.rect(cornerRadius: Radius.small))
-            .onAppear {
+            .background(theme.surfaceSecondary)
+            .task {
                 // Back in the window, it stays where the reader left it.
-                guard player == nil else { return }
+                guard player == nil, let url = await file(), player == nil else { return }
                 let player = AVPlayer(url: url)
                 self.player = player
                 play(player, from: seek?.start ?? 0)

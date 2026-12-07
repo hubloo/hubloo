@@ -49,7 +49,7 @@
                 header: CardHeader(
                     symbol: .recording, title: "Reproducing the scroll jump",
                     tag: ConversationLayouts.recordingTag(content, locale: .current)), state: .shown, isOpen: false,
-                footer: nil, width: width, locale: .current
+                isSending: false, buttons: [], actions: [], width: width, locale: .current
             ) { ConversationLayouts.recordingBody(content, width: $0, locale: .current) }
         }
     }
