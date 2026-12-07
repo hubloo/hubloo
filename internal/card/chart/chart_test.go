@@ -3,6 +3,7 @@ package chart
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"testing"
@@ -10,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/hubloo/hubloo/internal/agenttools"
 	"github.com/hubloo/hubloo/internal/card"
 	"github.com/hubloo/hubloo/internal/card/kindtest"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
@@ -170,4 +172,29 @@ func TestAnErrorNamesTheSeriesAndTheValueTheAgentFixes(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "series 2")
 	assert.Contains(t, err.Error(), "value 2 is null")
+}
+
+func TestAChartRefusesAValueThatIsNotFiniteOrTooLarge(t *testing.T) {
+	cases := map[string]struct {
+		value  float64
+		reason string
+	}{
+		"nan":           {math.NaN(), "value 2 is not a finite number"},
+		"infinity":      {math.Inf(1), "value 2 is not a finite number"},
+		"minus inf":     {math.Inf(-1), "value 2 is not a finite number"},
+		"too large":     {1e308, "value 2 is past 1e+15"},
+		"too far below": {-1e308, "value 2 is past 1e+15"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			in := input{Title: "x", Labels: []string{"a", "b"}, Series: []series{
+				{Values: []*float64{number(1), number(tc.value)}},
+			}}
+
+			_, err := kind{}.Build(t.Context(), &kindtest.FakeSite{}, in)
+
+			require.ErrorIs(t, err, agenttools.ErrInvalidInput)
+			assert.Contains(t, err.Error(), tc.reason)
+		})
+	}
 }
