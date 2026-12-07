@@ -13,7 +13,8 @@ let strings: [Resource] = [.process("Localizable.xcstrings")]
 // The screens of a session, slotted in the window: the chat, its composer and the inspector.
 let sessionScreens: [(name: String, dependencies: [Target.Dependency])] = [
     ("Composer", []),
-    ("Chat", ["Composer"]),
+    // The chat draws the cards of show_view with the renderer of the views of the modules.
+    ("Chat", ["Composer", "ModuleViews"]),
     ("Inspector", []),
 ]
 let sessionProducts: [Product] = sessionScreens.map { .library(name: $0.name, targets: [$0.name]) }
