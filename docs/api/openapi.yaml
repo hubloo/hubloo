@@ -2093,8 +2093,79 @@ components:
       description: 'DiagramStep is one step of a sequence diagram: a message or a note.'
     hubloo.v1.DiffCard:
       type: object
-      properties: {}
-      description: DiffCard is the card the tool show_diff shows.
+      properties:
+        excerpts:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.DiffExcerpt'
+          description: The excerpts, in the order the agent chose.
+        changed_files:
+          type: integer
+          description: |-
+            How many files of the worksite differ from the default branch of its origin, untracked files
+             included: the commits of its branch and what is not committed.
+          format: int32
+        added:
+          type: integer
+          description: The lines added and removed across those files.
+          format: int32
+        removed:
+          type: integer
+          format: int32
+        truncated:
+          type: boolean
+          description: |-
+            Whether git listed the changed files only up to its cap: the worksite may hold more, and the
+             counts cover the files listed alone.
+      description: |-
+        DiffCard is the card the tool show_diff shows: a guided review of the changes of the worksite,
+         a few excerpts of its diff with a note under each. The lines come from git, never from the text
+         of the agent.
+    hubloo.v1.DiffExcerpt:
+      type: object
+      properties:
+        path:
+          type: string
+          description: The path of the file, relative to the worksite.
+        status:
+          type: integer
+          description: How the file changed.
+          format: enum
+        added:
+          type: integer
+          description: The lines added and removed in the whole file, not in the excerpt alone.
+          format: int32
+        removed:
+          type: integer
+          format: int32
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.DiffExcerptLine'
+          description: The lines of the excerpt, in the order of the diff.
+        note:
+          type: string
+          description: What the agent says of the excerpt, in plain text; empty for none.
+      description: 'DiffExcerpt is one excerpt of a DiffCard: lines of the diff of one file.'
+    hubloo.v1.DiffExcerptLine:
+      type: object
+      properties:
+        kind:
+          type: integer
+          description: What the line is.
+          format: enum
+        text:
+          type: string
+          description: The text of the line, without the sign of the diff; a line too long to show is cut.
+        old_number:
+          type: integer
+          description: The number of the line in the file before the change, zero for an added line or a gap.
+          format: int32
+        new_number:
+          type: integer
+          description: The number of the line in the file after the change, zero for a removed line or a gap.
+          format: int32
+      description: DiffExcerptLine is one line of a DiffExcerpt.
     hubloo.v1.DiffStats:
       type: object
       properties:

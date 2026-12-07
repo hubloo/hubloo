@@ -2,22 +2,58 @@
 // @generated from file hubloo/v1/cards/diff.proto (package hubloo.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file hubloo/v1/cards/diff.proto.
  */
 export const file_hubloo_v1_cards_diff: GenFile = /*@__PURE__*/
-  fileDesc("ChpodWJsb28vdjEvY2FyZHMvZGlmZi5wcm90bxIJaHVibG9vLnYxIgoKCERpZmZDYXJkQpkBCg1jb20uaHVibG9vLnYxQglEaWZmUHJvdG9QAVo4Z2l0aHViLmNvbS9odWJsb28vaHVibG9vL2ludGVybmFsL2dlbi9odWJsb28vdjE7aHVibG9vdjGiAgNIWFiqAglIdWJsb28uVjHKAglIdWJsb29cVjHiAhVIdWJsb29cVjFcR1BCTWV0YWRhdGHqAgpIdWJsb286OlYxYgZwcm90bzM");
+  fileDesc("ChpodWJsb28vdjEvY2FyZHMvZGlmZi5wcm90bxIJaHVibG9vLnYxIn4KCERpZmZDYXJkEigKCGV4Y2VycHRzGAEgAygLMhYuaHVibG9vLnYxLkRpZmZFeGNlcnB0EhUKDWNoYW5nZWRfZmlsZXMYAiABKAUSDQoFYWRkZWQYAyABKAUSDwoHcmVtb3ZlZBgEIAEoBRIRCgl0cnVuY2F0ZWQYBSABKAginwEKC0RpZmZFeGNlcnB0EgwKBHBhdGgYASABKAkSKQoGc3RhdHVzGAIgASgOMhkuaHVibG9vLnYxLkRpZmZGaWxlU3RhdHVzEg0KBWFkZGVkGAMgASgFEg8KB3JlbW92ZWQYBCABKAUSKQoFbGluZXMYBSADKAsyGi5odWJsb28udjEuRGlmZkV4Y2VycHRMaW5lEgwKBG5vdGUYBiABKAkibgoPRGlmZkV4Y2VycHRMaW5lEiUKBGtpbmQYASABKA4yFy5odWJsb28udjEuRGlmZkxpbmVLaW5kEgwKBHRleHQYAiABKAkSEgoKb2xkX251bWJlchgDIAEoBRISCgpuZXdfbnVtYmVyGAQgASgFKpsBCgxEaWZmTGluZUtpbmQSHgoaRElGRl9MSU5FX0tJTkRfVU5TUEVDSUZJRUQQABIaChZESUZGX0xJTkVfS0lORF9DT05URVhUEAESGwoXRElGRl9MSU5FX0tJTkRfQURESVRJT04QAhIaChZESUZGX0xJTkVfS0lORF9SRU1PVkFMEAMSFgoSRElGRl9MSU5FX0tJTkRfR0FQEAQqyQEKDkRpZmZGaWxlU3RhdHVzEiAKHERJRkZfRklMRV9TVEFUVVNfVU5TUEVDSUZJRUQQABIdChlESUZGX0ZJTEVfU1RBVFVTX01PRElGSUVEEAESGgoWRElGRl9GSUxFX1NUQVRVU19BRERFRBACEhwKGERJRkZfRklMRV9TVEFUVVNfREVMRVRFRBADEhwKGERJRkZfRklMRV9TVEFUVVNfUkVOQU1FRBAEEh4KGkRJRkZfRklMRV9TVEFUVVNfVU5UUkFDS0VEEAVCmQEKDWNvbS5odWJsb28udjFCCURpZmZQcm90b1ABWjhnaXRodWIuY29tL2h1Ymxvby9odWJsb28vaW50ZXJuYWwvZ2VuL2h1Ymxvby92MTtodWJsb292MaICA0hYWKoCCUh1Ymxvby5WMcoCCUh1Ymxvb1xWMeICFUh1Ymxvb1xWMVxHUEJNZXRhZGF0YeoCCkh1Ymxvbzo6VjFiBnByb3RvMw");
 
 /**
- * DiffCard is the card the tool show_diff shows.
+ * DiffCard is the card the tool show_diff shows: a guided review of the changes of the worksite,
+ * a few excerpts of its diff with a note under each. The lines come from git, never from the text
+ * of the agent.
  *
  * @generated from message hubloo.v1.DiffCard
  */
 export type DiffCard = Message<"hubloo.v1.DiffCard"> & {
+  /**
+   * The excerpts, in the order the agent chose.
+   *
+   * @generated from field: repeated hubloo.v1.DiffExcerpt excerpts = 1;
+   */
+  excerpts: DiffExcerpt[];
+
+  /**
+   * How many files of the worksite differ from the default branch of its origin, untracked files
+   * included: the commits of its branch and what is not committed.
+   *
+   * @generated from field: int32 changed_files = 2;
+   */
+  changedFiles: number;
+
+  /**
+   * The lines added and removed across those files.
+   *
+   * @generated from field: int32 added = 3;
+   */
+  added: number;
+
+  /**
+   * @generated from field: int32 removed = 4;
+   */
+  removed: number;
+
+  /**
+   * Whether git listed the changed files only up to its cap: the worksite may hold more, and the
+   * counts cover the files listed alone.
+   *
+   * @generated from field: bool truncated = 5;
+   */
+  truncated: boolean;
 };
 
 /**
@@ -26,4 +62,199 @@ export type DiffCard = Message<"hubloo.v1.DiffCard"> & {
  */
 export const DiffCardSchema: GenMessage<DiffCard> = /*@__PURE__*/
   messageDesc(file_hubloo_v1_cards_diff, 0);
+
+/**
+ * DiffExcerpt is one excerpt of a DiffCard: lines of the diff of one file.
+ *
+ * @generated from message hubloo.v1.DiffExcerpt
+ */
+export type DiffExcerpt = Message<"hubloo.v1.DiffExcerpt"> & {
+  /**
+   * The path of the file, relative to the worksite.
+   *
+   * @generated from field: string path = 1;
+   */
+  path: string;
+
+  /**
+   * How the file changed.
+   *
+   * @generated from field: hubloo.v1.DiffFileStatus status = 2;
+   */
+  status: DiffFileStatus;
+
+  /**
+   * The lines added and removed in the whole file, not in the excerpt alone.
+   *
+   * @generated from field: int32 added = 3;
+   */
+  added: number;
+
+  /**
+   * @generated from field: int32 removed = 4;
+   */
+  removed: number;
+
+  /**
+   * The lines of the excerpt, in the order of the diff.
+   *
+   * @generated from field: repeated hubloo.v1.DiffExcerptLine lines = 5;
+   */
+  lines: DiffExcerptLine[];
+
+  /**
+   * What the agent says of the excerpt, in plain text; empty for none.
+   *
+   * @generated from field: string note = 6;
+   */
+  note: string;
+};
+
+/**
+ * Describes the message hubloo.v1.DiffExcerpt.
+ * Use `create(DiffExcerptSchema)` to create a new message.
+ */
+export const DiffExcerptSchema: GenMessage<DiffExcerpt> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_cards_diff, 1);
+
+/**
+ * DiffExcerptLine is one line of a DiffExcerpt.
+ *
+ * @generated from message hubloo.v1.DiffExcerptLine
+ */
+export type DiffExcerptLine = Message<"hubloo.v1.DiffExcerptLine"> & {
+  /**
+   * What the line is.
+   *
+   * @generated from field: hubloo.v1.DiffLineKind kind = 1;
+   */
+  kind: DiffLineKind;
+
+  /**
+   * The text of the line, without the sign of the diff; a line too long to show is cut.
+   *
+   * @generated from field: string text = 2;
+   */
+  text: string;
+
+  /**
+   * The number of the line in the file before the change, zero for an added line or a gap.
+   *
+   * @generated from field: int32 old_number = 3;
+   */
+  oldNumber: number;
+
+  /**
+   * The number of the line in the file after the change, zero for a removed line or a gap.
+   *
+   * @generated from field: int32 new_number = 4;
+   */
+  newNumber: number;
+};
+
+/**
+ * Describes the message hubloo.v1.DiffExcerptLine.
+ * Use `create(DiffExcerptLineSchema)` to create a new message.
+ */
+export const DiffExcerptLineSchema: GenMessage<DiffExcerptLine> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_cards_diff, 2);
+
+/**
+ * DiffLineKind is what a line of a DiffExcerpt is.
+ *
+ * @generated from enum hubloo.v1.DiffLineKind
+ */
+export enum DiffLineKind {
+  /**
+   * @generated from enum value: DIFF_LINE_KIND_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * An unchanged line around the changes.
+   *
+   * @generated from enum value: DIFF_LINE_KIND_CONTEXT = 1;
+   */
+  CONTEXT = 1,
+
+  /**
+   * An added line.
+   *
+   * @generated from enum value: DIFF_LINE_KIND_ADDITION = 2;
+   */
+  ADDITION = 2,
+
+  /**
+   * A removed line.
+   *
+   * @generated from enum value: DIFF_LINE_KIND_REMOVAL = 3;
+   */
+  REMOVAL = 3,
+
+  /**
+   * Unchanged lines left out between two parts of the excerpt, which has no text.
+   *
+   * @generated from enum value: DIFF_LINE_KIND_GAP = 4;
+   */
+  GAP = 4,
+}
+
+/**
+ * Describes the enum hubloo.v1.DiffLineKind.
+ */
+export const DiffLineKindSchema: GenEnum<DiffLineKind> = /*@__PURE__*/
+  enumDesc(file_hubloo_v1_cards_diff, 0);
+
+/**
+ * DiffFileStatus is how a file of a DiffExcerpt changed.
+ *
+ * @generated from enum hubloo.v1.DiffFileStatus
+ */
+export enum DiffFileStatus {
+  /**
+   * @generated from enum value: DIFF_FILE_STATUS_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * The file is changed.
+   *
+   * @generated from enum value: DIFF_FILE_STATUS_MODIFIED = 1;
+   */
+  MODIFIED = 1,
+
+  /**
+   * The file is new, committed or staged.
+   *
+   * @generated from enum value: DIFF_FILE_STATUS_ADDED = 2;
+   */
+  ADDED = 2,
+
+  /**
+   * The file is deleted.
+   *
+   * @generated from enum value: DIFF_FILE_STATUS_DELETED = 3;
+   */
+  DELETED = 3,
+
+  /**
+   * The file is moved, and may be changed too.
+   *
+   * @generated from enum value: DIFF_FILE_STATUS_RENAMED = 4;
+   */
+  RENAMED = 4,
+
+  /**
+   * The file is new and unknown to git.
+   *
+   * @generated from enum value: DIFF_FILE_STATUS_UNTRACKED = 5;
+   */
+  UNTRACKED = 5,
+}
+
+/**
+ * Describes the enum hubloo.v1.DiffFileStatus.
+ */
+export const DiffFileStatusSchema: GenEnum<DiffFileStatus> = /*@__PURE__*/
+  enumDesc(file_hubloo_v1_cards_diff, 1);
 
