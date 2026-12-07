@@ -1,7 +1,135 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-
+    "%lld pages" : {
+      "comment" : "The grey tag of a file preview card showing the first page of a PDF: how many pages the PDF has.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld page"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld pages"
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld page"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld pages"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Loading the preview" : {
+      "comment" : "What VoiceOver says of a file preview card while the copy of its file comes.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chargement de l’aperçu"
+          }
+        }
+      }
+    },
+    "No preview" : {
+      "comment" : "The grey line of a file preview card whose file never came or cannot be read.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun aperçu"
+          }
+        }
+      }
+    },
+    "Page %lld of %lld" : {
+      "comment" : "The grey tag of a file preview card showing a page of a PDF past the first: the page shown, then how many pages the PDF has.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Page %1$lld sur %2$lld"
+          }
+        }
+      }
+    },
+    "Preview of page %lld of %lld" : {
+      "comment" : "What VoiceOver says of the thumbnail of a page of a PDF of several pages: the page shown, then how many pages the PDF has.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aperçu de la page %1$lld sur %2$lld"
+          }
+        }
+      }
+    },
+    "Preview of the page" : {
+      "comment" : "What VoiceOver says of the thumbnail of a PDF of one page.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aperçu de la page"
+          }
+        }
+      }
+    },
+    "Quick Look" : {
+      "comment" : "The button and the click that open the file of a file preview card in Quick Look, as the Mac names it.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coup d’œil"
+          }
+        }
+      }
+    },
+    "Sample of the font %@" : {
+      "comment" : "What VoiceOver says of the sample of a font in a file preview card: the full name of the font.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Échantillon de la police %@"
+          }
+        }
+      }
+    },
+    "The quick brown fox jumps over the lazy dog" : {
+      "comment" : "The sentence a file preview card sets in a font: a sentence that holds every letter of the language.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Portez ce vieux whisky au juge blond qui fume"
+          }
+        }
+      }
+    }
   },
   "version" : "1.0"
 }
