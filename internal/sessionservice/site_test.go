@@ -9,7 +9,9 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -100,7 +102,8 @@ func TestSiteReadsTheFilesOfTheWorksite(t *testing.T) {
 	e := newEnv(t)
 	folder := t.TempDir()
 	write(t, folder, "notes/plan.md", []byte("# Plan"))
-	require.NoError(t, os.Symlink(filepath.Join(folder, "notes", "plan.md"), filepath.Join(folder, "plan.md")))
+	require.NoError(t, os.Symlink(filepath.Join("notes", "plan.md"), filepath.Join(folder, "plan.md")))
+	require.NoError(t, os.Symlink(filepath.Join(folder, "notes", "plan.md"), filepath.Join(folder, "absolute.md")))
 	site, _ := e.siteIn(t, folder)
 
 	got, err := site.Read(t.Context(), "notes/plan.md", 0)
@@ -109,12 +112,42 @@ func TestSiteReadsTheFilesOfTheWorksite(t *testing.T) {
 	linked, err := site.Read(t.Context(), "plan.md", 0)
 	require.NoError(t, err)
 	assert.Equal(t, "# Plan", string(linked), "a link that stays inside is followed")
+	_, err = site.Read(t.Context(), "absolute.md", 0)
+	require.ErrorIs(t, err, card.ErrOutsideSite, "an absolute link is read as leaving, wherever it points")
 	_, err = site.Read(t.Context(), "notes/plan.md", 5)
 	require.ErrorIs(t, err, card.ErrAssetTooLarge)
 	_, err = site.Read(t.Context(), "notes/missing.md", 0)
 	require.ErrorIs(t, err, agenttools.ErrInvalidInput, "the agent can fix the path")
 	_, err = site.Read(t.Context(), "notes", 0)
 	require.ErrorIs(t, err, agenttools.ErrInvalidInput, "a folder is no file")
+}
+
+func TestSiteRefusesANamedPipeAtOnce(t *testing.T) {
+	e := newEnv(t)
+	folder := t.TempDir()
+	pipe := filepath.Join(folder, "pipe.png")
+	require.NoError(t, syscall.Mkfifo(pipe, 0o600))
+	site, _ := e.siteIn(t, folder)
+	// A read that hangs on the pipe is released as the test ends, by a writer opening it.
+	t.Cleanup(func() {
+		if w, err := os.OpenFile(pipe, os.O_WRONLY|syscall.O_NONBLOCK, 0); err == nil {
+			_ = w.Close()
+		}
+	})
+
+	for name, call := range map[string]func() error{
+		"read":  func() error { _, err := site.Read(t.Context(), "pipe.png", 0); return err },
+		"asset": func() error { _, err := site.Asset(t.Context(), "pipe.png", 0); return err },
+	} {
+		done := make(chan error, 1)
+		go func() { done <- call() }()
+		select {
+		case err := <-done:
+			require.ErrorIs(t, err, agenttools.ErrInvalidInput, name)
+		case <-time.After(waitFor):
+			t.Fatalf("the %s of a named pipe hangs", name)
+		}
+	}
 }
 
 func TestSiteReadCapsItsLimitAtTheBase(t *testing.T) {
