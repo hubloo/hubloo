@@ -49,6 +49,8 @@ public struct ChatScreen: View {
 struct ChatContent: View {
     let model: ChatModel
     @FocusState private var isRewindFocused: Bool
+    /// The reason the user gives as they decline the question of a card.
+    @State private var declineReason = ""
     @Environment(\.theme) private var theme
     /// The navigation of the window, absent from a preview.
     @Environment(Navigation.self) private var navigation: Navigation?
@@ -107,6 +109,22 @@ struct ChatContent: View {
                 // A button of a card that asks first: its own sheet, apart from the alert of a failure.
                 .confirmation(model.pendingCardAction?.confirmation, subject: pendingCardAction) { action in
                     Task { await model.confirmCardAction(action) }
+                }
+                // A decline that asks why: a sheet of the Mac, its reason optional.
+                .alert(
+                    Text(verbatim: model.pendingDecline?.title ?? ""), isPresented: isDeclining,
+                    presenting: model.pendingDecline
+                ) { decline in
+                    TextField(String(localized: "Reason (optional)", bundle: #bundle), text: $declineReason)
+                    Button(String(localized: "Refuse", bundle: #bundle)) {
+                        let reason = declineReason
+                        declineReason = ""
+                        Task { await model.confirmDecline(decline, comment: reason) }
+                    }
+                    Button(String(localized: "Cancel", bundle: #bundle), role: .cancel) {
+                        declineReason = ""
+                        model.cancelDecline()
+                    }
                 }
         }
         // The title bar overlaps the top of the card: a surface spread over it would paint the card
@@ -177,6 +195,12 @@ struct ChatContent: View {
     /// sheet lets go of it.
     private var pendingCardAction: Binding<PendingCardAction?> {
         Binding(get: { model.pendingCardAction }, set: { if $0 == nil { model.cancelCardAction() } })
+    }
+
+    /// isDeclining tells the sheet asking why the user declines a card shows; closing it lets go of
+    /// the card.
+    private var isDeclining: Binding<Bool> {
+        Binding(get: { model.pendingDecline != nil }, set: { if !$0 { model.cancelDecline() } })
     }
 
     private func rewindKey(_ press: KeyPress) -> KeyPress.Result {

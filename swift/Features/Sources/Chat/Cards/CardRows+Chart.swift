@@ -1,4 +1,3 @@
-import Composer
 import DesignSystem
 import Foundation
 import Kit
@@ -8,26 +7,30 @@ import SwiftUI
 /// hosts no view, sends no answer and takes no command of its own.
 extension CardRows {
     /// The chart card laid out at width, in the state the reader left it in.
-    static func chart(_ entry: CardEntry, state: CardRowState, width: CGFloat, locale: Locale) -> RowLayout {
-        fallback(entry, width: width)
+    static func chart(
+        _ entry: CardEntry, state: CardRowState, context: CardContext, width: CGFloat, locale: Locale
+    ) -> RowLayout {
+        fallback(entry, state: state, width: width, locale: locale)
     }
 
     /// The view the chart card hosts in its slot: none.
     @MainActor
-    static func chartView(_ entry: CardEntry, commands: any SessionCommands) -> AnyView? {
+    static func chartView(_ entry: CardEntry, state: CardRowState, context: CardContext) -> AnyView? {
         nil
     }
 
     /// The answer the chart card sends: none.
-    static func chartAnswer(for entry: CardEntry) -> Hubloo_V1_CardAnswer? {
+    static func chartAnswer(
+        for entry: CardEntry, state: CardRowState, context: CardContext
+    ) -> Hubloo_V1_CardAnswer? {
         nil
     }
 
     /// Runs a command of the chart card: it takes none.
     @MainActor
     static func performChart(
-        _ command: String, entry: CardEntry, state: inout CardRowState, commands: any SessionCommands
-    ) -> Bool {
+        _ command: String, entry: CardEntry, state: inout CardRowState, context: CardContext
+    ) async -> Bool {
         false
     }
 }

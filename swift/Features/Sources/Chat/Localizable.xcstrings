@@ -503,6 +503,28 @@
         }
       }
     },
+    "Reason (optional)" : {
+      "comment" : "The field of the sheet that declines the question of a card, where the user may say why.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Raison (facultatif)"
+          }
+        }
+      }
+    },
+    "Refuse" : {
+      "comment" : "The button of the sheet that declines the question of a card.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refuser"
+          }
+        }
+      }
+    },
     "Reply" : {
       "comment" : "The title of the reply a message between agents got.",
       "localizations" : {

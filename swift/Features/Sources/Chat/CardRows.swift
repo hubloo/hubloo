@@ -1,15 +1,25 @@
-import Composer
 import DesignSystem
 import Foundation
 import Kit
 import SwiftUI
 
 /// CardRows maps the cards the agent shows onto the chrome of the design system. Each element maps
-/// its own card in a file of its own, `Cards/CardRows+<Element>.swift`: its layout, the view it
-/// hosts, the answer it sends and the commands it runs. The switches here call them by the case of
-/// the body, so an element never edits this file, nor the dispatch of the chat. Its commands start
-/// with `commandPrefix`, as those of the chrome (`CardCommand`), so the conversation hands them to
-/// the card.
+/// its own card in a file of its own, `Cards/CardRows+<Element>.swift`, through four seams, each
+/// handed the entry, the state the reader left the card in (`CardRowState`, whose `element` holds
+/// what the element keeps) and the context of the card (`CardContext`: its machine and session,
+/// the folder of the session and whether its machine is this Mac, the assets fetched so far, and
+/// the senders of an answer and a decline):
+///
+/// - `<element>(_:state:context:width:locale:)`, its layout, on any thread;
+/// - `<element>View(_:state:context:)`, the view it hosts in `CardCommand.slot(entry.id)`, if any;
+/// - `<element>Answer(for:state:context:)`, the answer `CardCommand.answer` sends, if any;
+/// - `perform<Element>(_:entry:state:context:)`, the commands of its own, which change its state or
+///   answer through the context.
+///
+/// The switches here call them by the case of the body, so an element never edits this file, the
+/// dispatch of the chat nor any file of the chat it shares with the others. Its commands start with
+/// `commandPrefix`, as those of the chrome (`CardCommand`), so the conversation hands them to the
+/// card, and never name a command of the chrome.
 enum CardRows {
     /// The version of the catalogue of the cards this app draws: a card that needs a later one draws
     /// its title and its fallback text.
@@ -24,115 +34,118 @@ enum CardRows {
     // swiftlint:disable cyclomatic_complexity
 
     /// The card of an entry laid out at width, in the state the reader left it in, on any thread.
-    static func layout(_ entry: CardEntry, state: CardRowState, width: CGFloat, locale: Locale) -> RowLayout {
-        guard entry.card.componentVersion <= componentVersion else { return fallback(entry, width: width) }
+    static func layout(
+        _ entry: CardEntry, state: CardRowState, context: CardContext, width: CGFloat, locale: Locale
+    ) -> RowLayout {
+        guard entry.card.componentVersion <= componentVersion else {
+            return fallback(entry, state: state, width: width, locale: locale)
+        }
         return switch entry.card.body {
-        case .image: image(entry, state: state, width: width, locale: locale)
-        case .compare: compare(entry, state: state, width: width, locale: locale)
-        case .recording: recording(entry, state: state, width: width, locale: locale)
-        case .filePreview: filePreview(entry, state: state, width: width, locale: locale)
-        case .view: view(entry, state: state, width: width, locale: locale)
-        case .metrics: metrics(entry, state: state, width: width, locale: locale)
-        case .chart: chart(entry, state: state, width: width, locale: locale)
-        case .table: table(entry, state: state, width: width, locale: locale)
-        case .diagram: diagram(entry, state: state, width: width, locale: locale)
-        case .codeTour: codeTour(entry, state: state, width: width, locale: locale)
-        case .diff: diff(entry, state: state, width: width, locale: locale)
-        case .timeline: timeline(entry, state: state, width: width, locale: locale)
-        case .approval: approval(entry, state: state, width: width, locale: locale)
-        case .choice: choice(entry, state: state, width: width, locale: locale)
-        case .form: form(entry, state: state, width: width, locale: locale)
-        case .annotation: annotation(entry, state: state, width: width, locale: locale)
-        case .deck: deck(entry, state: state, width: width, locale: locale)
-        case .summary: summary(entry, state: state, width: width, locale: locale)
-        case .open: open(entry, state: state, width: width, locale: locale)
-        case nil: fallback(entry, width: width)
+        case .image: image(entry, state: state, context: context, width: width, locale: locale)
+        case .compare: compare(entry, state: state, context: context, width: width, locale: locale)
+        case .recording: recording(entry, state: state, context: context, width: width, locale: locale)
+        case .filePreview: filePreview(entry, state: state, context: context, width: width, locale: locale)
+        case .view: view(entry, state: state, context: context, width: width, locale: locale)
+        case .metrics: metrics(entry, state: state, context: context, width: width, locale: locale)
+        case .chart: chart(entry, state: state, context: context, width: width, locale: locale)
+        case .table: table(entry, state: state, context: context, width: width, locale: locale)
+        case .diagram: diagram(entry, state: state, context: context, width: width, locale: locale)
+        case .codeTour: codeTour(entry, state: state, context: context, width: width, locale: locale)
+        case .diff: diff(entry, state: state, context: context, width: width, locale: locale)
+        case .timeline: timeline(entry, state: state, context: context, width: width, locale: locale)
+        case .approval: approval(entry, state: state, context: context, width: width, locale: locale)
+        case .choice: choice(entry, state: state, context: context, width: width, locale: locale)
+        case .form: form(entry, state: state, context: context, width: width, locale: locale)
+        case .annotation: annotation(entry, state: state, context: context, width: width, locale: locale)
+        case .deck: deck(entry, state: state, context: context, width: width, locale: locale)
+        case .summary: summary(entry, state: state, context: context, width: width, locale: locale)
+        case .open: open(entry, state: state, context: context, width: width, locale: locale)
+        case nil: fallback(entry, state: state, width: width, locale: locale)
         }
     }
 
     /// The view SwiftUI draws in the slot of the card of an entry, `CardCommand.slot(entry.id)`,
-    /// once the reader activated it; nil for a card that hosts none. Its commands go through
-    /// commands.
+    /// once the reader activated it; nil for a card that hosts none. It answers through the context.
     @MainActor
-    static func hostedView(_ entry: CardEntry, commands: any SessionCommands) -> AnyView? {
+    static func hostedView(_ entry: CardEntry, state: CardRowState, context: CardContext) -> AnyView? {
         switch entry.card.body {
-        case .image: imageView(entry, commands: commands)
-        case .compare: compareView(entry, commands: commands)
-        case .recording: recordingView(entry, commands: commands)
-        case .filePreview: filePreviewView(entry, commands: commands)
-        case .view: viewView(entry, commands: commands)
-        case .metrics: metricsView(entry, commands: commands)
-        case .chart: chartView(entry, commands: commands)
-        case .table: tableView(entry, commands: commands)
-        case .diagram: diagramView(entry, commands: commands)
-        case .codeTour: codeTourView(entry, commands: commands)
-        case .diff: diffView(entry, commands: commands)
-        case .timeline: timelineView(entry, commands: commands)
-        case .approval: approvalView(entry, commands: commands)
-        case .choice: choiceView(entry, commands: commands)
-        case .form: formView(entry, commands: commands)
-        case .annotation: annotationView(entry, commands: commands)
-        case .deck: deckView(entry, commands: commands)
-        case .summary: summaryView(entry, commands: commands)
-        case .open: openView(entry, commands: commands)
+        case .image: imageView(entry, state: state, context: context)
+        case .compare: compareView(entry, state: state, context: context)
+        case .recording: recordingView(entry, state: state, context: context)
+        case .filePreview: filePreviewView(entry, state: state, context: context)
+        case .view: viewView(entry, state: state, context: context)
+        case .metrics: metricsView(entry, state: state, context: context)
+        case .chart: chartView(entry, state: state, context: context)
+        case .table: tableView(entry, state: state, context: context)
+        case .diagram: diagramView(entry, state: state, context: context)
+        case .codeTour: codeTourView(entry, state: state, context: context)
+        case .diff: diffView(entry, state: state, context: context)
+        case .timeline: timelineView(entry, state: state, context: context)
+        case .approval: approvalView(entry, state: state, context: context)
+        case .choice: choiceView(entry, state: state, context: context)
+        case .form: formView(entry, state: state, context: context)
+        case .annotation: annotationView(entry, state: state, context: context)
+        case .deck: deckView(entry, state: state, context: context)
+        case .summary: summaryView(entry, state: state, context: context)
+        case .open: openView(entry, state: state, context: context)
         case nil: nil
         }
     }
 
-    /// The answer `CardCommand.answer` sends for the card of an entry; nil for a card that sends
-    /// none that way.
-    static func answer(for entry: CardEntry) -> Hubloo_V1_CardAnswer? {
+    /// The answer `CardCommand.answer` sends for the card of an entry, from what the reader chose
+    /// in it, which its state holds; nil for a card that sends none that way.
+    static func answer(for entry: CardEntry, state: CardRowState, context: CardContext) -> Hubloo_V1_CardAnswer? {
         switch entry.card.body {
-        case .image: imageAnswer(for: entry)
-        case .compare: compareAnswer(for: entry)
-        case .recording: recordingAnswer(for: entry)
-        case .filePreview: filePreviewAnswer(for: entry)
-        case .view: viewAnswer(for: entry)
-        case .metrics: metricsAnswer(for: entry)
-        case .chart: chartAnswer(for: entry)
-        case .table: tableAnswer(for: entry)
-        case .diagram: diagramAnswer(for: entry)
-        case .codeTour: codeTourAnswer(for: entry)
-        case .diff: diffAnswer(for: entry)
-        case .timeline: timelineAnswer(for: entry)
-        case .approval: approvalAnswer(for: entry)
-        case .choice: choiceAnswer(for: entry)
-        case .form: formAnswer(for: entry)
-        case .annotation: annotationAnswer(for: entry)
-        case .deck: deckAnswer(for: entry)
-        case .summary: summaryAnswer(for: entry)
-        case .open: openAnswer(for: entry)
+        case .image: imageAnswer(for: entry, state: state, context: context)
+        case .compare: compareAnswer(for: entry, state: state, context: context)
+        case .recording: recordingAnswer(for: entry, state: state, context: context)
+        case .filePreview: filePreviewAnswer(for: entry, state: state, context: context)
+        case .view: viewAnswer(for: entry, state: state, context: context)
+        case .metrics: metricsAnswer(for: entry, state: state, context: context)
+        case .chart: chartAnswer(for: entry, state: state, context: context)
+        case .table: tableAnswer(for: entry, state: state, context: context)
+        case .diagram: diagramAnswer(for: entry, state: state, context: context)
+        case .codeTour: codeTourAnswer(for: entry, state: state, context: context)
+        case .diff: diffAnswer(for: entry, state: state, context: context)
+        case .timeline: timelineAnswer(for: entry, state: state, context: context)
+        case .approval: approvalAnswer(for: entry, state: state, context: context)
+        case .choice: choiceAnswer(for: entry, state: state, context: context)
+        case .form: formAnswer(for: entry, state: state, context: context)
+        case .annotation: annotationAnswer(for: entry, state: state, context: context)
+        case .deck: deckAnswer(for: entry, state: state, context: context)
+        case .summary: summaryAnswer(for: entry, state: state, context: context)
+        case .open: openAnswer(for: entry, state: state, context: context)
         case nil: nil
         }
     }
 
     /// Runs a command of the card of an entry that the chrome does not run itself, as a button of
-    /// its header or a click in its body: the element changes state, which the chat keeps and lays
-    /// the card out in, or sends commands. Returns whether the element took the command.
+    /// its header or a click in its body: the element changes its state, which the chat keeps and
+    /// lays the card out in, or answers through the context. Returns whether the state changed.
     @MainActor
     static func perform(
-        _ command: String, entry: CardEntry, state: inout CardRowState, commands: any SessionCommands
-    ) -> Bool {
+        _ command: String, entry: CardEntry, state: inout CardRowState, context: CardContext
+    ) async -> Bool {
         switch entry.card.body {
-        case .image: performImage(command, entry: entry, state: &state, commands: commands)
-        case .compare: performCompare(command, entry: entry, state: &state, commands: commands)
-        case .recording: performRecording(command, entry: entry, state: &state, commands: commands)
-        case .filePreview: performFilePreview(command, entry: entry, state: &state, commands: commands)
-        case .view: performView(command, entry: entry, state: &state, commands: commands)
-        case .metrics: performMetrics(command, entry: entry, state: &state, commands: commands)
-        case .chart: performChart(command, entry: entry, state: &state, commands: commands)
-        case .table: performTable(command, entry: entry, state: &state, commands: commands)
-        case .diagram: performDiagram(command, entry: entry, state: &state, commands: commands)
-        case .codeTour: performCodeTour(command, entry: entry, state: &state, commands: commands)
-        case .diff: performDiff(command, entry: entry, state: &state, commands: commands)
-        case .timeline: performTimeline(command, entry: entry, state: &state, commands: commands)
-        case .approval: performApproval(command, entry: entry, state: &state, commands: commands)
-        case .choice: performChoice(command, entry: entry, state: &state, commands: commands)
-        case .form: performForm(command, entry: entry, state: &state, commands: commands)
-        case .annotation: performAnnotation(command, entry: entry, state: &state, commands: commands)
-        case .deck: performDeck(command, entry: entry, state: &state, commands: commands)
-        case .summary: performSummary(command, entry: entry, state: &state, commands: commands)
-        case .open: performOpen(command, entry: entry, state: &state, commands: commands)
+        case .image: await performImage(command, entry: entry, state: &state, context: context)
+        case .compare: await performCompare(command, entry: entry, state: &state, context: context)
+        case .recording: await performRecording(command, entry: entry, state: &state, context: context)
+        case .filePreview: await performFilePreview(command, entry: entry, state: &state, context: context)
+        case .view: await performView(command, entry: entry, state: &state, context: context)
+        case .metrics: await performMetrics(command, entry: entry, state: &state, context: context)
+        case .chart: await performChart(command, entry: entry, state: &state, context: context)
+        case .table: await performTable(command, entry: entry, state: &state, context: context)
+        case .diagram: await performDiagram(command, entry: entry, state: &state, context: context)
+        case .codeTour: await performCodeTour(command, entry: entry, state: &state, context: context)
+        case .diff: await performDiff(command, entry: entry, state: &state, context: context)
+        case .timeline: await performTimeline(command, entry: entry, state: &state, context: context)
+        case .approval: await performApproval(command, entry: entry, state: &state, context: context)
+        case .choice: await performChoice(command, entry: entry, state: &state, context: context)
+        case .form: await performForm(command, entry: entry, state: &state, context: context)
+        case .annotation: await performAnnotation(command, entry: entry, state: &state, context: context)
+        case .deck: await performDeck(command, entry: entry, state: &state, context: context)
+        case .summary: await performSummary(command, entry: entry, state: &state, context: context)
+        case .open: await performOpen(command, entry: entry, state: &state, context: context)
         case nil: false
         }
     }
@@ -140,11 +153,19 @@ enum CardRows {
 
     // MARK: - What every element shares
 
-    /// The card drawn as its title and its fallback text, in the chrome: a body the app does not
-    /// know, as a newer service sends, a card of a later catalogue, or an element that draws its
-    /// card so.
-    static func fallback(_ entry: CardEntry, width: CGFloat) -> RowLayout {
-        ConversationLayouts.fallbackCard(header: header(entry), text: entry.card.fallbackText, width: width)
+    /// The card drawn on the chrome as its title and its fallback text, where it stands, with the
+    /// buttons the agent put on it and, while it waits, the decline its footer offers, "Refuse…"
+    /// unless given: a body the app does not know, as a newer service sends, a card of a later
+    /// catalogue, or an element that draws its card so.
+    static func fallback(
+        _ entry: CardEntry, state: CardRowState, width: CGFloat, locale: Locale, decline: CardDecline? = nil
+    ) -> RowLayout {
+        let card = entry.card
+        let footer = actionsFooter(entry, decline: card.state == .waiting ? decline ?? .refuse(locale: locale) : nil)
+        return ConversationLayouts.card(
+            header: header(entry), state: displayState(entry, locale: locale), isOpen: state.isOpen, footer: footer,
+            width: width, locale: locale
+        ) { CardBody.text(card.fallbackText, width: $0) }
     }
 
     /// The header of a card: the symbol it names, else symbol, its title, then the tag and the
@@ -194,13 +215,13 @@ enum CardRows {
         return date.formatted(style.locale(locale))
     }
 
-    /// The footer of the buttons of a card whose click sends the agent a message, in their order;
-    /// nil for a card without any.
-    static func actionsFooter(_ entry: CardEntry) -> CardFooter? {
+    /// The footer of a card: decline, then the buttons the agent put on it, whose click sends it a
+    /// message, in their order; nil for a card without any.
+    static func actionsFooter(_ entry: CardEntry, decline: CardDecline? = nil) -> CardFooter? {
         let buttons = entry.card.actions.map {
             CardFooterButton(title: $0.label, command: CardCommand.act($0.actionID), style: buttonStyle($0.style))
         }
-        return buttons.isEmpty ? nil : CardFooter(decline: nil, buttons: buttons)
+        return buttons.isEmpty && decline == nil ? nil : CardFooter(decline: decline, buttons: buttons)
     }
 
     /// The emphasis of a button of a card, as the agent asked for it.

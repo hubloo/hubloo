@@ -118,24 +118,29 @@ extension TranscriptTableController {
         }
     }
 
-    /// The view the card of an entry hosts in its slot, made again only when the card changes; nil
-    /// when its element hosts none.
+    /// The view the card of an entry hosts in its slot, at the reading size and the zoom of the
+    /// conversation, made again only when the card, its state, its context, the reading size or the
+    /// zoom change; nil when its element hosts none.
     func hostedCard(_ entry: CardEntry) -> NSView? {
         let key = CardCommand.slot(entry.id)
-        if let hosting = hosted[key], hostedCards[key] == entry { return hosting.view }
-        guard let view = CardRows.hostedView(entry, commands: model.commands) else {
+        let made = HostedCard(
+            entry: entry, state: model.cardState(entry.id), context: model.cardContext(for: entry),
+            readingSize: readingSize, zoom: zoom)
+        if let hosting = hosted[key], hostedCards[key] == made { return hosting.view }
+        guard let view = CardRows.hostedView(entry, state: made.state, context: made.context) else {
             hosted[key] = nil
             hostedCards[key] = nil
             return nil
         }
+        let rooted = AnyView(view.environment(\.readingSize, readingSize).environment(\.zoom, zoom))
         if let hosting = hosted[key] {
-            hosting.rootView = view
+            hosting.rootView = rooted
         } else {
-            let hosting = NSHostingController(rootView: view)
+            let hosting = NSHostingController(rootView: rooted)
             hosting.sizingOptions = []
             hosted[key] = hosting
         }
-        hostedCards[key] = entry
+        hostedCards[key] = made
         return hosted[key]?.view
     }
 

@@ -1,4 +1,3 @@
-import Composer
 import DesignSystem
 import Foundation
 import Kit
@@ -8,26 +7,30 @@ import SwiftUI
 /// fallback, hosts no view, sends no answer and takes no command of its own.
 extension CardRows {
     /// The compare card laid out at width, in the state the reader left it in.
-    static func compare(_ entry: CardEntry, state: CardRowState, width: CGFloat, locale: Locale) -> RowLayout {
-        fallback(entry, width: width)
+    static func compare(
+        _ entry: CardEntry, state: CardRowState, context: CardContext, width: CGFloat, locale: Locale
+    ) -> RowLayout {
+        fallback(entry, state: state, width: width, locale: locale)
     }
 
     /// The view the compare card hosts in its slot: none.
     @MainActor
-    static func compareView(_ entry: CardEntry, commands: any SessionCommands) -> AnyView? {
+    static func compareView(_ entry: CardEntry, state: CardRowState, context: CardContext) -> AnyView? {
         nil
     }
 
     /// The answer the compare card sends: none.
-    static func compareAnswer(for entry: CardEntry) -> Hubloo_V1_CardAnswer? {
+    static func compareAnswer(
+        for entry: CardEntry, state: CardRowState, context: CardContext
+    ) -> Hubloo_V1_CardAnswer? {
         nil
     }
 
     /// Runs a command of the compare card: it takes none.
     @MainActor
     static func performCompare(
-        _ command: String, entry: CardEntry, state: inout CardRowState, commands: any SessionCommands
-    ) -> Bool {
+        _ command: String, entry: CardEntry, state: inout CardRowState, context: CardContext
+    ) async -> Bool {
         false
     }
 }

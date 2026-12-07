@@ -66,13 +66,35 @@ final class NoCommands: SessionCommands {
     }
     func reconnectNow(machine machineID: String) async {}
     func answerCard(sessionID: String, cardID: String, answer: Hubloo_V1_CardAnswer) async throws {
-        cards.append(.answer(cardID: cardID, answer: answer))
+        try await sent(.answer(cardID: cardID, answer: answer))
     }
     func declineCard(sessionID: String, cardID: String, comment: String) async throws {
-        cards.append(.decline(cardID: cardID, comment: comment))
+        try await sent(.decline(cardID: cardID, comment: comment))
     }
     func actOnCard(sessionID: String, cardID: String, actionID: String) async throws {
-        cards.append(.act(cardID: cardID, actionID: actionID))
+        try await sent(.act(cardID: cardID, actionID: actionID))
+    }
+
+    /// What the service answers the commands to the cards with: nil for a success.
+    var cardFailure: (any Error)?
+    /// While true, the next command to a card is recorded, then waits for `releaseCards()` to return;
+    /// those after it return at once.
+    var holdsNextCard = false
+    private var held: CheckedContinuation<Void, Never>?
+
+    /// Lets the command to a card held return.
+    func releaseCards() {
+        held?.resume()
+        held = nil
+    }
+
+    private func sent(_ command: CardSent) async throws {
+        cards.append(command)
+        if holdsNextCard {
+            holdsNextCard = false
+            await withCheckedContinuation { held = $0 }
+        }
+        if let cardFailure { throw cardFailure }
     }
 }
 

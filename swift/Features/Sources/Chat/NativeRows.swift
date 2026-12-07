@@ -30,8 +30,10 @@ struct RowState: Hashable, Sendable {
     var hostedHeight: CGFloat = 0
     /// The texts streaming into items not received yet, by item.
     var streaming: [StreamingText] = []
-    /// What the reader did with a card.
+    /// What the reader did with a card, and what its element works with: the row is laid out again
+    /// when either changes, as when an asset of the card arrives.
     var card = CardRowState()
+    var cardContext = CardContext()
 }
 
 /// StreamingText is a text streaming into an item not received yet.
@@ -108,7 +110,8 @@ enum NativeRows {
             let frame = CGRect(x: 0, y: 0, width: width, height: state.hostedHeight)
             return RowLayout(width: width, height: state.hostedHeight, slots: [RowSlot(key: hostedSlot, frame: frame)])
         case .card(let entry):
-            return CardRows.layout(entry, state: state.card, width: width, locale: .current)
+            return CardRows.layout(
+                entry, state: state.card, context: state.cardContext, width: width, locale: .current)
         }
     }
 
