@@ -10,14 +10,35 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file hubloo/v1/cards/choice.proto.
  */
 export const file_hubloo_v1_cards_choice: GenFile = /*@__PURE__*/
-  fileDesc("ChxodWJsb28vdjEvY2FyZHMvY2hvaWNlLnByb3RvEglodWJsb28udjEiDAoKQ2hvaWNlQ2FyZCIOCgxDaG9pY2VBbnN3ZXJCmwEKDWNvbS5odWJsb28udjFCC0Nob2ljZVByb3RvUAFaOGdpdGh1Yi5jb20vaHVibG9vL2h1Ymxvby9pbnRlcm5hbC9nZW4vaHVibG9vL3YxO2h1Ymxvb3YxogIDSFhYqgIJSHVibG9vLlYxygIJSHVibG9vXFYx4gIVSHVibG9vXFYxXEdQQk1ldGFkYXRh6gIKSHVibG9vOjpWMWIGcHJvdG8z");
+  fileDesc("ChxodWJsb28vdjEvY2FyZHMvY2hvaWNlLnByb3RvEglodWJsb28udjEiXQoKQ2hvaWNlQ2FyZBIoCgdvcHRpb25zGAEgAygLMhcuaHVibG9vLnYxLkNob2ljZU9wdGlvbhIQCghtdWx0aXBsZRgCIAEoCBITCgthbGxvd19vdGhlchgDIAEoCCJcCgxDaG9pY2VPcHRpb24SDQoFbGFiZWwYASABKAkSDgoGZGV0YWlsGAIgASgJEhMKC3JlY29tbWVuZGVkGAMgASgIEhgKEHByZXZpZXdfYXNzZXRfaWQYBCABKAkiLQoMQ2hvaWNlQW5zd2VyEg4KBnBpY2tlZBgBIAMoBRINCgVvdGhlchgCIAEoCUKbAQoNY29tLmh1Ymxvby52MUILQ2hvaWNlUHJvdG9QAVo4Z2l0aHViLmNvbS9odWJsb28vaHVibG9vL2ludGVybmFsL2dlbi9odWJsb28vdjE7aHVibG9vdjGiAgNIWFiqAglIdWJsb28uVjHKAglIdWJsb29cVjHiAhVIdWJsb29cVjFcR1BCTWV0YWRhdGHqAgpIdWJsb286OlYxYgZwcm90bzM");
 
 /**
- * ChoiceCard is the card the tool ask_choice shows.
+ * ChoiceCard is the card the tool ask_choice shows: a question, which is the title of the card, and
+ * the options the user picks from. The agent waits for the answer; dismissing the card declines it.
  *
  * @generated from message hubloo.v1.ChoiceCard
  */
 export type ChoiceCard = Message<"hubloo.v1.ChoiceCard"> & {
+  /**
+   * The options, in the order they are shown and numbered from 1, the number the keys 1 to 4 pick.
+   *
+   * @generated from field: repeated hubloo.v1.ChoiceOption options = 1;
+   */
+  options: ChoiceOption[];
+
+  /**
+   * Whether the user may pick several options; one only when false.
+   *
+   * @generated from field: bool multiple = 2;
+   */
+  multiple: boolean;
+
+  /**
+   * Whether the user may answer in their own words instead of, or besides, the options.
+   *
+   * @generated from field: bool allow_other = 3;
+   */
+  allowOther: boolean;
 };
 
 /**
@@ -28,11 +49,70 @@ export const ChoiceCardSchema: GenMessage<ChoiceCard> = /*@__PURE__*/
   messageDesc(file_hubloo_v1_cards_choice, 0);
 
 /**
- * ChoiceAnswer is what the user answered a ChoiceCard.
+ * ChoiceOption is one option of a ChoiceCard. It is an answer the user gives, never the text of a
+ * button that approves an action.
+ *
+ * @generated from message hubloo.v1.ChoiceOption
+ */
+export type ChoiceOption = Message<"hubloo.v1.ChoiceOption"> & {
+  /**
+   * The answer, in a few words.
+   *
+   * @generated from field: string label = 1;
+   */
+  label: string;
+
+  /**
+   * What picking it means, in a sentence or two; empty for none.
+   *
+   * @generated from field: string detail = 2;
+   */
+  detail: string;
+
+  /**
+   * Whether the agent recommends it.
+   *
+   * @generated from field: bool recommended = 3;
+   */
+  recommended: boolean;
+
+  /**
+   * The asset of the card that shows the option, an image such as a mockup; empty for none.
+   *
+   * @generated from field: string preview_asset_id = 4;
+   */
+  previewAssetId: string;
+};
+
+/**
+ * Describes the message hubloo.v1.ChoiceOption.
+ * Use `create(ChoiceOptionSchema)` to create a new message.
+ */
+export const ChoiceOptionSchema: GenMessage<ChoiceOption> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_cards_choice, 1);
+
+/**
+ * ChoiceAnswer is what the user answered a ChoiceCard: the options picked, the answer written in
+ * their own words, or both when the card takes several. Dismissing the card is a decline, never an
+ * answer.
  *
  * @generated from message hubloo.v1.ChoiceAnswer
  */
 export type ChoiceAnswer = Message<"hubloo.v1.ChoiceAnswer"> & {
+  /**
+   * The positions of the options picked, from 0, each once: one at most for a card that takes one
+   * option.
+   *
+   * @generated from field: repeated int32 picked = 1;
+   */
+  picked: number[];
+
+  /**
+   * The answer the user wrote in their own words, for a card that allows one; empty for none.
+   *
+   * @generated from field: string other = 2;
+   */
+  other: string;
 };
 
 /**
@@ -40,5 +120,5 @@ export type ChoiceAnswer = Message<"hubloo.v1.ChoiceAnswer"> & {
  * Use `create(ChoiceAnswerSchema)` to create a new message.
  */
 export const ChoiceAnswerSchema: GenMessage<ChoiceAnswer> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_cards_choice, 1);
+  messageDesc(file_hubloo_v1_cards_choice, 2);
 

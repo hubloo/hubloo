@@ -1633,12 +1633,57 @@ components:
       description: ChartSeries is one series of a ChartCard.
     hubloo.v1.ChoiceAnswer:
       type: object
-      properties: {}
-      description: ChoiceAnswer is what the user answered a ChoiceCard.
+      properties:
+        picked:
+          type: array
+          items:
+            type: integer
+            format: int32
+          description: |-
+            The positions of the options picked, from 0, each once: one at most for a card that takes one
+             option.
+        other:
+          type: string
+          description: The answer the user wrote in their own words, for a card that allows one; empty for none.
+      description: |-
+        ChoiceAnswer is what the user answered a ChoiceCard: the options picked, the answer written in
+         their own words, or both when the card takes several. Dismissing the card is a decline, never an
+         answer.
     hubloo.v1.ChoiceCard:
       type: object
-      properties: {}
-      description: ChoiceCard is the card the tool ask_choice shows.
+      properties:
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.ChoiceOption'
+          description: The options, in the order they are shown and numbered from 1, the number the keys 1 to 4 pick.
+        multiple:
+          type: boolean
+          description: Whether the user may pick several options; one only when false.
+        allow_other:
+          type: boolean
+          description: Whether the user may answer in their own words instead of, or besides, the options.
+      description: |-
+        ChoiceCard is the card the tool ask_choice shows: a question, which is the title of the card, and
+         the options the user picks from. The agent waits for the answer; dismissing the card declines it.
+    hubloo.v1.ChoiceOption:
+      type: object
+      properties:
+        label:
+          type: string
+          description: The answer, in a few words.
+        detail:
+          type: string
+          description: What picking it means, in a sentence or two; empty for none.
+        recommended:
+          type: boolean
+          description: Whether the agent recommends it.
+        preview_asset_id:
+          type: string
+          description: The asset of the card that shows the option, an image such as a mockup; empty for none.
+      description: |-
+        ChoiceOption is one option of a ChoiceCard. It is an answer the user gives, never the text of a
+         button that approves an action.
     hubloo.v1.CodeTourCard:
       type: object
       properties: {}
