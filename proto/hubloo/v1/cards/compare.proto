@@ -2,5 +2,22 @@ syntax = "proto3";
 
 package hubloo.v1;
 
-// CompareCard is the card the tool compare_images shows.
-message CompareCard {}
+// CompareCard is the card the tool compare_images shows: two images of the same size side by side,
+// what a change starts from and what it gives, for the user to judge the change at a glance.
+message CompareCard {
+  // The image the change starts from, drawn first.
+  CompareImage before = 1;
+  // The image the change gives, drawn second.
+  CompareImage after = 2;
+  // What changed between the two, in plain text; empty for none.
+  string caption = 3;
+}
+
+// CompareImage is one of the two images of a CompareCard.
+message CompareImage {
+  // The asset of the card that holds the image.
+  string asset_id = 1;
+  // What the image shows, in a few words, such as main or the name of a branch; empty, the app
+  // names it Before or After in the language of the user.
+  string label = 2;
+}
