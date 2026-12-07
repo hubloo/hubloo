@@ -33,8 +33,8 @@
 
         private static func card(_ title: String, content: ChartCardContent, width: CGFloat) -> RowLayout {
             ConversationLayouts.card(
-                header: CardHeader(symbol: .chart, title: title), state: .shown, isOpen: false, footer: nil,
-                width: width, locale: .current
+                header: CardHeader(symbol: .chart, title: title), state: .shown, isOpen: false, isSending: false,
+                buttons: [], actions: [], width: width, locale: .current
             ) { ConversationLayouts.chartBody(content, width: $0, locale: .current) }
         }
     }
