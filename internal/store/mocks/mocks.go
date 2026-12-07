@@ -7,6 +7,7 @@ package mocks
 import (
 	"context"
 
+	"github.com/hubloo/hubloo/internal/card"
 	"github.com/hubloo/hubloo/internal/command"
 	"github.com/hubloo/hubloo/internal/event"
 	"github.com/hubloo/hubloo/internal/history"
@@ -50,6 +51,52 @@ type Tx_Expecter struct {
 
 func (_m *Tx) EXPECT() *Tx_Expecter {
 	return &Tx_Expecter{mock: &_m.Mock}
+}
+
+// Cards provides a mock function for the type Tx
+func (_mock *Tx) Cards() card.Repository {
+	ret := _mock.Called()
+
+	if len(ret) == 0 {
+		panic("no return value specified for Cards")
+	}
+
+	var r0 card.Repository
+	if returnFunc, ok := ret.Get(0).(func() card.Repository); ok {
+		r0 = returnFunc()
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(card.Repository)
+		}
+	}
+	return r0
+}
+
+// Tx_Cards_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Cards'
+type Tx_Cards_Call struct {
+	*mock.Call
+}
+
+// Cards is a helper method to define mock.On call
+func (_e *Tx_Expecter) Cards() *Tx_Cards_Call {
+	return &Tx_Cards_Call{Call: _e.mock.On("Cards")}
+}
+
+func (_c *Tx_Cards_Call) Run(run func()) *Tx_Cards_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run()
+	})
+	return _c
+}
+
+func (_c *Tx_Cards_Call) Return(repository card.Repository) *Tx_Cards_Call {
+	_c.Call.Return(repository)
+	return _c
+}
+
+func (_c *Tx_Cards_Call) RunAndReturn(run func() card.Repository) *Tx_Cards_Call {
+	_c.Call.Return(run)
+	return _c
 }
 
 // Commands provides a mock function for the type Tx
