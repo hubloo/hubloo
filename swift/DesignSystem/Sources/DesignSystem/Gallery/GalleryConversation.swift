@@ -191,6 +191,9 @@ struct GalleryComposer: View {
                 GallerySample.card(
                     GallerySample.refusing, isSending: true, buttons: GallerySample.approveButtons, width: width)
             }
+            GalleryCardEntry("Card: a fold and a row of buttons in its body") { width in
+                GallerySample.controlsCard(width: width)
+            }
             GalleryCardEntry("Card: answered, declined, cancelled and lost, folded") { width in
                 GallerySample.settledCards(width: width)
             }
@@ -333,6 +336,32 @@ struct GalleryComposer: View {
                 return CardBody.slot(
                     entryID: "gallery", height: poster.height, poster: poster, isActive: false,
                     activateLabel: "Fill in", width: inner)
+            }
+        }
+
+        /// A card that waits on a choice: a text the fold under it opens, its options a row of
+        /// buttons, and its "Send" disabled until the user chose.
+        static func controlsCard(width: CGFloat) -> RowLayout {
+            ConversationLayouts.card(
+                header: CardHeader(symbol: .card, title: "Which layout for the settings?"),
+                state: .waiting(decline: .dismiss(locale: .current)), isOpen: false, isSending: false,
+                buttons: [
+                    CardFooterButton(title: "Send", command: CardCommand.answer, style: .primary, isEnabled: false)
+                ], actions: [], width: width, locale: .current
+            ) { inner in
+                var body = CardBody.text("Compared on the 24 settings pages:", width: inner)
+                let fold = CardBody.fold(
+                    shown: 8, total: 24, unit: .rows, isOpen: false, command: "card/gallery/fold", width: inner,
+                    locale: .current)
+                body.append(fold.offset(down: body.height))
+                body.height += fold.height + Spacing.s
+                let options = ["A sidebar of sections", "Tabs at the top", "One long page"].enumerated().map {
+                    CardFooterButton(title: $1, command: "card/gallery/option/\($0)", style: .secondary)
+                }
+                let row = CardBody.buttons(options, width: inner)
+                body.append(row.offset(down: body.height))
+                body.height += row.height
+                return body
             }
         }
     }
