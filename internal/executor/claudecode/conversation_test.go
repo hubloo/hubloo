@@ -32,7 +32,7 @@ func keepConversation(t *testing.T, projects, folder, recordedIn string) {
 func resumeIn(t *testing.T, projects, cwd string) (string, error) {
 	t.Helper()
 	l := &launcher{process: newProcess()}
-	exec := claudecode.NewExecutor(l, newTools(t), found, config.Config{ClaudeProjectsDir: projects})
+	exec := claudecode.NewExecutor(l, newTools(t), found, config.Config{ClaudeProjectsDir: projects}, nil)
 	run, err := exec.Start(t.Context(), executor.Spec{Cwd: cwd, Resume: conversationID})
 	if err != nil {
 		return "", err
@@ -191,7 +191,7 @@ func TestAConversationRecordedInAnotherFolderIsResumedInTheFolderOfTheSession(t 
 
 func TestAConversationFoundNowhereCannotBeResumed(t *testing.T) {
 	l := &launcher{process: newProcess()}
-	exec := claudecode.NewExecutor(l, newTools(t), found, config.Config{ClaudeProjectsDir: t.TempDir()})
+	exec := claudecode.NewExecutor(l, newTools(t), found, config.Config{ClaudeProjectsDir: t.TempDir()}, nil)
 
 	_, err := exec.Start(t.Context(), executor.Spec{Cwd: t.TempDir(), Resume: conversationID})
 
@@ -204,7 +204,7 @@ func TestAConversationIsLookedForInTheConfigFolderTheSessionGives(t *testing.T) 
 	configDir := t.TempDir()
 	keepConversation(t, filepath.Join(configDir, "projects"), claudecode.ProjectFolder(work), work)
 	l := &launcher{process: newProcess()}
-	exec := claudecode.NewExecutor(l, newTools(t), found, config.Config{ClaudeProjectsDir: t.TempDir()})
+	exec := claudecode.NewExecutor(l, newTools(t), found, config.Config{ClaudeProjectsDir: t.TempDir()}, nil)
 
 	run, err := exec.Start(t.Context(), executor.Spec{
 		Cwd: work, Resume: conversationID,
@@ -231,7 +231,7 @@ func TestAConversationIdentifierThatIsAPathIsNeverLookedFor(t *testing.T) {
 	}
 	assert.True(t, claudecode.ValidConversationID(conversationID))
 	l := &launcher{process: newProcess()}
-	exec := claudecode.NewExecutor(l, newTools(t), found, config.Config{ClaudeProjectsDir: t.TempDir()})
+	exec := claudecode.NewExecutor(l, newTools(t), found, config.Config{ClaudeProjectsDir: t.TempDir()}, nil)
 
 	_, err := exec.Start(t.Context(), executor.Spec{Cwd: t.TempDir(), Resume: "../escape"})
 
