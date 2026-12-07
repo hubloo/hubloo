@@ -15,7 +15,8 @@ type Outcome struct {
 	State hubloov1.CardState
 	// Answer is what the user answered, once ANSWERED.
 	Answer *hubloov1.CardAnswer
-	// Comment is the reason the user gave, as for a decline.
+	// Comment is the reason the user gave, as for a decline: Cards stores it as the comment of the
+	// answer of the card (Card.Answer.Comment), where the tool reads it.
 	Comment string
 }
 
@@ -41,6 +42,10 @@ func NewWaits() *Waits {
 // Open registers that the card cardID of the session sessionID waits, and returns the channel its
 // outcome comes on. check, which may be nil, runs on every answer Resolve receives but one the user
 // typed.
+//
+// The channel receives at most one outcome and is never closed: the waiter also selects on its
+// context, and once it gave up, Close then a receive that does not block tell whether an outcome
+// came first.
 func (w *Waits) Open(sessionID, cardID string, check func(*hubloov1.CardAnswer) error) <-chan Outcome {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -56,6 +61,7 @@ func (w *Waits) Open(sessionID, cardID string, check func(*hubloov1.CardAnswer) 
 }
 
 // Close forgets the wait of a card, without an outcome: the tool closes it once it stops waiting.
+// No outcome comes on its channel after Close returns.
 func (w *Waits) Close(sessionID, cardID string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
