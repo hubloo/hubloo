@@ -1,7 +1,105 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-
+    "%lld of %lld" : {
+      "comment" : "Which slide of a deck shows: the slide, then how many the deck holds.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld sur %2$lld"
+          }
+        }
+      }
+    },
+    "Close" : {
+      "comment" : "The button that closes the window presenting a deck.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fermer"
+          }
+        }
+      }
+    },
+    "Hide the notes" : {
+      "comment" : "The button that hides the notes of the presenter under the slide presented.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Masquer les notes"
+          }
+        }
+      }
+    },
+    "Image" : {
+      "comment" : "What VoiceOver says of the image of a slide whose file has no name.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Image"
+          }
+        }
+      }
+    },
+    "Image %@" : {
+      "comment" : "What VoiceOver says of the image of a slide: the name of its file.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Image %@"
+          }
+        }
+      }
+    },
+    "Next slide" : {
+      "comment" : "The button of a deck that shows the slide after the one shown.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diapositive suivante"
+          }
+        }
+      }
+    },
+    "Present" : {
+      "comment" : "The button of a deck that presents it full screen, in a window of its own.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Présenter"
+          }
+        }
+      }
+    },
+    "Previous slide" : {
+      "comment" : "The button of a deck that shows the slide before the one shown.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diapositive précédente"
+          }
+        }
+      }
+    },
+    "Show the notes" : {
+      "comment" : "The button that shows the notes of the presenter under the slide presented.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher les notes"
+          }
+        }
+      }
+    }
   },
   "version" : "1.0"
 }
