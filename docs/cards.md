@@ -264,19 +264,24 @@ What each element must know:
   is not `Sendable`.
 - **diagram**: the hardest element; its agent writes its approach in the pull request before
   building. It may draw a native subset of a language, or render a bundled one to an image.
-- **form**: up to 5 fields (text, choice, toggle, number), defaults and an error per field. "Cancel"
-  declines at once; the button that submits reads a fixed "Send".
+- **form**: up to 5 fields (text, choice, toggle, number), defaults and an error per field. A
+  required field says "Required" in grey from the start, its red error coming after an edit.
+  "Cancel" declines at once; the button that submits reads a fixed "Send", and Return sends as it
+  does once it is enabled.
 - **recording**: an AVPlayerView in a slot, playing `await context.file(assetID)`, the poster frame
   drawn, ending with a command that marks it done; chapters. A video asset has no size in pixels:
   the element reads it from the bytes in the app.
-- **file_preview**: a thumbnail made in the app, Quick Look on a click (`context.quickLook`). It
-  refuses an SVG, as image does: the agent renders it to a PDF or a PNG first.
+- **file_preview**: a thumbnail made in the app, Quick Look on a click (`context.quickLook`). The page
+  of a PDF is drawn off the main thread, as an image decodes: a layout on the main thread shows the
+  loading box until it is drawn. It refuses an SVG, as image does: the agent renders it to a PDF or
+  a PNG first.
 - **annotation**: the answer carries the marks (box, arrow, pen, text) in pixels of the image as it
   shows, within the size its asset gives, and the notes, and the agent reads them as text from
   `Reply`. The base gives no write into the worksite, so the annotated image is not written there
   in this release.
 - **deck**: one slide in the thread and the deck full screen in a window of its own; slides in
-  Markdown with a few layouts, speaker notes.
+  Markdown with a few layouts, speaker notes. The card and the window hold the images of the slide
+  shown and of its neighbours alone, the window at the size of its screen.
 
 What applies to more than one element:
 
