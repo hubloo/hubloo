@@ -324,7 +324,7 @@ func localTools(cfg config.Config, sys system.System) Tools {
 	log := zerolog.Nop()
 	colony := worksitecolony.New(sys, shellEnvironment{}, gitcli.New(log), worksitecolony.ConnectClient, cfg, log)
 	// The doctor runs as the user of the Mac, the default user, whose remember keeps its own home.
-	remembered := remember.New(sys, shellEnvironment{}, cfg, nil, nil, log)
+	remembered := remember.NewForShell(sys, shellEnvironment{}, cfg, log)
 	return tool.NewTools([]tool.Tool{colony, remembered}, nil)
 }
 

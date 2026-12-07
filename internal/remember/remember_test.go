@@ -193,7 +193,7 @@ func TestARememberNotFoundIsNotInstalled(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, withEnv("PATH=/nowhere"))
 
-	status := r.cli.Status(t.Context())
+	status := r.cli.Status(identity.WithUser(t.Context(), defaultUser))
 
 	assert.Equal(t, tool.Status{
 		Name: "remember", Title: "Remember",
@@ -257,15 +257,16 @@ func TestAHomeNeedsTheDefaultUser(t *testing.T) {
 	_, err := r.cli.Home(t.Context(), "usr_ada")
 
 	require.ErrorContains(t, err, "the database is closed")
-	status := r.cli.Status(t.Context())
+	status := r.cli.Status(identity.WithUser(t.Context(), "usr_ada"))
 	assert.True(t, status.Installed)
 	assert.Equal(t, tool.ProblemUnreachable, status.Problem)
+	assert.Nil(t, r.fake.lines(t, "calls"), "remember runs for nobody it cannot place")
 }
 
-func TestWithoutAWayToKnowTheDefaultUserEveryUserIsIt(t *testing.T) {
+func TestTheRememberOfAShellRunsForItsUserAlone(t *testing.T) {
 	t.Parallel()
 	f := newFake(t)
-	cli := remember.New(system.New(), environ{"PATH=" + f.dir}, config.Config{DataDir: t.TempDir()}, nil, nil, zerolog.Nop())
+	cli := remember.NewForShell(system.New(), environ{"PATH=" + f.dir}, config.Config{DataDir: t.TempDir()}, zerolog.Nop())
 
 	home, err := cli.Home(t.Context(), "usr_ada")
 	require.NoError(t, err)
@@ -274,6 +275,19 @@ func TestWithoutAWayToKnowTheDefaultUserEveryUserIsIt(t *testing.T) {
 	status := cli.Status(t.Context())
 	assert.True(t, status.Usable(), status.Reason)
 	assert.Equal(t, []string{"unset"}, f.lines(t, "homes"))
+}
+
+func TestARememberNotToldTheDefaultUserRunsForNobody(t *testing.T) {
+	t.Parallel()
+	f := newFake(t)
+	cli := remember.New(system.New(), environ{"PATH=" + f.dir}, config.Config{DataDir: t.TempDir()}, nil, nil, zerolog.Nop())
+
+	_, err := cli.Home(t.Context(), "usr_ada")
+	require.Error(t, err)
+
+	status := cli.Status(identity.WithUser(t.Context(), "usr_ada"))
+	assert.Equal(t, tool.ProblemUnreachable, status.Problem)
+	assert.Nil(t, f.lines(t, "calls"))
 }
 
 func TestStatusOfReadsWhatRememberTellsOfTheHomeOfTheUser(t *testing.T) {
@@ -303,10 +317,12 @@ func TestTheToolIsTheOneOfTheAskingUser(t *testing.T) {
 	}, status)
 
 	r.cli.Status(identity.WithUser(t.Context(), defaultUser))
-	r.cli.Status(t.Context())
+	nobody := r.cli.Status(t.Context())
 
-	assert.Equal(t, []string{filepath.Join(r.dataDir, "remember", "usr_ada"), "unset", "unset"}, r.fake.lines(t, "homes"),
-		"without a user, the default one")
+	assert.Equal(t, []string{filepath.Join(r.dataDir, "remember", "usr_ada"), "unset"}, r.fake.lines(t, "homes"),
+		"without a user, remember runs for nobody")
+	assert.Equal(t, tool.ProblemNotJoined, nobody.Problem)
+	assert.Nil(t, nobody.Account)
 }
 
 func TestTheProblemsOfTheToolComeFromTheStatus(t *testing.T) {
@@ -330,7 +346,7 @@ func TestTheProblemsOfTheToolComeFromTheStatus(t *testing.T) {
 			`"problem":"CREDENTIALS_REFUSED"}`, "", true},
 		{
 			"a later problem", `{"version":"v0.3.0","paired":true,"server":"https://h:7444","person":"ada","problem":"LATER"}`,
-			"", true,
+			tool.ProblemIncompatible, true,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -338,7 +354,7 @@ func TestTheProblemsOfTheToolComeFromTheStatus(t *testing.T) {
 			r := newRig(t)
 			r.fake.answer(t, "status", tc.out, "", 0)
 
-			status := r.cli.Status(t.Context())
+			status := r.cli.Status(identity.WithUser(t.Context(), defaultUser))
 
 			assert.True(t, status.Installed)
 			assert.Equal(t, tc.problem, status.Problem)
@@ -348,12 +364,42 @@ func TestTheProblemsOfTheToolComeFromTheStatus(t *testing.T) {
 	}
 }
 
+func TestAServerUnknownIsNamedInNoReason(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	r.fake.answer(t, "status", `{"version":"v0.2.0","paired":true,"problem":"UNREACHABLE"}`, "", 0)
+
+	status := r.cli.Status(identity.WithUser(t.Context(), defaultUser))
+
+	assert.Equal(t, tool.ProblemUnreachable, status.Problem)
+	assert.Equal(t, "the server of remember does not answer", status.Reason)
+	assert.Nil(t, status.Account)
+}
+
+func TestAHomeRememberRefusesIsIncompatible(t *testing.T) {
+	t.Parallel()
+	for _, code := range []string{"INVALID_HOME", "KEY_EXPOSED", "PAIRING_EXPOSED"} {
+		r := newRig(t)
+		r.fake.answer(t, "status", "", "remember: the home is refused: "+code+"\n", 4)
+
+		status := r.cli.Status(identity.WithUser(t.Context(), "usr_ada"))
+
+		assert.Equal(t, tool.ProblemIncompatible, status.Problem, code)
+		home := filepath.Join(r.dataDir, "remember", "usr_ada")
+		assert.Equal(t, "remember refuses its home for this user ("+code+"): REMEMBER_HOME="+home+" remember status tells why",
+			status.Reason)
+	}
+	r := newRig(t)
+	r.fake.answer(t, "status", "", "remember: INVALID_HOME\n", 4)
+	assert.Contains(t, r.cli.Status(identity.WithUser(t.Context(), defaultUser)).Reason, "(INVALID_HOME): remember status tells why")
+}
+
 func TestARememberThatPrintsNoStatusIsOutdated(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	r.fake.answer(t, "status", "Server  https://h:7444\n", "", 0)
 
-	status := r.cli.Status(t.Context())
+	status := r.cli.Status(identity.WithUser(t.Context(), defaultUser))
 
 	assert.Equal(t, tool.ProblemOutdated, status.Problem)
 	assert.Contains(t, status.Reason, "update it")
@@ -364,7 +410,7 @@ func TestARememberWithoutTheFlagsOfItsStatusIsOutdated(t *testing.T) {
 	r := newRig(t)
 	r.fake.answer(t, "status", "", "remember: unknown flag: --json\n", 1)
 
-	status := r.cli.Status(t.Context())
+	status := r.cli.Status(identity.WithUser(t.Context(), defaultUser))
 
 	assert.Equal(t, tool.ProblemOutdated, status.Problem)
 	_, err := r.cli.StatusOf(t.Context(), defaultUser)
@@ -376,9 +422,9 @@ func TestARememberWithoutTheFlagsOfItsStatusIsOutdated(t *testing.T) {
 func TestARememberThatFailsDoesNotAnswer(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
-	r.fake.answer(t, "status", "", "remember: the home /x cannot be read: INVALID_HOME\n", 1)
+	r.fake.answer(t, "status", "", "remember: the queue /x cannot be read: QUEUE_LOCKED\n", 1)
 
-	status := r.cli.Status(t.Context())
+	status := r.cli.Status(identity.WithUser(t.Context(), defaultUser))
 	assert.Equal(t, tool.ProblemUnreachable, status.Problem)
 	assert.Contains(t, status.Reason, "remember status failed")
 
@@ -386,7 +432,7 @@ func TestARememberThatFailsDoesNotAnswer(t *testing.T) {
 	runErr, ok := errors.AsType[*remember.RunError](err)
 	require.True(t, ok)
 	assert.Equal(t, 1, runErr.ExitCode)
-	assert.Empty(t, runErr.Codes, "INVALID_HOME is no code this package acts on")
+	assert.Empty(t, runErr.Codes, "QUEUE_LOCKED is no code this package acts on")
 	assert.NotContains(t, err.Error(), "/x", "never what remember printed")
 }
 
@@ -396,7 +442,7 @@ func TestAStatusThatTakesTooLongIsGivenUp(t *testing.T) {
 	r.fake.sleep(t, "status", 5)
 
 	started := time.Now()
-	status := r.cli.Status(t.Context())
+	status := r.cli.Status(identity.WithUser(t.Context(), defaultUser))
 
 	assert.Equal(t, tool.ProblemUnreachable, status.Problem)
 	assert.Less(t, time.Since(started), 4*time.Second)
@@ -480,6 +526,9 @@ func TestJoinTellsWhyItFailedByItsCodeAlone(t *testing.T) {
 			tool.ErrRefused,
 		},
 		{"rate limited", "remember: RATE_LIMITED: try again in a minute\n", 2, "RATE_LIMITED", tool.ErrRefused},
+		{"name refused", "remember: the name \"x\": INVALID_ARGUMENT: a machine is named\n", 2, "JOIN_NAME_REFUSED", tool.ErrRefused},
+		{"outdated", "remember: unknown flag: --name\n", 1, "", tool.ErrOutdated},
+		{"incompatible", "remember: the server serves no API: INCOMPATIBLE_API\n", 1, "", tool.ErrIncompatible},
 		{"refused otherwise", "remember: no\n", 2, "JOIN_REFUSED", tool.ErrRefused},
 		{"unreachable", "remember: the server at https://h:7444 is unreachable: UNREACHABLE\n", 4, "", tool.ErrUnreachable},
 	} {
@@ -491,7 +540,7 @@ func TestJoinTellsWhyItFailedByItsCodeAlone(t *testing.T) {
 			_, err := r.cli.Join(t.Context(), "usr_ada", "remember1:QUJDX0RFRg")
 
 			require.ErrorIs(t, err, tc.is)
-			if tc.refused != "" {
+			if tc.refused != "" && errors.Is(err, tool.ErrRefused) {
 				refused, ok := errors.AsType[*tool.RefusedError](err)
 				require.True(t, ok)
 				assert.Equal(t, tc.refused, refused.Code)
@@ -500,6 +549,42 @@ func TestJoinTellsWhyItFailedByItsCodeAlone(t *testing.T) {
 			assert.NotContains(t, err.Error(), "remember1:")
 		})
 	}
+}
+
+func TestJoinTellsAProblemOfTheMachineByItsCode(t *testing.T) {
+	t.Parallel()
+	for _, code := range []string{"INVALID_HOME", "KEY_EXPOSED", "PAIRING_EXPOSED"} {
+		r := newRig(t)
+		r.fake.answer(t, "join", "", "remember: the folder /Users/ada/x: "+code+"\n", 4)
+
+		_, err := r.cli.Join(t.Context(), "usr_ada", "remember1:c2VjcmV0")
+
+		require.ErrorIs(t, err, tool.ErrMachine, code)
+		problem, ok := errors.AsType[*tool.MachineError](err)
+		require.True(t, ok)
+		assert.Equal(t, code, problem.Code)
+	}
+}
+
+func TestTheJoinsOfAUserRunOneAtATime(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	r.fake.sleep(t, "join", 2)
+	first := make(chan error, 1)
+	go func() {
+		_, err := r.cli.Join(t.Context(), "usr_ada", "remember1:Zmlyc3Q")
+		first <- err
+	}()
+	require.Eventually(t, func() bool { return len(r.fake.lines(t, "calls")) > 0 }, 10*time.Second, 10*time.Millisecond)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	_, err := r.cli.Join(ctx, "usr_ada", "remember1:c2Vjb25k")
+
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	assert.Contains(t, err.Error(), "wait for the join of the user under way")
+	assert.Equal(t, []string{"join"}, r.fake.lines(t, "calls"), "the second join waited for the first")
+	require.NoError(t, <-first)
 }
 
 func TestJoinThatFailsOtherwiseSaysItsExitCode(t *testing.T) {

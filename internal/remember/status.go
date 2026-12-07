@@ -34,13 +34,10 @@ func (c *cli) StatusOf(ctx context.Context, userID string) (Status, error) {
 // older than its --json does.
 var errNoStatus = errors.New("REMEMBER_NO_STATUS")
 
-// Status tells whether remember is installed, and what it is for the user ctx carries, or for the
-// default user without one.
+// Status tells whether remember is installed, and what it is for the user ctx carries. The
+// remember of a shell answers for its user; any other answers a request that names no user without
+// running remember for anyone.
 func (c *cli) Status(ctx context.Context) tool.Status {
-	userID, err := identity.UserFrom(ctx)
-	if err != nil {
-		userID, err = c.defaultUserID(ctx)
-	}
 	path, found := c.Find(ctx)
 	if !found {
 		return tool.Status{
@@ -48,23 +45,38 @@ func (c *cli) Status(ctx context.Context) tool.Status {
 			Reason: "remember is neither in the PATH nor where go install puts it (go install github.com/hubloo/remember@latest)",
 		}
 	}
+	userID, err := identity.UserFrom(ctx)
+	if err != nil && !c.shell {
+		return tool.Status{
+			Name: Name, Title: Title, Installed: true, Path: path, Problem: tool.ProblemNotJoined,
+			Reason: "the request names no user, and remember answers for the user of a request alone",
+		}
+	}
+	home, err := c.Home(ctx, userID)
 	if err != nil {
 		return tool.Status{
 			Name: Name, Title: Title, Installed: true, Path: path, Problem: tool.ProblemUnreachable,
-			Reason: fmt.Sprintf("the user remember would run for is unknown: %v", err),
+			Reason: fmt.Sprintf("the home of remember of this user cannot be made: %v", err),
 		}
 	}
 	status, err := c.StatusOf(ctx, userID)
-	return toolStatus(path, status, err)
+	return toolStatus(path, home, status, err)
 }
 
-// toolStatus is the tool a status, or the failure to read one, tells of the remember at path.
-func toolStatus(path string, status Status, err error) tool.Status {
+// toolStatus is the tool a status of the home, or the failure to read one, tells of the remember at
+// path.
+func toolStatus(path string, home Home, status Status, err error) tool.Status {
 	st := tool.Status{Name: Name, Title: Title, Installed: true, Path: path, Version: status.Version}
+	runErr, _ := errors.AsType[*RunError](err)
 	switch {
-	case errors.Is(err, errNoStatus) || outdated(err):
+	case errors.Is(err, errNoStatus) || runErr != nil && runErr.Outdated:
 		st.Problem = tool.ProblemOutdated
 		st.Reason = "remember prints no status hubloo reads (remember status --json): update it"
+		return st
+	case runErr != nil && runErr.machineCode() != "":
+		st.Problem = tool.ProblemIncompatible
+		st.Reason = fmt.Sprintf("remember refuses its home for this user (%s): %s tells why",
+			runErr.machineCode(), statusCommand(home))
 		return st
 	case err != nil:
 		st.Problem = tool.ProblemUnreachable
@@ -80,19 +92,38 @@ func toolStatus(path string, status Status, err error) tool.Status {
 		st.Account = &tool.Account{Server: status.Server, Name: status.Person}
 	}
 	switch status.Problem {
+	case "", ProblemCredentialsRefused:
+		// The person's own credentials refused hold the work of the server for them, not their
+		// sessions, which remember status tells them.
 	case ProblemUnreachable:
 		st.Problem = tool.ProblemUnreachable
-		st.Reason = fmt.Sprintf("the server of remember at %s does not answer", status.Server)
+		st.Reason = fmt.Sprintf("the server of remember%s does not answer", at(status.Server))
 	case ProblemIncompatible:
 		st.Problem = tool.ProblemIncompatible
-		st.Reason = fmt.Sprintf("the server of remember at %s serves no API remember %s speaks: update the older of the two",
-			status.Server, status.Version)
+		st.Reason = fmt.Sprintf("the server of remember%s serves no API remember %s speaks: update the older of the two",
+			at(status.Server), status.Version)
+	default:
+		// A problem this service does not know yet keeps it from using Remember, as the app reads a
+		// problem it does not know.
+		st.Problem = tool.ProblemIncompatible
+		st.Reason = fmt.Sprintf("remember %s tells a problem hubloo does not know (%s): update the older of the two",
+			status.Version, status.Problem)
 	}
 	return st
 }
 
-// outdated tells whether err is a run of a remember that knows no command or flag it was given.
-func outdated(err error) bool {
-	runErr, ok := errors.AsType[*RunError](err)
-	return ok && runErr.Outdated
+// at names the server at address in a sentence; nothing when the address is unknown.
+func at(address string) string {
+	if address == "" {
+		return ""
+	}
+	return " at " + address
+}
+
+// statusCommand is the remember status that tells, from a shell, what remember says of home.
+func statusCommand(home Home) string {
+	if home.Dir == "" {
+		return "remember status"
+	}
+	return HomeVariable + "=" + home.Dir + " remember status"
 }
