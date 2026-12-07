@@ -26,9 +26,10 @@ message AnnotationAnswer {
 message AnnotationMark {
   // What the mark draws.
   AnnotationShape shape = 1;
-  // Where the mark lies, in pixels of the image, within its width and height: two opposite corners
-  // for a box, its tail then its head for an arrow, the points of the line in the order they were
-  // drawn for a pen, and the top left corner of its words for a text.
+  // Where the mark lies, in pixels of the image as it shows, its orientation applied: within the
+  // width and height of its asset, or within them swapped for a photo its orientation turns a
+  // quarter. Two opposite corners for a box, its tail then its head for an arrow, the points of the
+  // line in the order they were drawn for a pen, and the top left corner of its words for a text.
   repeated AnnotationPoint points = 2;
   // What the user wrote: the words a text writes on the image, which it never lacks, and what the
   // user says of the zone of any other mark, empty for nothing.
@@ -48,7 +49,8 @@ enum AnnotationShape {
   ANNOTATION_SHAPE_TEXT = 4;
 }
 
-// AnnotationPoint is a point of the image of an AnnotationCard, in pixels from its top left corner.
+// AnnotationPoint is a point of the image of an AnnotationCard as it shows, in pixels from its top
+// left corner.
 message AnnotationPoint {
   int32 x = 1;
   int32 y = 2;
