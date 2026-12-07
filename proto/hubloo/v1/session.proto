@@ -165,7 +165,9 @@ service SessionService {
       body: "*"
     };
   }
-  // ListItems returns the items of a session in pages, oldest first.
+  // ListItems returns the items of a session in pages, oldest first. An item the agent is writing
+  // carries the text its text deltas brought so far, past its last durable event: a reader that
+  // opens the conversation meanwhile reads that text from its start.
   rpc ListItems(ListItemsRequest) returns (ListItemsResponse) {
     option (google.api.http) = {get: "/v1/sessions/{session_id}/items"};
   }
