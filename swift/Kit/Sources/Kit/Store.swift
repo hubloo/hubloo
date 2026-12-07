@@ -35,8 +35,8 @@ public final class Store {
     /// The items held, by list: a session holds a list per scope it loaded.
     @ObservationIgnored let itemLists = ItemLists()
     @ObservationIgnored let listsWithOlderItems = ObservedSet<ItemList>()
-    /// The text streamed per session, by item id, and what the agent of each session does: apart, so
-    /// the activity line is not redrawn by every token.
+    /// The text streamed per session past the text held of each item, by item id, and what the agent
+    /// of each session does: apart, so the activity line is not redrawn by every token.
     @ObservationIgnored let liveText = ObservedEntries<String, [String: String]>()
     @ObservationIgnored let activities = ObservedEntries<String, Hubloo_V1_Activity>()
     @ObservationIgnored let pending = ObservedEntries<String, [PendingMessage]>()
@@ -68,7 +68,11 @@ public final class Store {
     @ObservationIgnored var machines: [String: Machine] = [:]
     @ObservationIgnored private var lastToken = 0
     @ObservationIgnored var cursors: [String: Int64] = [:]
-    @ObservationIgnored private var bufferedText: [String: [String: String]] = [:]
+    /// The text streamed per session, by item id, placed in the text of each item; liveText shows
+    /// it once per frame.
+    @ObservationIgnored var liveSpans: [String: [String: LiveSpan]] = [:]
+    /// The items whose span changed since liveText last showed them, by session.
+    @ObservationIgnored var changedSpans: [String: Set<String>] = [:]
     @ObservationIgnored private var bufferedActivity: [String: Hubloo_V1_Activity] = [:]
     @ObservationIgnored private var flushTask: Task<Void, Never>?
     /// The ids of the items the events changed per list whose latest page is loading.
@@ -227,7 +231,7 @@ public final class Store {
     /// the window ends before the oldest item read, so the items in between would never be read. An
     /// item after it is applied, even before the oldest item held, which the page will not bring.
     func apply(_ item: Hubloo_V1_Item) {
-        dropLiveText(of: item)
+        settleLiveText(of: item)
         reconcile(item)
         keepContextWindow(of: item)
         for scope in ItemScope.lists(holding: item) {
@@ -241,14 +245,6 @@ public final class Store {
             loadingLatest[list]?.insert(item.id)
             itemLists.upsert(item, in: list)
             if list == cachedList(of: item.sessionID) { markItem(item) }
-        }
-    }
-
-    /// Drops the live text of item: the durable item holds the text streamed so far.
-    func dropLiveText(of item: Hubloo_V1_Item) {
-        bufferedText[item.sessionID]?[item.id] = nil
-        if liveText[item.sessionID]?[item.id] != nil {
-            liveText[item.sessionID]?[item.id] = nil
         }
     }
 
@@ -269,6 +265,8 @@ public final class Store {
             olderBefore[list] = nil
         }
         liveText[sessionID] = nil
+        liveSpans[sessionID] = nil
+        changedSpans[sessionID] = nil
         activities[sessionID] = nil
         pending[sessionID] = nil
         modulesBySession[sessionID] = nil
@@ -277,14 +275,13 @@ public final class Store {
         gitEventSeqs[sessionID] = nil
         contextWindows[sessionID] = nil
         contextWindowPositions[sessionID] = nil
-        bufferedText[sessionID] = nil
         bufferedActivity[sessionID] = nil
     }
 
     private func apply(_ live: Hubloo_V1_LiveEvent) {
         switch live.change {
         case .textDelta(let delta):
-            bufferedText[live.sessionID, default: [:]][delta.itemID, default: ""] += delta.text
+            guard take(delta, of: live.sessionID) else { return }
         case .activity(let activity):
             bufferedActivity[live.sessionID] = activity
         case nil:
@@ -314,18 +311,23 @@ public final class Store {
     /// Shows the live text and activities buffered since the last flush, in one change.
     func flushLive() {
         flushTask = nil
-        guard !bufferedText.isEmpty || !bufferedActivity.isEmpty else { return }
+        guard !changedSpans.isEmpty || !bufferedActivity.isEmpty else { return }
         let signpost = StoreSignposts.signposter.beginInterval("ApplyLiveText")
         defer { StoreSignposts.signposter.endInterval("ApplyLiveText", signpost) }
-        for (sessionID, texts) in bufferedText where sessionsByID[sessionID] != nil {
-            for (itemID, text) in texts {
-                liveText[sessionID, default: [:]][itemID, default: ""] += text
+        for (sessionID, itemIDs) in changedSpans {
+            // The text of a session the store does not hold shows nowhere.
+            guard sessionsByID[sessionID] != nil else {
+                liveSpans[sessionID] = nil
+                continue
+            }
+            for itemID in itemIDs {
+                showLiveText(liveSpans[sessionID]?[itemID]?.shown, of: itemID, in: sessionID)
             }
         }
         for (sessionID, activity) in bufferedActivity where sessionsByID[sessionID] != nil {
             if activities[sessionID] != activity { activities[sessionID] = activity }
         }
-        bufferedText = [:]
+        changedSpans = [:]
         bufferedActivity = [:]
     }
 }

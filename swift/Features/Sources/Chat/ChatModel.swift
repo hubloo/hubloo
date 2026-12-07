@@ -159,8 +159,8 @@ public final class ChatModel {
         return true
     }
 
-    /// The text streamed into an item since it last changed. Only the rows that follow the live text
-    /// read it, so the text being written redraws them alone.
+    /// The text streamed into an item past the text the store holds of it. Only the rows that follow
+    /// the live text read it, so the text being written redraws them alone.
     public func liveText(of itemID: String) -> String {
         store.liveState(for: sessionID).text[itemID] ?? ""
     }

@@ -183,7 +183,7 @@ private func observed(_ read: () -> Void) -> Fired {
         let store = makeStore()
         let activity = observed { _ = store.activity(for: "ses_1") }
 
-        store.apply(delta("Hel"), from: "m1")
+        store.apply(delta("Hel", at: 0), from: "m1")
         store.flushLive()
         #expect(!activity.value)
 

@@ -63,9 +63,9 @@ extension StoreTests {
 
     @Test func aPageDropsTheLiveTextOfItsItems() async throws {
         let store = await storeWithSession()
-        store.apply(delta("Hel"), from: "m1")
+        store.apply(delta("Hel", at: 0), from: "m1")
         store.flushLive()
-        store.apply(delta("lo"), from: "m1")
+        store.apply(delta("lo", at: 3), from: "m1")
         http.on("GET", "/v1/sessions/ses_1/items", answer: page([item("itm_1", at: 1, text: "Hello")]))
 
         try await store.loadItems(for: "ses_1")
