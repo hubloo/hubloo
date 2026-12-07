@@ -89,15 +89,11 @@ import Testing
             CGImageDestinationAddImage(destination, pixels, [kCGImagePropertyOrientation: orientation] as CFDictionary)
             #expect(CGImageDestinationFinalize(destination))
 
-            #expect(
-                ConversationLayouts.annotationOrientedSize(stored, data: data as Data) == shows, "\(orientation)")
             let decoded = try #require(RowImage.decode(data as Data, maxPixelSize: 100, mediaType: "image/jpeg"))
             #expect(
                 CGSize(width: decoded.image.width, height: decoded.image.height) == shows,
                 "the image decodes turned as its marks are placed")
         }
-        #expect(ConversationLayouts.annotationOrientedSize(stored, data: nil) == stored, "before the bytes come")
-        #expect(ConversationLayouts.annotationOrientedSize(stored, data: Data("no image".utf8)) == stored)
     }
 
     @Test func aWaitingCardShowsItsImageAndSaysHowToStart() throws {

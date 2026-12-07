@@ -1,7 +1,6 @@
 import AppKit
 import DesignSystem
 import Foundation
-import ImageIO
 import Testing
 
 @testable import Chat
@@ -60,34 +59,17 @@ extension CardRowsTests {
         }
     }
 
-    /// The bytes of a JPEG of 60 by 40 pixels whose orientation says to turn it as given.
-    static func jpeg(orientation: Int) throws -> Data {
-        let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
-        let context = try #require(
-            CGContext(
-                data: nil, width: 60, height: 40, bitsPerComponent: 8, bytesPerRow: 0, space: space,
-                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
-        let pixels = try #require(context.makeImage())
-        let data = NSMutableData()
-        let destination = try #require(
-            CGImageDestinationCreateWithData(data as CFMutableData, "public.jpeg" as CFString, 1, nil))
-        CGImageDestinationAddImage(destination, pixels, [kCGImagePropertyOrientation: orientation] as CFDictionary)
-        #expect(CGImageDestinationFinalize(destination))
-        return data as Data
-    }
-
     @Test func anAnnotationMapsItsImageAsItShowsAndItsMarks() throws {
-        #expect(CardRows.annotationPixelSize(Self.screenshot, assets: CardAssets()) == CGSize(width: 1200, height: 750))
+        #expect(CardRows.annotationPixelSize(Self.screenshot) == CGSize(width: 1200, height: 750))
         var unmeasured = Self.screenshot
         unmeasured.assets = []
-        #expect(CardRows.annotationPixelSize(unmeasured, assets: CardAssets()) == .zero, "no asset, no size")
+        #expect(CardRows.annotationPixelSize(unmeasured) == .zero, "no asset, no size")
         var photo = Self.screenshot
-        photo.assets[0].width = 60
-        photo.assets[0].height = 40
-        let upright = CardAssets(ready: ["ast_shot": try Self.jpeg(orientation: 6)])
-        let level = CardAssets(ready: ["ast_shot": try Self.jpeg(orientation: 1)])
-        #expect(CardRows.annotationPixelSize(photo, assets: upright) == CGSize(width: 40, height: 60), "turned")
-        #expect(CardRows.annotationPixelSize(photo, assets: level) == CGSize(width: 60, height: 40))
+        photo.assets[0].width = 40
+        photo.assets[0].height = 60
+        #expect(
+            CardRows.annotationPixelSize(photo) == CGSize(width: 40, height: 60),
+            "the size the service measured as the photo shows, never turned again")
 
         var answer = Self.annotationAnswer
         answer.marks.append(.with { $0.shape = .UNRECOGNIZED(9) })
