@@ -18,6 +18,8 @@ public actor AssetStore {
     /// How many times each machine was forgotten: a fetch that was under way as its machine was
     /// forgotten keeps nothing.
     private var forgotten: [String: Int] = [:]
+    /// How many times every asset was erased: a fetch that was under way as they were keeps nothing.
+    private var wipes = 0
 
     /// AssetStore keeps the assets in directory, sealed with the key of keys.
     public init(directory: URL, keys: any CacheKeyStore) {
@@ -57,10 +59,10 @@ public actor AssetStore {
             if let data = try? seal.open(kept, row) { return data }
             try? FileManager.default.removeItem(at: file)
         }
-        let generation = forgotten[machineID, default: 0]
+        let generation = (forgotten[machineID, default: 0], wipes)
         let data = try await client.asset(sessionID, assetID: assetID).data
         // A file that cannot be kept, on a full disk say, costs another fetch, never the asset.
-        if forgotten[machineID, default: 0] == generation {
+        if (forgotten[machineID, default: 0], wipes) == generation {
             try? keep(seal.seal(data, row), in: file)
         }
         return data
@@ -70,6 +72,13 @@ public actor AssetStore {
     public func forget(machineID: String) {
         forgotten[machineID, default: 0] += 1
         try? FileManager.default.removeItem(at: folder(of: machineID))
+    }
+
+    /// Erases the assets of every machine, as the cache of the app is emptied: each is fetched
+    /// again the next time a card shows it.
+    public func wipe() {
+        wipes += 1
+        try? FileManager.default.removeItem(at: directory)
     }
 
     private func sealing() throws -> CacheSeal {
