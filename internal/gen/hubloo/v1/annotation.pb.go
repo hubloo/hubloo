@@ -193,9 +193,10 @@ type AnnotationMark struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// What the mark draws.
 	Shape AnnotationShape `protobuf:"varint,1,opt,name=shape,proto3,enum=hubloo.v1.AnnotationShape" json:"shape,omitempty"`
-	// Where the mark lies, in pixels of the image, within its width and height: two opposite corners
-	// for a box, its tail then its head for an arrow, the points of the line in the order they were
-	// drawn for a pen, and the top left corner of its words for a text.
+	// Where the mark lies, in pixels of the image as it shows, its orientation applied: within the
+	// width and height of its asset, or within them swapped for a photo its orientation turns a
+	// quarter. Two opposite corners for a box, its tail then its head for an arrow, the points of the
+	// line in the order they were drawn for a pen, and the top left corner of its words for a text.
 	Points []*AnnotationPoint `protobuf:"bytes,2,rep,name=points,proto3" json:"points,omitempty"`
 	// What the user wrote: the words a text writes on the image, which it never lacks, and what the
 	// user says of the zone of any other mark, empty for nothing.
@@ -255,7 +256,8 @@ func (x *AnnotationMark) GetNote() string {
 	return ""
 }
 
-// AnnotationPoint is a point of the image of an AnnotationCard, in pixels from its top left corner.
+// AnnotationPoint is a point of the image of an AnnotationCard as it shows, in pixels from its top
+// left corner.
 type AnnotationPoint struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	X             int32                  `protobuf:"varint,1,opt,name=x,proto3" json:"x,omitempty"`

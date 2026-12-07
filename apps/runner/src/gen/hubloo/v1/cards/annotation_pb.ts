@@ -81,9 +81,10 @@ export type AnnotationMark = Message<"hubloo.v1.AnnotationMark"> & {
   shape: AnnotationShape;
 
   /**
-   * Where the mark lies, in pixels of the image, within its width and height: two opposite corners
-   * for a box, its tail then its head for an arrow, the points of the line in the order they were
-   * drawn for a pen, and the top left corner of its words for a text.
+   * Where the mark lies, in pixels of the image as it shows, its orientation applied: within the
+   * width and height of its asset, or within them swapped for a photo its orientation turns a
+   * quarter. Two opposite corners for a box, its tail then its head for an arrow, the points of the
+   * line in the order they were drawn for a pen, and the top left corner of its words for a text.
    *
    * @generated from field: repeated hubloo.v1.AnnotationPoint points = 2;
    */
@@ -106,7 +107,8 @@ export const AnnotationMarkSchema: GenMessage<AnnotationMark> = /*@__PURE__*/
   messageDesc(file_hubloo_v1_cards_annotation, 2);
 
 /**
- * AnnotationPoint is a point of the image of an AnnotationCard, in pixels from its top left corner.
+ * AnnotationPoint is a point of the image of an AnnotationCard as it shows, in pixels from its top
+ * left corner.
  *
  * @generated from message hubloo.v1.AnnotationPoint
  */
