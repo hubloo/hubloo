@@ -163,10 +163,11 @@ func NewHandler(
 	mux.Handle("GET /v1/folders/inspect", authenticated(users, enc, handleInspectFolder(folders, enc)))
 	mux.Handle("GET /v1/directories", authenticated(users, enc, handleListDirectories(disk, enc)))
 	mux.Handle("GET /v1/machine/tools", authenticated(users, enc, handleListTools(tools, enc)))
+	mux.Handle("POST /v1/machine/tools/{name}/join", authenticated(users, enc, handleJoinTool(tools, enc)))
 	served := map[string]bool{
 		"GET /v1/machine": true, "GET /v1/stream": true, "GET /v1/search": true,
 		"GET /v1/projects": true, "GET /v1/projects/{project_id}": true, "GET /v1/folders/inspect": true,
-		"GET /v1/directories": true, "GET /v1/machine/tools": true,
+		"GET /v1/directories": true, "GET /v1/machine/tools": true, "POST /v1/machine/tools/{name}/join": true,
 	}
 	for pattern, handler := range (sessionRoutes{
 		enc: enc, identity: users, sessions: sessions, modules: modules, inspector: insp, imports: imports,
