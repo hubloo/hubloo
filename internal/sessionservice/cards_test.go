@@ -501,8 +501,8 @@ func picked() *hubloov1.CardAnswer {
 	return &hubloov1.CardAnswer{Answer: &hubloov1.CardAnswer_Choice{Choice: &hubloov1.ChoiceAnswer{}}}
 }
 
-// answer is the request that answers a card of a session with a.
-func answer(sessionID, cardID string, a *hubloov1.CardAnswer) *hubloov1.AnswerCardRequest {
+// answerCard is the request that answers a card of a session with a.
+func answerCard(sessionID, cardID string, a *hubloov1.CardAnswer) *hubloov1.AnswerCardRequest {
 	return &hubloov1.AnswerCardRequest{SessionId: sessionID, CardId: cardID, Answer: a}
 }
 
@@ -512,7 +512,7 @@ func TestAnswerCardReleasesTheTool(t *testing.T) {
 	run.emit(executor.StateChanged{State: working})
 	e.session(t, s.GetId(), inState(working))
 	cardID, ended := e.ask(t.Context(), t, s.GetId())
-	req := answer(s.GetId(), cardID, approved())
+	req := answerCard(s.GetId(), cardID, approved())
 	req.CommandId = "cmd_answer"
 
 	require.NoError(t, e.service.AnswerCard(t.Context(), e.owner, req))
@@ -535,7 +535,7 @@ func TestAnswerCardOnACardThatStoppedWaitingIsRefused(t *testing.T) {
 	cancel()
 	require.NoError(t, end(t, ended).err)
 	before := e.cardItem(t, s.GetId(), cardID)
-	req := answer(s.GetId(), cardID, approved())
+	req := answerCard(s.GetId(), cardID, approved())
 	req.CommandId = "cmd_late"
 
 	err := e.service.AnswerCard(t.Context(), e.owner, req)
@@ -546,9 +546,9 @@ func TestAnswerCardOnACardThatStoppedWaitingIsRefused(t *testing.T) {
 	require.ErrorIs(t, e.service.AnswerCard(t.Context(), e.owner, req), card.ErrCardNotWaiting, "nothing was recorded")
 	decline := &hubloov1.AnswerCardRequest{SessionId: s.GetId(), CardId: cardID, Decline: true}
 	require.ErrorIs(t, e.service.AnswerCard(t.Context(), e.owner, decline), card.ErrCardNotWaiting)
-	require.ErrorIs(t, e.service.AnswerCard(t.Context(), e.owner, answer(s.GetId(), "crd_never", approved())),
+	require.ErrorIs(t, e.service.AnswerCard(t.Context(), e.owner, answerCard(s.GetId(), "crd_never", approved())),
 		card.ErrCardNotWaiting)
-	require.ErrorIs(t, e.service.AnswerCard(t.Context(), "usr_other", answer(s.GetId(), cardID, approved())),
+	require.ErrorIs(t, e.service.AnswerCard(t.Context(), "usr_other", answerCard(s.GetId(), cardID, approved())),
 		session.ErrNotFound)
 }
 
@@ -556,13 +556,13 @@ func TestAnswerCardWithAnAnswerTheKindRefusesKeepsItWaiting(t *testing.T) {
 	e := newEnv(t)
 	s, _ := e.create(t)
 	cardID, ended := e.askWith(t.Context(), t, s.GetId(), approvalDraft(), approvals)
-	req := answer(s.GetId(), cardID, picked())
+	req := answerCard(s.GetId(), cardID, picked())
 	req.CommandId = "cmd_answer"
 
 	err := e.service.AnswerCard(t.Context(), e.owner, req)
 
 	require.ErrorIs(t, err, card.ErrInvalidAnswer)
-	require.ErrorIs(t, e.service.AnswerCard(t.Context(), e.owner, answer(s.GetId(), cardID, nil)), card.ErrInvalidAnswer,
+	require.ErrorIs(t, e.service.AnswerCard(t.Context(), e.owner, answerCard(s.GetId(), cardID, nil)), card.ErrInvalidAnswer,
 		"an answer is required unless the card is declined")
 	assert.Equal(t, []string{cardID}, e.waits.Waiting(s.GetId()))
 	assert.Equal(t, hubloov1.CardState_CARD_STATE_WAITING, e.cardItem(t, s.GetId(), cardID).GetCard().GetState())
@@ -583,11 +583,11 @@ func TestAnswerCardRefusesATypedAnswer(t *testing.T) {
 	cardID, ended := e.askWith(t.Context(), t, s.GetId(), approvalDraft(), acceptAll)
 	typed := &hubloov1.CardAnswer{Answer: &hubloov1.CardAnswer_Text{Text: "yes"}}
 
-	err := e.service.AnswerCard(t.Context(), e.owner, answer(s.GetId(), cardID, typed))
+	err := e.service.AnswerCard(t.Context(), e.owner, answerCard(s.GetId(), cardID, typed))
 
 	require.ErrorIs(t, err, card.ErrInvalidAnswer, "only a message of the composer answers in words")
 	assert.Equal(t, []string{cardID}, e.waits.Waiting(s.GetId()), "the card still waits")
-	require.NoError(t, e.service.AnswerCard(t.Context(), e.owner, answer(s.GetId(), cardID, approved())))
+	require.NoError(t, e.service.AnswerCard(t.Context(), e.owner, answerCard(s.GetId(), cardID, approved())))
 	got := end(t, ended)
 	require.NoError(t, got.err)
 	assert.True(t, proto.Equal(approved(), got.card.GetAnswer()), "answer %v", got.card.GetAnswer())
@@ -761,7 +761,7 @@ func TestAClickWhileACardWaitsIsQueuedAndAnswersNothing(t *testing.T) {
 	e.waitItem(t, s.GetId(), func(it *hubloov1.Item) bool {
 		return it.GetUserMessage().GetQueued() && it.GetUserMessage().GetCardAction().GetActionId() == "act_pause"
 	})
-	require.NoError(t, e.service.AnswerCard(t.Context(), e.owner, answer(s.GetId(), cardID, approved())))
+	require.NoError(t, e.service.AnswerCard(t.Context(), e.owner, answerCard(s.GetId(), cardID, approved())))
 	got := end(t, ended)
 	require.NoError(t, got.err)
 	assert.True(t, proto.Equal(approved(), got.card.GetAnswer()), "the card takes the answer the user gave it")
@@ -849,7 +849,7 @@ func TestAMessageAnswersOnlyTheWaitingCardsItNames(t *testing.T) {
 	assert.True(t, proto.Equal(typed, got.card.GetAnswer()), "answer %v", got.card.GetAnswer())
 	assert.Equal(t, []string{second}, e.waits.Waiting(s.GetId()), "a card the message does not name keeps waiting")
 	assert.Equal(t, []sent{{id: "msg_1", text: "hello"}}, run.messages(), "the message answers the card it names")
-	require.NoError(t, e.service.AnswerCard(t.Context(), e.owner, answer(s.GetId(), second, approved())))
+	require.NoError(t, e.service.AnswerCard(t.Context(), e.owner, answerCard(s.GetId(), second, approved())))
 	got = end(t, secondEnded)
 	require.NoError(t, got.err)
 	assert.True(t, proto.Equal(approved(), got.card.GetAnswer()), "the card takes the answer the user gave it")
@@ -872,7 +872,7 @@ func TestAMessageSentBeforeTheCardAppearedAnswersNothing(t *testing.T) {
 	assert.Equal(t, []string{cardID}, e.waits.Waiting(s.GetId()), "the card still waits")
 	assert.Equal(t, hubloov1.CardState_CARD_STATE_WAITING, e.cardRecord(t, s.GetId(), cardID).State)
 	e.session(t, s.GetId(), inState(waiting))
-	require.NoError(t, e.service.AnswerCard(t.Context(), e.owner, answer(s.GetId(), cardID, approved())))
+	require.NoError(t, e.service.AnswerCard(t.Context(), e.owner, answerCard(s.GetId(), cardID, approved())))
 	got := end(t, ended)
 	require.NoError(t, got.err)
 	assert.True(t, proto.Equal(approved(), got.card.GetAnswer()), "the card takes the answer the user gave it")
@@ -936,7 +936,7 @@ func TestAMessageWithImagesAnswersNoCard(t *testing.T) {
 			assert.Len(t, messages[1].images, 1, "the agent is given the images")
 			assert.Equal(t, []string{cardID}, e.waits.Waiting(s.GetId()), "the card still waits")
 			assert.Equal(t, hubloov1.CardState_CARD_STATE_WAITING, e.cardRecord(t, s.GetId(), cardID).State)
-			require.NoError(t, e.service.AnswerCard(t.Context(), e.owner, answer(s.GetId(), cardID, approved())))
+			require.NoError(t, e.service.AnswerCard(t.Context(), e.owner, answerCard(s.GetId(), cardID, approved())))
 			got := end(t, ended)
 			require.NoError(t, got.err)
 			assert.True(t, proto.Equal(approved(), got.card.GetAnswer()), "the card takes the answer the user gave it")
@@ -1016,7 +1016,7 @@ func TestAnInterruptCancelsTheWaitingCards(t *testing.T) {
 	run.mu.Lock()
 	assert.Equal(t, 1, run.interrupts)
 	run.mu.Unlock()
-	require.ErrorIs(t, e.service.AnswerCard(t.Context(), e.owner, answer(s.GetId(), cardID, approved())),
+	require.ErrorIs(t, e.service.AnswerCard(t.Context(), e.owner, answerCard(s.GetId(), cardID, approved())),
 		card.ErrCardNotWaiting, "an answer after the interrupt finds nothing waiting")
 }
 
@@ -1049,7 +1049,7 @@ func TestARestartMarksWaitingCardsLost(t *testing.T) {
 
 			assert.Equal(t, hubloov1.CardState_CARD_STATE_LOST, after.cardItem(t, s.GetId(), cardID).GetCard().GetState())
 			assert.Equal(t, hubloov1.CardState_CARD_STATE_LOST, after.cardRecord(t, s.GetId(), cardID).State)
-			require.ErrorIs(t, after.service.AnswerCard(t.Context(), after.owner, answer(s.GetId(), cardID, approved())),
+			require.ErrorIs(t, after.service.AnswerCard(t.Context(), after.owner, answerCard(s.GetId(), cardID, approved())),
 				card.ErrCardNotWaiting)
 		})
 	}
@@ -1176,10 +1176,10 @@ func TestAForkCopiesAWaitingCardAsLostWithItsAssets(t *testing.T) {
 		return err
 	}))
 	assert.Empty(t, e.waits.Waiting(fork))
-	require.ErrorIs(t, e.service.AnswerCard(t.Context(), e.owner, answer(fork, cardID, approved())), card.ErrCardNotWaiting)
+	require.ErrorIs(t, e.service.AnswerCard(t.Context(), e.owner, answerCard(fork, cardID, approved())), card.ErrCardNotWaiting)
 	assert.Equal(t, hubloov1.CardState_CARD_STATE_WAITING, e.cardItem(t, s.GetId(), cardID).GetCard().GetState(),
 		"the card of the session forked still waits")
-	require.NoError(t, e.service.AnswerCard(t.Context(), e.owner, answer(s.GetId(), cardID, approved())))
+	require.NoError(t, e.service.AnswerCard(t.Context(), e.owner, answerCard(s.GetId(), cardID, approved())))
 	assert.Equal(t, hubloov1.CardState_CARD_STATE_ANSWERED, end(t, ended).card.GetState())
 }
 
