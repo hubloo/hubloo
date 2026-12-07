@@ -84,16 +84,16 @@ public actor AssetStore {
         return data
     }
 
-    /// Returns a file holding in clear the asset assetID of a card of the session sessionID of the
-    /// machine machineID, for a viewer that reads only files, as Quick Look or a player: named name,
-    /// the base name of its source, with an extension of mediaType, readable by the user alone, and
+    /// Returns a file holding in clear asset, of a card of the session sessionID of the machine
+    /// machineID, for a viewer that reads only files, as Quick Look or a player: named after the base
+    /// name of its source, with an extension of its media type, readable by the user alone, and
     /// written once a launch. It is the one copy of an asset in clear: see `eraseOpenableFiles`.
     /// Throws the error of the fetch, or `CancellationError` when clear copies were erased while it
     /// was under way.
     public func openableFile(
-        machineID: String, client: ServiceClient, sessionID: String, assetID: String, name: String,
-        mediaType: String
+        of asset: Hubloo_V1_CardAsset, machineID: String, client: ServiceClient, sessionID: String
     ) async throws -> URL {
+        let assetID = asset.assetID
         let row = ["asset", machineID, sessionID, assetID]
         if let file = opened[row], FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) {
             return file
@@ -103,7 +103,7 @@ public actor AssetStore {
         guard clearErasures == generation else { throw CancellationError() }
         let file = clearFolder(machineID: machineID, sessionID: sessionID)
             .appending(path: Self.name(of: CacheSeal.authenticated(row)), directoryHint: .isDirectory)
-            .appending(path: Self.fileName(name, mediaType: mediaType), directoryHint: .notDirectory)
+            .appending(path: Self.fileName(asset.name, mediaType: asset.mediaType), directoryHint: .notDirectory)
         try keep(data, in: file)
         opened[row] = file
         return file

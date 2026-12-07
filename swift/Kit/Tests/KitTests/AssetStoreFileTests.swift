@@ -27,8 +27,16 @@ import Testing
         name: String = "settings.png"
     ) async throws -> URL {
         try await assets.openableFile(
-            machineID: machineID, client: client, sessionID: sessionID, assetID: assetID, name: name,
-            mediaType: "image/png")
+            of: Self.asset(assetID, name: name), machineID: machineID, client: client, sessionID: sessionID)
+    }
+
+    /// An image asset of a card.
+    private static func asset(_ assetID: String, name: String) -> Hubloo_V1_CardAsset {
+        .with {
+            $0.assetID = assetID
+            $0.name = name
+            $0.mediaType = "image/png"
+        }
     }
 
     private func exists(_ file: URL) -> Bool {
@@ -129,8 +137,8 @@ import Testing
         let assets = store()
         let written = Task {
             try await assets.openableFile(
-                machineID: "m1", client: ServiceClient(transport: gate), sessionID: "s", assetID: "ast_1",
-                name: "settings.png", mediaType: "image/png")
+                of: Self.asset("ast_1", name: "settings.png"), machineID: "m1",
+                client: ServiceClient(transport: gate), sessionID: "s")
         }
         await gate.requested()
 
