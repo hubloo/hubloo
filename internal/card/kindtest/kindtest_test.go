@@ -1,0 +1,339 @@
+package kindtest_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"runtime"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/hubloo/hubloo/internal/agenttools"
+	"github.com/hubloo/hubloo/internal/card"
+	"github.com/hubloo/hubloo/internal/card/kindtest"
+	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/pkg/kit/id"
+)
+
+type input struct {
+	Name string `json:"name"`
+}
+
+// toy shows a timeline titled with the name of its input; its fields break one rule each.
+type toy struct {
+	name     string
+	describe string
+	schema   string
+	noTitle  bool
+	noText   bool
+	noBody   bool
+	lenient  bool
+}
+
+func (k toy) Tool() card.Tool {
+	t := card.Tool{
+		Name:        "show_toy",
+		Description: "Shows a toy card.",
+		InputSchema: json.RawMessage(`{"type":"object","properties":{"name":{"type":"string"}}}`),
+	}
+	if k.name != "" {
+		t.Name = k.name
+	}
+	if k.describe != "" {
+		t.Description = k.describe
+	}
+	if k.schema != "" {
+		t.InputSchema = json.RawMessage(k.schema)
+	}
+	return t
+}
+
+func (k toy) Build(ctx context.Context, site card.Site, in input) (card.Draft, error) {
+	if in.Name == "" && !k.lenient {
+		return card.Draft{}, fmt.Errorf("%w: name is empty", agenttools.ErrInvalidInput)
+	}
+	d := card.Draft{Title: in.Name, Fallback: "A toy.", Body: card.Body{Timeline: &hubloov1.TimelineCard{}}}
+	if k.noTitle {
+		d.Title = ""
+	}
+	if k.noText {
+		d.Fallback = ""
+	}
+	if k.noBody {
+		d.Body = card.Body{}
+	}
+	return d, nil
+}
+
+// question asks the user to approve the action its input names.
+type question struct {
+	toy
+	keyed bool
+	empty bool
+}
+
+var _ card.Asking[input] = question{}
+
+func (q question) Build(ctx context.Context, site card.Site, in input) (card.Draft, error) {
+	d, err := q.toy.Build(ctx, site, in)
+	if err != nil {
+		return d, err
+	}
+	d.Body = card.Body{Approval: &hubloov1.ApprovalCard{Action: in.Name}}
+	if q.keyed {
+		d.Key = "k"
+	}
+	return d, nil
+}
+
+func (q question) Reply(_ context.Context, _ *hubloov1.Card, a *hubloov1.CardAnswer) (string, error) {
+	if q.empty {
+		return "", nil
+	}
+	if a.GetApproval() == nil {
+		return "", errors.New("the answer is not an approval")
+	}
+	return "The user approved.", nil
+}
+
+// lax is an asking kind that accepts every answer.
+type lax struct{ question }
+
+func (lax) Reply(context.Context, *hubloov1.Card, *hubloov1.CardAnswer) (string, error) {
+	return "ok", nil
+}
+
+// recorder stands in for the *testing.T of a failing kind: it keeps what the helper reports, and
+// stops the goroutine on a fatal one, as testing does.
+type recorder struct {
+	testing.TB
+	failures []string
+}
+
+func (r *recorder) Helper() {}
+
+func (r *recorder) Errorf(format string, args ...any) {
+	r.failures = append(r.failures, fmt.Sprintf(format, args...))
+}
+
+func (r *recorder) Fatalf(format string, args ...any) {
+	r.Errorf(format, args...)
+	runtime.Goexit()
+}
+
+func (r *recorder) Context() context.Context { return context.Background() }
+
+// failures runs run against a recorder and returns what it reported.
+func failures(run func(tb testing.TB)) string {
+	r := &recorder{}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		run(r)
+	}()
+	<-done
+	return strings.ToLower(strings.Join(r.failures, "\n"))
+}
+
+var (
+	validCase = kindtest.Case[input]{
+		Valid:   json.RawMessage(`{"name":"plan"}`),
+		Invalid: []json.RawMessage{json.RawMessage(`{"name":""}`), json.RawMessage(`{"nope":1}`)},
+		Body:    func(d card.Draft) bool { return d.Body.Timeline != nil },
+	}
+	askCase = kindtest.AskCase[input]{
+		Case: kindtest.Case[input]{
+			Valid:   json.RawMessage(`{"name":"plan"}`),
+			Invalid: []json.RawMessage{json.RawMessage(`{"name":""}`)},
+			Body:    func(d card.Draft) bool { return d.Body.Approval != nil },
+		},
+		Answer: &hubloov1.CardAnswer{Answer: &hubloov1.CardAnswer_Approval{Approval: &hubloov1.ApprovalAnswer{}}},
+		Wrong:  &hubloov1.CardAnswer{Answer: &hubloov1.CardAnswer_Text{Text: "no"}},
+	}
+)
+
+func TestShowPassesAKindThatKeepsTheContract(t *testing.T) {
+	kindtest.Show(t, toy{}, validCase)
+}
+
+func TestAskPassesAnAskingKindThatKeepsTheContract(t *testing.T) {
+	kindtest.Ask(t, question{}, askCase)
+}
+
+func TestShowReportsTheBrokenRules(t *testing.T) {
+	noBodyCheck := validCase
+	noBodyCheck.Body = nil
+	bodyRefused := validCase
+	bodyRefused.Body = func(card.Draft) bool { return false }
+	validRefused := validCase
+	validRefused.Valid = json.RawMessage(`{"name":""}`)
+	noValid := validCase
+	noValid.Valid = nil
+	tests := map[string]struct {
+		kind card.Kind[input]
+		c    kindtest.Case[input]
+		want string
+	}{
+		"EmptyTitle":          {toy{noTitle: true}, validCase, "title"},
+		"EmptyFallback":       {toy{noText: true}, validCase, "fallback"},
+		"NoBody":              {toy{noBody: true}, validCase, "body"},
+		"BadName":             {toy{name: "Show-Toy"}, validCase, "name"},
+		"LongName":            {toy{name: strings.Repeat("a", 65)}, validCase, "name"},
+		"NoCardInDescription": {toy{describe: "Shows a thing."}, validCase, "description"},
+		"SchemaNotObject":     {toy{schema: `{"type":"string"}`}, validCase, "schema"},
+		"InvalidAccepted":     {toy{lenient: true}, validCase, "invalid"},
+		"BodyCheckFails":      {toy{}, bodyRefused, "body"},
+		"ValidRefused":        {toy{}, validRefused, "valid"},
+		"NoValid":             {toy{}, noValid, "valid"},
+		"NoBodyCheck":         {toy{}, noBodyCheck, "body"},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			got := failures(func(tb testing.TB) { kindtest.CheckShow(tb, tt.kind, tt.c) })
+
+			require.NotEmpty(t, got)
+			assert.Contains(t, got, tt.want)
+		})
+	}
+}
+
+func TestShowAcceptsAnAskingKindAsAPlainKind(t *testing.T) {
+	got := failures(func(tb testing.TB) { kindtest.CheckShow(tb, question{}, askCase.Case) })
+
+	assert.Empty(t, got)
+}
+
+func TestAskReportsTheBrokenRules(t *testing.T) {
+	noAnswer := askCase
+	noAnswer.Answer = nil
+	noWrong := askCase
+	noWrong.Wrong = nil
+	refused := askCase
+	refused.Answer = askCase.Wrong
+	tests := map[string]struct {
+		kind card.Asking[input]
+		c    kindtest.AskCase[input]
+		want string
+	}{
+		"EmptyReply":     {question{empty: true}, askCase, "reply"},
+		"WrongAccepted":  {lax{}, askCase, "wrong"},
+		"AnswerRefused":  {question{}, refused, "answer"},
+		"KeyedCard":      {question{keyed: true}, askCase, "key"},
+		"NoAnswerGiven":  {question{}, noAnswer, "answer"},
+		"NoWrongGiven":   {question{}, noWrong, "wrong"},
+		"BrokenContract": {question{toy: toy{noTitle: true}}, askCase, "title"},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			got := failures(func(tb testing.TB) { kindtest.CheckAsk(tb, tt.kind, tt.c) })
+
+			require.NotEmpty(t, got)
+			assert.Contains(t, got, tt.want)
+		})
+	}
+}
+
+func TestFakeSite(t *testing.T) {
+	site := &kindtest.FakeSite{
+		Files: map[string][]byte{
+			"a/shot.png": []byte("png"),
+			"big.png":    make([]byte, 20),
+			"note.txt":   []byte("text"),
+			"clip.MOV":   []byte("mov"),
+		},
+		Changes: []card.FileChange{{Path: "a.go", Status: "modified"}, {Path: "b.go", Status: "added"}},
+	}
+	ctx := t.Context()
+
+	t.Run("ReadReturnsTheFile", func(t *testing.T) {
+		got, err := site.Read(ctx, "note.txt", 0)
+
+		require.NoError(t, err)
+		assert.Equal(t, "text", string(got))
+	})
+
+	t.Run("ReadLimitLowersTheCap", func(t *testing.T) {
+		_, err := site.Read(ctx, "big.png", 10)
+
+		require.ErrorIs(t, err, card.ErrAssetTooLarge)
+	})
+
+	t.Run("ReadCapsAtTheBase", func(t *testing.T) {
+		huge := &kindtest.FakeSite{Files: map[string][]byte{"h": make([]byte, card.MaxReadBytes+1)}}
+
+		_, err := huge.Read(ctx, "h", 0)
+		require.ErrorIs(t, err, card.ErrAssetTooLarge)
+		_, err = huge.Read(ctx, "h", card.MaxReadBytes*2)
+		require.ErrorIs(t, err, card.ErrAssetTooLarge, "a limit never raises the cap")
+	})
+
+	t.Run("AssetCapsAtTheBase", func(t *testing.T) {
+		huge := &kindtest.FakeSite{Files: map[string][]byte{"h.png": make([]byte, card.MaxAssetBytes+1)}}
+
+		_, err := huge.Asset(ctx, "h.png", 0)
+
+		require.ErrorIs(t, err, card.ErrAssetTooLarge)
+	})
+
+	t.Run("OutsideTheSite", func(t *testing.T) {
+		for _, p := range []string{"../x.png", "a/../../x.png", "/etc/passwd"} {
+			_, err := site.Read(ctx, p, 0)
+			require.ErrorIs(t, err, card.ErrOutsideSite, p)
+			_, err = site.Asset(ctx, p, 0)
+			require.ErrorIs(t, err, card.ErrOutsideSite, p)
+		}
+	})
+
+	t.Run("UnknownPath", func(t *testing.T) {
+		_, err := site.Read(ctx, "nope.txt", 0)
+		require.ErrorIs(t, err, fs.ErrNotExist)
+		_, err = site.Asset(ctx, "nope.png", 0)
+		require.ErrorIs(t, err, fs.ErrNotExist)
+	})
+
+	t.Run("AssetTakesTheMediaTypeOfTheExtension", func(t *testing.T) {
+		a, err := site.Asset(ctx, "a/shot.png", 0)
+		require.NoError(t, err)
+		assert.Equal(t, "image/png", a.GetMediaType())
+		assert.Equal(t, int64(3), a.GetSizeBytes())
+		assert.Equal(t, "shot.png", a.GetName())
+		assert.True(t, id.HasPrefix(a.GetAssetId(), "ast"))
+
+		mov, err := site.Asset(ctx, "clip.MOV", 0)
+		require.NoError(t, err)
+		assert.Equal(t, "video/quicktime", mov.GetMediaType())
+	})
+
+	t.Run("AssetLimitLowersTheCap", func(t *testing.T) {
+		_, err := site.Asset(ctx, "big.png", 10)
+
+		require.ErrorIs(t, err, card.ErrAssetTooLarge)
+	})
+
+	t.Run("AssetRefusesAMediaTypeTheAppDoesNotDraw", func(t *testing.T) {
+		_, err := site.Asset(ctx, "note.txt", 0)
+
+		require.ErrorIs(t, err, card.ErrUnsupportedMedia)
+	})
+
+	t.Run("DiffFiltersByPaths", func(t *testing.T) {
+		all, err := site.Diff(ctx)
+		require.NoError(t, err)
+		assert.Len(t, all, 2)
+
+		some, err := site.Diff(ctx, "b.go")
+		require.NoError(t, err)
+		assert.Equal(t, []card.FileChange{{Path: "b.go", Status: "added"}}, some)
+	})
+
+	t.Run("EmptySiteHoldsNothing", func(t *testing.T) {
+		_, err := (&kindtest.FakeSite{}).Read(ctx, "a", 0)
+
+		require.ErrorIs(t, err, fs.ErrNotExist)
+	})
+}
