@@ -1,0 +1,9 @@
+syntax = "proto3";
+
+package hubloo.v1;
+
+// AnnotationCard is the card the tool annotate_image shows.
+message AnnotationCard {}
+
+// AnnotationAnswer is what the user answered a AnnotationCard.
+message AnnotationAnswer {}

@@ -72,6 +72,8 @@ var routes = []Route{
 	{Method: http.MethodPost, Path: "/v1/sessions/{session_id}/messages/{client_message_id}/send-now"},
 	{Method: http.MethodPost, Path: "/v1/sessions/{session_id}/interrupt"},
 	{Method: http.MethodPost, Path: "/v1/sessions/{session_id}/permissions/{request_id}"},
+	{Method: http.MethodPost, Path: "/v1/sessions/{session_id}/cards/{card_id}/answer"},
+	{Method: http.MethodPost, Path: "/v1/sessions/{session_id}/cards/{card_id}/actions/{action_id}"},
 	{Method: http.MethodPost, Path: "/v1/sessions/{session_id}/read"},
 	{Method: http.MethodPost, Path: "/v1/sessions/{session_id}/archive"},
 	{Method: http.MethodPost, Path: "/v1/sessions/{session_id}/unarchive"},

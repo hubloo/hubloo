@@ -1,0 +1,6 @@
+syntax = "proto3";
+
+package hubloo.v1;
+
+// CodeTourCard is the card the tool code_tour shows.
+message CodeTourCard {}

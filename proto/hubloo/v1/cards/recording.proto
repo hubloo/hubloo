@@ -1,0 +1,6 @@
+syntax = "proto3";
+
+package hubloo.v1;
+
+// RecordingCard is the card the tool show_recording shows.
+message RecordingCard {}

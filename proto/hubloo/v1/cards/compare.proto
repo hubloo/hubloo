@@ -1,0 +1,6 @@
+syntax = "proto3";
+
+package hubloo.v1;
+
+// CompareCard is the card the tool compare_images shows.
+message CompareCard {}

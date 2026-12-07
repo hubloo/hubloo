@@ -1,0 +1,6 @@
+syntax = "proto3";
+
+package hubloo.v1;
+
+// MetricsCard is the card the tool show_metrics shows.
+message MetricsCard {}

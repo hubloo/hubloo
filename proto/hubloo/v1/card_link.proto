@@ -1,0 +1,11 @@
+syntax = "proto3";
+
+package hubloo.v1;
+
+// CardLink is a link a card shows.
+message CardLink {
+  // The text of the link.
+  string label = 1;
+  // The address it opens.
+  string url = 2;
+}

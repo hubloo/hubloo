@@ -79,6 +79,9 @@ message ToolDefinition {
   string description = 2;
   // The JSON schema of the input of the tool, an object.
   string input_schema_json = 3;
+  // Whether the tool waits for the user, such as a card that asks: its call may last as long as
+  // the user takes, and the service answers it when the user does.
+  bool waits_for_user = 4;
 }
 
 // Send gives the agent a message of the user. While the agent works, the message waits in its
@@ -247,6 +250,7 @@ message Event {
     MessageDropped message_dropped = 9;
     WorkingFolder working_folder = 10;
     IdleCompaction idle_compaction = 11;
+    ToolCancelled tool_cancelled = 12;
   }
 }
 
@@ -303,6 +307,13 @@ message PermissionRequest {
   // PermissionUpdate of the SDK, such as a rule kept in the settings.local.json of the project;
   // empty when it suggests none.
   string suggestions_json = 6;
+}
+
+// ToolCancelled says the agent no longer waits for the result of a ToolInvocation: the SDK aborted
+// the call, as the turn ended or was interrupted.
+message ToolCancelled {
+  // The invocation it cancels.
+  string invocation_id = 1;
 }
 
 // PermissionCancelled says the agent no longer waits for the decision of a PermissionRequest.

@@ -1,0 +1,6 @@
+syntax = "proto3";
+
+package hubloo.v1;
+
+// SummaryCard is the card the tool complete_session shows.
+message SummaryCard {}

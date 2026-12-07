@@ -1,0 +1,32 @@
+syntax = "proto3";
+
+package hubloo.v1;
+
+// ApprovalCard is the card the tool request_approval shows: an action the agent asks the user to
+// approve before it takes it. The agent waits for the answer.
+message ApprovalCard {
+  // The action to approve, in a few words; the button that approves it is named after it.
+  string action = 1;
+  // The facts the user needs to decide, in the order they are shown.
+  repeated ApprovalDetail details = 2;
+  // The command the action runs, empty when it runs none.
+  string command = 3;
+  // Whether the action cannot be undone: the button that approves it is then a danger button.
+  bool destructive = 4;
+  // The text of the button that approves, empty for the name of the action.
+  string confirm_label = 5;
+}
+
+// ApprovalDetail is one fact of an ApprovalCard.
+message ApprovalDetail {
+  // What the fact is about.
+  string label = 1;
+  // The fact.
+  string value = 2;
+  // Whether the value is drawn in a monospaced font, as a path or an identifier.
+  bool mono = 3;
+}
+
+// ApprovalAnswer is what the user answered an ApprovalCard: an answered card is approved, and a
+// refusal is a decline.
+message ApprovalAnswer {}

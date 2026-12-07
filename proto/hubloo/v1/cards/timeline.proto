@@ -1,0 +1,39 @@
+syntax = "proto3";
+
+package hubloo.v1;
+
+import "google/protobuf/timestamp.proto";
+import "hubloo/v1/card_link.proto";
+
+// TimelineCard is the card the tool show_timeline shows: events in the order they happened.
+message TimelineCard {
+  // The events, oldest first.
+  repeated TimelineEvent events = 1;
+}
+
+// TimelineEvent is one event of a TimelineCard.
+message TimelineEvent {
+  // When it happened, unset when the agent does not know.
+  google.protobuf.Timestamp time = 1;
+  // What happened, in a few words.
+  string title = 2;
+  // More about it, in plain text.
+  string detail = 3;
+  // How the event went.
+  TimelineStatus status = 4;
+  // The links the event shows.
+  repeated CardLink links = 5;
+}
+
+// TimelineStatus is how an event of a timeline went.
+enum TimelineStatus {
+  TIMELINE_STATUS_UNSPECIFIED = 0;
+  // The event is neither good nor bad.
+  TIMELINE_STATUS_NEUTRAL = 1;
+  // The event went well.
+  TIMELINE_STATUS_SUCCESS = 2;
+  // The event needs the attention of the user.
+  TIMELINE_STATUS_ATTENTION = 3;
+  // The event failed.
+  TIMELINE_STATUS_FAILURE = 4;
+}
