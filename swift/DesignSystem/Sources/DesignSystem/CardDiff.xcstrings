@@ -1,7 +1,217 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-
+    "%lld files" : {
+      "comment" : "The grey tag of the header of a diff card: how many files the whole change touches.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld file"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld files"
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld fichier"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld fichiers"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld+ files" : {
+      "comment" : "The grey tag of the header of a diff card whose files git listed up to its cap only: the change touches more files than the number.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld+ file"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld+ files"
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld+ fichier"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld+ fichiers"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "added" : {
+      "comment" : "What VoiceOver says of a line of a diff card that the change added, after its number, as the green of its row tells it.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ajoutée"
+          }
+        }
+      }
+    },
+    "deleted" : {
+      "comment" : "The grey word after the path of a file of a diff card that the change deleted.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "supprimé"
+          }
+        }
+      }
+    },
+    "line %lld" : {
+      "comment" : "What VoiceOver says of a line of a diff card before its text: its number in the file.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "line %lld"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "line %lld"
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "ligne %lld"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "ligne %lld"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "lines left out" : {
+      "comment" : "What VoiceOver says of the mark of a diff card between two parts of an excerpt, for the unchanged lines it leaves out.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "lignes omises"
+          }
+        }
+      }
+    },
+    "new" : {
+      "comment" : "The grey word after the path of a file of a diff card that the change created.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nouveau"
+          }
+        }
+      }
+    },
+    "Open %@" : {
+      "comment" : "What VoiceOver reads of the path of a file of a diff card, whose click opens the file. The argument is the path.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir %@"
+          }
+        }
+      }
+    },
+    "removed" : {
+      "comment" : "What VoiceOver says of a line of a diff card that the change removed, after its number, as the red of its row tells it.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "supprimée"
+          }
+        }
+      }
+    },
+    "renamed" : {
+      "comment" : "The grey word after the path of a file of a diff card that the change moved.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "renommé"
+          }
+        }
+      }
+    },
+    "The change holds more files than git lists: the counts cover the files listed." : {
+      "comment" : "The grey line at the end of a diff card whose files git listed up to its cap only: the counts of its header leave the others out.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le changement compte plus de fichiers que git n’en liste : les totaux ne couvrent que ceux listés."
+          }
+        }
+      }
+    }
   },
   "version" : "1.0"
 }
