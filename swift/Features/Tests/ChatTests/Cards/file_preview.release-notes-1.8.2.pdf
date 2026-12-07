@@ -1,0 +1,92 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+2 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+3 0 obj
+<< /Length 974 >>
+stream
+BT /F2 26 Tf 0.1 0.1 0.12 rg 72 679.7 Td (Hubloo 1.8.2) Tj ET
+BT /F1 13 Tf 0.1 0.1 0.12 rg 72 659.6 Td (Release notes, December 7, 2026) Tj ET
+BT /F2 15 Tf 0.1 0.1 0.12 rg 72 624.3 Td (Highlights) Tj ET
+BT /F1 11 Tf 0.1 0.1 0.12 rg 72 607.3 Td (Cards show a preview of a PDF, an SVG or a font the agent made.) Tj ET
+BT /F1 11 Tf 0.1 0.1 0.12 rg 72 590.2 Td (Idle sessions compact after ten minutes, never while a tool runs.) Tj ET
+BT /F1 11 Tf 0.1 0.1 0.12 rg 72 573.2 Td (The sidebar scrolls three thousand sessions without a hitch.) Tj ET
+BT /F2 15 Tf 0.1 0.1 0.12 rg 72 537.9 Td (Fixed) Tj ET
+BT /F1 11 Tf 0.1 0.1 0.12 rg 72 520.9 Td (A migration no longer runs twice after a crash.) Tj ET
+BT /F1 11 Tf 0.1 0.1 0.12 rg 72 503.8 Td (The composer keeps its draft when its chat closes.) Tj ET
+BT /F1 11 Tf 0.1 0.1 0.12 rg 72 486.8 Td (A remote machine reconnects after the Mac wakes.) Tj ET
+0.85 0.85 0.87 rg 72 650 468 1 re f
+BT /F1 9 Tf 0.5 0.5 0.55 rg 520 40 Td (1) Tj ET
+endstream
+endobj
+4 0 obj
+<< /Length 1224 >>
+stream
+BT /F2 15 Tf 0.1 0.1 0.12 rg 72 696.8 Td (Speed of the conversation) Tj ET
+BT /F1 11 Tf 0.1 0.1 0.12 rg 72 679.7 Td (Frames over budget while scrolling a session of 2,000 items, by version.) Tj ET
+0.75 0.75 0.78 RG 0.5 w 72 420 m 540 420 l S
+0.62 0.66 0.74 rg 90 420 50 228 re f
+BT /F1 10 Tf 0.35 0.35 0.4 rg 102 404 Td (1.6) Tj ET
+BT /F1 10 Tf 0.1 0.1 0.12 rg 108 654 Td (38) Tj ET
+0.62 0.66 0.74 rg 180 420 50 186 re f
+BT /F1 10 Tf 0.35 0.35 0.4 rg 192 404 Td (1.7) Tj ET
+BT /F1 10 Tf 0.1 0.1 0.12 rg 198 612 Td (31) Tj ET
+0.62 0.66 0.74 rg 270 420 50 132 re f
+BT /F1 10 Tf 0.35 0.35 0.4 rg 282 404 Td (1.8.0) Tj ET
+BT /F1 10 Tf 0.1 0.1 0.12 rg 288 558 Td (22) Tj ET
+0.62 0.66 0.74 rg 360 420 50 54 re f
+BT /F1 10 Tf 0.35 0.35 0.4 rg 372 404 Td (1.8.1) Tj ET
+BT /F1 10 Tf 0.1 0.1 0.12 rg 378 480 Td (9) Tj ET
+0.23 0.36 0.99 rg 450 420 50 24 re f
+BT /F1 10 Tf 0.35 0.35 0.4 rg 462 404 Td (1.8.2) Tj ET
+BT /F1 10 Tf 0.1 0.1 0.12 rg 468 450 Td (4) Tj ET
+BT /F1 11 Tf 0.1 0.1 0.12 rg 72 360 Td (The frames over budget fall from 38 to 4: the rows lay out away from the main) Tj ET
+BT /F1 11 Tf 0.1 0.1 0.12 rg 72 343 Td (thread, and a scroll draws nothing it already drew.) Tj ET
+BT /F1 9 Tf 0.5 0.5 0.55 rg 520 40 Td (2) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Length 300 >>
+stream
+BT /F2 15 Tf 0.1 0.1 0.12 rg 72 696.8 Td (Upgrade) Tj ET
+BT /F1 11 Tf 0.1 0.1 0.12 rg 72 679.7 Td (The app updates itself; the service restarts once.) Tj ET
+BT /F1 11 Tf 0.1 0.1 0.12 rg 72 662.7 Td (No data moves: the database migrates in place.) Tj ET
+BT /F1 9 Tf 0.5 0.5 0.55 rg 520 40 Td (3) Tj ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 9 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 1 0 R /F2 2 0 R >> >> /Contents 3 0 R >>
+endobj
+7 0 obj
+<< /Type /Page /Parent 9 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 1 0 R /F2 2 0 R >> >> /Contents 4 0 R >>
+endobj
+8 0 obj
+<< /Type /Page /Parent 9 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 1 0 R /F2 2 0 R >> >> /Contents 5 0 R >>
+endobj
+9 0 obj
+<< /Type /Pages /Kids [6 0 R 7 0 R 8 0 R] /Count 3 >>
+endobj
+10 0 obj
+<< /Type /Catalog /Pages 9 0 R >>
+endobj
+xref
+0 11
+0000000000 65535 f
+0000000009 00000 n
+0000000079 00000 n
+0000000154 00000 n
+0000001179 00000 n
+0000002455 00000 n
+0000002806 00000 n
+0000002942 00000 n
+0000003078 00000 n
+0000003214 00000 n
+0000003283 00000 n
+trailer
+<< /Size 11 /Root 10 0 R >>
+startxref
+3333
+%%EOF
