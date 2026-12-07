@@ -347,6 +347,7 @@ func TestCommandFailsOnAMachineWithoutService(t *testing.T) {
 	assert.Contains(t, out.String(), "✗ service")
 	assert.Contains(t, out.String(), "✗ runner")
 	assert.Contains(t, out.String(), "- colony   not used: colony is neither in the PATH", "looked for from this shell")
+	assert.Contains(t, out.String(), "- remember not used: remember is neither in the PATH", "looked for from this shell")
 }
 
 func TestCommandRefusesABadConfiguration(t *testing.T) {
@@ -364,10 +365,15 @@ func TestRunSaysWhetherEachToolIsUsed(t *testing.T) {
 			{Name: "colony", Installed: true, Version: "v0.1.0", Path: "/opt/colony"},
 			{Name: "other", Reason: "other is not in the PATH"},
 			{Name: "third", Installed: true, Path: "/opt/third", Problem: tool.ProblemIncompatible, Reason: "third v9 speaks v2"},
+			{
+				Name: "remember", Installed: true, Version: "v0.2.0", Path: "/opt/remember",
+				Account: &tool.Account{Server: "https://h:7444", Name: "ada"},
+			},
 		})
 	var out bytes.Buffer
 
 	require.NoError(t, d.Run(t.Context(), &out), "a tool not used fails nothing")
+	assert.Contains(t, out.String(), "✓ remember v0.2.0 at /opt/remember, in use, for ada at https://h:7444\n")
 
 	assert.Contains(t, out.String(), "✓ colony   v0.1.0 at /opt/colony, in use\n")
 	assert.Contains(t, out.String(), "- other    not used: other is not in the PATH\n")
