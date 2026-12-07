@@ -20,11 +20,118 @@ fileprivate nonisolated struct _GeneratedWithProtocGenSwiftVersion: SwiftProtobu
   typealias Version = _2
 }
 
-/// SummaryCard is the card the tool complete_session shows.
+/// SummaryCard is the card the tool complete_session shows as the agent completes its session: what
+/// was done, in the words of the agent and as the worksite counts it.
 public nonisolated struct Hubloo_V1_SummaryCard: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
+
+  /// What was done, in a sentence: the summary the session keeps, which the sidebar shows.
+  public var summary: String = String()
+
+  /// How the worksite differs from the default branch of its origin, counted by the service as the
+  /// card is shown, never by the agent; unset outside a repository, without any change, or when the
+  /// changes could not be read.
+  public var changes: Hubloo_V1_SummaryChanges {
+    get {_changes ?? Hubloo_V1_SummaryChanges()}
+    set {_changes = newValue}
+  }
+  /// Returns true if `changes` has been explicitly set.
+  public var hasChanges: Bool {self._changes != nil}
+  /// Clears the value of `changes`. Subsequent reads from it will return its default value.
+  public mutating func clearChanges() {self._changes = nil}
+
+  /// The tests the agent ran, as it counted them; unset when it gave none.
+  public var tests: Hubloo_V1_SummaryTests {
+    get {_tests ?? Hubloo_V1_SummaryTests()}
+    set {_tests = newValue}
+  }
+  /// Returns true if `tests` has been explicitly set.
+  public var hasTests: Bool {self._tests != nil}
+  /// Clears the value of `tests`. Subsequent reads from it will return its default value.
+  public mutating func clearTests() {self._tests = nil}
+
+  /// The pull request of the work, unset for none.
+  public var pullRequest: Hubloo_V1_CardLink {
+    get {_pullRequest ?? Hubloo_V1_CardLink()}
+    set {_pullRequest = newValue}
+  }
+  /// Returns true if `pullRequest` has been explicitly set.
+  public var hasPullRequest: Bool {self._pullRequest != nil}
+  /// Clears the value of `pullRequest`. Subsequent reads from it will return its default value.
+  public mutating func clearPullRequest() {self._pullRequest = nil}
+
+  /// The images that show the result, in the order they are shown.
+  public var images: [Hubloo_V1_SummaryImage] = []
+
+  /// What is left for the user to do beyond the session, in the order to do it.
+  public var followUps: [String] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _changes: Hubloo_V1_SummaryChanges? = nil
+  fileprivate var _tests: Hubloo_V1_SummaryTests? = nil
+  fileprivate var _pullRequest: Hubloo_V1_CardLink? = nil
+}
+
+/// SummaryChanges counts how the worksite of a session differs from the default branch of its
+/// origin: its commits since they parted, and what is not committed.
+public nonisolated struct Hubloo_V1_SummaryChanges: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The files that differ, one at least.
+  public var files: Int32 = 0
+
+  /// The lines added, a binary file counting none.
+  public var added: Int32 = 0
+
+  /// The lines removed, a binary file counting none.
+  public var removed: Int32 = 0
+
+  /// Whether more files differ than the service reads: the counts are then the least they are.
+  public var truncated: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// SummaryTests counts the tests the agent ran, one count at least above zero.
+public nonisolated struct Hubloo_V1_SummaryTests: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The tests that passed.
+  public var passed: Int32 = 0
+
+  /// The tests that failed.
+  public var failed: Int32 = 0
+
+  /// The tests that were skipped.
+  public var skipped: Int32 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// SummaryImage is an image a SummaryCard shows.
+public nonisolated struct Hubloo_V1_SummaryImage: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The asset_id of the image among the assets of the card.
+  public var assetID: String = String()
+
+  /// What the image shows, in a few words; empty for nothing.
+  public var caption: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -37,18 +144,178 @@ fileprivate nonisolated let _protobuf_package = "hubloo.v1"
 
 nonisolated extension Hubloo_V1_SummaryCard: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".SummaryCard"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}summary\0\u{1}changes\0\u{1}tests\0\u{3}pull_request\0\u{1}images\0\u{3}follow_ups\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
-    // Load everything into unknown fields
-    while try decoder.nextFieldNumber() != nil {}
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.summary) }()
+      case 2: try { try decoder.decodeSingularMessageField(value: &self._changes) }()
+      case 3: try { try decoder.decodeSingularMessageField(value: &self._tests) }()
+      case 4: try { try decoder.decodeSingularMessageField(value: &self._pullRequest) }()
+      case 5: try { try decoder.decodeRepeatedMessageField(value: &self.images) }()
+      case 6: try { try decoder.decodeRepeatedStringField(value: &self.followUps) }()
+      default: break
+      }
+    }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if !self.summary.isEmpty {
+      try visitor.visitSingularStringField(value: self.summary, fieldNumber: 1)
+    }
+    try { if let v = self._changes {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+    } }()
+    try { if let v = self._tests {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
+    } }()
+    try { if let v = self._pullRequest {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
+    } }()
+    if !self.images.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.images, fieldNumber: 5)
+    }
+    if !self.followUps.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.followUps, fieldNumber: 6)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Hubloo_V1_SummaryCard, rhs: Hubloo_V1_SummaryCard) -> Bool {
+    if lhs.summary != rhs.summary {return false}
+    if lhs._changes != rhs._changes {return false}
+    if lhs._tests != rhs._tests {return false}
+    if lhs._pullRequest != rhs._pullRequest {return false}
+    if lhs.images != rhs.images {return false}
+    if lhs.followUps != rhs.followUps {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_SummaryChanges: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SummaryChanges"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}files\0\u{1}added\0\u{1}removed\0\u{1}truncated\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularInt32Field(value: &self.files) }()
+      case 2: try { try decoder.decodeSingularInt32Field(value: &self.added) }()
+      case 3: try { try decoder.decodeSingularInt32Field(value: &self.removed) }()
+      case 4: try { try decoder.decodeSingularBoolField(value: &self.truncated) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.files != 0 {
+      try visitor.visitSingularInt32Field(value: self.files, fieldNumber: 1)
+    }
+    if self.added != 0 {
+      try visitor.visitSingularInt32Field(value: self.added, fieldNumber: 2)
+    }
+    if self.removed != 0 {
+      try visitor.visitSingularInt32Field(value: self.removed, fieldNumber: 3)
+    }
+    if self.truncated != false {
+      try visitor.visitSingularBoolField(value: self.truncated, fieldNumber: 4)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_SummaryChanges, rhs: Hubloo_V1_SummaryChanges) -> Bool {
+    if lhs.files != rhs.files {return false}
+    if lhs.added != rhs.added {return false}
+    if lhs.removed != rhs.removed {return false}
+    if lhs.truncated != rhs.truncated {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_SummaryTests: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SummaryTests"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}passed\0\u{1}failed\0\u{1}skipped\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularInt32Field(value: &self.passed) }()
+      case 2: try { try decoder.decodeSingularInt32Field(value: &self.failed) }()
+      case 3: try { try decoder.decodeSingularInt32Field(value: &self.skipped) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.passed != 0 {
+      try visitor.visitSingularInt32Field(value: self.passed, fieldNumber: 1)
+    }
+    if self.failed != 0 {
+      try visitor.visitSingularInt32Field(value: self.failed, fieldNumber: 2)
+    }
+    if self.skipped != 0 {
+      try visitor.visitSingularInt32Field(value: self.skipped, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_SummaryTests, rhs: Hubloo_V1_SummaryTests) -> Bool {
+    if lhs.passed != rhs.passed {return false}
+    if lhs.failed != rhs.failed {return false}
+    if lhs.skipped != rhs.skipped {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_SummaryImage: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SummaryImage"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}asset_id\0\u{1}caption\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.assetID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.caption) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.assetID.isEmpty {
+      try visitor.visitSingularStringField(value: self.assetID, fieldNumber: 1)
+    }
+    if !self.caption.isEmpty {
+      try visitor.visitSingularStringField(value: self.caption, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_SummaryImage, rhs: Hubloo_V1_SummaryImage) -> Bool {
+    if lhs.assetID != rhs.assetID {return false}
+    if lhs.caption != rhs.caption {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

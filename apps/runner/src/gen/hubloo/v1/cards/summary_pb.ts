@@ -4,20 +4,66 @@
 
 import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
+import type { CardLink } from "../card_link_pb.js";
+import { file_hubloo_v1_card_link } from "../card_link_pb.js";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file hubloo/v1/cards/summary.proto.
  */
 export const file_hubloo_v1_cards_summary: GenFile = /*@__PURE__*/
-  fileDesc("Ch1odWJsb28vdjEvY2FyZHMvc3VtbWFyeS5wcm90bxIJaHVibG9vLnYxIg0KC1N1bW1hcnlDYXJkQpwBCg1jb20uaHVibG9vLnYxQgxTdW1tYXJ5UHJvdG9QAVo4Z2l0aHViLmNvbS9odWJsb28vaHVibG9vL2ludGVybmFsL2dlbi9odWJsb28vdjE7aHVibG9vdjGiAgNIWFiqAglIdWJsb28uVjHKAglIdWJsb29cVjHiAhVIdWJsb29cVjFcR1BCTWV0YWRhdGHqAgpIdWJsb286OlYxYgZwcm90bzM");
+  fileDesc("Ch1odWJsb28vdjEvY2FyZHMvc3VtbWFyeS5wcm90bxIJaHVibG9vLnYxItoBCgtTdW1tYXJ5Q2FyZBIPCgdzdW1tYXJ5GAEgASgJEioKB2NoYW5nZXMYAiABKAsyGS5odWJsb28udjEuU3VtbWFyeUNoYW5nZXMSJgoFdGVzdHMYAyABKAsyFy5odWJsb28udjEuU3VtbWFyeVRlc3RzEikKDHB1bGxfcmVxdWVzdBgEIAEoCzITLmh1Ymxvby52MS5DYXJkTGluaxInCgZpbWFnZXMYBSADKAsyFy5odWJsb28udjEuU3VtbWFyeUltYWdlEhIKCmZvbGxvd191cHMYBiADKAkiUgoOU3VtbWFyeUNoYW5nZXMSDQoFZmlsZXMYASABKAUSDQoFYWRkZWQYAiABKAUSDwoHcmVtb3ZlZBgDIAEoBRIRCgl0cnVuY2F0ZWQYBCABKAgiPwoMU3VtbWFyeVRlc3RzEg4KBnBhc3NlZBgBIAEoBRIOCgZmYWlsZWQYAiABKAUSDwoHc2tpcHBlZBgDIAEoBSIxCgxTdW1tYXJ5SW1hZ2USEAoIYXNzZXRfaWQYASABKAkSDwoHY2FwdGlvbhgCIAEoCUKcAQoNY29tLmh1Ymxvby52MUIMU3VtbWFyeVByb3RvUAFaOGdpdGh1Yi5jb20vaHVibG9vL2h1Ymxvby9pbnRlcm5hbC9nZW4vaHVibG9vL3YxO2h1Ymxvb3YxogIDSFhYqgIJSHVibG9vLlYxygIJSHVibG9vXFYx4gIVSHVibG9vXFYxXEdQQk1ldGFkYXRh6gIKSHVibG9vOjpWMWIGcHJvdG8z", [file_hubloo_v1_card_link]);
 
 /**
- * SummaryCard is the card the tool complete_session shows.
+ * SummaryCard is the card the tool complete_session shows as the agent completes its session: what
+ * was done, in the words of the agent and as the worksite counts it.
  *
  * @generated from message hubloo.v1.SummaryCard
  */
 export type SummaryCard = Message<"hubloo.v1.SummaryCard"> & {
+  /**
+   * What was done, in a sentence: the summary the session keeps, which the sidebar shows.
+   *
+   * @generated from field: string summary = 1;
+   */
+  summary: string;
+
+  /**
+   * How the worksite differs from the default branch of its origin, counted by the service as the
+   * card is shown, never by the agent; unset outside a repository, without any change, or when the
+   * changes could not be read.
+   *
+   * @generated from field: hubloo.v1.SummaryChanges changes = 2;
+   */
+  changes?: SummaryChanges | undefined;
+
+  /**
+   * The tests the agent ran, as it counted them; unset when it gave none.
+   *
+   * @generated from field: hubloo.v1.SummaryTests tests = 3;
+   */
+  tests?: SummaryTests | undefined;
+
+  /**
+   * The pull request of the work, unset for none.
+   *
+   * @generated from field: hubloo.v1.CardLink pull_request = 4;
+   */
+  pullRequest?: CardLink | undefined;
+
+  /**
+   * The images that show the result, in the order they are shown.
+   *
+   * @generated from field: repeated hubloo.v1.SummaryImage images = 5;
+   */
+  images: SummaryImage[];
+
+  /**
+   * What is left for the user to do beyond the session, in the order to do it.
+   *
+   * @generated from field: repeated string follow_ups = 6;
+   */
+  followUps: string[];
 };
 
 /**
@@ -26,4 +72,110 @@ export type SummaryCard = Message<"hubloo.v1.SummaryCard"> & {
  */
 export const SummaryCardSchema: GenMessage<SummaryCard> = /*@__PURE__*/
   messageDesc(file_hubloo_v1_cards_summary, 0);
+
+/**
+ * SummaryChanges counts how the worksite of a session differs from the default branch of its
+ * origin: its commits since they parted, and what is not committed.
+ *
+ * @generated from message hubloo.v1.SummaryChanges
+ */
+export type SummaryChanges = Message<"hubloo.v1.SummaryChanges"> & {
+  /**
+   * The files that differ, one at least.
+   *
+   * @generated from field: int32 files = 1;
+   */
+  files: number;
+
+  /**
+   * The lines added, a binary file counting none.
+   *
+   * @generated from field: int32 added = 2;
+   */
+  added: number;
+
+  /**
+   * The lines removed, a binary file counting none.
+   *
+   * @generated from field: int32 removed = 3;
+   */
+  removed: number;
+
+  /**
+   * Whether more files differ than the service reads: the counts are then the least they are.
+   *
+   * @generated from field: bool truncated = 4;
+   */
+  truncated: boolean;
+};
+
+/**
+ * Describes the message hubloo.v1.SummaryChanges.
+ * Use `create(SummaryChangesSchema)` to create a new message.
+ */
+export const SummaryChangesSchema: GenMessage<SummaryChanges> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_cards_summary, 1);
+
+/**
+ * SummaryTests counts the tests the agent ran, one count at least above zero.
+ *
+ * @generated from message hubloo.v1.SummaryTests
+ */
+export type SummaryTests = Message<"hubloo.v1.SummaryTests"> & {
+  /**
+   * The tests that passed.
+   *
+   * @generated from field: int32 passed = 1;
+   */
+  passed: number;
+
+  /**
+   * The tests that failed.
+   *
+   * @generated from field: int32 failed = 2;
+   */
+  failed: number;
+
+  /**
+   * The tests that were skipped.
+   *
+   * @generated from field: int32 skipped = 3;
+   */
+  skipped: number;
+};
+
+/**
+ * Describes the message hubloo.v1.SummaryTests.
+ * Use `create(SummaryTestsSchema)` to create a new message.
+ */
+export const SummaryTestsSchema: GenMessage<SummaryTests> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_cards_summary, 2);
+
+/**
+ * SummaryImage is an image a SummaryCard shows.
+ *
+ * @generated from message hubloo.v1.SummaryImage
+ */
+export type SummaryImage = Message<"hubloo.v1.SummaryImage"> & {
+  /**
+   * The asset_id of the image among the assets of the card.
+   *
+   * @generated from field: string asset_id = 1;
+   */
+  assetId: string;
+
+  /**
+   * What the image shows, in a few words; empty for nothing.
+   *
+   * @generated from field: string caption = 2;
+   */
+  caption: string;
+};
+
+/**
+ * Describes the message hubloo.v1.SummaryImage.
+ * Use `create(SummaryImageSchema)` to create a new message.
+ */
+export const SummaryImageSchema: GenMessage<SummaryImage> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_cards_summary, 3);
 
