@@ -688,7 +688,10 @@ paths:
     get:
       tags:
         - SessionService
-      description: ListItems returns the items of a session in pages, oldest first.
+      description: |-
+        ListItems returns the items of a session in pages, oldest first. An item the agent is writing
+         carries the text its text deltas brought so far, past its last durable event: a reader that
+         opens the conversation meanwhile reads that text from its start.
       operationId: SessionService_ListItems
       parameters:
         - name: session_id

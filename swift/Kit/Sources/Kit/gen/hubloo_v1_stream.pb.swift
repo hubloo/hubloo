@@ -372,11 +372,12 @@ public nonisolated struct Hubloo_V1_LiveEvent: Sendable {
 }
 
 /// TextDelta is text the agent just wrote, appended to the text of an item (of an AgentText or a
-/// Plan). The offset places it, so that a delta already contained in a durable event of the item is
-/// recognised: given the length L of the text it has, a receiver drops a delta when offset + len(text)
-/// <= L, appends text[L - offset:] when offset <= L, and waits for the next durable event of the item
-/// otherwise. The service applies this rule to each connection with the durable events it has sent,
-/// and trims the deltas that overlap them; the app applies it to the items it holds.
+/// Plan). The offset places it, so that a delta already contained in the text a receiver has of the
+/// item is recognised: given the length L of that text, a receiver drops a delta when offset +
+/// len(text) <= L, appends text[L - offset:] when offset <= L, and waits for the next durable event of
+/// the item otherwise. The service applies this rule to each connection with the durable events it
+/// has sent, and trims the deltas that overlap them; the app applies it to the items it holds, whose
+/// text a page of ListItems carries up to the deltas sent so far, past their last durable event.
 public nonisolated struct Hubloo_V1_TextDelta: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for

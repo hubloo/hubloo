@@ -2195,7 +2195,9 @@ export const SessionService: GenService<{
     output: typeof ForkSessionResponseSchema;
   },
   /**
-   * ListItems returns the items of a session in pages, oldest first.
+   * ListItems returns the items of a session in pages, oldest first. An item the agent is writing
+   * carries the text its text deltas brought so far, past its last durable event: a reader that
+   * opens the conversation meanwhile reads that text from its start.
    *
    * @generated from rpc hubloo.v1.SessionService.ListItems
    */
