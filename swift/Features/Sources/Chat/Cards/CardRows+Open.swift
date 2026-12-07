@@ -5,9 +5,10 @@ import Kit
 import SwiftUI
 
 /// The card of `open` (`OpenCard`), mapped onto the design system: a button per target, which a
-/// click opens on this Mac, a file in its app, a folder in the Finder, a terminal in a folder, a page
-/// in the browser. Its paths are resolved in the folder the agent works in and never leave it. A
-/// session of another machine shows its buttons disabled. It hosts no view and sends no answer.
+/// click opens on this Mac, a file in its app, a folder or a file in the Finder, a terminal in a
+/// folder, a page in the browser. Its paths go through the seams of its context, which resolve them
+/// in the folder the agent works in and never leave it. A session of another machine shows its
+/// buttons disabled. It hosts no view and sends no answer.
 extension CardRows {
     /// The open card laid out at width, in the state the reader left it in.
     static func open(
@@ -110,8 +111,12 @@ extension CardRows {
         /// Opens the file or folder at a path of the worksite through `CardContext.openFile`: a
         /// document in its app, a folder in the Finder, a program shown in the Finder.
         case file(String)
-        /// Opens a window of Terminal in a folder of the worksite.
-        case terminal(URL)
+        /// Shows the file at a path of the worksite selected in the Finder, through
+        /// `CardContext.revealFile`.
+        case reveal(String)
+        /// Opens a window of Terminal at a folder of the worksite, through
+        /// `CardContext.openTerminal`, which refuses a link.
+        case terminal(String)
         /// Opens a page this Mac serves in the browser.
         case page(URL)
         /// Opens a page another machine serves in the browser, once the user confirmed it.
@@ -122,8 +127,8 @@ extension CardRows {
     }
 
     /// What a click on target does, the worksite being the folder of context. A folder shows in the
-    /// Finder, and a file shown in the Finder shows its folder; a terminal opens in a folder, or in
-    /// the folder of a file; a page is asked for unless this Mac serves it.
+    /// Finder, and a file shown in the Finder is selected in its folder; a terminal opens in a
+    /// folder, or in the folder of a file; a page is asked for unless this Mac serves it.
     static func openPlan(_ target: Hubloo_V1_OpenTarget, context: CardContext) -> OpenPlan {
         guard context.isLocal else { return .nothing }
         switch target.kind {
@@ -136,13 +141,11 @@ extension CardRows {
         case .finder:
             let path = target.path.isEmpty ? "." : target.path
             guard let isFolder = openIsFolder(path, context: context) else { return .nothing }
-            return .file(isFolder ? path : openParent(path))
+            return isFolder ? .file(path) : .reveal(path)
         case .terminal:
             let path = target.path.isEmpty ? "." : target.path
-            guard let isFolder = openIsFolder(path, context: context),
-                let folder = context.worksiteFile(isFolder ? path : openParent(path))
-            else { return .nothing }
-            return .terminal(folder)
+            guard let isFolder = openIsFolder(path, context: context) else { return .nothing }
+            return .terminal(isFolder ? path : openParent(path))
         case .unspecified, .UNRECOGNIZED:
             return .nothing
         }
@@ -185,14 +188,17 @@ extension CardRows {
         return octets.count == 4 && octets.first == "127" && octets.allSatisfy { UInt8($0) != nil }
     }
 
-    /// Does what plan says on this Mac.
+    /// Does what plan says on this Mac: a path of the worksite through the seams of context, a page
+    /// in the browser.
     @MainActor
     private static func run(_ plan: OpenPlan, context: CardContext) async {
         switch plan {
         case .file(let path):
             context.openFile(path)
-        case .terminal(let folder):
-            await openTerminal(in: folder)
+        case .reveal(let path):
+            context.revealFile(path)
+        case .terminal(let path):
+            await context.openTerminal(path)
         case .page(let page):
             NSWorkspace.shared.open(page)
         case .confirmPage(let page):
@@ -201,17 +207,5 @@ extension CardRows {
         case .nothing:
             break
         }
-    }
-
-    /// Opens a window of Terminal in folder, a folder of the worksite: the one path of a card the app
-    /// hands an app other than the Finder, which `CardContext.openFile` does not cover. It opens
-    /// nothing unless folder is still a folder.
-    @MainActor
-    private static func openTerminal(in folder: URL) async {
-        let workspace = NSWorkspace.shared
-        guard openIsFolder(folder) == true,
-            let terminal = workspace.urlForApplication(withBundleIdentifier: "com.apple.Terminal")
-        else { return }
-        _ = try? await workspace.open([folder], withApplicationAt: terminal, configuration: .init())
     }
 }
