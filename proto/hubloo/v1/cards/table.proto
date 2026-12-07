@@ -2,5 +2,63 @@ syntax = "proto3";
 
 package hubloo.v1;
 
-// TableCard is the card the tool show_table shows.
-message TableCard {}
+// TableCard is the card the tool show_table shows: rows of values under named columns, which the
+// reader sorts by a column and copies as CSV or Markdown.
+message TableCard {
+  // The columns, in the order they are shown.
+  repeated TableColumn columns = 1;
+  // The rows, in the order the agent gave them; each holds one cell per column.
+  repeated TableRow rows = 2;
+  // The order the card opens in, unset for the order of the rows. The reader may sort it
+  // otherwise; that sort is a state of the app, never stored in the card.
+  TableSort sort = 3;
+}
+
+// TableColumn is one column of a TableCard.
+message TableColumn {
+  // The header of the column, unique within its table.
+  string name = 1;
+  // What the cells of the column hold, which decides how they are aligned and sorted.
+  TableColumnType type = 2;
+  // The unit of the numbers of a number column, such as ms, shown in its header; empty for none.
+  string unit = 3;
+  // Whether the cells are drawn in a monospaced font, as paths, routes or identifiers.
+  bool mono = 4;
+}
+
+// TableColumnType is what the cells of a column hold.
+enum TableColumnType {
+  // An older peer's column, read as text.
+  TABLE_COLUMN_TYPE_UNSPECIFIED = 0;
+  // Text, aligned to the leading edge and sorted as text.
+  TABLE_COLUMN_TYPE_TEXT = 1;
+  // Numbers, aligned to the trailing edge, written in the language of the reader and sorted by
+  // value.
+  TABLE_COLUMN_TYPE_NUMBER = 2;
+}
+
+// TableRow is one row of a TableCard.
+message TableRow {
+  // The cells, one per column, in the order of the columns.
+  repeated TableCell cells = 1;
+}
+
+// TableCell is one cell of a TableRow: text in a text column, a number in a number column, and
+// neither in an empty cell.
+message TableCell {
+  oneof value {
+    // The text of the cell, on one line.
+    string text = 1;
+    // The number of the cell.
+    double number = 2;
+  }
+}
+
+// TableSort is the order of the rows of a TableCard: by the cells of one column, the empty cells
+// last.
+message TableSort {
+  // The index of the column, from 0.
+  int32 column = 1;
+  // Whether the rows go from the largest value to the smallest, or from Z to A.
+  bool descending = 2;
+}
