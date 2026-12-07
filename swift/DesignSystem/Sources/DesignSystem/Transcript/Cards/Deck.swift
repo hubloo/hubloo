@@ -160,7 +160,7 @@
         /// of more than one, then the one that presents it full screen.
         public static func deckButtons(_ content: DeckCardContent, locale: Locale) -> [CardHeaderButton] {
             let present = CardHeaderButton(
-                symbol: .externalLink, command: DeckCommand.present, label: DeckWords.present.string(in: locale))
+                symbol: .present, command: DeckCommand.present, label: DeckWords.present.string(in: locale))
             guard content.slides.count > 1 else { return [present] }
             return [
                 CardHeaderButton(
