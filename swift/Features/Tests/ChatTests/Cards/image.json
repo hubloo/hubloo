@@ -1,9 +1,42 @@
 {
   "cardId": "crd_03image",
   "toolName": "show_image",
-  "title": "Settings window after the change",
-  "fallbackText": "Screenshot of the settings window with the new Machines section (1 image).",
+  "title": "The three screens of the sign-up",
+  "fallbackText": "shots/signup/welcome.png: Welcome\nshots/signup/email.png: Email\nshots/signup/code.png: Code",
+  "symbol": "photo",
   "state": "CARD_STATE_SHOWN",
   "componentVersion": 1,
-  "image": {}
+  "assets": [
+    {
+      "assetId": "ast_01welcome",
+      "mediaType": "image/png",
+      "sizeBytes": "96721",
+      "width": 780,
+      "height": 1688,
+      "name": "welcome.png"
+    },
+    {
+      "assetId": "ast_02email",
+      "mediaType": "image/png",
+      "sizeBytes": "88815",
+      "width": 780,
+      "height": 1688,
+      "name": "email.png"
+    },
+    {
+      "assetId": "ast_03code",
+      "mediaType": "image/png",
+      "sizeBytes": "84482",
+      "width": 780,
+      "height": 1688,
+      "name": "code.png"
+    }
+  ],
+  "image": {
+    "images": [
+      { "assetId": "ast_01welcome", "caption": "Welcome" },
+      { "assetId": "ast_02email", "caption": "Email" },
+      { "assetId": "ast_03code", "caption": "Code" }
+    ]
+  }
 }
