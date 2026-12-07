@@ -3,8 +3,9 @@ import Testing
 
 @testable import Chat
 
-/// What the context of a card hands the Mac of the files of its folder: a file selected in the
-/// Finder and a Terminal opened at a folder, only inside the folder and on this Mac.
+/// What the context of a card hands the Mac of the files of its folder: a file opened, a file
+/// selected in the Finder and a Terminal opened at a folder, only inside the folder, links
+/// resolved, and on this Mac.
 extension CardRowsTests {
     @Test func theContextShowsAFileOfItsFolderInTheFinderOnThisMacAlone() throws {
         let root = try worksite()
@@ -44,6 +45,38 @@ extension CardRowsTests {
         #expect(await context.openTerminal("missing") == false)
         #expect(await opened.context(root, isLocal: false).openTerminal(".") == false, "another machine")
         #expect(opened.handed == ["terminal \(root.lastPathComponent)", "terminal build"])
+    }
+
+    @Test func theContextRefusesAFileWhoseLinksLeadOutOfItsFolder() throws {
+        let files = FileManager.default
+        let root = try worksite()
+        let away = files.temporaryDirectory.appendingPathComponent("away-\(UUID().uuidString)", isDirectory: true)
+        defer {
+            try? files.removeItem(at: root)
+            try? files.removeItem(at: away)
+        }
+        try files.createDirectory(at: away, withIntermediateDirectories: true)
+        try Data("key".utf8).write(to: away.appendingPathComponent("secret.txt"))
+        let link = { (name: String, target: String) in
+            try files.createSymbolicLink(atPath: root.appendingPathComponent(name).path, withDestinationPath: target)
+        }
+        try link("secret.txt", away.appendingPathComponent("secret.txt").path)
+        try link("away", away.path)
+        try link("lost", away.appendingPathComponent("gone").path)
+        try link("doc.yml", "project.yml")
+        let opened = Opened()
+        let context = opened.context(root)
+
+        for path in ["secret.txt", "away", "away/secret.txt", "away/later.txt", "lost", "lost/later.txt"] {
+            #expect(context.worksiteFile(path) == nil, "\(path): its links lead out of the worksite, or nowhere")
+            #expect(!context.openFile(path), "\(path)")
+            #expect(!context.revealFile(path), "\(path)")
+        }
+        #expect(context.worksiteFile("doc.yml") != nil, "a link to a file of the worksite")
+        #expect(context.worksiteFile("inside/later.txt") != nil, "a file still to come under a link inside")
+        #expect(context.openFile("doc.yml"))
+        #expect(context.revealFile("inside"), "a link to a folder of the worksite")
+        #expect(opened.handed == ["open doc.yml", "reveal inside"])
     }
 }
 
