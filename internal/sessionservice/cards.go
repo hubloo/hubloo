@@ -216,8 +216,14 @@ func endCard(c *hubloov1.Card, o card.Outcome) {
 // for no key, or a key no card holds, the index of a new card, without an item. A card withdrawn,
 // as by a rewind, loses its item: it shows again after what came since, never in its old place.
 func (w *work) keyed(sessionID, key string) (card.Record, error) {
-	rec, err := w.tx.Cards().ByKey(w.ctx, w.userID, sessionID, key)
-	if key == "" || errors.Is(err, card.ErrCardNotFound) {
+	var (
+		rec card.Record
+		err = card.ErrCardNotFound
+	)
+	if key != "" {
+		rec, err = w.tx.Cards().ByKey(w.ctx, w.userID, sessionID, key)
+	}
+	if errors.Is(err, card.ErrCardNotFound) {
 		cardID, err := id.New("crd")
 		if err != nil {
 			return card.Record{}, err //nolint:wrapcheck // the error of the kit
