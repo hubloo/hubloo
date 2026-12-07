@@ -30,14 +30,14 @@
             context.saveGState()
             context.translateBy(x: paint.origin.x, y: paint.origin.y)
             let dirty = dirtyRect.offsetBy(dx: -paint.origin.x, dy: -paint.origin.y)
-            if let hovered = paint.hovered, layout.hits.indices.contains(hovered),
-                let fill = layout.hits[hovered].hoverFill
-            {
-                let hit = layout.hits[hovered]
-                Self.fill(hit.frame, radius: hit.radius, color: fill.nsColor)
-            }
+            var hover = paint.hovered.flatMap { layout.hits.indices.contains($0) ? layout.hits[$0] : nil }
+            if hover?.hoverFill == nil { hover = nil }
             var order = 0
             for item in layout.items {
+                if let hit = hover, !Self.isUnderHover(item, of: hit.frame) {
+                    Self.fillHover(of: hit)
+                    hover = nil
+                }
                 if case .text(let block, let point, let clip) = item, block.isSelectable {
                     if let range = paint.selectedRanges[order], range.length > 0 {
                         NativeColor.selection.nsColor.setFill()
@@ -51,10 +51,27 @@
                 }
                 Self.draw(item, in: context, dirty: dirty)
             }
+            if let hit = hover { Self.fillHover(of: hit) }
             if paint.isHovered {
                 for item in layout.hoverItems { Self.draw(item, in: context, dirty: dirty) }
             }
             context.restoreGState()
+        }
+
+        /// Whether an item goes under the fill a hit takes under the pointer: a fill holding the whole
+        /// hit, the surface it stands on, as the grey group of a card or a well, which would hide it;
+        /// or an item apart from the hit, which it does not touch. Every other item, the text and the
+        /// symbols of the hit among them, goes over it: a hit on no surface lights up under all the
+        /// items of its row.
+        private static func isUnderHover(_ item: DrawItem, of frame: CGRect) -> Bool {
+            if case .fill(let rect, _, _) = item { return rect.contains(frame) || !rect.intersects(frame) }
+            return !item.frame.intersects(frame)
+        }
+
+        /// Fills the place of a hit under the pointer with its hover fill.
+        private static func fillHover(of hit: RowHit) {
+            guard let color = hit.hoverFill else { return }
+            fill(hit.frame, radius: hit.radius, color: color.nsColor)
         }
 
         /// The image of a band of a row: the part of the row in frame, given in the coordinates of
