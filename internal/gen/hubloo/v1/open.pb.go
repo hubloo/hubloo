@@ -21,9 +21,74 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// OpenCard is the card the tool open shows.
+// OpenTargetKind is how the app opens an OpenTarget. An app that does not know the kind of a target
+// leaves the target out.
+type OpenTargetKind int32
+
+const (
+	OpenTargetKind_OPEN_TARGET_KIND_UNSPECIFIED OpenTargetKind = 0
+	// A file of the worksite, opened in the app the Mac opens it with.
+	OpenTargetKind_OPEN_TARGET_KIND_FILE OpenTargetKind = 1
+	// A file or a folder of the worksite, shown in the Finder.
+	OpenTargetKind_OPEN_TARGET_KIND_FINDER OpenTargetKind = 2
+	// A folder of the worksite, a window of Terminal opened in it.
+	OpenTargetKind_OPEN_TARGET_KIND_TERMINAL OpenTargetKind = 3
+	// A web page, opened in the browser; the app asks the user first unless it is served by this Mac.
+	OpenTargetKind_OPEN_TARGET_KIND_URL OpenTargetKind = 4
+)
+
+// Enum value maps for OpenTargetKind.
+var (
+	OpenTargetKind_name = map[int32]string{
+		0: "OPEN_TARGET_KIND_UNSPECIFIED",
+		1: "OPEN_TARGET_KIND_FILE",
+		2: "OPEN_TARGET_KIND_FINDER",
+		3: "OPEN_TARGET_KIND_TERMINAL",
+		4: "OPEN_TARGET_KIND_URL",
+	}
+	OpenTargetKind_value = map[string]int32{
+		"OPEN_TARGET_KIND_UNSPECIFIED": 0,
+		"OPEN_TARGET_KIND_FILE":        1,
+		"OPEN_TARGET_KIND_FINDER":      2,
+		"OPEN_TARGET_KIND_TERMINAL":    3,
+		"OPEN_TARGET_KIND_URL":         4,
+	}
+)
+
+func (x OpenTargetKind) Enum() *OpenTargetKind {
+	p := new(OpenTargetKind)
+	*p = x
+	return p
+}
+
+func (x OpenTargetKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (OpenTargetKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_hubloo_v1_cards_open_proto_enumTypes[0].Descriptor()
+}
+
+func (OpenTargetKind) Type() protoreflect.EnumType {
+	return &file_hubloo_v1_cards_open_proto_enumTypes[0]
+}
+
+func (x OpenTargetKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use OpenTargetKind.Descriptor instead.
+func (OpenTargetKind) EnumDescriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_open_proto_rawDescGZIP(), []int{0}
+}
+
+// OpenCard is the card the tool open shows: things the user opens with a click, a file of the
+// worksite in its app, a file or a folder in the Finder, a terminal in a folder, a web page in the
+// browser. The app opens them on the Mac of the session alone, and the agent never does.
 type OpenCard struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The targets, in the order they are shown.
+	Targets       []*OpenTarget `protobuf:"bytes,1,rep,name=targets,proto3" json:"targets,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -58,13 +123,108 @@ func (*OpenCard) Descriptor() ([]byte, []int) {
 	return file_hubloo_v1_cards_open_proto_rawDescGZIP(), []int{0}
 }
 
+func (x *OpenCard) GetTargets() []*OpenTarget {
+	if x != nil {
+		return x.Targets
+	}
+	return nil
+}
+
+// OpenTarget is one thing an OpenCard opens.
+type OpenTarget struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// How the app opens the target.
+	Kind OpenTargetKind `protobuf:"varint,1,opt,name=kind,proto3,enum=hubloo.v1.OpenTargetKind" json:"kind,omitempty"`
+	// The file or the folder, relative to the worksite, with forward slashes and without "." or
+	// "..": the app resolves it from the folder of the session, and opens nothing that leaves it.
+	// Empty for the worksite itself, and for a web page.
+	Path string `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
+	// The address of a web page, http or https; empty for the other kinds.
+	Url string `protobuf:"bytes,3,opt,name=url,proto3" json:"url,omitempty"`
+	// What the target is, in a few words; empty for the name the app gives it, the name of its file
+	// or the host of its page.
+	Label         string `protobuf:"bytes,4,opt,name=label,proto3" json:"label,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OpenTarget) Reset() {
+	*x = OpenTarget{}
+	mi := &file_hubloo_v1_cards_open_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OpenTarget) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OpenTarget) ProtoMessage() {}
+
+func (x *OpenTarget) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_cards_open_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OpenTarget.ProtoReflect.Descriptor instead.
+func (*OpenTarget) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_open_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *OpenTarget) GetKind() OpenTargetKind {
+	if x != nil {
+		return x.Kind
+	}
+	return OpenTargetKind_OPEN_TARGET_KIND_UNSPECIFIED
+}
+
+func (x *OpenTarget) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *OpenTarget) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
+func (x *OpenTarget) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
 var File_hubloo_v1_cards_open_proto protoreflect.FileDescriptor
 
 const file_hubloo_v1_cards_open_proto_rawDesc = "" +
 	"\n" +
-	"\x1ahubloo/v1/cards/open.proto\x12\thubloo.v1\"\n" +
+	"\x1ahubloo/v1/cards/open.proto\x12\thubloo.v1\";\n" +
+	"\bOpenCard\x12/\n" +
+	"\atargets\x18\x01 \x03(\v2\x15.hubloo.v1.OpenTargetR\atargets\"w\n" +
 	"\n" +
-	"\bOpenCardB\x99\x01\n" +
+	"OpenTarget\x12-\n" +
+	"\x04kind\x18\x01 \x01(\x0e2\x19.hubloo.v1.OpenTargetKindR\x04kind\x12\x12\n" +
+	"\x04path\x18\x02 \x01(\tR\x04path\x12\x10\n" +
+	"\x03url\x18\x03 \x01(\tR\x03url\x12\x14\n" +
+	"\x05label\x18\x04 \x01(\tR\x05label*\xa3\x01\n" +
+	"\x0eOpenTargetKind\x12 \n" +
+	"\x1cOPEN_TARGET_KIND_UNSPECIFIED\x10\x00\x12\x19\n" +
+	"\x15OPEN_TARGET_KIND_FILE\x10\x01\x12\x1b\n" +
+	"\x17OPEN_TARGET_KIND_FINDER\x10\x02\x12\x1d\n" +
+	"\x19OPEN_TARGET_KIND_TERMINAL\x10\x03\x12\x18\n" +
+	"\x14OPEN_TARGET_KIND_URL\x10\x04B\x99\x01\n" +
 	"\rcom.hubloo.v1B\tOpenProtoP\x01Z8github.com/hubloo/hubloo/internal/gen/hubloo/v1;hubloov1\xa2\x02\x03HXX\xaa\x02\tHubloo.V1\xca\x02\tHubloo\\V1\xe2\x02\x15Hubloo\\V1\\GPBMetadata\xea\x02\n" +
 	"Hubloo::V1b\x06proto3"
 
@@ -80,16 +240,21 @@ func file_hubloo_v1_cards_open_proto_rawDescGZIP() []byte {
 	return file_hubloo_v1_cards_open_proto_rawDescData
 }
 
-var file_hubloo_v1_cards_open_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
+var file_hubloo_v1_cards_open_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_hubloo_v1_cards_open_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
 var file_hubloo_v1_cards_open_proto_goTypes = []any{
-	(*OpenCard)(nil), // 0: hubloo.v1.OpenCard
+	(OpenTargetKind)(0), // 0: hubloo.v1.OpenTargetKind
+	(*OpenCard)(nil),    // 1: hubloo.v1.OpenCard
+	(*OpenTarget)(nil),  // 2: hubloo.v1.OpenTarget
 }
 var file_hubloo_v1_cards_open_proto_depIdxs = []int32{
-	0, // [0:0] is the sub-list for method output_type
-	0, // [0:0] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	2, // 0: hubloo.v1.OpenCard.targets:type_name -> hubloo.v1.OpenTarget
+	0, // 1: hubloo.v1.OpenTarget.kind:type_name -> hubloo.v1.OpenTargetKind
+	2, // [2:2] is the sub-list for method output_type
+	2, // [2:2] is the sub-list for method input_type
+	2, // [2:2] is the sub-list for extension type_name
+	2, // [2:2] is the sub-list for extension extendee
+	0, // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_hubloo_v1_cards_open_proto_init() }
@@ -102,13 +267,14 @@ func file_hubloo_v1_cards_open_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hubloo_v1_cards_open_proto_rawDesc), len(file_hubloo_v1_cards_open_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   1,
+			NumEnums:      1,
+			NumMessages:   2,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
 		GoTypes:           file_hubloo_v1_cards_open_proto_goTypes,
 		DependencyIndexes: file_hubloo_v1_cards_open_proto_depIdxs,
+		EnumInfos:         file_hubloo_v1_cards_open_proto_enumTypes,
 		MessageInfos:      file_hubloo_v1_cards_open_proto_msgTypes,
 	}.Build()
 	File_hubloo_v1_cards_open_proto = out.File

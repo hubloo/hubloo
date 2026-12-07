@@ -2703,8 +2703,38 @@ components:
       description: 'Notice is a line of the service in the conversation: the session resumed, the agent restarted.'
     hubloo.v1.OpenCard:
       type: object
-      properties: {}
-      description: OpenCard is the card the tool open shows.
+      properties:
+        targets:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.OpenTarget'
+          description: The targets, in the order they are shown.
+      description: |-
+        OpenCard is the card the tool open shows: things the user opens with a click, a file of the
+         worksite in its app, a file or a folder in the Finder, a terminal in a folder, a web page in the
+         browser. The app opens them on the Mac of the session alone, and the agent never does.
+    hubloo.v1.OpenTarget:
+      type: object
+      properties:
+        kind:
+          type: integer
+          description: How the app opens the target.
+          format: enum
+        path:
+          type: string
+          description: |-
+            The file or the folder, relative to the worksite, with forward slashes and without "." or
+             "..": the app resolves it from the folder of the session, and opens nothing that leaves it.
+             Empty for the worksite itself, and for a web page.
+        url:
+          type: string
+          description: The address of a web page, http or https; empty for the other kinds.
+        label:
+          type: string
+          description: |-
+            What the target is, in a few words; empty for the name the app gives it, the name of its file
+             or the host of its page.
+      description: OpenTarget is one thing an OpenCard opens.
     hubloo.v1.PairRequest:
       type: object
       properties:
