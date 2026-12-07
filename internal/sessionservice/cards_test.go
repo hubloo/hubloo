@@ -18,6 +18,7 @@ import (
 	"github.com/hubloo/hubloo/internal/executor"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/session"
+	"github.com/hubloo/hubloo/internal/sessionservice"
 	"github.com/hubloo/hubloo/internal/store"
 	"github.com/hubloo/hubloo/pkg/kit/id"
 )
@@ -714,6 +715,115 @@ func TestAnInterruptCancelsTheWaitingCards(t *testing.T) {
 	run.mu.Unlock()
 	require.ErrorIs(t, e.service.AnswerCard(t.Context(), e.owner, answer(s.GetId(), cardID, approved())),
 		card.ErrCardNotWaiting, "an answer after the interrupt finds nothing waiting")
+}
+
+func TestARestartMarksWaitingCardsLost(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		state hubloov1.SessionState
+	}{
+		{name: "waiting for the card", state: waiting},
+		{name: "at work", state: working},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db := sqlitetest.Open(t)
+			before := newEnvWith(t, db, fakeMachine{})
+			s, run := before.create(t)
+			run.emit(executor.ExecutorSessionKnown{ExecutorSessionID: "claude-1"}, executor.StateChanged{State: working})
+			before.session(t, s.GetId(), inState(working))
+			ctx, cancel := context.WithCancel(t.Context())
+			cardID, ended := before.ask(ctx, t, s.GetId())
+			defer func() {
+				cancel()
+				end(t, ended)
+			}()
+			stopBefore(t, before)
+			_, err := db.ExecContext(t.Context(), "UPDATE sessions SET state = ? WHERE id = ?", int32(tc.state), s.GetId())
+			require.NoError(t, err)
+			after := newEnvWith(t, db, fakeMachine{})
+
+			require.NoError(t, after.service.Resume(t.Context()))
+
+			assert.Equal(t, hubloov1.CardState_CARD_STATE_LOST, after.cardItem(t, s.GetId(), cardID).GetCard().GetState())
+			assert.Equal(t, hubloov1.CardState_CARD_STATE_LOST, after.cardRecord(t, s.GetId(), cardID).State)
+			require.ErrorIs(t, after.service.AnswerCard(t.Context(), after.owner, answer(s.GetId(), cardID, approved())),
+				card.ErrCardNotWaiting)
+		})
+	}
+}
+
+func TestARestartLeavesAWithdrawnWaitingCardWithdrawn(t *testing.T) {
+	db := sqlitetest.Open(t)
+	before := newEnvWith(t, db, fakeMachine{})
+	s, _ := before.create(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	cardID, ended := before.ask(ctx, t, s.GetId())
+	defer func() {
+		cancel()
+		end(t, ended)
+	}()
+	itemID := before.cardRecord(t, s.GetId(), cardID).ItemID
+	require.NoError(t, before.store.WithTx(t.Context(), func(ctx context.Context, tx store.Tx) error {
+		return tx.Items().Upsert(ctx, before.owner, &hubloov1.Item{Id: itemID, SessionId: s.GetId()})
+	}))
+	stopBefore(t, before)
+	after := newEnvWith(t, db, fakeMachine{})
+
+	require.NoError(t, after.service.Resume(t.Context()))
+
+	assert.Equal(t, hubloov1.CardState_CARD_STATE_LOST, after.cardRecord(t, s.GetId(), cardID).State)
+	require.NoError(t, after.store.Read(t.Context(), func(ctx context.Context, tx store.Tx) error {
+		it, err := tx.Items().Get(ctx, after.owner, itemID)
+		assert.Nil(t, it.GetContent(), "the card stays withdrawn")
+		return err
+	}))
+}
+
+func TestAForkCopiesAWaitingCardAsLostWithItsAssets(t *testing.T) {
+	e := newEnv(t)
+	folder := t.TempDir()
+	shot := pngOf(t, 2, 2)
+	write(t, folder, "shot.png", shot)
+	s, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{
+		Cwd: folder, Text: "hello", ClientMessageId: "msg_1",
+	})
+	require.NoError(t, err)
+	sessionservice.WaitBehind(e.service)
+	run := e.exec.next(t)
+	run.forkID = "claude-fork"
+	run.emit(executor.ItemUpserted{Item: userItem("u1", "msg_1", "hello")})
+	e.waitItem(t, s.GetId(), saidHello)
+	site, err := e.cards.Site(t.Context(), e.invocation(s.GetId(), "request_approval"))
+	require.NoError(t, err)
+	asset, err := site.Asset(t.Context(), "shot.png", 0)
+	require.NoError(t, err)
+	d := approvalDraft()
+	d.Assets = []*hubloov1.CardAsset{asset}
+	cardID, ended := e.askWith(t.Context(), t, s.GetId(), d, nil)
+	run.emit(executor.ItemUpserted{Item: userItem("u2", "msg_2", "more")})
+	e.waitItem(t, s.GetId(), func(it *hubloov1.Item) bool { return it.GetUserMessage().GetText() == "more" })
+
+	forked, err := e.service.Fork(t.Context(), e.owner, &hubloov1.ForkSessionRequest{SessionId: s.GetId(), ClientMessageId: "msg_2"})
+	require.NoError(t, err)
+
+	fork := forked.GetSession().GetId()
+	copied := e.cardItem(t, fork, cardID)
+	assert.Equal(t, hubloov1.CardState_CARD_STATE_LOST, copied.GetCard().GetState(), "nothing waits for the answer of the copy")
+	assert.Equal(t, card.Record{
+		SessionID: fork, CardID: cardID, ItemID: copied.GetId(), State: hubloov1.CardState_CARD_STATE_LOST,
+	}, e.cardRecord(t, fork, cardID))
+	require.Len(t, copied.GetCard().GetAssets(), 1)
+	require.NoError(t, e.store.Read(t.Context(), func(ctx context.Context, tx store.Tx) error {
+		_, data, err := tx.Cards().Asset(ctx, e.owner, fork, asset.GetAssetId())
+		assert.Equal(t, shot, data, "the fork holds the asset of its card")
+		return err
+	}))
+	assert.Empty(t, e.waits.Waiting(fork))
+	require.ErrorIs(t, e.service.AnswerCard(t.Context(), e.owner, answer(fork, cardID, approved())), card.ErrCardNotWaiting)
+	assert.Equal(t, hubloov1.CardState_CARD_STATE_WAITING, e.cardItem(t, s.GetId(), cardID).GetCard().GetState(),
+		"the card of the session forked still waits")
+	require.NoError(t, e.service.AnswerCard(t.Context(), e.owner, answer(s.GetId(), cardID, approved())))
+	assert.Equal(t, hubloov1.CardState_CARD_STATE_ANSWERED, end(t, ended).card.GetState())
 }
 
 func TestDeletingASessionCancelsItsWaitingCards(t *testing.T) {

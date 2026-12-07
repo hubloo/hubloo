@@ -11,6 +11,7 @@ import (
 	"golang.org/x/sync/singleflight"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/hubloo/hubloo/internal/card"
 	"github.com/hubloo/hubloo/internal/executor"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/item"
@@ -802,12 +803,17 @@ func (w *work) withdraw(it *hubloov1.Item) error {
 }
 
 // copyBefore copies the items of a session before the message of the user clientMessageID into
-// another session, which shows the conversation it forked from.
+// another session, which shows the conversation it forked from, with the cards they hold and their
+// assets. A card copied while it waits is lost: nothing waits for the answer of the copy.
 func (w *work) copyBefore(sessionID, clientMessageID, intoID string) error {
 	before, _, err := w.split(sessionID, clientMessageID)
 	if err != nil {
 		return err
 	}
+	// cards maps the items of the cards copied to their copies; lost are the cards copied while they
+	// waited.
+	cards := map[string]string{}
+	var lost []card.Record
 	for _, it := range before {
 		// A message still in the queue never reached the conversation the fork copies.
 		if it.GetContent() == nil || it.GetUserMessage().GetQueued() {
@@ -815,11 +821,36 @@ func (w *work) copyBefore(sessionID, clientMessageID, intoID string) error {
 		}
 		copied := proto.CloneOf(it)
 		copied.Id, copied.SessionId, copied.Position = "", intoID, 0
+		c := copied.GetCard()
+		waited := c.GetState() == hubloov1.CardState_CARD_STATE_WAITING
+		if waited {
+			c.State = hubloov1.CardState_CARD_STATE_LOST
+		}
 		if err := w.tx.Items().Upsert(w.ctx, w.userID, copied); err != nil {
 			return err //nolint:wrapcheck // the error of the repository
 		}
 		if _, err := w.item(copied); err != nil {
 			return err
+		}
+		if c == nil {
+			continue
+		}
+		cards[it.GetId()] = copied.GetId()
+		if waited {
+			lost = append(lost, card.Record{
+				SessionID: intoID, CardID: c.GetCardId(), Key: c.GetKey(), ItemID: copied.GetId(), State: c.GetState(),
+			})
+		}
+	}
+	if len(cards) == 0 {
+		return nil
+	}
+	if err := w.tx.Cards().Copy(w.ctx, w.userID, sessionID, intoID, cards); err != nil {
+		return err //nolint:wrapcheck // the error of the repository
+	}
+	for _, rec := range lost {
+		if err := w.tx.Cards().Put(w.ctx, w.userID, rec); err != nil {
+			return err //nolint:wrapcheck // the error of the repository
 		}
 	}
 	return nil
