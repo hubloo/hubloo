@@ -1595,8 +1595,42 @@ components:
       description: CardLink is a link a card shows.
     hubloo.v1.ChartCard:
       type: object
-      properties: {}
-      description: ChartCard is the card the tool show_chart shows.
+      properties:
+        kind:
+          type: integer
+          description: How the series are drawn.
+          format: enum
+        labels:
+          type: array
+          items:
+            type: string
+          description: 'The points along the horizontal axis, in the order they are drawn: a commit, a day, a package.'
+        series:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.ChartSeries'
+          description: The series, in the order of their colours, each with one value per label.
+        unit:
+          type: string
+          description: The unit of every value, such as ms or MB, which the one axis reads; empty for none.
+      description: |-
+        ChartCard is the card the tool show_chart shows: up to four series of numbers over the same
+         points, drawn as lines or as bars against one vertical axis.
+    hubloo.v1.ChartSeries:
+      type: object
+      properties:
+        name:
+          type: string
+          description: |-
+            What the series measures, as its legend and the values of a point name it; empty only for the
+             one series of a chart, which its title names.
+        values:
+          type: array
+          items:
+            type: number
+            format: double
+          description: The values, one per label of the chart, in the order of the labels.
+      description: ChartSeries is one series of a ChartCard.
     hubloo.v1.ChoiceAnswer:
       type: object
       properties: {}
