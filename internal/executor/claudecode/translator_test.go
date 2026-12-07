@@ -589,6 +589,19 @@ func TestASearchThatOnlyLoadsTheToolsOfHublooIsHidden(t *testing.T) {
 	assert.Contains(t, shown, "toolu_01Search")
 }
 
+func TestASearchThatRequiresTheServerOfHublooIsHidden(t *testing.T) {
+	tr, _ := busy(t)
+
+	updates := feed(t, tr, "toolsearch.jsonl")
+
+	var shown []string
+	for _, it := range upserts(updates) {
+		shown = append(shown, it.GetToolCall().GetToolUseId())
+	}
+	assert.NotContains(t, shown, "toolu_01Cards", "a search of +hubloo is hidden, its result with it")
+	assert.Contains(t, shown, "toolu_01Other", "a search that requires another server shows")
+}
+
 func TestToolsDeniedWithoutAskingAreRefused(t *testing.T) {
 	tr, _ := busy(t)
 

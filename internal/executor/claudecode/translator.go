@@ -860,7 +860,8 @@ func (t *translator) text(agent, messageID, text string) *hubloov1.Item {
 
 // toolUse adds the item of a tool call and returns it; none for a call already known or hidden.
 // loadsHiddenTools tells whether a call only loads hidden tools: a tool search the agent makes to
-// find the tools of hubloo before it calls them, which belongs to them.
+// find the tools of hubloo before it calls them, which belongs to them. A search that requires the
+// server of hubloo, such as "+hubloo card", finds none of the others.
 func (t *translator) loadsHiddenTools(block contentBlock) bool {
 	if block.Name != toolSearchTool {
 		return false
@@ -871,9 +872,12 @@ func (t *translator) loadsHiddenTools(block contentBlock) bool {
 	if json.Unmarshal(block.Input, &input) != nil {
 		return false
 	}
-	names, ok := strings.CutPrefix(strings.TrimSpace(input.Query), "select:")
+	query := strings.TrimSpace(input.Query)
+	names, ok := strings.CutPrefix(query, "select:")
 	if !ok {
-		return false
+		return slices.ContainsFunc(strings.Fields(query), func(term string) bool {
+			return strings.EqualFold(term, "+"+AgentToolsServer)
+		})
 	}
 	for name := range strings.SplitSeq(names, ",") {
 		if !t.hiddenTools[strings.TrimSpace(name)] {
