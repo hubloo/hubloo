@@ -91,7 +91,8 @@ type SessionService interface {
 	// agent that cannot take the message, refuses it with ErrUnavailable, the message kept nowhere.
 	// While cards of the session wait, a message without images answers them all instead, in the
 	// words of the user: it is kept in the conversation and given to no agent. A message with
-	// images answers none: it goes to the agent, queued behind its cards.
+	// images answers none: it goes to the agent, queued behind its cards, or cancels them first
+	// when it is sent now.
 	Send(ctx context.Context, userID string, req *hubloov1.SendMessageRequest) error
 	// Withdraw takes a message of the user out of the queue before the agent takes it, its item
 	// withdrawn, and tells whether it did: false when the agent took it first, or no agent runs.

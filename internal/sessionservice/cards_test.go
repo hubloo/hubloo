@@ -840,6 +840,13 @@ func TestTheWaitingCardsAreCancelledBeforeTheTurnStops(t *testing.T) {
 			require.NoError(t, err)
 			assert.True(t, sent)
 		}},
+		{name: "message with images sent now", stop: func(t *testing.T, e *env, sessionID string) {
+			t.Helper()
+			require.NoError(t, e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{
+				SessionId: sessionID, ClientMessageId: "msg_shot", Now: true,
+				Images: []*hubloov1.ImageAttachment{screenshot(t, 4, 4)},
+			}))
+		}},
 		{name: "rewind", stop: func(t *testing.T, e *env, sessionID string) {
 			t.Helper()
 			_, err := e.service.Rewind(t.Context(), e.owner, &hubloov1.RewindSessionRequest{

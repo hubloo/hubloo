@@ -657,7 +657,8 @@ func (s *service) Send(ctx context.Context, userID string, req *hubloov1.SendMes
 		m := &hubloov1.UserMessage{
 			ClientMessageId: req.GetClientMessageId(), Text: req.GetText(), Images: previews(images),
 		}
-		// Images answer no card: the message goes to the agent, queued behind its cards.
+		// Images answer no card: the message goes to the agent, queued behind its cards unless it is
+		// sent now.
 		if len(images) == 0 {
 			answered, err := s.answerCards(ctx, userID, req.GetSessionId(), m)
 			if err != nil || answered {
@@ -670,7 +671,7 @@ func (s *service) Send(ctx context.Context, userID string, req *hubloov1.SendMes
 
 // deliver gives the agent of a session the message m of the user and its images, starting the
 // agent when it is not running, as Send does; settings are those of the request, for a session
-// taken back from the import.
+// taken back from the import. A message sent now cancels the cards that wait, as its turn stops.
 func (s *service) deliver(
 	ctx context.Context, userID, sessionID string, m *hubloov1.UserMessage, images []executor.Image,
 	settings *hubloov1.SessionSettings, now bool,
@@ -702,6 +703,10 @@ func (s *service) deliver(
 	}
 	if ref := m.GetCardAction(); ref != nil {
 		lr.act(m.GetClientMessageId(), ref)
+	}
+	if now {
+		// The turn under way stops for the message, the cards that wait first, as for Interrupt.
+		s.cancelCards(sessionID)
 	}
 	if err := lr.give(ctx, m.GetClientMessageId(), m.GetText(), images, now); err != nil {
 		s.forgetFolderNotice(lr)
