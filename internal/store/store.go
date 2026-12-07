@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/hubloo/hubloo/internal/card"
 	"github.com/hubloo/hubloo/internal/command"
 	"github.com/hubloo/hubloo/internal/event"
 	"github.com/hubloo/hubloo/internal/history"
@@ -27,6 +28,8 @@ type Tx interface {
 	Commands() command.CommandLog
 	// Imports returns the states of the imports of the history of the unit of work.
 	Imports() history.ImportRepository
+	// Cards returns the cards of the unit of work.
+	Cards() card.Repository
 }
 
 // ErrNested is returned when a unit of work is asked for inside another one, or when a repository

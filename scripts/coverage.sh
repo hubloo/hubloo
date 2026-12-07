@@ -24,6 +24,7 @@ suites=(
   project/projecttest
   command/commandtest
   menu/menutest
+  card/cardtest
   connector/connectortest
   history/historytest
   importer/importertest

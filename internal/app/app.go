@@ -21,6 +21,7 @@ import (
 	agenttoolsbuiltin "github.com/hubloo/hubloo/internal/agenttools/builtin"
 	"github.com/hubloo/hubloo/internal/api"
 	"github.com/hubloo/hubloo/internal/bus/memory"
+	cardsqlite "github.com/hubloo/hubloo/internal/card/sqlite"
 	"github.com/hubloo/hubloo/internal/compat"
 	"github.com/hubloo/hubloo/internal/config"
 	"github.com/hubloo/hubloo/internal/connector"
@@ -97,6 +98,7 @@ func Modules(cfg config.Config, log zerolog.Logger) fx.Option {
 		searchsqlite.Module,
 		projectsqlite.Module,
 		menusqlite.Module,
+		cardsqlite.Module,
 		machine.Module,
 		agenttools.Module,
 		agenttoolsbuiltin.Module,

@@ -12,6 +12,8 @@ import (
 	"github.com/rs/zerolog"
 	"go.uber.org/fx"
 
+	"github.com/hubloo/hubloo/internal/card"
+	cardsqlite "github.com/hubloo/hubloo/internal/card/sqlite"
 	"github.com/hubloo/hubloo/internal/command"
 	commandsqlite "github.com/hubloo/hubloo/internal/command/sqlite"
 	"github.com/hubloo/hubloo/internal/event"
@@ -77,6 +79,7 @@ func (s *transactions) run(ctx context.Context, opts *sql.TxOptions, fn func(ctx
 		cursors:  sessionsqlite.NewReadCursorsTx(tx),
 		commands: commandsqlite.NewTx(tx),
 		imports:  historysqlite.NewTx(tx),
+		cards:    cardsqlite.NewTx(tx),
 	}
 	committed := false
 	defer func() {
@@ -144,6 +147,7 @@ type unit struct {
 	cursors  session.ReadCursorRepository
 	commands command.CommandLog
 	imports  history.ImportRepository
+	cards    card.Repository
 	undo     []func()
 }
 
@@ -160,6 +164,9 @@ func (u *unit) Commands() command.CommandLog { return u.commands }
 
 // Imports returns the repository as it is: it sets nothing in the states it is given.
 func (u *unit) Imports() history.ImportRepository { return u.imports }
+
+// Cards returns the repository as it is: it sets nothing in the records it is given.
+func (u *unit) Cards() card.Repository { return u.cards }
 
 // restore undoes the changes to the records, the last one first.
 func (u *unit) restore() {
