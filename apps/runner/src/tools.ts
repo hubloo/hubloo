@@ -55,14 +55,7 @@ export class AgentTools {
   server(definitions: ToolDefinition[]): McpSdkServerConfigWithInstance {
     const server = createSdkMcpServer({
       name: serverName,
-      tools: definitions.map((definition) =>
-        tool(
-          definition.name,
-          definition.description,
-          inputShape(definition),
-          async (input, extra) => this.invoke(definition, input, abortSignal(extra)),
-        ),
-      ),
+      tools: this.sdkTools(definitions),
       timeout: serverTimeout,
     }) as McpSdkServerConfigWithInstance & { disableAutoBackground: boolean };
     // As a message comes, the agent would move a running call to the background and carry on
@@ -70,6 +63,15 @@ export class AgentTools {
     // option.
     server.disableAutoBackground = true;
     return server;
+  }
+
+  /** The tools of definitions as the server offers them, each relaying its calls to the service. */
+  sdkTools(definitions: ToolDefinition[]): SdkMcpToolDefinition<ZodRawShape>[] {
+    return definitions.map((definition) =>
+      tool(definition.name, definition.description, inputShape(definition), async (input, extra) =>
+        this.invoke(definition, input, abortSignal(extra)),
+      ),
+    );
   }
 
   /** Answers the invocation result names; ignored once answered, timed out or abandoned. */
@@ -98,6 +100,11 @@ export class AgentTools {
     }
     this.invocations += 1;
     const invocationId = `inv_${String(this.invocations)}`;
+    if (signal?.aborted === true) {
+      // The agent cancelled the call before it ran: the service is told so, never asked to run it.
+      this.cancelled(invocationId);
+      return output(abandonedText, true);
+    }
     const { promise, resolve } = Promise.withResolvers<ToolOutput>();
     // The agent waits on the call: a service that never answers must not hang the session. A call
     // that waits for the user lasts as long as the user takes.
@@ -110,7 +117,7 @@ export class AgentTools {
     // so that it stops waiting too, and the result it may still send is ignored.
     const abandon = (): void => {
       settle(output(abandonedText, true));
-      this.emit(create(EventSchema, { event: { case: 'toolCancelled', value: { invocationId } } }));
+      this.cancelled(invocationId);
     };
     const settle = (result: ToolOutput): void => {
       this.pending.delete(invocationId);
@@ -129,6 +136,11 @@ export class AgentTools {
     );
     signal?.addEventListener('abort', abandon, { once: true });
     return promise;
+  }
+
+  /** Tells the service that the agent no longer waits for the invocation invocationId. */
+  private cancelled(invocationId: string): void {
+    this.emit(create(EventSchema, { event: { case: 'toolCancelled', value: { invocationId } } }));
   }
 }
 

@@ -205,7 +205,8 @@ const defaultSuggestions: PermissionUpdate[] = [
  * and takes the messages waiting in its queue in between two of them, as Claude Code does.
  * Otherwise it asks to run the tool named by the message when it starts with "tool:" (with the
  * request already aborted when the name ends with "!", and aborted by an interrupt), or calls the
- * tool of the hubloo server named by the message when it reads "call:<name> <json input>", or emits
+ * tool of the hubloo server named by the message when it reads "call:<name> <json input>" (aborting
+ * the call as soon as it sent it when the message starts with "call!:"), or emits
  * a system message when it reads "system:<subtype>:<permission mode>", or streams the text in the
  * stream events of the API, a word every few milliseconds, each with the space before it, when it
  * reads "stream:<text>", then answers with an assistant message and ends the turn with a result, an
@@ -614,10 +615,11 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
             agent.permissions.push(result);
           }
         }
-        if (text.startsWith('call:')) {
+        if (text.startsWith('call:') || text.startsWith('call!:')) {
           const abort = new AbortController();
           agent.toolAborts.push(abort);
-          agent.toolResults.push(await callTool(options, text.slice('call:'.length), abort.signal));
+          const call = text.slice(text.indexOf(':') + 1);
+          agent.toolResults.push(await callTool(options, call, abort, text.startsWith('call!:')));
         }
         if (text === 'limits') {
           // As Claude Code sends it: the use of each window in unifiedWindows, which the typings
@@ -1081,33 +1083,59 @@ async function control(behaviour: FakeBehaviour): Promise<void> {
   }
 }
 
-/** The clients connected to the servers of the tests: a server connects only once. */
-const clients = new WeakMap<object, Client>();
+/**
+ * The clients connected to the servers of the tests, with their transports: a server connects only
+ * once.
+ */
+const clients = new WeakMap<object, { client: Client; transport: InMemoryTransport }>();
 
 /**
  * Calls a tool of the hubloo server of options, through an MCP client as the agent would: aborting
- * signal cancels the request, as the agent does when its turn is interrupted.
+ * abort cancels the request, as the agent does when its turn is interrupted. With atOnce, the
+ * request is cancelled as soon as it is sent, before the server runs the tool.
  */
-async function callTool(options: Options, call: string, signal: AbortSignal): Promise<unknown> {
+async function callTool(
+  options: Options,
+  call: string,
+  abort: AbortController,
+  atOnce: boolean,
+): Promise<unknown> {
   // The session gives the server whenever Start has tools, the only case a test calls one.
   const server = options.mcpServers?.['hubloo'] as McpSdkServerConfigWithInstance;
-  let client = clients.get(server.instance);
-  if (client === undefined) {
+  let connected = clients.get(server.instance);
+  if (connected === undefined) {
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-    client = new Client({ name: 'fake-agent', version: '1.0.0' });
-    clients.set(server.instance, client);
+    connected = {
+      client: new Client({ name: 'fake-agent', version: '1.0.0' }),
+      transport: clientTransport,
+    };
+    clients.set(server.instance, connected);
     await server.instance.connect(serverTransport);
-    await client.connect(clientTransport);
+    await connected.client.connect(clientTransport);
+  }
+  const { client, transport } = connected;
+  if (atOnce) {
+    // The transport hands the request to the server at once, which runs the tool a little later:
+    // the cancellation sent right after it reaches the server first.
+    const send = transport.send.bind(transport);
+    transport.send = async (message, sendOptions) => {
+      const sent = send(message, sendOptions);
+      if ('method' in message && message.method === 'tools/call') {
+        transport.send = send;
+        abort.abort();
+      }
+      return sent;
+    };
   }
   const [name = '', ...input] = call.split(' ');
   try {
     return await client.callTool(
       { name, arguments: JSON.parse(input.join(' ') || '{}') as Record<string, unknown> },
       undefined,
-      { signal },
+      { signal: abort.signal },
     );
   } catch (error) {
-    if (signal.aborted) {
+    if (abort.signal.aborted) {
       return 'aborted';
     }
     throw error;

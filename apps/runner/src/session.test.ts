@@ -1093,15 +1093,15 @@ describe.concurrent('AgentSession', () => {
 
   it('an aborted call is told to the service and its late result ignored', async ({ expect }) => {
     const { session, agent, events } = setup();
-    session.send(send('msg-1', 'call:set_title {"title":"Waiting"}'));
-    const running = session.run(create(StartSchema, { tools: [setTitle] }));
+    session.send(send('msg-1', 'call:ask {}'));
+    const running = session.run(create(StartSchema, { tools: [ask] }));
 
     await waitFor(() => invocations(events).length === 1);
     agent.toolAborts[0]?.abort();
     await waitFor(() => cancellations(events).length === 1);
     const invocationId = invocations(events)[0]?.invocationId ?? '';
     const told = events.length;
-    session.answer(create(ToolResultSchema, { invocationId, outputText: 'Titled.' }));
+    session.answer(create(ToolResultSchema, { invocationId, outputText: 'Approved.' }));
     const afterAnswer = events.length;
     session.stop();
     await running;
@@ -1109,6 +1109,35 @@ describe.concurrent('AgentSession', () => {
     expect(cancellations(events)).toEqual([invocationId]);
     expect(afterAnswer).toBe(told);
     expect(agent.toolResults).toEqual(['aborted']);
+  });
+
+  it('tells the service of a call aborted before it ran, and never runs it', async ({ expect }) => {
+    const { session, agent, events } = setup();
+    session.send(send('msg-1', 'call!:ask {}'));
+    const running = session.run(create(StartSchema, { tools: [ask] }));
+
+    await waitFor(() => agent.toolResults.length === 1);
+    session.stop();
+    await running;
+
+    expect(invocations(events)).toEqual([]);
+    expect(cancellations(events)).toEqual(['inv_1']);
+    expect(agent.toolResults).toEqual(['aborted']);
+  });
+
+  it('ends a call that waits for the user when the session stops', async ({ expect }) => {
+    const { session, agent, events } = setup({ toolTimeout: 5 });
+    session.send(send('msg-1', 'call:ask {}'));
+    const running = session.run(create(StartSchema, { tools: [ask] }));
+
+    await waitFor(() => invocations(events).length === 1);
+    session.stop();
+    await running;
+
+    expect(agent.toolResults).toEqual([
+      { content: [{ type: 'text', text: 'the session stopped' }], isError: true },
+    ]);
+    expect(cancellations(events)).toEqual([]);
   });
 
   it('stops waiting for a permission the agent cancels', async ({ expect }) => {
