@@ -2219,7 +2219,8 @@ type AnswerCardRequest struct {
 	SessionId string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
 	CardId    string                 `protobuf:"bytes,2,opt,name=card_id,json=cardId,proto3" json:"card_id,omitempty"`
 	// The answer, required unless the card is declined; a decline may carry its reason in
-	// answer.comment.
+	// answer.comment. An answer in words (text) is refused with INVALID_ANSWER: only a message
+	// answers a card in words (SendMessage).
 	Answer *CardAnswer `protobuf:"bytes,3,opt,name=answer,proto3" json:"answer,omitempty"`
 	// Whether the user declines the card instead of answering it.
 	Decline bool `protobuf:"varint,4,opt,name=decline,proto3" json:"decline,omitempty"`
