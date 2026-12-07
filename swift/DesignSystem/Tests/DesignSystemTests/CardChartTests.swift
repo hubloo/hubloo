@@ -321,8 +321,8 @@ import Testing
 
         // The card reads it after its heading.
         let card = ConversationLayouts.card(
-            header: CardHeader(symbol: .chart, title: "Cold start"), state: .shown, isOpen: false, footer: nil,
-            width: width, locale: english
+            header: CardHeader(symbol: .chart, title: "Cold start"), state: .shown, isOpen: false, isSending: false,
+            buttons: [], actions: [], width: width, locale: english
         ) { ConversationLayouts.chartBody(coldStart, width: $0, locale: english) }
         #expect(card.spokenText.hasPrefix("Cold start") && card.spokenText.hasSuffix("\n" + inEnglish))
     }
