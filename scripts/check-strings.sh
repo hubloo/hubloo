@@ -2,7 +2,8 @@
 # Checks the string catalogs of the app against the code. Each Swift target that shows text keeps a
 # Localizable.xcstrings next to its sources, in English, with a French translation, and may keep
 # other tables beside it, as the design system keeps one per element of the cards: each catalog is
-# compared with the table of its name the code localizes into (String(localized:table:bundle:)).
+# compared with the table of its name the code localizes into (String(localized:table:bundle:),
+# LocalizedStringResource(_:table:bundle:)).
 # This fails when:
 #
 # - a string the code localizes is not in the catalog of its table, so French would show English;
