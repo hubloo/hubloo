@@ -6,9 +6,7 @@
         public override func accessibilityRole() -> NSAccessibility.Role? { .group }
 
         public override func accessibilityLabel() -> String? {
-            let texts = rowLayout.texts.map(\.block.text.string)
-            let images = rowLayout.imageCount
-            return ((images > 0 ? [AccessibilityText.images(images)] : []) + texts).joined(separator: "\n")
+            rowLayout.spokenText
         }
 
         /// The actions of the row, and the links of its texts, each an element of its own.

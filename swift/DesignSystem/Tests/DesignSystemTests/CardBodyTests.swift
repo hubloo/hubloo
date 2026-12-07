@@ -46,6 +46,47 @@ import Testing
         #expect(fills(active).count == 1, "the poster stays under the view until it draws")
     }
 
+    @Test func anActiveSlotCutsItsPosterToItsHeight() throws {
+        let label = TextBlock(NativeText.label("Linear\nEvery 5 min\nNotify", style: .text), width: 200)
+        let poster = RowLayout(
+            width: width, height: 120,
+            items: [
+                .fill(CGRect(x: 0, y: 0, width: width, height: 120), radius: 0, color: .surfaceWell),
+                .text(label, origin: CGPoint(x: 0, y: 20), clip: nil),
+                .symbol(
+                    .clock, frame: CGRect(x: 0, y: 100, width: 13, height: 13), size: .medium,
+                    color: .textSecondary, rotation: 0),
+                .symbol(
+                    .copy, frame: CGRect(x: 20, y: 0, width: 13, height: 13), size: .medium,
+                    color: .textSecondary, rotation: 0),
+            ])
+
+        let active = CardBody.slot(
+            entryID: "itm_1", height: 40, poster: poster, isActive: true, width: width, locale: english)
+
+        #expect(active.height == 40)
+        let bounds = CGRect(x: 0, y: 0, width: width, height: 40)
+        #expect(active.items.allSatisfy { bounds.contains($0.frame) }, "nothing spills past the slot")
+        #expect(fills(active).map(\.frame) == [bounds])
+        #expect(active.texts.count == 1, "the text is cut, not left out")
+        #expect(active.items.count == 3, "the symbol under the slot is left out, the one inside kept")
+        let inactive = CardBody.slot(
+            entryID: "itm_1", height: 40, poster: poster, isActive: false, width: width, locale: english)
+        #expect(inactive.items.count == poster.items.count, "the poster shows whole until activated")
+    }
+
+    @Test func aTextShowsWhatItSaysAndNothingForBlanks() {
+        let text = CardBody.text("Three events, the last one failed.", width: 300)
+
+        #expect(text.texts.map(\.block.text.string) == ["Three events, the last one failed."])
+        #expect(text.texts.first?.origin == .zero)
+        #expect(text.texts.first?.block.isSelectable == true)
+        #expect(text.height == text.texts.first?.block.size.height)
+        let blank = CardBody.text(" \n", width: 300)
+        #expect(blank.height == 0)
+        #expect(blank.items.isEmpty)
+    }
+
     @Test func aWellHugsWhatItHolds() throws {
         let inner = RowLayout(
             width: 100, height: 30,

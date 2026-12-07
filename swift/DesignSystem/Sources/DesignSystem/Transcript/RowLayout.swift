@@ -20,11 +20,14 @@
         /// The zoom the row was laid out at, which its drawing reads too: the radii and the symbols
         /// a row draws on any thread match its frames, whatever the zoom of the app meanwhile.
         public var zoom: Zoom
+        /// What VoiceOver reads of the row in place of its texts, as a card says where it stands;
+        /// nil reads its images and its texts.
+        public var accessibilityLabel: String?
 
         /// RowLayout is a row at the zoom of the code laying it out.
         public init(
             width: CGFloat, height: CGFloat, items: [DrawItem] = [], hoverItems: [DrawItem] = [], hits: [RowHit] = [],
-            slots: [RowSlot] = [], zoom: Zoom = .current
+            slots: [RowSlot] = [], zoom: Zoom = .current, accessibilityLabel: String? = nil
         ) {
             self.width = width
             self.height = height
@@ -33,6 +36,7 @@
             self.hits = hits
             self.slots = slots
             self.zoom = zoom
+            self.accessibilityLabel = accessibilityLabel
         }
 
         /// An empty row.
@@ -54,17 +58,30 @@
             }
         }
 
+        /// What VoiceOver reads of the row: its label, or how many images it shows and its texts,
+        /// one a line.
+        public var spokenText: String {
+            if let accessibilityLabel { return accessibilityLabel }
+            let images = imageCount > 0 ? [AccessibilityText.images(imageCount)] : []
+            return (images + texts.map(\.block.text.string)).joined(separator: "\n")
+        }
+
         /// The row moved right and down, to sit inside another.
         public func offset(right: CGFloat = 0, down: CGFloat = 0) -> RowLayout {
             RowLayout(
                 width: width, height: height, items: items.map { $0.offset(right: right, down: down) },
                 hoverItems: hoverItems.map { $0.offset(right: right, down: down) },
                 hits: hits.map { $0.offset(right: right, down: down) },
-                slots: slots.map { RowSlot(key: $0.key, frame: $0.frame.offsetBy(dx: right, dy: down)) }, zoom: zoom)
+                slots: slots.map { RowSlot(key: $0.key, frame: $0.frame.offsetBy(dx: right, dy: down)) }, zoom: zoom,
+                accessibilityLabel: accessibilityLabel)
         }
 
-        /// Appends what another layout draws and does, as it stands.
+        /// Appends what another layout draws and does, as it stands. Where either has a label, the
+        /// row reads what each reads, one after the other.
         public mutating func append(_ other: RowLayout) {
+            if accessibilityLabel != nil || other.accessibilityLabel != nil {
+                accessibilityLabel = [spokenText, other.spokenText].filter { !$0.isEmpty }.joined(separator: "\n")
+            }
             items += other.items
             hoverItems += other.hoverItems
             hits += other.hits

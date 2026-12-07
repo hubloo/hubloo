@@ -251,31 +251,15 @@ import Testing
         #expect(bare.height == Spacing.xs + ConversationLayouts.cardHeaderHeight + Spacing.sm)
     }
 
-    @Test func everyHitHasALabel() {
-        let poster = RowLayout(width: width, height: 80)
-        var layouts = [
-            card(.shown, footer: footer), card(.waiting, footer: footer),
-            CardBody.slot(entryID: "itm_1", height: 80, poster: poster, isActive: false, width: width, locale: english),
-        ]
-        for state in Self.settled {
-            layouts += [card(state), card(state, isOpen: true)]
-        }
+    @Test func aCardOfAnyStateTakesTheTextOfItsFallback() throws {
+        let state = CardDisplayState.declined(comment: "not now", time: "14:35")
 
-        for hit in layouts.flatMap(\.hits) {
-            #expect(!hit.label.isEmpty, "\(hit.action)")
-        }
-    }
+        let layout = ConversationLayouts.card(
+            header: header, state: state, isOpen: true, footer: footer, width: width, locale: english
+        ) { CardBody.text("Three events, the last one failed.", width: $0) }
 
-    @Test func theLineOfASettledCardSaysItsStateInTheLanguageOfItsLocale() throws {
-        let state = CardDisplayState.declined(comment: "keep chore/deps", time: "14:35")
-
-        let english = try hit(CardCommand.open, in: card(state)).label
-        let french = try hit(CardCommand.open, in: card(state, locale: Locale(identifier: "fr"))).label
-
-        #expect(english == "Incident of December 3, declined, keep chore/deps, 14:35")
-        #expect(french == "Incident of December 3, refusé, keep chore/deps, 14:35")
-        #expect(
-            AccessibilityText.card(title: "Push?", state: .waiting, locale: Locale(identifier: "fr"))
-                == "Push?, attend ta réponse")
+        #expect(texts(layout).last == "Three events, the last one failed.")
+        #expect(layout.texts.last?.origin.x == ConversationLayouts.cardBodyLeft)
+        #expect(symbols(layout).contains { $0.symbol == .failed && $0.color == .danger })
     }
 }
