@@ -47,6 +47,8 @@ type Invocation struct {
 	UserID string
 	// SessionID is the session whose agent calls the tool.
 	SessionID string
+	// Tool is the name the tool is called by, which the Registry gives it.
+	Tool string
 	// Input is the input the agent gave, in JSON.
 	Input json.RawMessage
 }
@@ -82,7 +84,8 @@ type Waiting interface {
 type Registry interface {
 	// Tools returns the tools, sorted by name.
 	Tools() []Tool
-	// Call runs the tool named name, or fails with ErrUnknownTool.
+	// Call runs the tool named name, which it tells as the Tool of inv, or fails with
+	// ErrUnknownTool.
 	Call(ctx context.Context, name string, inv Invocation) (Result, error)
 }
 
@@ -135,6 +138,7 @@ func (r *registry) Call(ctx context.Context, name string, inv Invocation) (Resul
 	if !ok {
 		return Result{}, fmt.Errorf("%w: %s", ErrUnknownTool, name)
 	}
+	inv.Tool = name
 	return t.Call(ctx, inv)
 }
 

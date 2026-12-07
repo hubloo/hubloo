@@ -52,7 +52,9 @@ func TestRegistryRefusesAnInvalidName(t *testing.T) {
 func TestRegistryCallsTheNamedTool(t *testing.T) {
 	tool := named(t, "set_title")
 	inv := agenttools.Invocation{UserID: "usr_1", SessionID: "ses_1", Input: json.RawMessage(`{}`)}
-	tool.EXPECT().Call(mock.Anything, inv).Return(agenttools.Result{Output: "done"}, nil)
+	called := inv
+	called.Tool = "set_title"
+	tool.EXPECT().Call(mock.Anything, called).Return(agenttools.Result{Output: "done"}, nil)
 	registry, err := agenttools.NewRegistryOf(tool)
 	require.NoError(t, err)
 
