@@ -7,9 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io/fs"
 	"path"
 	"slices"
 	"strconv"
@@ -188,10 +186,9 @@ func (f files) lines(ctx context.Context, p string) ([]string, error) {
 	if lines, ok := f.read[p]; ok {
 		return lines, nil
 	}
+	// A missing file is an input error of the site already.
 	data, err := f.site.Read(ctx, p, card.MaxReadBytes)
 	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		return nil, card.Invalid("no file %q in the worksite", p)
 	case err != nil:
 		return nil, err
 	case !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0:
