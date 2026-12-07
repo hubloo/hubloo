@@ -2,5 +2,21 @@ syntax = "proto3";
 
 package hubloo.v1;
 
-// RecordingCard is the card the tool show_recording shows.
-message RecordingCard {}
+import "google/protobuf/duration.proto";
+
+// RecordingCard is the card the tool show_recording shows: a video the agent recorded, such as the
+// screen of a simulator while it walked through a flow, with the moments the user jumps to.
+message RecordingCard {
+  // The id of the video among the assets of the card: an MP4 or a QuickTime movie.
+  string asset_id = 1;
+  // The chapters of the video, in the order they start.
+  repeated RecordingChapter chapters = 2;
+}
+
+// RecordingChapter is a moment of the video of a RecordingCard the user jumps to.
+message RecordingChapter {
+  // When it starts, from the start of the video.
+  google.protobuf.Duration at = 1;
+  // What happens then, in a few words.
+  string label = 2;
+}
