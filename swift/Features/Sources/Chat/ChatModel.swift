@@ -50,7 +50,7 @@ public final class ChatModel {
     /// What messages call the sub-agents of the session, for the chat of one of them.
     @ObservationIgnored let agentDirectory = AgentDirectory()
     /// The rewind in progress.
-    public private(set) var rewind: RewindState?
+    public internal(set) var rewind: RewindState?
     /// failure says, in the words of the user, why the last action on a message was refused; nil
     /// once the user dismissed it.
     public private(set) var failure: String?
@@ -330,47 +330,6 @@ public final class ChatModel {
                 let forked = try await self.history.fork(self.sessionID, from: itemID)
                 self.onFork?(forked)
             }
-        }
-    }
-
-    // MARK: - Rewind
-
-    private var rewindCandidates: [UserRow] {
-        rows.compactMap { row in
-            if case .user(let user) = row, user.canGoBack { return user }
-            return nil
-        }
-    }
-
-    /// Starts the rewind: the chat fades but for the messages of the user, the last one chosen.
-    public func startRewind() {
-        guard openedAgent == nil else { return }
-        rewind = RewindState(candidates: rewindCandidates)
-    }
-
-    /// ↑ and ↓: chooses an earlier or a later message.
-    public func moveRewind(by offset: Int) {
-        rewind?.move(by: offset)
-    }
-
-    /// Return: the dock asks what to restore.
-    public func confirmRewind() {
-        rewind?.isConfirming = true
-    }
-
-    /// Escape, or Annuler: leaves the rewind.
-    public func cancelRewind() {
-        rewind = nil
-    }
-
-    /// Rewinds to the chosen message, restoring what scope says. The messages queued for the agent
-    /// that left with the conversation come back to the composer, to send again or not.
-    public func performRewind(_ scope: RewindScope) async {
-        guard let target = rewind?.selected, let itemID = target.itemID else { return }
-        rewind = nil
-        await run(refusal: Self.rewindRefused) {
-            let dropped = try await self.history.rewind(self.sessionID, to: itemID, scope: scope)
-            self.composer.restore(dropped)
         }
     }
 

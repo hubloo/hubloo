@@ -76,7 +76,7 @@ public struct CardContext: Hashable, Sendable {
     /// chrome's footer sends reads it, and work that ends later, a poster frame or a render, ends with
     /// a command that marks it done, which lays the row out again.
     ///
-    ///     Button("Pick") { Task { await context.perform("card/form/value/0/blue") } }
+    ///     Task { await context.perform("card/form/value/0/blue") }   // as the reader picks blue
     @MainActor
     public func perform(_ command: String) async {
         await senders.perform(command)
