@@ -108,17 +108,15 @@
             fill(CGRect(x: 0, y: 0, width: width, height: 72), card)
             write("Dashboard", at: CGPoint(x: 40, y: 18), size: 28, weight: .bold, color: ink)
             write("December", at: CGPoint(x: 1040, y: 24), size: 22, weight: .regular, color: label)
-            let tiles: [(CGRect, String, String, NSColor)] = [
-                (CGRect(x: 40, y: 112, width: 540, height: 216), "Revenue", "12,480 €", ink),
-                (CGRect(x: 620, y: 112, width: 540, height: 216), "Subscribers", "1,204,312 active people", ink),
-                (CGRect(x: 40, y: 368, width: 540, height: 216), "Churn", "2.1 %", pale),
-                (CGRect(x: 620, y: 368, width: 540, height: 216), "MRR", "4,200 €", ink),
-            ]
-            for (rect, title, value, color) in tiles {
+            func tile(_ rect: CGRect, _ title: String, _ value: String, color: NSColor) {
                 fill(rect, card, radius: 18)
                 write(title, at: CGPoint(x: rect.minX + 32, y: rect.minY + 32), size: 24, weight: .medium, color: label)
                 write(value, at: CGPoint(x: rect.minX + 32, y: rect.minY + 96), size: 60, weight: .bold, color: color)
             }
+            tile(CGRect(x: 40, y: 112, width: 540, height: 216), "Revenue", "12,480 €", color: ink)
+            tile(CGRect(x: 620, y: 112, width: 540, height: 216), "Subscribers", "1,204,312 active people", color: ink)
+            tile(CGRect(x: 40, y: 368, width: 540, height: 216), "Churn", "2.1 %", color: pale)
+            tile(CGRect(x: 620, y: 368, width: 540, height: 216), "MRR", "4,200 €", color: ink)
             fill(
                 CGRect(x: 1000, y: 628, width: 200, height: 72),
                 NSColor(srgbRed: 0.0, green: 0.44, blue: 0.89, alpha: 1), radius: 14)

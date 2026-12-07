@@ -187,20 +187,20 @@ import Testing
     }
 
     @Test func everyToolHasAnEnglishAndAFrenchName() {
-        let expected: [AnnotationShape: (title: String, french: String, hint: String, frenchHint: String)] = [
-            .box: ("Box", "Cadre", "Drag to frame a zone", "Glisse pour encadrer une zone"),
-            .arrow: ("Arrow", "Flèche", "Drag to point at a place", "Glisse pour montrer un endroit"),
-            .pen: ("Pen", "Crayon", "Drag to draw", "Glisse pour dessiner"),
-            .text: ("Text", "Texte", "Click where the words go", "Clique là où vont les mots"),
-        ]
+        let shapes = AnnotationShape.allCases
+        #expect(shapes == [.box, .arrow, .pen, .text])
 
-        #expect(Set(expected.keys) == Set(AnnotationShape.allCases))
-        for shape in AnnotationShape.allCases {
-            #expect(shape.title(locale: english) == expected[shape]?.title)
-            #expect(shape.title(locale: french) == expected[shape]?.french)
-            #expect(shape.hint(locale: english) == expected[shape]?.hint)
-            #expect(shape.hint(locale: french) == expected[shape]?.frenchHint)
-        }
+        #expect(shapes.map { $0.title(locale: english) } == ["Box", "Arrow", "Pen", "Text"])
+        #expect(shapes.map { $0.title(locale: french) } == ["Cadre", "Flèche", "Crayon", "Texte"])
+        #expect(
+            shapes.map { $0.hint(locale: english) } == [
+                "Drag to frame a zone", "Drag to point at a place", "Drag to draw", "Click where the words go",
+            ])
+        #expect(
+            shapes.map { $0.hint(locale: french) } == [
+                "Glisse pour encadrer une zone", "Glisse pour montrer un endroit", "Glisse pour dessiner",
+                "Clique là où vont les mots",
+            ])
         #expect(ConversationLayouts.annotationMarkName(2, locale: french) == "Marque 2")
     }
 
