@@ -67,10 +67,12 @@ var machineCodes = []string{
 }
 
 // knownCodes are the stable codes of the errors of remember this package acts on, as remember
-// prints them: a code refused, a server out of reach, a problem of the machine.
+// prints them: a code refused, a server out of reach, credentials refused, a problem of the
+// machine.
 var knownCodes = append([]string{
 	"INVALID_PAIRING_CODE", "PAIRING_REFUSED", "RATE_LIMITED", "INVALID_ARGUMENT", "UNSUPPORTED_MODE",
 	"UNAUTHENTICATED", "UNREACHABLE", "INCOMPATIBLE_API", "UNAVAILABLE",
+	"BASE_URL_REFUSED", "BASE_URL_IN_CLEAR", "BASE_URL_UNRESOLVED", "EMPTY_KEY",
 }, machineCodes...)
 
 // machineCode returns the first code of a problem of the machine runErr holds; empty for none.
@@ -163,7 +165,12 @@ func (c *cli) Run(ctx context.Context, userID string, cmd Command) ([]byte, erro
 	if !found {
 		return nil, ErrNotFound
 	}
-	return run(ctx, path, withVariables(environ, home.Env()), cmd)
+	vars := maps.Clone(cmd.Env)
+	if vars == nil {
+		vars = map[string]string{}
+	}
+	maps.Copy(vars, home.Env())
+	return run(ctx, path, withVariables(environ, vars), cmd)
 }
 
 // run runs remember at path in environ.
