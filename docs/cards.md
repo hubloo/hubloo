@@ -403,7 +403,10 @@ never reaches into the chat nor edits it.
 
 - `context.folder` and `context.isLocal`: the folder the agent works in (see open) and whether the
   machine is this Mac. `context.worksiteFile(path)` and `context.openFile(path)` resolve and open a
-  path in it.
+  path in it; `context.revealFile(path)` shows a file of it selected in the Finder, and
+  `await context.openTerminal(path)` opens a window of Terminal at a folder of it. Each works on
+  this Mac alone and refuses a path that leaves the folder. They are the only way to the files of
+  the folder: an element never calls NSWorkspace on a path of the worksite.
 - `context.readingSize`: the reading size of the conversation, which the text follows. A drawn
   element lays its Markdown out at it; a hosted one sizes its slot from it, as its view grows with
   it. The row is laid out again when it changes.
@@ -480,7 +483,11 @@ The agent writes what a card shows, and a card must not let it do more than show
   `nosniff` and a sandbox policy, and only to the owner of the session. In the app, a file of the
   worksite opens through `SafeFile` (`context.openFile`): a document opens in its app; an app, a
   bundle, a script, an installer, a file that opens another address or one with an execute bit is
-  shown in the Finder instead, never run. An asset is written in clear only by `context.file`.
+  shown in the Finder instead, never run. An element hands a path of the worksite to the Mac only
+  through the seams of `CardContext` (`openFile`, `revealFile`, `openTerminal`), never through
+  NSWorkspace. `openTerminal`, which starts a shell, opens a folder only: one by `lstat`, so a link
+  fails, under no link that leads out of the worksite. An asset is written in clear only by
+  `context.file`.
 - **Text.** A prompt, a response, a key or a token is never logged or stored in clear
   (AGENTS.md); a card body is the user's content and is logged by size alone. An error never quotes
   the content of a card or an answer.

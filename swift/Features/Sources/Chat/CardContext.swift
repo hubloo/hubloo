@@ -5,9 +5,10 @@ import Synchronization
 
 /// CardContext is what the element of a card works with besides the card and what the reader did
 /// with it: the machine and the session of the card, the folder the agent works in and whether its
-/// machine is this Mac, the reading size, the assets of the card fetched so far, and the ways back
-/// into the chat: answer, decline, run a command of the card, ask the user, write an asset to a file
-/// and show assets in Quick Look. The chat makes one for each card row
+/// machine is this Mac, the reading size, the assets of the card fetched so far, the ways back into
+/// the chat: answer, decline, run a command of the card, ask the user, write an asset to a file and
+/// show assets in Quick Look, and the ways to the files of the folder on this Mac
+/// (`CardContext+Files.swift`). The chat makes one for each card row
 /// (`ChatModel.cardContext(for:readingSize:)`) and hands it to every seam of the element, its
 /// layout, its hosted view, its answer and its commands, so an element never reaches into the chat
 /// nor edits it.
@@ -33,6 +34,9 @@ public struct CardContext: Hashable, Sendable {
     /// from it, as its view grows with it (`.environment(\.readingSize)`), and a drawn one lays its
     /// Markdown out at it.
     public let readingSize: ReadingSize
+    /// What hands a file of the folder to the Mac once the context checked it: the Mac itself, or in
+    /// the tests one that records what it is handed and opens nothing.
+    var opener = CardOpener.mac
     private let senders: Senders
 
     /// The context of a card of the session sessionID on the machine machineID; each sender does what
@@ -110,33 +114,6 @@ public struct CardContext: Hashable, Sendable {
     @MainActor
     public func confirm(_ confirmation: Confirmation) async -> Bool {
         await senders.confirm(confirmation)
-    }
-
-    /// The file at path, relative to the folder the agent works in, on this Mac; nil for a session of
-    /// another machine, an absolute path, or a path that leaves the folder.
-    public func worksiteFile(_ path: String) -> URL? {
-        guard isLocal, !folder.isEmpty, !path.isEmpty, !path.hasPrefix("/") else { return nil }
-        let root = URL(filePath: folder, directoryHint: .isDirectory).standardizedFileURL
-        let file = root.appending(path: path).standardizedFileURL
-        guard file.pathComponents.starts(with: root.pathComponents) else { return nil }
-        return file
-    }
-
-    /// Opens the file at path of the worksite (`worksiteFile(_:)`) in its default app, or shows it
-    /// selected in the Finder when it is a program, a script or an installer, which a card never runs
-    /// (`SafeFile`): a chip says "Show in Finder" for such a file, whose `SafeFile.opens` is false.
-    /// Returns false when there is no such file to open.
-    ///
-    ///     guard let url = context.worksiteFile(path) else { return }   // draw the chip
-    ///     _ = context.openFile(path)                                  // on its click
-    @MainActor
-    @discardableResult
-    public func openFile(_ path: String) -> Bool {
-        guard let file = worksiteFile(path),
-            FileManager.default.fileExists(atPath: file.path(percentEncoded: false))
-        else { return false }
-        SafeFile.open(file)
-        return true
     }
 
     public static func == (lhs: CardContext, rhs: CardContext) -> Bool {
