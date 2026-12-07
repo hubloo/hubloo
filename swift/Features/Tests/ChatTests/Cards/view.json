@@ -1,0 +1,9 @@
+{
+  "cardId": "crd_07view",
+  "toolName": "show_view",
+  "title": "PostgreSQL migration",
+  "fallbackText": "Tables: 28%. 14 of 50 tables copied, about 6 minutes left.",
+  "state": "CARD_STATE_SHOWN",
+  "componentVersion": 1,
+  "view": {}
+}

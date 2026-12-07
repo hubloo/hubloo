@@ -1,0 +1,9 @@
+{
+  "cardId": "crd_16annotation",
+  "toolName": "annotate_image",
+  "title": "Which part of the toolbar is too tight?",
+  "fallbackText": "Screenshot of the toolbar: circle the area that needs more room.",
+  "state": "CARD_STATE_SHOWN",
+  "componentVersion": 1,
+  "annotation": {}
+}

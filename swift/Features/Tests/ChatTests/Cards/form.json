@@ -1,0 +1,9 @@
+{
+  "cardId": "crd_15form",
+  "toolName": "ask_form",
+  "title": "Settings of the new worksite",
+  "fallbackText": "Name: hubloo. Branch: main. Setup command: pnpm install. Run the tests after each change: yes.",
+  "state": "CARD_STATE_SHOWN",
+  "componentVersion": 1,
+  "form": {}
+}

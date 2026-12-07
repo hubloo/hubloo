@@ -1,0 +1,9 @@
+{
+  "cardId": "crd_05recording",
+  "toolName": "show_recording",
+  "title": "Walkthrough of the new session flow",
+  "fallbackText": "Recording of 1 min 12 s: open the sheet, pick a folder, send the first prompt.",
+  "state": "CARD_STATE_SHOWN",
+  "componentVersion": 1,
+  "recording": {}
+}

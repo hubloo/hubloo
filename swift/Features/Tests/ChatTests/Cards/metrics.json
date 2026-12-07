@@ -1,0 +1,9 @@
+{
+  "cardId": "crd_08metrics",
+  "toolName": "show_metrics",
+  "title": "Test run",
+  "fallbackText": "Tests: 1,284 passed, 0 failed. Coverage: 83.4% (+1.2). Duration: 41 s (-6 s).",
+  "state": "CARD_STATE_SHOWN",
+  "componentVersion": 1,
+  "metrics": {}
+}

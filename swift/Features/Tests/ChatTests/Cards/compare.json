@@ -1,0 +1,9 @@
+{
+  "cardId": "crd_04compare",
+  "toolName": "compare_images",
+  "title": "Sidebar, before and after",
+  "fallbackText": "Two screenshots of the sidebar: before, the groups are flat; after, they are indented under their folder.",
+  "state": "CARD_STATE_SHOWN",
+  "componentVersion": 1,
+  "compare": {}
+}

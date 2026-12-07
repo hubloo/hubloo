@@ -1,0 +1,9 @@
+{
+  "cardId": "crd_06filepreview",
+  "toolName": "preview_file",
+  "title": "Release notes, v1.8.2",
+  "fallbackText": "release-notes.pdf, 3 pages, 214 KB.",
+  "state": "CARD_STATE_SHOWN",
+  "componentVersion": 1,
+  "filePreview": {}
+}

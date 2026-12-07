@@ -1,0 +1,9 @@
+{
+  "cardId": "crd_13diff",
+  "toolName": "show_diff",
+  "title": "The change that matters",
+  "fallbackText": "internal/session/compact.go: the idle delay moves from 30 minutes to 10 (+3 -2).",
+  "state": "CARD_STATE_SHOWN",
+  "componentVersion": 1,
+  "diff": {}
+}

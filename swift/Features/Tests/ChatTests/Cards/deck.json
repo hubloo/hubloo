@@ -1,0 +1,9 @@
+{
+  "cardId": "crd_17deck",
+  "toolName": "present",
+  "title": "What changed in v1.8.2",
+  "fallbackText": "3 slides: the new Machines section, faster startup, and the fixes.",
+  "state": "CARD_STATE_SHOWN",
+  "componentVersion": 1,
+  "deck": {}
+}
