@@ -369,6 +369,13 @@ as its localizations, and macOS picks. There is no language setting.
 - The strings are written in English in the code, short and plain; French is a translation, which
   says "tu". Each target that shows text keeps its strings in a String Catalog next to its sources,
   `Localizable.xcstrings`, and every package declares `defaultLocalization: "en"`.
+- An element of the cards words its strings in the design system alone, in a table of its own
+  beside `Localizable.xcstrings`, so the elements built side by side never edit one catalog:
+  `String(localized: "Approve", table: "CardApproval", bundle: #bundle)`, kept in
+  `CardApproval.xcstrings`. The design system declares its catalogs in one list of its
+  `Package.swift`. The file of the element in the chat maps the data of the card to the values of
+  the design system and holds no string it shows. The chrome every card shares keeps its own
+  strings in `Localizable.xcstrings`.
 - A package looks a string up in its own catalog: `Text("Copy", bundle: #bundle)`; a SwiftUI title
   or modifier takes `LocalizedStringResource("Copy", bundle: #bundle)` (`Button`, `.help`,
   `.accessibilityLabel`); a component of the design system that takes a `String` gets
@@ -394,14 +401,17 @@ as its localizations, and macOS picks. There is no language setting.
     `ActionButton("…")`, `help: "…"`, `title: "…"`). A value that reads the same in every
     language, a brand or the shape of a key, disables the rule on its line; the previews of a file
     disable it from their first line to the end of the file, and the gallery is left out.
-  - `scripts/check-strings.sh` reads the strings of the code as Xcode does and fails when one is
-    missing from its catalog, when the catalog holds one the code no longer uses, when one has no
-    French translation, or when a plural lacks its `other` case. It only sees what Xcode would
+  - `scripts/check-strings.sh` reads the strings of the code as Xcode does, table by table, and
+    fails when one is missing from the catalog of its table (a table without a catalog names the one
+    to create), when a catalog holds one the code no longer localizes into its table, when one has
+    no French translation, or when a plural lacks its `other` case. It only sees what Xcode would
     extract: `Text`, the SwiftUI titles, `String(localized:)` and `LocalizedStringResource`.
   - It reads the keys without the types of their placeholders. The app looks a string up by the
     key the compiler types (`%lld` for an `Int`, `%d` for an `Int32`), so CI also runs
     `make check-string-keys` after the build of the app: it compares the keys the compiler wrote
-    in the derived data with each catalog, exactly. Interpolate an `Int` in a counted string.
+    in the derived data with the catalog of their table, exactly. Interpolate an `Int` in a counted
+    string.
+  - `scripts/check-strings_test.sh` runs both checks on a target of its own (`make test-scripts`).
 - The tests of a package run with the English of the code: the native build of SwiftPM copies a
   catalog without compiling it. The packages whose tests check the French (`SWIFT_BUILD_PACKAGES`
   in the Makefile, the design system) build with Swift Build, which compiles it as Xcode does.

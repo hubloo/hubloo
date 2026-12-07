@@ -5,7 +5,7 @@
 # writes it %lld while the code interpolates an Int32 leaves the string in English.
 # scripts/check-strings.sh cannot see the types, so this reads the .stringsdata files a build of the
 # app leaves in its derived data, and fails when a key of the code is not, exactly, in the catalog of
-# its target.
+# its table in its target: Localizable.xcstrings, or the catalog of the same name as another table.
 #
 #   scripts/check-string-keys.sh .build/mac
 set -euo pipefail
@@ -43,12 +43,13 @@ while IFS= read -r catalog; do
     status=1
     continue
   fi
+  table="$(basename "$catalog" .xcstrings)"
   catalogKeys="$(jq -r '.strings | keys[]' "$catalog" | LC_ALL=C sort -u)"
   # The metadata of the App Shortcuts is not a string of the code, and the file of a source since
   # removed may linger in a derived data restored from a cache.
   codeKeys="$(
     find "${folders[@]}" -name '*.stringsdata' -not -name 'ExtractedAppShortcutsMetadata.stringsdata' \
-      -exec jq -r '.source as $source | .tables.Localizable[]? | [$source, .key] | @tsv' {} + |
+      -exec jq -r --arg table "$table" '.source as $source | .tables[$table][]? | [$source, .key] | @tsv' {} + |
       while IFS=$'\t' read -r source key; do
         if [[ -f "$source" ]]; then printf '%s\n' "$key"; fi
       done | LC_ALL=C sort -u
@@ -65,6 +66,6 @@ while IFS= read -r catalog; do
     echo "$catalog: the code looks up \"$key\", which the catalog does not hold as is" >&2
     status=1
   done < <(LC_ALL=C comm -23 <(printf '%s\n' "$codeKeys") <(printf '%s\n' "$catalogKeys"))
-done < <(find apps/mac swift -name Localizable.xcstrings -not -path '*/.build/*' | LC_ALL=C sort)
+done < <(find apps/mac swift -name '*.xcstrings' -not -path '*/.build/*' | LC_ALL=C sort)
 
 exit "$status"
