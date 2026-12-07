@@ -62,10 +62,17 @@ public struct CardActionLine: Equatable, Sendable {
     /// Whether the card of the button is known.
     var isNamed: Bool { cardTitle != nil }
 
-    /// The line, in the language of the app: "Pause · PostgreSQL migration"; nil while the button
-    /// is not named.
+    /// The line, in the language of the app: "Pause · PostgreSQL migration", or "A button of
+    /// “PostgreSQL migration”" for a button the card no longer has, as a card the agent showed again
+    /// under its key; nil while the card is not known.
     var line: String? {
-        guard let label, let cardTitle else { return nil }
+        guard let cardTitle else { return nil }
+        guard let label else { return String(localized: "A button of “\(cardTitle)”", bundle: #bundle) }
         return String(localized: "\(label) · \(cardTitle)", bundle: #bundle)
+    }
+
+    /// The line of a button whose card the chat does not hold, for a message that shows no text.
+    static var unknownLine: String {
+        String(localized: "A button of a card", bundle: #bundle)
     }
 }
