@@ -7,8 +7,9 @@ public enum LayoutMark: Hashable, Sendable {
     case chatTitle
     /// chatComposer is the composer of the chat, or the mark of a read-only session.
     case chatComposer
-    /// composerBand is the surface the lines above the composer stand on while it shows them.
-    case composerBand
+    /// composerLines is the pills of the lines the composer pins above its bubble while it shows
+    /// them.
+    case composerLines
     /// composerSuggestions is the "/" or "@" list the composer opens above itself.
     case composerSuggestions
     /// appName is the name of the app, at the top of the sidebar.

@@ -194,14 +194,12 @@ public struct NewSessionView: View {
             }
             Spacer(minLength: 0)
             if stage.showsActivity, settings.settings.appearance.showActivityLine, let sentAt = model.sentAt {
-                TimelineView(.periodic(from: sentAt, by: 60)) { context in
-                    ActivityLine(phase: .sending, elapsed: context.date.timeIntervalSince(sentAt))
-                }
-                // Over the start of the composer, as the chat shows it.
-                .frame(maxWidth: Size.composer, alignment: .leading)
-                .frame(maxWidth: .infinity)
-                .padding(.bottom, Spacing.m)
-                .transition(.opacity)
+                SendingLine(sentAt: sentAt)
+                    // Over the start of the composer, as the chat shows it.
+                    .frame(maxWidth: Size.composer, alignment: .leading)
+                    .frame(maxWidth: .infinity)
+                    .padding(.bottom, Spacing.m)
+                    .transition(.opacity)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

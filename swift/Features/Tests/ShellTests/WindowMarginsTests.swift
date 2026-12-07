@@ -75,76 +75,56 @@ import Testing
     }
 
     @Test(arguments: widths)
-    func theLinesAboveTheComposerStandOnTheSurfaceAcrossTheChat(width: CGFloat) throws {
+    func theLinesAboveTheComposerStandOverTheStartOfItsBubble(width: CGFloat) throws {
         let store = Self.conversation()
         Self.think(in: store)
-        let window = try MeasuredWindow(width: width, store: store, awaiting: [.composerBand])
-        let band = try #require(window.marks[.composerBand])
+        let window = try MeasuredWindow(width: width, store: store, awaiting: [.composerLines])
+        let lines = try #require(window.marks[.composerLines])
         let composer = try #require(window.marks[.chatComposer])
-        let card = window.card
-        // From the top of the activity line, the first of the composer, to the bottom of the card,
-        // from one side of it to the other.
-        #expect(abs(band.minY - composer.minY) <= 0.5, "band \(band), composer \(composer)")
-        #expect(abs(band.maxY - card.maxY) <= 0.5, "band \(band) in card \(card)")
-        #expect(abs(band.minX - card.minX) <= 0.5, "band \(band) in card \(card)")
-        #expect(abs(band.maxX - card.maxX) <= 0.5, "band \(band) in card \(card)")
+        // The first of the composer, from the start of its bubble, as wide as their pills alone.
+        #expect(abs(lines.minY - composer.minY) <= 0.5, "lines \(lines), composer \(composer)")
+        #expect(abs(lines.minX - composer.minX) <= 0.5, "lines \(lines), composer \(composer)")
+        #expect(lines.maxX < composer.maxX, "lines \(lines), composer \(composer)")
     }
 
-    @Test func theLineOfALostConnectionStandsOnTheSurfaceToo() throws {
+    @Test func theLineOfALostConnectionStandsAboveTheComposerToo() throws {
         let store = Self.conversation()
         store.apply(.state(.reconnecting(attempt: 3, next: .now + 20)), from: PreviewFixtures.machineID)
-        let window = try MeasuredWindow(store: store, awaiting: [.composerBand])
-        let band = try #require(window.marks[.composerBand])
+        let window = try MeasuredWindow(store: store, awaiting: [.composerLines])
+        let lines = try #require(window.marks[.composerLines])
         let composer = try #require(window.marks[.chatComposer])
-        #expect(abs(band.minY - composer.minY) <= 0.5, "band \(band), composer \(composer)")
-        #expect(abs(band.maxY - window.card.maxY) <= 0.5, "band \(band) in card \(window.card)")
+        #expect(abs(lines.minY - composer.minY) <= 0.5, "lines \(lines), composer \(composer)")
     }
 
-    @Test func theSurfaceUnderTheLinesKeepsTheBottomCornersOfTheCardRound() throws {
-        let store = Self.conversation()
-        Self.think(in: store)
-        let window = try MeasuredWindow(store: store, awaiting: [.composerBand])
-        let painted = try #require(window.painted())
-        let card = window.card
-        let bottom = card.maxY - painted.step
-        // Out of the arc of a corner, the window shows; past it, the surface runs along the bottom.
-        #expect(!painted.isSurface(CGPoint(x: card.minX + painted.step, y: bottom)), "card \(card)")
-        #expect(!painted.isSurface(CGPoint(x: card.maxX - painted.step * 2, y: bottom)), "card \(card)")
-        #expect(painted.isSurface(CGPoint(x: card.minX + Radius.card, y: bottom)), "card \(card)")
-        #expect(painted.isSurface(CGPoint(x: card.maxX - Radius.card, y: bottom)), "card \(card)")
-    }
-
-    @Test func theSurfaceUnderTheLinesHidesTheConversationAndLetsItsWheelThrough() throws {
+    @Test func theConversationRunsUnderTheLinesAndTheWheelBesideThemReachesIt() throws {
         let store = Self.conversation(sentences: 400)
         Self.think(in: store)
-        let window = try MeasuredWindow(width: 2_560, store: store, awaiting: [.composerBand])
-        let band = try #require(window.marks[.composerBand])
+        let window = try MeasuredWindow(width: 2_560, store: store, awaiting: [.composerLines])
+        let lines = try #require(window.marks[.composerLines])
         let composer = try #require(window.marks[.chatComposer])
         let scrollView = try #require(window.scrollConversationToTop())
-        // Beside the composer, the text of the conversation runs above the surface and under it.
-        let left = band.minX + Spacing.chatSide
-        let above = CGRect(x: left, y: band.minY - Spacing.xl, width: composer.minX - left, height: Spacing.xl)
-        let under = CGRect(x: left, y: band.minY, width: composer.minX - left, height: Spacing.s)
-        var painted = window.painted()
+        // Beside the composer, along its lines, the text of the conversation shows: no surface is
+        // laid under them, which would hide the glass of the composer too. The shadow of the glass
+        // stays out of the measure.
+        let left = window.card.minX + Spacing.chatSide
+        let beside = CGRect(x: left, y: lines.minY, width: composer.minX - Spacing.xl - left, height: lines.height)
         let shows = runMainLoop(slice: 0.01) {
-            painted = window.painted()
-            return painted.map { painted in window.points(in: above).contains { !painted.isSurface($0) } } ?? false
+            guard let painted = window.painted() else { return false }
+            return window.points(in: beside).contains { !painted.isSurface($0) }
         }
-        #expect(shows, "no text drawn above the surface")
+        #expect(shows, "no text drawn beside the lines")
         let clip = scrollView.contentView.bounds
         let document = try #require(scrollView.documentView)
         #expect(clip.minY <= -scrollView.contentInsets.top + 1, "the conversation left its top: \(clip)")
-        #expect(clip.maxY < document.frame.height, "the conversation ends above the surface")
-        let surface = try #require(painted)
-        #expect(window.points(in: under).allSatisfy(surface.isSurface), "text shows through the surface")
-        // A press or the wheel over the surface reaches the conversation, not the surface.
-        let hit = window.hitView(at: CGPoint(x: under.midX, y: under.midY))
+        #expect(clip.maxY < document.frame.height, "the conversation ends above the composer")
+        // A press or the wheel beside the lines reaches the conversation.
+        let hit = window.hitView(at: CGPoint(x: beside.midX, y: beside.midY))
         #expect(hit?.isDescendant(of: scrollView) == true, "hit \(String(describing: hit))")
     }
 
-    @Test func noSurfaceCoversTheConversationWhileTheComposerShowsNoLine() throws {
+    @Test func theComposerShowsNoLineWhileTheAgentRests() throws {
         let window = try MeasuredWindow(store: Self.conversation())
-        #expect(window.marks[.composerBand] == nil)
+        #expect(window.marks[.composerLines] == nil)
     }
 
     /// Tells the store that the agent of s1 thinks, as the stream of its machine does.
