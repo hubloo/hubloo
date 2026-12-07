@@ -47,7 +47,8 @@ struct CardShotsTests {
     /// Draws the card and writes `<name>-light.png` and `<name>-dark.png` into folder.
     private func write(_ card: Hubloo_V1_Card, name: String, to folder: String) throws {
         let entry = CardEntry(id: "itm_shots", sessionID: "ses_shots", card: card)
-        let layout = CardRows.layout(entry, state: CardRowState(), width: Self.width, locale: Locale(identifier: "en"))
+        let layout = CardRows.layout(
+            entry, state: CardRowState(), context: CardContext(), width: Self.width, locale: Locale(identifier: "en"))
         for (suffix, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             let named = try #require(NSAppearance(named: appearance))
             let image = try #require(
