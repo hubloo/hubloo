@@ -1,0 +1,282 @@
+// Package kindtest is the contract every kind of card passes: its tool is one the agent can find
+// and call, its valid input makes a card the app can draw, and its invalid inputs are refused in
+// words the agent reads. A kind's test calls Show, or Ask for a kind that asks the user.
+package kindtest
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"path"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/hubloo/hubloo/internal/agenttools"
+	"github.com/hubloo/hubloo/internal/card"
+	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/pkg/kit/id"
+)
+
+// toolName is what the agents accept as the name of a tool.
+var toolName = regexp.MustCompile(`^[a-z_]{1,64}$`)
+
+// Case is what a kind's test gives Show.
+type Case[In any] struct {
+	// Valid is an input the kind accepts, in JSON.
+	Valid json.RawMessage
+	// Invalid are inputs the kind refuses, each in JSON.
+	Invalid []json.RawMessage
+	// Body tells whether the draft of Valid holds the body the kind exists for.
+	Body func(card.Draft) bool
+	// Site is the worksite the kind reads, nil for one without files.
+	Site *FakeSite
+}
+
+// AskCase is what a kind's test gives Ask: the Case of the kind, and two answers.
+type AskCase[In any] struct {
+	Case[In]
+	// Answer is an answer the card accepts.
+	Answer *hubloov1.CardAnswer
+	// Wrong is an answer the card refuses, such as one of another kind.
+	Wrong *hubloov1.CardAnswer
+}
+
+// Show fails t unless k keeps the contract of a kind of card that shows.
+func Show[In any](t *testing.T, k card.Kind[In], c Case[In]) {
+	t.Helper()
+	CheckShow(t, k, c)
+}
+
+// Ask fails t unless k keeps the contract of a kind of card that asks the user. Taking an
+// card.Asking makes a Reply of the wrong signature a compile error in the test of the kind.
+func Ask[In any](t *testing.T, k card.Asking[In], c AskCase[In]) {
+	t.Helper()
+	CheckAsk(t, k, c)
+}
+
+// CheckShow is Show reporting to tb, so that a test can watch it fail.
+func CheckShow[In any](tb testing.TB, k card.Kind[In], c Case[In]) {
+	tb.Helper()
+	check(tb, k, c, nil)
+}
+
+// CheckAsk is Ask reporting to tb, so that a test can watch it fail.
+func CheckAsk[In any](tb testing.TB, k card.Asking[In], c AskCase[In]) {
+	tb.Helper()
+	if c.Answer == nil {
+		tb.Fatalf("the AskCase gives no Answer, an answer the card accepts")
+	}
+	if c.Wrong == nil {
+		tb.Fatalf("the AskCase gives no Wrong answer, one the card refuses")
+	}
+	drafts := check(tb, k, c.Case, c.Answer)
+
+	tool := card.AsTool[In](k, &fakeCards{})
+	if w, ok := tool.(agenttools.Waiting); !ok || !w.WaitsForUser() {
+		tb.Errorf("the tool of the asking kind does not wait for the user")
+	}
+	drafted, err := drafts[0].Card()
+	if err != nil {
+		tb.Fatalf("the draft of the valid input is not a card: %v", err)
+	}
+	text, err := k.Reply(tb.Context(), drafted, c.Answer)
+	if err != nil {
+		tb.Errorf("Reply refuses the Answer of the case: %v", err)
+	}
+	if err == nil && strings.TrimSpace(text) == "" {
+		tb.Errorf("Reply to the Answer gives the agent an empty text")
+	}
+	if _, err := k.Reply(tb.Context(), drafted, c.Wrong); err == nil {
+		tb.Errorf("Reply accepts the Wrong answer of the case")
+	}
+}
+
+// check runs the contract every kind keeps, answering its question with answer when it asks, and
+// returns the drafts the valid input made.
+func check[In any](tb testing.TB, k card.Kind[In], c Case[In], answer *hubloov1.CardAnswer) []card.Draft {
+	tb.Helper()
+	if len(c.Valid) == 0 {
+		tb.Fatalf("the Case gives no Valid input")
+	}
+	if c.Body == nil {
+		tb.Fatalf("the Case gives no Body check, which tells the draft holds the body of the kind")
+	}
+	site := c.Site
+	if site == nil {
+		site = &FakeSite{}
+	}
+	cards := &fakeCards{site: site, answer: answer}
+	tool := card.AsTool(k, cards)
+
+	if !toolName.MatchString(tool.Name()) {
+		tb.Errorf("the tool name %q does not match %s", tool.Name(), toolName)
+	}
+	if !strings.Contains(strings.ToLower(tool.Description()), "card") {
+		tb.Errorf("the tool description does not contain the word card, which the agent searches its tools for")
+	}
+	if registry, err := agenttools.NewRegistryOf(tool); err != nil {
+		tb.Errorf("the registry refuses the tool: %v", err)
+	} else if _, err := agenttools.Definitions(registry); err != nil {
+		tb.Errorf("the input schema is not the schema of an object: %v", err)
+	}
+
+	if _, err := tool.Call(tb.Context(), invocation(c.Valid)); err != nil {
+		tb.Fatalf("the Valid input is refused: %v", err)
+	}
+	drafts := slices.Clone(cards.drafts)
+	if len(drafts) != 1 {
+		tb.Fatalf("the Valid input shows %d cards, not one", len(drafts))
+	}
+	d := drafts[0]
+	if d.Title == "" {
+		tb.Errorf("the draft of the Valid input has an empty title")
+	}
+	if d.Fallback == "" {
+		tb.Errorf("the draft of the Valid input has an empty fallback text")
+	}
+	if !c.Body(d) {
+		tb.Errorf("the body of the draft of the Valid input fails the Body check of the case")
+	}
+
+	for i, in := range c.Invalid {
+		_, err := tool.Call(tb.Context(), invocation(in))
+		switch {
+		case err == nil:
+			tb.Errorf("the Invalid input %d is accepted: %s", i, in)
+		case !errors.Is(err, agenttools.ErrInvalidInput):
+			tb.Errorf("the Invalid input %d fails without wrapping agenttools.ErrInvalidInput: %v", i, err)
+		}
+	}
+	return drafts
+}
+
+func invocation(input json.RawMessage) agenttools.Invocation {
+	return agenttools.Invocation{UserID: "usr_kindtest", SessionID: "ses_kindtest", Input: input}
+}
+
+// fakeCards records the drafts of the tool, and ends every question as answered with answer, or as
+// cancelled without one.
+type fakeCards struct {
+	site   card.Site
+	answer *hubloov1.CardAnswer
+	drafts []card.Draft
+}
+
+func (f *fakeCards) Site(context.Context, agenttools.Invocation) (card.Site, error) {
+	return f.site, nil
+}
+
+func (f *fakeCards) Show(_ context.Context, _ agenttools.Invocation, d card.Draft) (*hubloov1.Card, error) {
+	f.drafts = append(f.drafts, d)
+	c, err := d.Card()
+	if err != nil {
+		return nil, err
+	}
+	c.State = hubloov1.CardState_CARD_STATE_SHOWN
+	return c, nil
+}
+
+func (f *fakeCards) Ask(
+	_ context.Context, _ agenttools.Invocation, d card.Draft, check func(*hubloov1.CardAnswer) error,
+) (*hubloov1.Card, error) {
+	f.drafts = append(f.drafts, d)
+	c, err := d.Card()
+	if err != nil {
+		return nil, err
+	}
+	if f.answer == nil {
+		c.State = hubloov1.CardState_CARD_STATE_CANCELLED
+		return c, nil
+	}
+	if _, typed := f.answer.GetAnswer().(*hubloov1.CardAnswer_Text); !typed {
+		if err := check(f.answer); err != nil {
+			return nil, err
+		}
+	}
+	c.State, c.Answer = hubloov1.CardState_CARD_STATE_ANSWERED, f.answer
+	return c, nil
+}
+
+// FakeSite is a card.Site over files in memory, which follows the contract of the interface.
+type FakeSite struct {
+	// Files are the files of the worksite by path, relative to it.
+	Files map[string][]byte
+	// Changes are the changes Diff returns.
+	Changes []card.FileChange
+}
+
+var _ card.Site = (*FakeSite)(nil)
+
+// mediaTypes are the media types the app draws, by file extension.
+var mediaTypes = map[string]string{
+	".png":   "image/png",
+	".jpg":   "image/jpeg",
+	".jpeg":  "image/jpeg",
+	".heic":  "image/heic",
+	".gif":   "image/gif",
+	".webp":  "image/webp",
+	".svg":   "image/svg+xml",
+	".pdf":   "application/pdf",
+	".mp4":   "video/mp4",
+	".mov":   "video/quicktime",
+	".ttf":   "font/ttf",
+	".otf":   "font/otf",
+	".woff2": "font/woff2",
+}
+
+// Read returns the content of the file at p, at most limit bytes, or MaxReadBytes.
+func (s *FakeSite) Read(_ context.Context, p string, limit int64) ([]byte, error) {
+	return s.file(p, limit, card.MaxReadBytes)
+}
+
+// Asset returns the file at p as an asset, at most limit bytes, or MaxAssetBytes.
+func (s *FakeSite) Asset(_ context.Context, p string, limit int64) (*hubloov1.CardAsset, error) {
+	data, err := s.file(p, limit, card.MaxAssetBytes)
+	if err != nil {
+		return nil, err
+	}
+	media, ok := mediaTypes[strings.ToLower(path.Ext(p))]
+	if !ok {
+		return nil, fmt.Errorf("asset %s: %w", p, card.ErrUnsupportedMedia)
+	}
+	assetID, err := id.New("ast")
+	if err != nil {
+		return nil, err
+	}
+	return &hubloov1.CardAsset{AssetId: assetID, MediaType: media, SizeBytes: int64(len(data)), Name: path.Base(p)}, nil
+}
+
+// Diff returns the Changes of the site, those of paths when some are given.
+func (s *FakeSite) Diff(_ context.Context, paths ...string) ([]card.FileChange, error) {
+	var changes []card.FileChange
+	for _, c := range s.Changes {
+		if len(paths) == 0 || slices.Contains(paths, c.Path) {
+			changes = append(changes, c)
+		}
+	}
+	return changes, nil
+}
+
+// file returns the bytes at p, refusing a path outside the site, an unknown one and a file larger
+// than the cap, which limit lowers when it is positive.
+func (s *FakeSite) file(p string, limit, ceiling int64) ([]byte, error) {
+	if filepath.IsAbs(p) || slices.Contains(strings.Split(filepath.ToSlash(p), "/"), "..") {
+		return nil, fmt.Errorf("path %s: %w", p, card.ErrOutsideSite)
+	}
+	data, ok := s.Files[path.Clean(p)]
+	if !ok {
+		return nil, fmt.Errorf("path %s: %w", p, fs.ErrNotExist)
+	}
+	if limit > 0 && limit < ceiling {
+		ceiling = limit
+	}
+	if int64(len(data)) > ceiling {
+		return nil, fmt.Errorf("path %s holds %d bytes, over %d: %w", p, len(data), ceiling, card.ErrAssetTooLarge)
+	}
+	return data, nil
+}
