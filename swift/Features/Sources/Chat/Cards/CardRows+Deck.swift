@@ -80,7 +80,7 @@ extension CardRows {
         let aspect = asset.flatMap { $0.width > 0 && $0.height > 0 ? CGFloat($0.width) / CGFloat($0.height) : nil }
         return DeckCardContent.Picture(
             id: assetID, name: asset?.name ?? "", image: pixels.flatMap { assets.image(assetID, maxPixelSize: $0) },
-            aspect: aspect, isMissing: assets.failed.contains(assetID))
+            aspect: aspect, isMissing: assets.failed.contains(assetID) || assets.undecodable.contains(assetID))
     }
 
     /// The slide the reader is on, the first until they step.

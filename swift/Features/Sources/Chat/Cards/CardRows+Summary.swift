@@ -27,8 +27,8 @@ extension CardRows {
     }
 
     /// What a summary card shows as the design system draws it. An image takes the asset the body
-    /// names among the assets of the card, drawn once it is fetched and missing when it cannot be;
-    /// a link without an address is dropped.
+    /// names among the assets of the card, drawn once it is fetched and missing when it cannot be or
+    /// its bytes never decode; a link without an address is dropped.
     static func summaryContent(_ card: Hubloo_V1_Card, assets: CardAssets) -> SummaryCardContent {
         let summary = card.summary
         let changes =
@@ -51,7 +51,8 @@ extension CardRows {
             let aspect = asset.flatMap { $0.width > 0 && $0.height > 0 ? CGFloat($0.width) / CGFloat($0.height) : nil }
             return SummaryCardContent.Image(
                 image: assets.image(shown.assetID, maxPixelSize: RowImages.maxPixelSize), aspect: aspect,
-                isMissing: asset == nil || assets.failed.contains(shown.assetID),
+                isMissing: asset == nil || assets.failed.contains(shown.assetID)
+                    || assets.undecodable.contains(shown.assetID),
                 caption: shown.caption.isEmpty ? nil : shown.caption)
         }
         return SummaryCardContent(

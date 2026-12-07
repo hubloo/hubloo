@@ -7,7 +7,7 @@ import Testing
 @testable import Kit
 
 /// The images of the assets of the cards whose bytes never decode: the chat tells them once and lays
-/// their rows out again.
+/// their rows out again, and every element draws them as an asset it could not fetch.
 extension CardRowsTests {
     @Test func anImageThatNeverDecodesIsToldAndItsRowLaidOutAgain() async throws {
         var shot = Self.migration
@@ -37,5 +37,37 @@ extension CardRowsTests {
         #expect(told != arrived)
         #expect(await Task.detached { told.image("ast_garbled", maxPixelSize: 8) }.value == nil, "nor off it")
         model.close()
+    }
+
+    @Test func everyElementDrawsAnImageThatNeverDecodesAsOneItCouldNotFetch() async throws {
+        let garbled = Data("no image".utf8)
+        func assets(_ ids: [String], session: String) -> CardAssets {
+            CardAssets(
+                ready: Dictionary(uniqueKeysWithValues: ids.map { ($0, garbled) }), undecodable: Set(ids),
+                machineID: "m", sessionID: session)
+        }
+        let image = Self.imageCard([("ast_never", "")], assets: [Self.asset("ast_never", "image/png")])
+        let choice = Self.entry(Self.choice("crd_never", previews: ["ast_never"]))
+        let compare = Self.compare(before: "ast_never", after: "ast_never_2")
+        let summary = Self.summary
+        let deck = Self.deck([Self.slide(.image, "", image: "ast_1")])
+        let imageAssets = assets(["ast_never"], session: "ses_never_image")
+        let choiceContext = CardContext(assets: assets(["ast_never"], session: "ses_never_choice"))
+        let summaryAssets = assets(["ast_shot"], session: "ses_never_summary")
+
+        let drawnImage = await Task.detached { CardRows.imageContent(image, assets: imageAssets) }.value
+        let drawnChoice = await Task.detached {
+            CardRows.choiceContent(choice, state: CardRowState(), context: choiceContext, width: 500)
+        }.value
+        let drawnCompare = await Self.compareContent(
+            compare, assets: assets(["ast_never", "ast_never_2"], session: "ses_never_compare"))
+        let drawnSummary = await Task.detached { CardRows.summaryContent(summary, assets: summaryAssets) }.value
+        let drawnSlide = await Self.picture(deck, assets: assets(["ast_1"], session: "ses_never_deck"))
+
+        #expect(try #require(drawnImage).images.map(\.picture) == [.failed])
+        #expect(drawnChoice.options[0].preview == .missing)
+        #expect(drawnCompare?.before.isMissing == true && drawnCompare?.after.isMissing == true)
+        #expect(drawnSummary.images[0].isMissing)
+        #expect(drawnSlide?.isMissing == true && drawnSlide?.image == nil)
     }
 }

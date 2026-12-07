@@ -50,12 +50,13 @@ extension CardRows {
         }
     }
 
-    /// Where the image of an asset stands: lost when it could not be fetched, on its way until it is
-    /// decoded at the size a card of count images draws it, which it is asked at before it arrives.
+    /// Where the image of an asset stands: lost when it could not be fetched or its bytes never
+    /// decode, on its way until it is decoded at the size a card of count images draws it, which it
+    /// is asked at before it arrives.
     private static func imagePicture(
         _ asset: Hubloo_V1_CardAsset, count: Int, assets: CardAssets
     ) -> ImageCardContent.Picture {
-        if assets.failed.contains(asset.assetID) { return .failed }
+        if assets.failed.contains(asset.assetID) || assets.undecodable.contains(asset.assetID) { return .failed }
         let pixels = ConversationLayouts.imagePixelSize(
             pixelWidth: Int(asset.width), pixelHeight: Int(asset.height), count: count)
         return assets.image(asset.assetID, maxPixelSize: pixels).map { .ready($0) } ?? .loading
