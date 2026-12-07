@@ -47,6 +47,69 @@ func (_m *SessionService) EXPECT() *SessionService_Expecter {
 	return &SessionService_Expecter{mock: &_m.Mock}
 }
 
+// ActOnCard provides a mock function for the type SessionService
+func (_mock *SessionService) ActOnCard(ctx context.Context, userID string, req *hubloov1.ActOnCardRequest) error {
+	ret := _mock.Called(ctx, userID, req)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ActOnCard")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, *hubloov1.ActOnCardRequest) error); ok {
+		r0 = returnFunc(ctx, userID, req)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// SessionService_ActOnCard_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ActOnCard'
+type SessionService_ActOnCard_Call struct {
+	*mock.Call
+}
+
+// ActOnCard is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID string
+//   - req *hubloov1.ActOnCardRequest
+func (_e *SessionService_Expecter) ActOnCard(ctx any, userID any, req any) *SessionService_ActOnCard_Call {
+	return &SessionService_ActOnCard_Call{Call: _e.mock.On("ActOnCard", ctx, userID, req)}
+}
+
+func (_c *SessionService_ActOnCard_Call) Run(run func(ctx context.Context, userID string, req *hubloov1.ActOnCardRequest)) *SessionService_ActOnCard_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 *hubloov1.ActOnCardRequest
+		if args[2] != nil {
+			arg2 = args[2].(*hubloov1.ActOnCardRequest)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *SessionService_ActOnCard_Call) Return(err error) *SessionService_ActOnCard_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *SessionService_ActOnCard_Call) RunAndReturn(run func(ctx context.Context, userID string, req *hubloov1.ActOnCardRequest) error) *SessionService_ActOnCard_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Answer provides a mock function for the type SessionService
 func (_mock *SessionService) Answer(ctx context.Context, userID string, req *hubloov1.AnswerPermissionRequest) error {
 	ret := _mock.Called(ctx, userID, req)
@@ -106,6 +169,69 @@ func (_c *SessionService_Answer_Call) Return(err error) *SessionService_Answer_C
 }
 
 func (_c *SessionService_Answer_Call) RunAndReturn(run func(ctx context.Context, userID string, req *hubloov1.AnswerPermissionRequest) error) *SessionService_Answer_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// AnswerCard provides a mock function for the type SessionService
+func (_mock *SessionService) AnswerCard(ctx context.Context, userID string, req *hubloov1.AnswerCardRequest) error {
+	ret := _mock.Called(ctx, userID, req)
+
+	if len(ret) == 0 {
+		panic("no return value specified for AnswerCard")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, *hubloov1.AnswerCardRequest) error); ok {
+		r0 = returnFunc(ctx, userID, req)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// SessionService_AnswerCard_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'AnswerCard'
+type SessionService_AnswerCard_Call struct {
+	*mock.Call
+}
+
+// AnswerCard is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID string
+//   - req *hubloov1.AnswerCardRequest
+func (_e *SessionService_Expecter) AnswerCard(ctx any, userID any, req any) *SessionService_AnswerCard_Call {
+	return &SessionService_AnswerCard_Call{Call: _e.mock.On("AnswerCard", ctx, userID, req)}
+}
+
+func (_c *SessionService_AnswerCard_Call) Run(run func(ctx context.Context, userID string, req *hubloov1.AnswerCardRequest)) *SessionService_AnswerCard_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 *hubloov1.AnswerCardRequest
+		if args[2] != nil {
+			arg2 = args[2].(*hubloov1.AnswerCardRequest)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *SessionService_AnswerCard_Call) Return(err error) *SessionService_AnswerCard_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *SessionService_AnswerCard_Call) RunAndReturn(run func(ctx context.Context, userID string, req *hubloov1.AnswerCardRequest) error) *SessionService_AnswerCard_Call {
 	_c.Call.Return(run)
 	return _c
 }
