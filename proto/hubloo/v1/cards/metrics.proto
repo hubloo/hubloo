@@ -2,5 +2,43 @@ syntax = "proto3";
 
 package hubloo.v1;
 
-// MetricsCard is the card the tool show_metrics shows.
-message MetricsCard {}
+// MetricsCard is the card the tool show_metrics shows: a few figures side by side, each a tile that
+// says how it changed.
+message MetricsCard {
+  // The tiles, in the order they are shown.
+  repeated MetricsTile tiles = 1;
+  // What the deltas compare the figures with, in a few words, such as main or last week; empty when
+  // it goes without saying.
+  string baseline = 2;
+}
+
+// MetricsTile is one figure of a MetricsCard.
+message MetricsTile {
+  // What the figure measures, in a few words.
+  string label = 1;
+  // The figure.
+  double value = 2;
+  // The unit the figure is written in, such as s, % or MB; empty for a count.
+  string unit = 3;
+  // How many digits after the decimal point the figure and its delta are written with: as many as
+  // the agent wrote, so that 82.40 keeps its zero and 48 gains none.
+  int32 decimals = 4;
+  // How much the figure changed since the one it is compared with, in its unit; unset when it is
+  // not compared. Its tone comes from better.
+  optional double delta = 5;
+  // Which way of the figure is better, which tells whether the delta is good news.
+  MetricsBetter better = 6;
+  // The figure over time, oldest first, the last one the figure itself; empty for none, else 2
+  // values at least.
+  repeated double history = 7;
+}
+
+// MetricsBetter is which way of a figure is better.
+enum MetricsBetter {
+  // Neither way: the delta is neither good nor bad news.
+  METRICS_BETTER_UNSPECIFIED = 0;
+  // A higher figure is better, as for a coverage.
+  METRICS_BETTER_HIGHER = 1;
+  // A lower figure is better, as for a duration.
+  METRICS_BETTER_LOWER = 2;
+}
