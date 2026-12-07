@@ -2,8 +2,56 @@
   "cardId": "crd_11diagram",
   "toolName": "show_diagram",
   "title": "How a prompt reaches the agent",
-  "fallbackText": "The app sends the prompt to the service over the Unix socket; the service hands it to the runner of the session, which streams the answer back.",
+  "fallbackText": "Mac app → Service: Unix socket\nService → Session running?\nSession running? → Start a runner: no\nSession running? → Runner: yes\nStart a runner → Runner\nRunner → Agent SDK: stream\nService → SQLite",
+  "symbol": "point.3.connected.trianglepath.dotted",
   "state": "CARD_STATE_SHOWN",
   "componentVersion": 1,
-  "diagram": {}
+  "diagram": {
+    "source": "flowchart TD\n  App(Mac app) -->|Unix socket| Service\n  Service --> Known{Session running?}\n  Known -->|no| Start[Start a runner]\n  Known -->|yes| Runner\n  Start --> Runner\n  Runner -->|stream| SDK([Agent SDK])\n  Service -.-> Store[(SQLite)]",
+    "flowchart": {
+      "direction": "DIAGRAM_DIRECTION_TOP_BOTTOM",
+      "nodes": [
+        { "label": "Mac app", "shape": "DIAGRAM_SHAPE_ROUNDED" },
+        { "label": "Service", "shape": "DIAGRAM_SHAPE_RECTANGLE" },
+        { "label": "Session running?", "shape": "DIAGRAM_SHAPE_DIAMOND" },
+        { "label": "Start a runner", "shape": "DIAGRAM_SHAPE_RECTANGLE" },
+        { "label": "Runner", "shape": "DIAGRAM_SHAPE_RECTANGLE", "highlighted": true },
+        { "label": "Agent SDK", "shape": "DIAGRAM_SHAPE_STADIUM" },
+        { "label": "SQLite", "shape": "DIAGRAM_SHAPE_CYLINDER" }
+      ],
+      "edges": [
+        {
+          "from": 0,
+          "to": 1,
+          "label": "Unix socket",
+          "line": "DIAGRAM_LINE_SOLID",
+          "arrow": "DIAGRAM_ARROW_END"
+        },
+        { "from": 1, "to": 2, "line": "DIAGRAM_LINE_SOLID", "arrow": "DIAGRAM_ARROW_END" },
+        {
+          "from": 2,
+          "to": 3,
+          "label": "no",
+          "line": "DIAGRAM_LINE_SOLID",
+          "arrow": "DIAGRAM_ARROW_END"
+        },
+        {
+          "from": 2,
+          "to": 4,
+          "label": "yes",
+          "line": "DIAGRAM_LINE_SOLID",
+          "arrow": "DIAGRAM_ARROW_END"
+        },
+        { "from": 3, "to": 4, "line": "DIAGRAM_LINE_SOLID", "arrow": "DIAGRAM_ARROW_END" },
+        {
+          "from": 4,
+          "to": 5,
+          "label": "stream",
+          "line": "DIAGRAM_LINE_SOLID",
+          "arrow": "DIAGRAM_ARROW_END"
+        },
+        { "from": 1, "to": 6, "line": "DIAGRAM_LINE_DOTTED", "arrow": "DIAGRAM_ARROW_END" }
+      ]
+    }
+  }
 }
