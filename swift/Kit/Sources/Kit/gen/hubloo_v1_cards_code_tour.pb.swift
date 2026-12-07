@@ -20,11 +20,50 @@ fileprivate nonisolated struct _GeneratedWithProtocGenSwiftVersion: SwiftProtobu
   typealias Version = _2
 }
 
-/// CodeTourCard is the card the tool code_tour shows.
+/// CodeTourCard is the card the tool code_tour shows: a walk through code, one step at a time. Each
+/// step points at lines of a file of the worksite, read when the card was shown, and says what they
+/// do. Which step the reader is on is state of the app, never of the card.
 public nonisolated struct Hubloo_V1_CodeTourCard: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
+
+  /// The steps, in the order the tour takes them.
+  public var steps: [Hubloo_V1_CodeTourStep] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// CodeTourStep is one step of a CodeTourCard.
+public nonisolated struct Hubloo_V1_CodeTourStep: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// What the step shows, in a few words: its line in the list of the steps.
+  public var title: String = String()
+
+  /// The path of the file, relative to the worksite, with forward slashes.
+  public var path: String = String()
+
+  /// The first line the step points at, counted from 1.
+  public var startLine: Int32 = 0
+
+  /// The last line the step points at: start_line or a later one.
+  public var endLine: Int32 = 0
+
+  /// What those lines do, in plain text.
+  public var note: String = String()
+
+  /// The lines the step shows, as the file held them when the card was shown: those it points at
+  /// and a few around them, without their line feeds. A line too long to show is cut, and ends
+  /// with an ellipsis.
+  public var lines: [String] = []
+
+  /// The number of the first of lines, counted from 1.
+  public var firstLine: Int32 = 0
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -37,18 +76,89 @@ fileprivate nonisolated let _protobuf_package = "hubloo.v1"
 
 nonisolated extension Hubloo_V1_CodeTourCard: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".CodeTourCard"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap()
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}steps\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
-    // Load everything into unknown fields
-    while try decoder.nextFieldNumber() != nil {}
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedMessageField(value: &self.steps) }()
+      default: break
+      }
+    }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.steps.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.steps, fieldNumber: 1)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Hubloo_V1_CodeTourCard, rhs: Hubloo_V1_CodeTourCard) -> Bool {
+    if lhs.steps != rhs.steps {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_CodeTourStep: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".CodeTourStep"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}title\0\u{1}path\0\u{3}start_line\0\u{3}end_line\0\u{1}note\0\u{1}lines\0\u{3}first_line\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.title) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.path) }()
+      case 3: try { try decoder.decodeSingularInt32Field(value: &self.startLine) }()
+      case 4: try { try decoder.decodeSingularInt32Field(value: &self.endLine) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.note) }()
+      case 6: try { try decoder.decodeRepeatedStringField(value: &self.lines) }()
+      case 7: try { try decoder.decodeSingularInt32Field(value: &self.firstLine) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.title.isEmpty {
+      try visitor.visitSingularStringField(value: self.title, fieldNumber: 1)
+    }
+    if !self.path.isEmpty {
+      try visitor.visitSingularStringField(value: self.path, fieldNumber: 2)
+    }
+    if self.startLine != 0 {
+      try visitor.visitSingularInt32Field(value: self.startLine, fieldNumber: 3)
+    }
+    if self.endLine != 0 {
+      try visitor.visitSingularInt32Field(value: self.endLine, fieldNumber: 4)
+    }
+    if !self.note.isEmpty {
+      try visitor.visitSingularStringField(value: self.note, fieldNumber: 5)
+    }
+    if !self.lines.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.lines, fieldNumber: 6)
+    }
+    if self.firstLine != 0 {
+      try visitor.visitSingularInt32Field(value: self.firstLine, fieldNumber: 7)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_CodeTourStep, rhs: Hubloo_V1_CodeTourStep) -> Bool {
+    if lhs.title != rhs.title {return false}
+    if lhs.path != rhs.path {return false}
+    if lhs.startLine != rhs.startLine {return false}
+    if lhs.endLine != rhs.endLine {return false}
+    if lhs.note != rhs.note {return false}
+    if lhs.lines != rhs.lines {return false}
+    if lhs.firstLine != rhs.firstLine {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

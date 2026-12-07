@@ -21,9 +21,13 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// CodeTourCard is the card the tool code_tour shows.
+// CodeTourCard is the card the tool code_tour shows: a walk through code, one step at a time. Each
+// step points at lines of a file of the worksite, read when the card was shown, and says what they
+// do. Which step the reader is on is state of the app, never of the card.
 type CodeTourCard struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The steps, in the order the tour takes them.
+	Steps         []*CodeTourStep `protobuf:"bytes,1,rep,name=steps,proto3" json:"steps,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -58,12 +62,132 @@ func (*CodeTourCard) Descriptor() ([]byte, []int) {
 	return file_hubloo_v1_cards_code_tour_proto_rawDescGZIP(), []int{0}
 }
 
+func (x *CodeTourCard) GetSteps() []*CodeTourStep {
+	if x != nil {
+		return x.Steps
+	}
+	return nil
+}
+
+// CodeTourStep is one step of a CodeTourCard.
+type CodeTourStep struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// What the step shows, in a few words: its line in the list of the steps.
+	Title string `protobuf:"bytes,1,opt,name=title,proto3" json:"title,omitempty"`
+	// The path of the file, relative to the worksite, with forward slashes.
+	Path string `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
+	// The first line the step points at, counted from 1.
+	StartLine int32 `protobuf:"varint,3,opt,name=start_line,json=startLine,proto3" json:"start_line,omitempty"`
+	// The last line the step points at: start_line or a later one.
+	EndLine int32 `protobuf:"varint,4,opt,name=end_line,json=endLine,proto3" json:"end_line,omitempty"`
+	// What those lines do, in plain text.
+	Note string `protobuf:"bytes,5,opt,name=note,proto3" json:"note,omitempty"`
+	// The lines the step shows, as the file held them when the card was shown: those it points at
+	// and a few around them, without their line feeds. A line too long to show is cut, and ends
+	// with an ellipsis.
+	Lines []string `protobuf:"bytes,6,rep,name=lines,proto3" json:"lines,omitempty"`
+	// The number of the first of lines, counted from 1.
+	FirstLine     int32 `protobuf:"varint,7,opt,name=first_line,json=firstLine,proto3" json:"first_line,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CodeTourStep) Reset() {
+	*x = CodeTourStep{}
+	mi := &file_hubloo_v1_cards_code_tour_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CodeTourStep) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CodeTourStep) ProtoMessage() {}
+
+func (x *CodeTourStep) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_cards_code_tour_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CodeTourStep.ProtoReflect.Descriptor instead.
+func (*CodeTourStep) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_code_tour_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *CodeTourStep) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *CodeTourStep) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *CodeTourStep) GetStartLine() int32 {
+	if x != nil {
+		return x.StartLine
+	}
+	return 0
+}
+
+func (x *CodeTourStep) GetEndLine() int32 {
+	if x != nil {
+		return x.EndLine
+	}
+	return 0
+}
+
+func (x *CodeTourStep) GetNote() string {
+	if x != nil {
+		return x.Note
+	}
+	return ""
+}
+
+func (x *CodeTourStep) GetLines() []string {
+	if x != nil {
+		return x.Lines
+	}
+	return nil
+}
+
+func (x *CodeTourStep) GetFirstLine() int32 {
+	if x != nil {
+		return x.FirstLine
+	}
+	return 0
+}
+
 var File_hubloo_v1_cards_code_tour_proto protoreflect.FileDescriptor
 
 const file_hubloo_v1_cards_code_tour_proto_rawDesc = "" +
 	"\n" +
-	"\x1fhubloo/v1/cards/code_tour.proto\x12\thubloo.v1\"\x0e\n" +
-	"\fCodeTourCardB\x9d\x01\n" +
+	"\x1fhubloo/v1/cards/code_tour.proto\x12\thubloo.v1\"=\n" +
+	"\fCodeTourCard\x12-\n" +
+	"\x05steps\x18\x01 \x03(\v2\x17.hubloo.v1.CodeTourStepR\x05steps\"\xbb\x01\n" +
+	"\fCodeTourStep\x12\x14\n" +
+	"\x05title\x18\x01 \x01(\tR\x05title\x12\x12\n" +
+	"\x04path\x18\x02 \x01(\tR\x04path\x12\x1d\n" +
+	"\n" +
+	"start_line\x18\x03 \x01(\x05R\tstartLine\x12\x19\n" +
+	"\bend_line\x18\x04 \x01(\x05R\aendLine\x12\x12\n" +
+	"\x04note\x18\x05 \x01(\tR\x04note\x12\x14\n" +
+	"\x05lines\x18\x06 \x03(\tR\x05lines\x12\x1d\n" +
+	"\n" +
+	"first_line\x18\a \x01(\x05R\tfirstLineB\x9d\x01\n" +
 	"\rcom.hubloo.v1B\rCodeTourProtoP\x01Z8github.com/hubloo/hubloo/internal/gen/hubloo/v1;hubloov1\xa2\x02\x03HXX\xaa\x02\tHubloo.V1\xca\x02\tHubloo\\V1\xe2\x02\x15Hubloo\\V1\\GPBMetadata\xea\x02\n" +
 	"Hubloo::V1b\x06proto3"
 
@@ -79,16 +203,18 @@ func file_hubloo_v1_cards_code_tour_proto_rawDescGZIP() []byte {
 	return file_hubloo_v1_cards_code_tour_proto_rawDescData
 }
 
-var file_hubloo_v1_cards_code_tour_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
+var file_hubloo_v1_cards_code_tour_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
 var file_hubloo_v1_cards_code_tour_proto_goTypes = []any{
 	(*CodeTourCard)(nil), // 0: hubloo.v1.CodeTourCard
+	(*CodeTourStep)(nil), // 1: hubloo.v1.CodeTourStep
 }
 var file_hubloo_v1_cards_code_tour_proto_depIdxs = []int32{
-	0, // [0:0] is the sub-list for method output_type
-	0, // [0:0] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	1, // 0: hubloo.v1.CodeTourCard.steps:type_name -> hubloo.v1.CodeTourStep
+	1, // [1:1] is the sub-list for method output_type
+	1, // [1:1] is the sub-list for method input_type
+	1, // [1:1] is the sub-list for extension type_name
+	1, // [1:1] is the sub-list for extension extendee
+	0, // [0:1] is the sub-list for field type_name
 }
 
 func init() { file_hubloo_v1_cards_code_tour_proto_init() }
@@ -102,7 +228,7 @@ func file_hubloo_v1_cards_code_tour_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hubloo_v1_cards_code_tour_proto_rawDesc), len(file_hubloo_v1_cards_code_tour_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   1,
+			NumMessages:   2,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
