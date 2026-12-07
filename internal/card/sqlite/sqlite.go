@@ -194,6 +194,35 @@ func (r *repository) Asset(ctx context.Context, userID, sessionID, assetID strin
 	return a, data, nil
 }
 
+func (r *repository) DeleteAssets(ctx context.Context, userID, sessionID string, assetIDs []string) error {
+	if err := r.outside(ctx); err != nil {
+		return err
+	}
+	err := database.InTx(ctx, r.conn, func(tx database.Conn) error {
+		for _, assetID := range assetIDs {
+			var sum string
+			err := tx.QueryRowContext(ctx, `DELETE FROM card_assets WHERE user_id = ? AND session_id = ? AND asset_id = ?
+				RETURNING sha256`, userID, sessionID, assetID).Scan(&sum)
+			if errors.Is(err, sql.ErrNoRows) {
+				continue
+			}
+			if err != nil {
+				return err //nolint:wrapcheck // wrapped below
+			}
+			if _, err := tx.ExecContext(ctx, `DELETE FROM card_blobs WHERE user_id = ? AND sha256 = ?
+				AND NOT EXISTS (SELECT 1 FROM card_assets a WHERE a.user_id = card_blobs.user_id AND a.sha256 = card_blobs.sha256)`,
+				userID, sum); err != nil {
+				return err //nolint:wrapcheck // wrapped below
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("delete the assets: %w", err)
+	}
+	return nil
+}
+
 func (r *repository) AssetBytes(ctx context.Context, userID, sessionID string) (int64, error) {
 	if err := r.outside(ctx); err != nil {
 		return 0, err

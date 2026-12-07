@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
+	"sync"
 
 	"github.com/hubloo/hubloo/internal/agenttools"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
@@ -34,17 +36,18 @@ func (t *kindTool[In]) Description() string { return t.tool.Description }
 
 func (t *kindTool[In]) InputSchema() json.RawMessage { return t.tool.InputSchema }
 
-// draft decodes the input of inv and builds the card of the kind: the draft, and the card it
-// describes, which checks its body before the card is shown.
-func (t *kindTool[In]) draft(ctx context.Context, inv agenttools.Invocation) (Draft, *hubloov1.Card, error) {
+// draft decodes the input of inv and builds the card of the kind through site, the site of the
+// call: the draft, and the card it describes, which checks its body before the card is shown.
+func (t *kindTool[In]) draft(ctx context.Context, inv agenttools.Invocation, site *callSite) (Draft, *hubloov1.Card, error) {
 	var in In
 	if err := agenttools.DecodeInput(inv, &in); err != nil {
 		return Draft{}, nil, err
 	}
-	site, err := t.cards.Site(ctx, inv)
+	worksite, err := t.cards.Site(ctx, inv)
 	if err != nil {
 		return Draft{}, nil, forAgent("open the worksite", err)
 	}
+	site.Site = worksite
 	d, err := t.kind.Build(ctx, site, in)
 	if err != nil {
 		return Draft{}, nil, forAgent("build the card", err)
@@ -54,6 +57,41 @@ func (t *kindTool[In]) draft(ctx context.Context, inv agenttools.Invocation) (Dr
 		return Draft{}, nil, fmt.Errorf("build the card: %w", err)
 	}
 	return d, c, nil
+}
+
+// discard deletes the assets site copied during a call that shows no card, so that a card refused
+// leaves none counted against the session, whenever its kind copied them. It runs even once the
+// call is cancelled, which may be why it shows none.
+func (t *kindTool[In]) discard(ctx context.Context, inv agenttools.Invocation, site *callSite) {
+	if copied := site.copies(); len(copied) > 0 {
+		t.cards.Discard(context.WithoutCancel(ctx), inv, copied)
+	}
+}
+
+// callSite is the site of one call of a tool, which records the assets it copies: each is new to
+// the call, never one a card shown before holds.
+type callSite struct {
+	Site
+	mu     sync.Mutex
+	copied []string
+}
+
+func (s *callSite) Asset(ctx context.Context, path string, limit int64) (*hubloov1.CardAsset, error) {
+	a, err := s.Site.Asset(ctx, path, limit)
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.copied = append(s.copied, a.GetAssetId())
+	return a, nil
+}
+
+// copies returns the ids of the assets the site copied.
+func (s *callSite) copies() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.copied)
 }
 
 // forAgent wraps in agenttools.ErrInvalidInput the errors of the site the agent can fix by changing
@@ -76,11 +114,14 @@ type showTool[In any] struct {
 }
 
 func (t *showTool[In]) Call(ctx context.Context, inv agenttools.Invocation) (agenttools.Result, error) {
-	d, _, err := t.draft(ctx, inv)
+	site := &callSite{}
+	d, _, err := t.draft(ctx, inv, site)
 	if err != nil {
+		t.discard(ctx, inv, site)
 		return agenttools.Result{}, err
 	}
 	if _, err := t.cards.Show(ctx, inv, d); err != nil {
+		t.discard(ctx, inv, site)
 		return agenttools.Result{}, fmt.Errorf("show the card: %w", err)
 	}
 	return agenttools.Result{Output: "The card is shown."}, nil
@@ -95,12 +136,15 @@ type askTool[In any] struct {
 func (t *askTool[In]) WaitsForUser() bool { return true }
 
 func (t *askTool[In]) Call(ctx context.Context, inv agenttools.Invocation) (agenttools.Result, error) {
-	d, asked, err := t.draft(ctx, inv)
+	site := &callSite{}
+	d, asked, err := t.draft(ctx, inv, site)
 	if err != nil {
+		t.discard(ctx, inv, site)
 		return agenttools.Result{}, err
 	}
 	// A key would let a later card replace this one while the agent waits for its answer.
 	if d.Key != "" {
+		t.discard(ctx, inv, site)
 		return agenttools.Result{}, fmt.Errorf("%w: a card that asks takes no key", agenttools.ErrInvalidInput)
 	}
 	check := func(a *hubloov1.CardAnswer) error {
@@ -109,6 +153,10 @@ func (t *askTool[In]) Call(ctx context.Context, inv agenttools.Invocation) (agen
 	}
 	c, err := t.cards.Ask(ctx, inv, d, check)
 	if err != nil {
+		// A card shown keeps its assets, even once its end could not be stored.
+		if c == nil {
+			t.discard(ctx, inv, site)
+		}
 		return agenttools.Result{}, fmt.Errorf("ask the user: %w", err)
 	}
 	out, err := t.reply(ctx, c)

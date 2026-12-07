@@ -16,6 +16,7 @@ import (
 
 	"github.com/hubloo/hubloo/internal/agenttools"
 	"github.com/hubloo/hubloo/internal/card"
+	"github.com/hubloo/hubloo/internal/card/kindtest"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 )
 
@@ -24,10 +25,11 @@ type input struct {
 }
 
 // toy is a kind that shows a timeline titled with the name of its input, or a card without body
-// when bodiless.
+// when bodiless. It first copies the files of copies, which its card holds.
 type toy struct {
 	err      error
 	bodiless bool
+	copies   []string
 }
 
 func (toy) Tool() card.Tool {
@@ -38,7 +40,11 @@ func (toy) Tool() card.Tool {
 	}
 }
 
-func (k toy) Build(_ context.Context, _ card.Site, in input) (card.Draft, error) {
+func (k toy) Build(ctx context.Context, site card.Site, in input) (card.Draft, error) {
+	assets, err := copyAll(ctx, site, k.copies)
+	if err != nil {
+		return card.Draft{}, err
+	}
 	if k.err != nil {
 		return card.Draft{}, k.err
 	}
@@ -47,6 +53,7 @@ func (k toy) Build(_ context.Context, _ card.Site, in input) (card.Draft, error)
 		Title:    in.Name,
 		Fallback: "A toy named " + in.Name + ".",
 		Body:     card.Body{Timeline: &hubloov1.TimelineCard{}},
+		Assets:   assets,
 	}
 	if k.bodiless {
 		d.Body = card.Body{}
@@ -54,11 +61,25 @@ func (k toy) Build(_ context.Context, _ card.Site, in input) (card.Draft, error)
 	return d, nil
 }
 
+// copyAll copies the files at paths through site.
+func copyAll(ctx context.Context, site card.Site, paths []string) ([]*hubloov1.CardAsset, error) {
+	assets := make([]*hubloov1.CardAsset, 0, len(paths))
+	for _, p := range paths {
+		a, err := site.Asset(ctx, p, 0)
+		if err != nil {
+			return nil, err
+		}
+		assets = append(assets, a)
+	}
+	return assets, nil
+}
+
 // question is a kind that asks the user to approve the action its input names, or asks with a
-// card without body when bodiless.
+// card without body when bodiless. It first copies the files of copies, which its card holds.
 type question struct {
 	key      string
 	bodiless bool
+	copies   []string
 }
 
 var _ card.Asking[input] = question{}
@@ -71,12 +92,17 @@ func (question) Tool() card.Tool {
 	}
 }
 
-func (q question) Build(_ context.Context, _ card.Site, in input) (card.Draft, error) {
+func (q question) Build(ctx context.Context, site card.Site, in input) (card.Draft, error) {
+	assets, err := copyAll(ctx, site, q.copies)
+	if err != nil {
+		return card.Draft{}, err
+	}
 	d := card.Draft{
 		Key:      q.key,
 		Title:    in.Name,
 		Fallback: "Approve " + in.Name + "?",
 		Body:     card.Body{Approval: &hubloov1.ApprovalCard{Action: in.Name}},
+		Assets:   assets,
 	}
 	if q.bodiless {
 		d.Body = card.Body{}
@@ -92,15 +118,17 @@ func (question) Reply(_ context.Context, c *hubloov1.Card, a *hubloov1.CardAnswe
 }
 
 // fakeCards records the cards the tools show and ask, and ends every question as ended says, or
-// fails with err.
+// fails with err. It records the assets each call discards, and whether its context had ended.
 type fakeCards struct {
-	site    card.Site
-	siteErr error
-	err     error
-	shown   []card.Draft
-	asked   []card.Draft
-	check   func(*hubloov1.CardAnswer) error
-	ended   *hubloov1.Card
+	site      card.Site
+	siteErr   error
+	err       error
+	shown     []card.Draft
+	asked     []card.Draft
+	check     func(*hubloov1.CardAnswer) error
+	ended     *hubloov1.Card
+	discarded [][]string
+	ctxErrs   []error
 }
 
 func (f *fakeCards) Site(context.Context, agenttools.Invocation) (card.Site, error) {
@@ -126,6 +154,11 @@ func (f *fakeCards) Ask(
 	f.asked = append(f.asked, d)
 	f.check = check
 	return f.ended, f.err
+}
+
+func (f *fakeCards) Discard(ctx context.Context, _ agenttools.Invocation, assetIDs []string) {
+	f.discarded = append(f.discarded, assetIDs)
+	f.ctxErrs = append(f.ctxErrs, ctx.Err())
 }
 
 // ended is the card of the question that ended in state, with answer.
@@ -345,6 +378,93 @@ func TestAskToolWaitsForTheUser(t *testing.T) {
 		waits[d.GetName()] = d.GetWaitsForUser()
 	}
 	assert.Equal(t, map[string]bool{"ask_toy": true, "show_toy": false}, waits)
+}
+
+// shots is a worksite of two images.
+func shots() *kindtest.FakeSite {
+	return &kindtest.FakeSite{Files: map[string][]byte{"a.png": []byte("png a"), "b.png": []byte("png b")}}
+}
+
+func TestACardRefusedAfterTwoCopiesDiscardsBoth(t *testing.T) {
+	both := []string{"a.png", "b.png"}
+	refused := fmt.Errorf("%w: the name is empty", agenttools.ErrInvalidInput)
+	answered := ended(hubloov1.CardState_CARD_STATE_ANSWERED, approval())
+	cases := map[string]struct {
+		kind  card.Kind[input]
+		cards *fakeCards
+	}{
+		"the build refuses the input":  {toy{copies: both, err: refused}, &fakeCards{}},
+		"the build fails":              {toy{copies: both, err: errors.New("locked")}, &fakeCards{}},
+		"a third copy fails":           {toy{copies: []string{"a.png", "b.png", "c.png"}}, &fakeCards{}},
+		"the draft has no body":        {toy{copies: both, bodiless: true}, &fakeCards{}},
+		"the show fails":               {toy{copies: both}, &fakeCards{err: errors.New("disk full")}},
+		"the question has no body":     {question{copies: both, bodiless: true}, &fakeCards{ended: answered}},
+		"the question takes a key":     {question{copies: both, key: "k"}, &fakeCards{ended: answered}},
+		"the question cannot be shown": {question{copies: both}, &fakeCards{err: errors.New("disk full")}},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			site := shots()
+			c.cards.site = site
+
+			_, err := call(t, card.AsTool(c.kind, c.cards), `{"name":"a"}`)
+
+			require.Error(t, err)
+			require.Len(t, site.Assets(), 2, "the kind copied both images")
+			assert.Equal(t, [][]string{site.Assets()}, c.cards.discarded, "the assets of the call are discarded at once")
+			assert.Equal(t, []error{nil}, c.cards.ctxErrs)
+		})
+	}
+}
+
+func TestACardShownKeepsItsAssets(t *testing.T) {
+	both := []string{"a.png", "b.png"}
+	answered := ended(hubloov1.CardState_CARD_STATE_ANSWERED, approval())
+	cases := map[string]struct {
+		kind  card.Kind[input]
+		cards *fakeCards
+	}{
+		"shown":                       {toy{copies: both}, &fakeCards{}},
+		"answered":                    {question{copies: both}, &fakeCards{ended: answered}},
+		"cancelled":                   {question{copies: both}, &fakeCards{ended: ended(hubloov1.CardState_CARD_STATE_CANCELLED, nil)}},
+		"asked, its end not recorded": {question{copies: both}, &fakeCards{ended: answered, err: errors.New("disk full")}},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			site := shots()
+			c.cards.site = site
+
+			_, _ = call(t, card.AsTool(c.kind, c.cards), `{"name":"a"}`)
+
+			require.Len(t, site.Assets(), 2)
+			assert.Empty(t, c.cards.discarded)
+		})
+	}
+}
+
+func TestACardRefusedWithoutCopiesDiscardsNothing(t *testing.T) {
+	cards := &fakeCards{site: shots()}
+
+	_, err := call(t, card.AsTool[input](toy{err: errors.New("locked")}, cards), `{"name":"a"}`)
+	require.Error(t, err)
+	_, err = call(t, card.AsTool[input](toy{copies: []string{"missing.png"}}, cards), `{"name":"a"}`)
+	require.ErrorIs(t, err, agenttools.ErrInvalidInput)
+
+	assert.Empty(t, cards.discarded)
+}
+
+func TestACallCancelledStillDiscardsItsAssets(t *testing.T) {
+	site := shots()
+	cards := &fakeCards{site: site, err: context.Canceled}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	_, err := card.AsTool[input](toy{copies: []string{"a.png"}}, cards).Call(ctx,
+		agenttools.Invocation{UserID: "usr_1", SessionID: "ses_1", Input: json.RawMessage(`{"name":"a"}`)})
+
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Equal(t, [][]string{site.Assets()}, cards.discarded)
+	assert.Equal(t, []error{nil}, cards.ctxErrs, "the discard outlives the call")
 }
 
 func TestDraftMakesTheCardOfItsKind(t *testing.T) {
