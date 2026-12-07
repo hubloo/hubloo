@@ -175,7 +175,7 @@ extension CodeTourCardContent.Step {
 
         /// The buttons of the header of a code tour card: the list of the steps, the step before
         /// and the next one; none for a tour of one step. The arrows stop at the ends of the tour:
-        /// the step before does nothing on the first step, the next one nothing on the last.
+        /// the step before is disabled on the first step, the next one on the last.
         public static func codeTourButtons(_ content: CodeTourCardContent, locale: Locale) -> [CardHeaderButton] {
             guard content.steps.count > 1 else { return [] }
             let list =
@@ -188,9 +188,11 @@ extension CodeTourCardContent.Step {
                 CardHeaderButton(
                     symbol: .plan, command: CodeTourCommand.toggleSteps, label: list.string(in: locale)),
                 CardHeaderButton(
-                    symbol: .chevronLeft, command: CodeTourCommand.previous, label: previous.string(in: locale)),
+                    symbol: .chevronLeft, command: CodeTourCommand.previous, label: previous.string(in: locale),
+                    isEnabled: content.hasPrevious),
                 CardHeaderButton(
-                    symbol: .chevronRight, command: CodeTourCommand.next, label: next.string(in: locale)),
+                    symbol: .chevronRight, command: CodeTourCommand.next, label: next.string(in: locale),
+                    isEnabled: content.hasNext),
             ]
         }
     }
