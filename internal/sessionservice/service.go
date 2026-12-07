@@ -15,6 +15,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/hubloo/hubloo/internal/bus"
+	"github.com/hubloo/hubloo/internal/card"
 	"github.com/hubloo/hubloo/internal/event"
 	"github.com/hubloo/hubloo/internal/executor"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
@@ -52,6 +53,8 @@ type service struct {
 	opener serverkey.Opener
 	// completions are those the tools of the agents gave in the turn under way.
 	completions *Completions
+	// waits are the cards that ask the user, while the tools that showed them wait for the answer.
+	waits *card.Waits
 	// watcher tells whether another process still writes the conversation of an imported session.
 	watcher   history.Watcher
 	inspector inspector.Inspector
@@ -121,16 +124,18 @@ type service struct {
 // settings ask for it is archived when insp sees its pull request merge, and the worksite a session
 // kept is discarded when the user asks it from insp. The menus the agents give are kept in menus.
 // claims is told of the conversations the sessions record, once kept. sites give each session the
-// folder its agent works in: its own, or a worksite a provider prepares from it.
+// folder its agent works in: its own, or a worksite a provider prepares from it. A session stays
+// waiting while one of its cards waits in waits, which the tools of the cards share.
 func NewSessionService(
 	s store.Store, b bus.Bus, sessions session.SessionRepository, items item.ItemRepository,
 	users user.UserRepository, executors executor.Registry, machines machine.MachineService, opener serverkey.Opener,
 	watcher history.Watcher, insp inspector.Inspector, tracker project.Tracker, completions *Completions,
-	menus menu.MenuRepository, claims importer.Claims, sites worksite.Sites, log zerolog.Logger,
+	waits *card.Waits, menus menu.MenuRepository, claims importer.Claims, sites worksite.Sites, log zerolog.Logger,
 ) SessionService {
 	backgroundCtx, stopBackground := context.WithCancel(context.Background())
 	svc := &service{
 		journal: journal{store: s, bus: b, claims: claims}, sessions: sessions, items: items, users: users, completions: completions,
+		waits:     waits,
 		executors: executors, machines: machines, opener: opener, watcher: watcher, inspector: insp, tracker: tracker,
 		sites: sites, placed: map[string]bool{}, preparing: map[string]*preparation{}, log: log,
 		runs: map[string]*liveRun{}, resumes: map[string]int{}, stopped: map[string]bool{}, exiting: map[string]bool{}, now: time.Now, every: every,
@@ -550,7 +555,7 @@ func (s *service) applySettings(
 	if !atStart {
 		return false
 	}
-	if busy(sess) {
+	if busy(sess) || s.cardsWait(req.GetSessionId()) {
 		return true
 	}
 	if err := s.restart(ctx, userID, req.GetSessionId(), nil); err != nil {
@@ -598,7 +603,7 @@ func (s *service) restart(ctx context.Context, userID, sessionID string, guard *
 	if err != nil {
 		return err //nolint:wrapcheck // the error of the repository
 	}
-	if busy(sess) || (guard != nil && !sess.GetEffortPending()) {
+	if busy(sess) || s.cardsWait(sessionID) || (guard != nil && !sess.GetEffortPending()) {
 		return nil
 	}
 	queued, err := s.queued(ctx, userID, sessionID)
@@ -925,6 +930,12 @@ func (s *service) Stop(ctx context.Context, userID string, req *hubloov1.StopSes
 // question it asked in the middle of it. A busy agent is never started again by the service.
 func busy(sess *hubloov1.Session) bool {
 	return active(sess.GetState()) || len(sess.GetPendingPermissions()) > 0
+}
+
+// cardsWait tells whether a card that asks waits for the user in a session: its agent is in the
+// middle of its turn, as while a question waits.
+func (s *service) cardsWait(sessionID string) bool {
+	return len(s.waits.Waiting(sessionID)) > 0
 }
 
 // settle leaves a session whose agent ended waiting for the user, unless it is done or failed,

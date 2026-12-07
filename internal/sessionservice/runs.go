@@ -916,7 +916,14 @@ func (s *service) state(ctx context.Context, lr *liveRun, state hubloov1.Session
 		if starts && sess.GetSummary() != "" && !s.completions.pending(lr.sessionID) {
 			sess.Summary, changed = "", true
 		}
-		next := nextState(sess.GetState(), state)
+		// A card that asks keeps its session waiting for the user, whatever the agent reports while
+		// its tool waits. The waits are read in the unit of work: a card opens before its own unit
+		// of work and closes before the one that ends it, so either orders with this one.
+		reported := state
+		if reported == hubloov1.SessionState_SESSION_STATE_WORKING && s.cardsWait(lr.sessionID) {
+			reported = hubloov1.SessionState_SESSION_STATE_WAITING
+		}
+		next := nextState(sess.GetState(), reported)
 		if next == sess.GetState() {
 			return changed
 		}
@@ -928,7 +935,7 @@ func (s *service) state(ctx context.Context, lr *liveRun, state hubloov1.Session
 	}
 	// The run decides here, in the order of its updates, that its agent is idle with nothing left in
 	// its queue; a message given afterwards cancels the restart.
-	if sess.GetEffortPending() && !busy(sess) && len(lr.queued) == 0 && lr.settled() {
+	if sess.GetEffortPending() && !busy(sess) && !s.cardsWait(lr.sessionID) && len(lr.queued) == 0 && lr.settled() {
 		s.restartLater(lr, lr.sends.Load())
 	}
 	return nil

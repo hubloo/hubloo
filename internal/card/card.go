@@ -21,6 +21,10 @@ const (
 	// MaxReadBytes is the most bytes Site.Read returns, embedded in the card: it caps its limit
 	// there.
 	MaxReadBytes = 1 << 20
+	// ComponentVersion is the version of the catalogue of cards the cards of the service need,
+	// which Cards gives every card. It increases when a card gains a property an older app would
+	// draw wrong if it ignored it: such an app draws the card as its title and fallback text.
+	ComponentVersion = 1
 )
 
 var (
@@ -244,7 +248,10 @@ type Site interface {
 	// fails with ErrUnsupportedMedia.
 	Asset(ctx context.Context, path string, limit int64) (*hubloov1.CardAsset, error)
 	// Diff returns the changes of the worksite file by file, those of paths when some are given:
-	// its commits since the default branch of its origin, and what is not committed.
+	// its commits since the default branch of its origin, and what is not committed. A worksite
+	// that is a folder deep in its repository gives the changes under it alone; each names its file
+	// relative to the worksite, while its unified diff names it from the root of the repository, as
+	// git writes it.
 	Diff(ctx context.Context, paths ...string) ([]FileChange, error)
 }
 

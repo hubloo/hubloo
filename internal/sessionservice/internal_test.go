@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/hubloo/hubloo/internal/bus/memory"
+	"github.com/hubloo/hubloo/internal/card"
 	"github.com/hubloo/hubloo/internal/database/sqlite/sqlitetest"
 	"github.com/hubloo/hubloo/internal/executor"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
@@ -77,7 +78,7 @@ func newService(t *testing.T) (*service, *sql.DB, string) {
 	insp.EXPECT().Apply(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return().Maybe()
 	svc := NewSessionService(storesqlite.New(db, zerolog.Nop()), memory.New(memory.Buffer), sessionsqlite.New(db), itemsqlite.New(db, zerolog.Nop()),
 		users, executor.NewRegistry(nil), oneMachine{}, serverkeymocks.NewOpener(t), quietHistory{}, insp, idleTracker{}, NewCompletions(),
-		menusqlite.New(db), importermocks.NewClaims(t), worksite.NewSites(worksitefolder.New(), nil), zerolog.Nop())
+		card.NewWaits(), menusqlite.New(db), importermocks.NewClaims(t), worksite.NewSites(worksitefolder.New(), nil), zerolog.Nop())
 	s, ok := svc.(*service)
 	require.True(t, ok)
 	t.Cleanup(func() { _ = s.Shutdown(context.Background()) })

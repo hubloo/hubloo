@@ -3,6 +3,8 @@ package sessionservice
 import (
 	"context"
 	"time"
+
+	"github.com/hubloo/hubloo/internal/card"
 )
 
 // RefreshMenusAfterAMiss asks for the menus of a session as a request that found none kept and no
@@ -40,4 +42,10 @@ const MenuStaleAfter = menuStaleAfter
 // the agents of new sessions, and the stops of those of deleted ones.
 func WaitBehind(s SessionService) {
 	s.(*service).behind.Wait()
+}
+
+// SetSessionAssetBytes bounds the bytes the assets of a session hold together, for the sites c
+// gives from then on.
+func SetSessionAssetBytes(c card.Cards, n int64) {
+	c.(*cards).sessionAssetBytes = n
 }

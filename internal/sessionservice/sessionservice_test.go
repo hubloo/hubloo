@@ -20,6 +20,7 @@ import (
 
 	"github.com/hubloo/hubloo/internal/agenttools/builtin"
 	"github.com/hubloo/hubloo/internal/bus/memory"
+	"github.com/hubloo/hubloo/internal/card"
 	"github.com/hubloo/hubloo/internal/compat"
 	"github.com/hubloo/hubloo/internal/database/sqlite/sqlitetest"
 	"github.com/hubloo/hubloo/internal/datadir"
@@ -44,6 +45,8 @@ import (
 	"github.com/hubloo/hubloo/internal/user"
 	usersqlite "github.com/hubloo/hubloo/internal/user/sqlite"
 	"github.com/hubloo/hubloo/internal/worksite"
+	"github.com/hubloo/hubloo/internal/workspace"
+	workspacemocks "github.com/hubloo/hubloo/internal/workspace/mocks"
 )
 
 const (
@@ -1542,11 +1545,12 @@ func TestShutdownGivesUpWithItsContext(t *testing.T) {
 	run.exit(executor.ExitStopped)
 }
 
-func TestModuleProvidesTheServiceAndTheUpdater(t *testing.T) {
+func TestModuleProvidesTheServiceTheUpdaterAndTheCards(t *testing.T) {
 	db := sqlitetest.Open(t)
 	var (
 		svc     sessionservice.SessionService
 		updater builtin.SessionUpdater
+		cards   card.Cards
 	)
 	fxtest.New(t,
 		fx.Supply(db, zerolog.Nop(), datadir.Lock{Dir: t.TempDir()}),
@@ -1562,12 +1566,15 @@ func TestModuleProvidesTheServiceAndTheUpdater(t *testing.T) {
 			func() project.Tracker { return newFakeTracker() },
 			func() importer.Claims { return &fakeClaims{} },
 			func() worksite.Sites { return newFakeSites() },
+			func() workspace.GitRepository { return workspacemocks.NewGitRepository(t) },
 		),
 		memory.Module,
+		card.Module,
 		sessionservice.Module,
-		fx.Populate(&svc, &updater),
+		fx.Populate(&svc, &updater, &cards),
 	).RequireStart().RequireStop()
 
 	assert.NotNil(t, svc)
 	assert.NotNil(t, updater)
+	assert.NotNil(t, cards)
 }

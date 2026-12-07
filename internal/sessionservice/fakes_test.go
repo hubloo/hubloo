@@ -16,6 +16,7 @@ import (
 
 	"github.com/hubloo/hubloo/internal/bus"
 	"github.com/hubloo/hubloo/internal/bus/memory"
+	"github.com/hubloo/hubloo/internal/card"
 	"github.com/hubloo/hubloo/internal/database/sqlite/sqlitetest"
 	"github.com/hubloo/hubloo/internal/executor"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
@@ -28,10 +29,12 @@ import (
 	"github.com/hubloo/hubloo/internal/session"
 	sessionsqlite "github.com/hubloo/hubloo/internal/session/sqlite"
 	"github.com/hubloo/hubloo/internal/sessionservice"
+	"github.com/hubloo/hubloo/internal/store"
 	storesqlite "github.com/hubloo/hubloo/internal/store/sqlite"
 	"github.com/hubloo/hubloo/internal/user"
 	usersqlite "github.com/hubloo/hubloo/internal/user/sqlite"
 	"github.com/hubloo/hubloo/internal/worksite"
+	workspacemocks "github.com/hubloo/hubloo/internal/workspace/mocks"
 )
 
 // waitFor bounds every wait of the tests: a test that waits that long has failed.
@@ -681,11 +684,16 @@ type env struct {
 	exec      *fakeExecutor
 	inspector *fakeInspector
 	tracker   *fakeTracker
-	bus       bus.Bus
-	sub       bus.Subscription
-	sessions  session.SessionRepository
-	users     user.UserRepository
-	watcher   *fakeWatcher
+	// cards are the cards of the tools, which share their waits with the service.
+	cards    card.Cards
+	waits    *card.Waits
+	git      *workspacemocks.GitRepository
+	store    store.Store
+	bus      bus.Bus
+	sub      bus.Subscription
+	sessions session.SessionRepository
+	users    user.UserRepository
+	watcher  *fakeWatcher
 	// keys are the keys of the service, which the secrets are sealed for.
 	keys    serverkey.ServerKey
 	claims  *fakeClaims
@@ -746,11 +754,13 @@ func newEnvOn(t *testing.T, db *sql.DB, m fakeMachine, log zerolog.Logger, sites
 	s := storesqlite.New(db, zerolog.Nop())
 	insp := newFakeInspector()
 	completions := sessionservice.NewCompletions()
+	waits := card.NewWaits()
+	git := workspacemocks.NewGitRepository(t)
 	keys := serverkeyfile.New(filepath.Join(t.TempDir(), "signing-key.pem"), filepath.Join(t.TempDir(), "sealing-key.pem"))
 	claims := &fakeClaims{}
 	svc := sessionservice.NewSessionService(s, b, sessionsqlite.New(db), itemsqlite.New(db, zerolog.Nop()), users,
-		executor.NewRegistry([]executor.Executor{exec}), m, keys, watcher, insp, tracker, completions, menusqlite.New(db), claims,
-		sites, log)
+		executor.NewRegistry([]executor.Executor{exec}), m, keys, watcher, insp, tracker, completions, waits, menusqlite.New(db),
+		claims, sites, log)
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), waitFor)
 		defer cancel()
@@ -758,7 +768,7 @@ func newEnvOn(t *testing.T, db *sql.DB, m fakeMachine, log zerolog.Logger, sites
 	})
 	return &env{
 		db: db, service: svc, updater: sessionservice.NewSessionUpdater(s, b, completions), exec: exec, inspector: insp, tracker: tracker,
-		bus: b, sub: sub,
+		cards: sessionservice.NewCards(s, b, waits, git, log), waits: waits, git: git, store: s, bus: b, sub: sub,
 		sessions: sessionsqlite.New(db), users: users, owner: owner.ID, watcher: watcher, keys: keys, claims: claims,
 	}
 }
