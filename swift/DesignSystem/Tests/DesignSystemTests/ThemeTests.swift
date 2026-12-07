@@ -96,6 +96,16 @@ private struct Ground {
                 name: "onAccent on dangerFill", text: palette.onAccent, background: palette.dangerFill, fill: nil),
             ContrastPair(
                 name: "inverse on textPrimary", text: palette.surface, background: palette.textPrimary, fill: nil),
+            // A card the agent waits on, on the card of the chat, and a grey button of a card.
+            ContrastPair(
+                name: "textPrimary on a waiting card", text: palette.textPrimary, background: palette.surface,
+                fill: palette.groupShownFill),
+            ContrastPair(
+                name: "textSecondary on a waiting card", text: palette.textSecondary, background: palette.surface,
+                fill: palette.groupShownFill),
+            ContrastPair(
+                name: "textPrimary on a button of a card", text: palette.textPrimary,
+                background: palette.surfaceSecondary, fill: palette.fill),
         ]
         return pairs
     }()

@@ -28,6 +28,12 @@
         case attention
         /// The faint accent fill of something the user is asked about, as a card the agent waits on.
         case groupShownFill
+        /// The fill of the button of the answer a card proposes, under a label in onAccent.
+        case accentFill
+        /// The fill of the button of an answer that cannot be undone, under a label in onAccent.
+        case dangerFill
+        /// A label laid on the accent or the danger fill.
+        case onAccent
         /// The fill behind a selected text, the one the reader chose for the Mac.
         case selection
         case syntax(SyntaxKind)
@@ -77,6 +83,9 @@
             case .accent: palette.accent
             case .attention: palette.attention
             case .groupShownFill: palette.groupShownFill
+            case .accentFill: palette.accentFill
+            case .dangerFill: palette.dangerFill
+            case .onAccent: palette.onAccent
             case .selection: palette.highlight
             case .syntax(let kind): Self.syntax(kind, in: palette)
             }
