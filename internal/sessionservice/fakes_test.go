@@ -245,6 +245,8 @@ type fakeRun struct {
 	itemIDs     map[string]string
 	// onFork runs while the agent forks, before the fork is answered.
 	onFork func(forkID string)
+	// onStop runs as the run is told to stop its turn: by an interrupt, a send now or a rewind.
+	onStop func()
 	// menuGate, when set, holds the menus until it is closed.
 	menuGate chan struct{}
 	// command is the slash command the run lists; review when empty.
@@ -295,7 +297,18 @@ func (r *fakeRun) Continue(context.Context) error {
 	return nil
 }
 
+// stopping runs onStop, as the run is told to stop its turn.
+func (r *fakeRun) stopping() {
+	r.mu.Lock()
+	onStop := r.onStop
+	r.mu.Unlock()
+	if onStop != nil {
+		onStop()
+	}
+}
+
 func (r *fakeRun) Interrupt(_ context.Context, queued []string) error {
+	r.stopping()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.interrupts++
@@ -304,6 +317,7 @@ func (r *fakeRun) Interrupt(_ context.Context, queued []string) error {
 }
 
 func (r *fakeRun) SendNow(_ context.Context, clientMessageID string) error {
+	r.stopping()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.commandErr != nil {
@@ -445,6 +459,7 @@ func (r *fakeRun) waitMenus(ctx context.Context) error {
 }
 
 func (r *fakeRun) Rewind(_ context.Context, clientMessageID string, mode hubloov1.RewindMode) (executor.RewindResult, error) {
+	r.stopping()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.rewinds = append(r.rewinds, clientMessageID+"/"+mode.String())
