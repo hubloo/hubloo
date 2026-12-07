@@ -70,6 +70,20 @@ extension StoreTests {
         await store.disconnect(machine: "m1")
     }
 
+    @Test func sendsTheCardsAMessageAnswers() async throws {
+        let store = await storeWithSession()
+        http.on("POST", "/v1/sessions/ses_1/messages", answer: Hubloo_V1_SendMessageResponse())
+
+        try await store.sendMessage(
+            "ses_1", text: "not now", now: false, snapshot: nil, clientMessageID: "msg_7", answersCardIDs: ["crd_1"])
+        try await store.sendMessage("ses_1", text: "and this", now: false, snapshot: nil, clientMessageID: "msg_8")
+
+        let bodies = try http.requests.map { try Hubloo_V1_SendMessageRequest(serializedBytes: $0.body) }
+        #expect(bodies.map(\.clientMessageID) == ["msg_7", "msg_8"])
+        #expect(bodies.map(\.answersCardIds) == [["crd_1"], []], "a message names no card unless told")
+        await store.disconnect(machine: "m1")
+    }
+
     @Test func withdrawsAMessageFromTheQueueOfTheAgent() async throws {
         let store = await storeWithSession()
         http.on(
