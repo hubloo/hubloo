@@ -100,6 +100,38 @@ func TestDefinitionsDescribeTheTools(t *testing.T) {
 	assert.JSONEq(t, `{"type":"object"}`, definitions[0].GetInputSchemaJson())
 }
 
+// waitingTool is a tool that says whether its calls wait for the user.
+type waitingTool struct {
+	agenttools.Tool
+	waits bool
+}
+
+func (w waitingTool) WaitsForUser() bool { return w.waits }
+
+func TestDefinitionsSayWhichToolsWaitForTheUser(t *testing.T) {
+	described := func(name string) *mocks.Tool {
+		tool := named(t, name)
+		tool.EXPECT().Description().Return("A tool.")
+		tool.EXPECT().InputSchema().Return(json.RawMessage(`{"type":"object"}`))
+		return tool
+	}
+	registry, err := agenttools.NewRegistryOf(
+		described("plain"),
+		waitingTool{Tool: described("asks"), waits: true},
+		waitingTool{Tool: described("shows"), waits: false},
+	)
+	require.NoError(t, err)
+
+	definitions, err := agenttools.Definitions(registry)
+
+	require.NoError(t, err)
+	waits := map[string]bool{}
+	for _, d := range definitions {
+		waits[d.GetName()] = d.GetWaitsForUser()
+	}
+	assert.Equal(t, map[string]bool{"asks": true, "plain": false, "shows": false}, waits)
+}
+
 func TestDefinitionsRefuseASchemaThatIsNotAnObject(t *testing.T) {
 	schemas := []string{
 		`not json`,
