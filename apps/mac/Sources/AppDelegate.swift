@@ -147,6 +147,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         keepingGroups?.cancel()
         keepingFolders?.cancel()
         notifying?.cancel()
+        // The one copy in clear of the assets the cards showed goes with the app.
+        services.store.eraseAssetFiles()
         services.removeScratchAssets()
     }
 }
