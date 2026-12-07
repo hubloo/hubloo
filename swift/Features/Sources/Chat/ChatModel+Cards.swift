@@ -38,8 +38,8 @@ extension ChatModel {
         cardStates[entryID] ?? CardRowState()
     }
 
-    /// The context of the card of an entry: its machine and session, the folder of the session and
-    /// whether its machine is this Mac, the assets fetched so far, and the senders of its answer.
+    /// The context of the card of an entry: its machine and session, the folder its agent works in
+    /// and whether its machine is this Mac, the assets fetched so far, and the senders of its answer.
     /// It starts fetching the assets the card lists that the chat has not asked for yet, each once:
     /// the row is laid out again as each arrives.
     public func cardContext(for entry: CardEntry) -> CardContext {
@@ -51,10 +51,18 @@ extension ChatModel {
             failed: Set(ids.filter { assetFetches[$0] == .failed }), machineID: machineID,
             sessionID: entry.sessionID, bytes: assetBytes)
         return CardContext(
-            machineID: machineID, sessionID: entry.sessionID, folder: store.session(entry.sessionID)?.cwd ?? "",
+            machineID: machineID, sessionID: entry.sessionID,
+            folder: store.session(entry.sessionID).map(Self.workingFolder(of:)) ?? "",
             isLocal: !machineID.isEmpty && store.reachesLocally(machineID), assets: assets,
             answer: { [weak self] answer in await self?.answerCard(entry, with: answer) },
             decline: { [weak self] comment in await self?.declineCard(entry, comment: comment) })
+    }
+
+    /// The folder the agent of a session works in, as the service resolves the paths of its cards:
+    /// its worksite while the session holds one it has not let go, else the folder the user chose.
+    static func workingFolder(of session: Hubloo_V1_Session) -> String {
+        let worksite = session.worksite
+        return session.hasWorksite && !worksite.dir.isEmpty && !worksite.released ? worksite.dir : session.cwd
     }
 
     /// Runs a command of the card of entry: those of the chrome here, any other by the element of
