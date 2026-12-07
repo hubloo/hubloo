@@ -946,6 +946,7 @@ func TestAClickQueuedBehindALostCardIsGivenAgain(t *testing.T) {
 			shown, err := before.cards.Show(t.Context(), before.invocation(s.GetId(), "show_timeline"), migrationDraft())
 			require.NoError(t, err)
 			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
 			cardID, ended := before.ask(ctx, t, s.GetId())
 			require.NoError(t, before.service.ActOnCard(t.Context(), before.owner, &hubloov1.ActOnCardRequest{
 				SessionId: s.GetId(), CardId: shown.GetCardId(), ActionId: "act_pause", CommandId: "cmd_pause",
@@ -955,7 +956,14 @@ func TestAClickQueuedBehindALostCardIsGivenAgain(t *testing.T) {
 			stopBefore(t, before)
 			if tc.stopped {
 				cancel()
-				assert.Equal(t, hubloov1.CardState_CARD_STATE_CANCELLED, end(t, ended).card.GetState())
+				assert.Equal(t, hubloov1.CardState_CARD_STATE_CANCELLED, end(t, ended).card.GetState(),
+					"the tool returns as its call ends")
+			} else {
+				// The call outlives the crash; it ends with the test.
+				defer func() {
+					cancel()
+					end(t, ended)
+				}()
 			}
 			after := newEnvWith(t, db, fakeMachine{})
 
