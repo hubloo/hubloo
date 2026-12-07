@@ -26,6 +26,8 @@
         case danger
         case accent
         case attention
+        /// The faint accent fill of something the user is asked about, as a card the agent waits on.
+        case groupShownFill
         /// The fill behind a selected text, the one the reader chose for the Mac.
         case selection
         case syntax(SyntaxKind)
@@ -74,6 +76,7 @@
             case .danger: palette.danger
             case .accent: palette.accent
             case .attention: palette.attention
+            case .groupShownFill: palette.groupShownFill
             case .selection: palette.highlight
             case .syntax(let kind): Self.syntax(kind, in: palette)
             }

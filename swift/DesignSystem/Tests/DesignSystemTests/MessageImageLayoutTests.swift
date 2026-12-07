@@ -31,7 +31,7 @@ import UniformTypeIdentifiers
 
     private func frames(_ layout: RowLayout) -> [CGRect] {
         layout.items.compactMap { item in
-            if case .image(_, let frame, _) = item { frame } else { nil }
+            if case .image(_, let frame, _, _) = item { frame } else { nil }
         }
     }
 
@@ -100,6 +100,43 @@ import UniformTypeIdentifiers
         let filled = image.filling(CGRect(x: 0, y: 0, width: 100, height: 100))
 
         #expect(filled == CGRect(x: -50, y: 0, width: 200, height: 100))
+    }
+
+    @Test func aFittedImageIsNotCropped() throws {
+        let image = try Self.image(width: 200, height: 100)
+        let square = CGRect(x: 0, y: 0, width: 100, height: 100)
+        #expect(image.fitting(square) == CGRect(x: 0, y: 25, width: 100, height: 50))
+
+        let fitted = try #require(
+            Pixels(try band(of: [.image(image, frame: square, radius: 0, fit: .fit)], in: square)))
+        let filled = try #require(
+            Pixels(try band(of: [.image(image, frame: square, radius: 0, fit: .fill)], in: square)))
+
+        #expect(fitted.alpha(x: 50, y: 10) == 0, "a clear band above")
+        #expect(fitted.alpha(x: 50, y: 90) == 0, "a clear band below")
+        #expect(fitted.alpha(x: 50, y: 50) == 255)
+        #expect(fitted.alpha(x: 1, y: 50) == 255 && fitted.alpha(x: 98, y: 50) == 255, "its whole width shows")
+        #expect(filled.alpha(x: 50, y: 10) == 255, "a filled image covers its frame")
+    }
+
+    @Test func theImagesOfTheRowsAreDecodedAtTheSizeAsked() throws {
+        let images = RowImages(limit: 4)
+        let png = try Self.png(width: 800, height: 400)
+
+        let small = try #require(images.image(for: "ast_1", data: png, maxPixelSize: 100))
+        let large = try #require(images.image(for: "ast_1", data: png, maxPixelSize: 400))
+
+        #expect(small.image.width == 100 && large.image.width == 400)
+        #expect(images.image(for: "ast_1", data: Data(), maxPixelSize: 100) === small, "kept by its size")
+    }
+
+    /// The band of a row of items drawn in frame, at scale 1, over nothing.
+    private func band(of items: [DrawItem], in frame: CGRect) throws -> CGImage {
+        let paint = RowPaint(
+            layout: RowLayout(width: frame.width, height: frame.height, items: items), origin: .zero, hovered: nil,
+            isHovered: false, selectedRanges: [:], appearance: try #require(NSAppearance(named: .aqua)), scale: 1,
+            colorSpace: try #require(CGColorSpace(name: CGColorSpace.sRGB)))
+        return try #require(RowPainter.image(of: paint, in: frame))
     }
 
     @Test func theImagesOfTheRowsAreDecodedOnce() throws {

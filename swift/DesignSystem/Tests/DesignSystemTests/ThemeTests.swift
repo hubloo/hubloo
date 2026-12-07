@@ -1,3 +1,4 @@
+import AppKit
 import Testing
 
 @testable import DesignSystem
@@ -140,6 +141,24 @@ private struct Ground {
         #expect(hoveredOnCard.contrast(with: solid) >= 1.2, "strongFill against solidFill, \(mode)")
         let hoveredOnBackground = color(palette.segmentSelected).contrast(with: color(palette.background))
         #expect(hoveredOnBackground >= 1.05, "segmentSelected on the background, \(mode)")
+    }
+
+    /// The fill of a card the agent waits on, drawn by AppKit, is the theme's fill of a group shown,
+    /// in each appearance.
+    @Test(arguments: [false, true])
+    func groupShownFillResolvesPerAppearance(dark: Bool) throws {
+        let appearance = try #require(NSAppearance(named: dark ? .darkAqua : .aqua))
+        var resolved: CGColor?
+        appearance.performAsCurrentDrawingAppearance { resolved = NativeColor.groupShownFill.nsColor.cgColor }
+        let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+        let components = try #require(
+            resolved?.converted(to: space, intent: .defaultIntent, options: nil)?.components)
+        let swatch = Palette.standard.groupShownFill
+        let want = dark ? swatch.dark : swatch.light
+        #expect(components.count == 4)
+        for (got, expected) in zip(components, [want.red, want.green, want.blue, want.opacity]) {
+            #expect(abs(Double(got) - expected) <= 1.0 / 255, "\(dark ? "dark" : "light"): \(got) for \(expected)")
+        }
     }
 
     @Test func componentsAreReadFromTheHexValue() {

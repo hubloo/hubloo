@@ -90,8 +90,11 @@
         /// height, once it runs past the delay of the clock: the row writes it on a layer of its
         /// own every second, and its bands draw nothing of it.
         case clock(RunningClock, frame: CGRect, color: NativeColor)
-        /// An image filling a rounded rectangle, cropped to it.
-        case image(RowImage, frame: CGRect, radius: CGFloat)
+        /// An image in a rectangle, filling it cropped or fitting it whole, its corners rounded.
+        case image(RowImage, frame: CGRect, radius: CGFloat, fit: ImageFit)
+        /// A path stroked in a color, a line width wide, dashed by the lengths of dash when it holds
+        /// any: the lines of a chart, a diagram or an annotation.
+        case stroke(RowPath, color: NativeColor, width: CGFloat, dash: [CGFloat])
 
         /// The rectangle the item covers.
         public var frame: CGRect {
@@ -99,8 +102,9 @@
             case .fill(let rect, _, _), .bubble(let rect, _), .fade(let rect, _), .spinner(let rect, _): rect
             case .symbol(_, let rect, _, _, _): rect
             case .text(let block, let point, let clip): clip ?? CGRect(origin: point, size: block.size)
-            case .image(_, let rect, _): rect
+            case .image(_, let rect, _, _): rect
             case .clock(_, let rect, _): rect
+            case .stroke(let path, _, let width, _): path.path.boundingBoxOfPath.insetBy(dx: -width / 2, dy: -width / 2)
             }
         }
 
@@ -124,10 +128,18 @@
                 left == right && leftColor == rightColor
             case (.spinner(let left, let leftColor), .spinner(let right, let rightColor)):
                 left == right && leftColor == rightColor
-            case (.image(let left, let leftFrame, let leftRadius), .image(let right, let rightFrame, let rightRadius)):
-                left === right && leftFrame == rightFrame && leftRadius == rightRadius
+            case (
+                .image(let left, let leftFrame, let leftRadius, let leftFit),
+                .image(let right, let rightFrame, let rightRadius, let rightFit)
+            ):
+                left === right && leftFrame == rightFrame && leftRadius == rightRadius && leftFit == rightFit
             case (.clock(let left, let leftFrame, let leftColor), .clock(let right, let rightFrame, let rightColor)):
                 left == right && leftFrame == rightFrame && leftColor == rightColor
+            case (
+                .stroke(let left, let leftColor, let leftWidth, let leftDash),
+                .stroke(let right, let rightColor, let rightWidth, let rightDash)
+            ):
+                left == right && leftColor == rightColor && leftWidth == rightWidth && leftDash == rightDash
             default: false
             }
         }
@@ -145,11 +157,42 @@
                 .symbol(symbol, frame: rect.offsetBy(dx: right, dy: down), size: size, color: color, rotation: rotation)
             case .fade(let rect, let color): .fade(rect.offsetBy(dx: right, dy: down), color: color)
             case .spinner(let rect, let color): .spinner(rect.offsetBy(dx: right, dy: down), color: color)
-            case .image(let image, let rect, let radius):
-                .image(image, frame: rect.offsetBy(dx: right, dy: down), radius: radius)
+            case .image(let image, let rect, let radius, let fit):
+                .image(image, frame: rect.offsetBy(dx: right, dy: down), radius: radius, fit: fit)
             case .clock(let clock, let rect, let color):
                 .clock(clock, frame: rect.offsetBy(dx: right, dy: down), color: color)
+            case .stroke(let path, let color, let width, let dash):
+                .stroke(path.moved(right: right, down: down), color: color, width: width, dash: dash)
             }
+        }
+    }
+
+    /// ImageFit is how an image takes its rectangle: filling it, cropped on its long side, or fitting
+    /// it whole, clear bands along its short side.
+    public enum ImageFit: Sendable, Hashable {
+        case fill
+        case fit
+    }
+
+    /// RowPath is a path a row strokes, copied as it is made so nothing changes it after: any thread
+    /// lays it out and draws it, as a CGMutablePath could not be.
+    public struct RowPath: @unchecked Sendable, Equatable {
+        public let path: CGPath
+
+        /// RowPath holds a copy of path.
+        public init(_ path: CGPath) {
+            self.init(copy: path.copy() ?? path)
+        }
+
+        private init(copy: CGPath) {
+            path = copy
+        }
+
+        /// The path moved right and down.
+        func moved(right: CGFloat, down: CGFloat) -> RowPath {
+            guard right != 0 || down != 0 else { return self }
+            var translation = CGAffineTransform(translationX: right, y: down)
+            return path.copy(using: &translation).map { RowPath(copy: $0) } ?? self
         }
     }
 

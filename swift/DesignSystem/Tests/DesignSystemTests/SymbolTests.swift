@@ -10,5 +10,13 @@
         func symbolExists(symbol: Symbol) {
             #expect(NSImage(systemSymbolName: symbol.rawValue, accessibilityDescription: nil) != nil)
         }
+
+        // A card names its symbol as the service writes it, which the app reads back into a symbol.
+        @Test func theSymbolsOfTheCardsAreReadFromTheirNames() {
+            #expect(Symbol(rawValue: "clock") == .clock)
+            #expect(Symbol(rawValue: "shield") == .shield)
+            #expect(Symbol(rawValue: "exclamationmark.triangle") == .warning)
+            #expect(Symbol(rawValue: "rectangle.stack") == .card)
+        }
     }
 #endif

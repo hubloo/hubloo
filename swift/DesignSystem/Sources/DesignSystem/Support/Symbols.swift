@@ -80,6 +80,8 @@ public enum Symbol: String, CaseIterable, Sendable {
     case group = "rectangle.split.2x1"
     case ungroup = "rectangle.split.2x1.slash"
     case leaveGroup = "rectangle.portrait.and.arrow.right"
+    case shield
+    case card = "rectangle.stack"
 }
 
 extension Image {

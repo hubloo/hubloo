@@ -128,6 +128,11 @@ struct GalleryChat: View {
                 Text(verbatim: "1. Move the auth to a middleware.\n2. The tests pass.").textStyle(.text)
             }
         }
+        #if os(macOS)
+            GalleryItem("DrawnPreview: a drawn row, its strokes and the fill of a card waiting") {
+                DrawnPreview(width: Size.inspector) { GallerySample.drawing(width: $0) }
+            }
+        #endif
     }
 }
 

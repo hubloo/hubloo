@@ -288,3 +288,36 @@ import Testing
         #expect(keyword == NativeColor.syntax(.keyword).nsColor)
     }
 }
+
+/// The strokes of charts, diagrams and annotations.
+extension TranscriptLayoutTests {
+    @Test func strokeIsDrawnAndOffset() throws {
+        let path = CGMutablePath()
+        path.move(to: CGPoint(x: 10, y: 20))
+        path.addLine(to: CGPoint(x: 110, y: 70))
+        let stroke = DrawItem.stroke(RowPath(path), color: .textPrimary, width: 4, dash: [])
+        path.addLine(to: CGPoint(x: 200, y: 200))
+
+        #expect(stroke.frame == CGRect(x: 8, y: 18, width: 104, height: 54), "the path as made, half its width around")
+        let moved = stroke.offset(right: 5, down: 7)
+        #expect(moved.frame == CGRect(x: 13, y: 25, width: 104, height: 54))
+        let line = CGMutablePath()
+        line.move(to: CGPoint(x: 10, y: 20))
+        line.addLine(to: CGPoint(x: 110, y: 70))
+        #expect(stroke.isSame(as: .stroke(RowPath(line), color: .textPrimary, width: 4, dash: [])))
+        #expect(!stroke.isSame(as: moved))
+        #expect(!stroke.isSame(as: .stroke(RowPath(path), color: .textPrimary, width: 4, dash: [])))
+        #expect(!stroke.isSame(as: .stroke(RowPath(line), color: .danger, width: 4, dash: [])))
+        #expect(!stroke.isSame(as: .stroke(RowPath(line), color: .textPrimary, width: 2, dash: [])))
+        #expect(!stroke.isSame(as: .stroke(RowPath(line), color: .textPrimary, width: 4, dash: [3, 2])))
+
+        let paint = RowPaint(
+            layout: RowLayout(width: 120, height: 80, items: [stroke]), origin: .zero, hovered: nil, isHovered: false,
+            selectedRanges: [:], appearance: try #require(NSAppearance(named: .aqua)), scale: 1,
+            colorSpace: try #require(CGColorSpace(name: CGColorSpace.sRGB)))
+        let image = try #require(RowPainter.image(of: paint, in: CGRect(x: 0, y: 0, width: 120, height: 80)))
+        let pixels = try #require(Pixels(image))
+        #expect(pixels.alpha(x: 60, y: 45) > 200, "drawn on its line")
+        #expect(pixels.alpha(x: 60, y: 10) == 0, "nothing off its line")
+    }
+}

@@ -113,27 +113,15 @@
                 guard rect.intersects(dirty), let image = SymbolImages.image(symbol, size: size, color: color) else {
                     return
                 }
-                let drawn = CGRect(
-                    x: rect.midX - image.size.width / 2, y: rect.midY - image.size.height / 2, width: image.size.width,
-                    height: image.size.height)
-                if rotation == 0 {
-                    image.draw(
-                        in: drawn, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
-                } else {
-                    context.saveGState()
-                    context.translateBy(x: rect.midX, y: rect.midY)
-                    context.rotate(by: rotation * .pi / 180)
-                    image.draw(
-                        in: drawn.offsetBy(dx: -rect.midX, dy: -rect.midY), from: .zero, operation: .sourceOver,
-                        fraction: 1,
-                        respectFlipped: true, hints: nil)
-                    context.restoreGState()
-                }
+                draw(image, centeredIn: rect, rotation: rotation, context: context)
             case .spinner, .clock:
                 return
-            case .image(let image, let rect, let radius):
+            case .image(let image, let rect, let radius, let fit):
                 guard rect.intersects(dirty) else { return }
-                draw(image, in: rect, radius: radius, context: context)
+                draw(image, in: rect, radius: radius, fit: fit, context: context)
+            case .stroke(let path, let color, let width, let dash):
+                guard item.frame.intersects(dirty) else { return }
+                stroke(path.path, color: color.nsColor, width: width, dash: dash, context: context)
             case .fade(let rect, let color):
                 guard rect.intersects(dirty) else { return }
                 let resolved = color.nsColor
@@ -141,16 +129,49 @@
             }
         }
 
-        /// Draws an image filling a rounded rectangle, cropped to it.
-        static func draw(_ image: RowImage, in rect: CGRect, radius: CGFloat, context: CGContext) {
+        /// Draws the image of a symbol centered in a rectangle, turned by an angle in degrees.
+        static func draw(_ image: NSImage, centeredIn rect: CGRect, rotation: CGFloat, context: CGContext) {
+            let drawn = CGRect(
+                x: rect.midX - image.size.width / 2, y: rect.midY - image.size.height / 2, width: image.size.width,
+                height: image.size.height)
+            if rotation == 0 {
+                image.draw(
+                    in: drawn, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            } else {
+                context.saveGState()
+                context.translateBy(x: rect.midX, y: rect.midY)
+                context.rotate(by: rotation * .pi / 180)
+                image.draw(
+                    in: drawn.offsetBy(dx: -rect.midX, dy: -rect.midY), from: .zero, operation: .sourceOver,
+                    fraction: 1, respectFlipped: true, hints: nil)
+                context.restoreGState()
+            }
+        }
+
+        /// Draws an image in a rectangle, filling it cropped to it or fitting it whole, the corners of
+        /// what shows rounded.
+        static func draw(_ image: RowImage, in rect: CGRect, radius: CGFloat, fit: ImageFit, context: CGContext) {
             context.saveGState()
-            NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).addClip()
+            let drawn = fit == .fill ? image.filling(rect) : image.fitting(rect)
+            let shown = fit == .fill ? rect : drawn
+            NSBezierPath(roundedRect: shown, xRadius: radius, yRadius: radius).addClip()
             // The row is drawn flipped, y growing down: the image is flipped back about its frame.
-            let drawn = image.filling(rect)
             context.translateBy(x: 0, y: drawn.minY + drawn.maxY)
             context.scaleBy(x: 1, y: -1)
             context.interpolationQuality = .high
             context.draw(image.image, in: drawn)
+            context.restoreGState()
+        }
+
+        /// Strokes a path, its joins rounded, dashed when dash holds lengths.
+        static func stroke(_ path: CGPath, color: NSColor, width: CGFloat, dash: [CGFloat], context: CGContext) {
+            context.saveGState()
+            color.setStroke()
+            context.setLineWidth(width)
+            context.setLineJoin(.round)
+            context.setLineDash(phase: 0, lengths: dash)
+            context.addPath(path)
+            context.strokePath()
             context.restoreGState()
         }
 
