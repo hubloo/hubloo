@@ -717,6 +717,34 @@ func TestAClickTheAgentLetGoTwiceKeepsItsCard(t *testing.T) {
 		"the message still names its button: %v", clicked[0].GetCardAction())
 }
 
+func TestAClickWhileACardWaitsIsQueuedAndAnswersNothing(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	run.emit(executor.StateChanged{State: working})
+	e.session(t, s.GetId(), inState(working))
+	shown, err := e.cards.Show(t.Context(), e.invocation(s.GetId(), "show_timeline"), migrationDraft())
+	require.NoError(t, err)
+	cardID, ended := e.ask(t.Context(), t, s.GetId())
+
+	require.NoError(t, e.service.ActOnCard(t.Context(), e.owner, &hubloov1.ActOnCardRequest{
+		SessionId: s.GetId(), CardId: shown.GetCardId(), ActionId: "act_pause", CommandId: "cmd_pause",
+	}))
+
+	assert.Equal(t, []sent{{id: "msg_1", text: "hello"}, {id: "cmd_pause", text: paused}}, run.messages(),
+		"the click goes to the agent, which queues it behind its card")
+	assert.Equal(t, []string{cardID}, e.waits.Waiting(s.GetId()), "the card still waits")
+	assert.Equal(t, hubloov1.CardState_CARD_STATE_WAITING, e.cardRecord(t, s.GetId(), cardID).State)
+	e.session(t, s.GetId(), inState(waiting))
+	run.emit(executor.ItemUpserted{Item: queuedItem("q1", "cmd_pause", paused)})
+	e.waitItem(t, s.GetId(), func(it *hubloov1.Item) bool {
+		return it.GetUserMessage().GetQueued() && it.GetUserMessage().GetCardAction().GetActionId() == "act_pause"
+	})
+	require.NoError(t, e.service.AnswerCard(t.Context(), e.owner, answer(s.GetId(), cardID, approved())))
+	got := end(t, ended)
+	require.NoError(t, got.err)
+	assert.True(t, proto.Equal(approved(), got.card.GetAnswer()), "the card takes the answer the user gave it")
+}
+
 func TestAMessageWhileCardsWaitAnswersThemAll(t *testing.T) {
 	e := newEnv(t)
 	s, run := e.create(t)
@@ -1017,6 +1045,44 @@ func TestAForkCopiesAWaitingCardAsLostWithItsAssets(t *testing.T) {
 		"the card of the session forked still waits")
 	require.NoError(t, e.service.AnswerCard(t.Context(), e.owner, answer(s.GetId(), cardID, approved())))
 	assert.Equal(t, hubloov1.CardState_CARD_STATE_ANSWERED, end(t, ended).card.GetState())
+}
+
+func TestAForkCopiesTheCardsBeforeItsPointAsTheyStand(t *testing.T) {
+	e := newEnv(t)
+	s, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{
+		Cwd: t.TempDir(), Text: "hello", ClientMessageId: "msg_1",
+	})
+	require.NoError(t, err)
+	sessionservice.WaitBehind(e.service)
+	run := e.exec.next(t)
+	run.forkID = "claude-fork"
+	run.emit(executor.ItemUpserted{Item: userItem("u1", "msg_1", "hello")})
+	e.waitItem(t, s.GetId(), saidHello)
+	before, err := e.cards.Show(t.Context(), e.invocation(s.GetId(), "show_timeline"), migrationDraft())
+	require.NoError(t, err)
+	run.emit(executor.ItemUpserted{Item: userItem("u2", "msg_2", "more")})
+	e.waitItem(t, s.GetId(), func(it *hubloov1.Item) bool { return it.GetUserMessage().GetText() == "more" })
+	after, err := e.cards.Show(t.Context(), e.invocation(s.GetId(), "show_timeline"), timelineDraft("", "Later"))
+	require.NoError(t, err)
+
+	forked, err := e.service.Fork(t.Context(), e.owner, &hubloov1.ForkSessionRequest{SessionId: s.GetId(), ClientMessageId: "msg_2"})
+	require.NoError(t, err)
+
+	fork := forked.GetSession().GetId()
+	copied := e.cardItem(t, fork, before.GetCardId())
+	assert.True(t, proto.Equal(before, copied.GetCard()), "a card that waits for nothing is copied as it stands: %v", copied.GetCard())
+	assert.Equal(t, card.Record{
+		SessionID: fork, CardID: before.GetCardId(), ItemID: copied.GetId(), State: hubloov1.CardState_CARD_STATE_SHOWN,
+	}, e.cardRecord(t, fork, before.GetCardId()))
+	items, err := e.service.ListItems(t.Context(), e.owner, &hubloov1.ListItemsRequest{SessionId: fork})
+	require.NoError(t, err)
+	assert.False(t, slices.ContainsFunc(items.GetItems(), func(it *hubloov1.Item) bool {
+		return it.GetCard().GetCardId() == after.GetCardId()
+	}), "a card after the point of the fork is not copied")
+	require.ErrorIs(t, e.store.Read(t.Context(), func(ctx context.Context, tx store.Tx) error {
+		_, err := tx.Cards().Get(ctx, e.owner, fork, after.GetCardId())
+		return err
+	}), card.ErrCardNotFound)
 }
 
 func TestDeletingASessionCancelsItsWaitingCards(t *testing.T) {
