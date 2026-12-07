@@ -12,7 +12,7 @@ import Testing
         symbol: .clock, title: "Incident of December 3", tag: "18 min",
         trailing: [CardHeaderButton(symbol: .copy, command: "card/copy", label: "Copy")])
     private let footer = CardFooter(
-        decline: CardFooterButton(title: "Refuse", command: CardCommand.decline, style: .secondary),
+        decline: CardDecline(label: "Refuse", asksReason: false),
         buttons: [CardFooterButton(title: "Approve", command: CardCommand.answer, style: .primary)])
 
     static let settled: [CardDisplayState] = [
@@ -207,6 +207,19 @@ import Testing
         // Push buttons, as a sheet draws them: rounded rectangles, never capsules.
         #expect(approveFill.radius == Radius.tight)
         #expect(approveFill.radius < approve.frame.height / 2)
+    }
+
+    @Test func aDeclineThatAsksAReasonRunsTheCommandThatAsksIt() throws {
+        let layout = card(.waiting, footer: CardFooter(decline: .refuse(locale: english), buttons: []))
+
+        let refuse = try hit(CardCommand.declineWithReason, in: layout)
+        #expect(refuse.label == "Refuse…")
+        #expect(!layout.hits.contains { $0.action == .command(CardCommand.decline) })
+        #expect(fills(layout).contains { $0.frame == refuse.frame && $0.color == .fill }, "grey, as every decline")
+        let french = card(.waiting, footer: CardFooter(decline: .refuse(locale: Locale(identifier: "fr")), buttons: []))
+        #expect(texts(french).contains("Refuser…"))
+        #expect(CardDecline.cancel(locale: english) == CardDecline(label: "Cancel", asksReason: false))
+        #expect(CardDecline.cancel(locale: english).command == CardCommand.decline, "a cancel declines at once")
     }
 
     @Test func aDangerButtonIsFilledRed() throws {

@@ -1510,6 +1510,17 @@
         }
       }
     },
+    "Refuse…" : {
+      "comment" : "The button that declines the question of a card, after asking the user why.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refuser…"
+          }
+        }
+      }
+    },
     "Remove" : {
       "localizations" : {
         "fr" : {

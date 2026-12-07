@@ -85,10 +85,13 @@
             }
         }
 
-        /// The footer of a card: its buttons ending at right, the decline first, each a small
+        /// The footer of a card: its buttons ending at right, the decline first, grey, each a small
         /// rounded push button as a sheet of the Mac draws it; nil without a button.
         private static func cardFooter(_ footer: CardFooter, right: CGFloat) -> RowLayout? {
-            let buttons = (footer.decline.map { [$0] } ?? []) + footer.buttons
+            let decline = footer.decline.map {
+                CardFooterButton(title: $0.label, command: $0.command, style: .secondary)
+            }
+            let buttons = (decline.map { [$0] } ?? []) + footer.buttons
             guard !buttons.isEmpty else { return nil }
             let gap = Spacing.s
             let padding = Spacing.m
