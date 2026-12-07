@@ -64,6 +64,8 @@ public final class ComposerModel {
     }
     /// What a double press of Escape does: the chat starts its rewind.
     @ObservationIgnored public var onRewind: (@MainActor () -> Void)?
+    /// The waiting cards the chat shows, which a message answers; none for a composer without a chat.
+    @ObservationIgnored public var waitingCardIDs: @MainActor () -> [String] = { [] }
     /// What a message relaunching an imported session needs from the app; without it, the message
     /// goes alone.
     @ObservationIgnored public var relaunch: Relaunch?
@@ -237,12 +239,16 @@ public final class ComposerModel {
     /// Return: picks the highlighted suggestion, or sends the text and the images, once those
     /// being prepared are ready. While the agent works, the message reaches it at once and waits in
     /// its queue until the agent takes it, in between two steps of its turn; over a plan being
-    /// revised, the text is what to change, and the images wait in the composer.
+    /// revised, the text is what to change, and the images wait in the composer. A message without
+    /// images answers the cards the chat shows waiting as the user presses Return, in their words,
+    /// rather than going to the agent.
     public func submit() async {
         if let selected = suggestions.first(where: { $0.id == selectedSuggestionID }) {
             accept(selected)
             return
         }
+        // Read before any await: a card that comes meanwhile was never seen, and goes unanswered.
+        let answering = waitingCardIDs()
         await imagesPrepared()
         let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let pasted = pastes
@@ -274,7 +280,8 @@ public final class ComposerModel {
             do {
                 let snapshot = try await relaunchSnapshot()
                 try await commands.sendMessage(
-                    sessionID, text: message, images: attached.map(\.image), snapshot: snapshot, clientMessageID: id)
+                    sessionID, text: message, images: attached.map(\.image), snapshot: snapshot, clientMessageID: id,
+                    answersCardIDs: answering)
                 if snapshot != nil { relaunch?.relaunched(sessionID) }
             } catch {
                 unsent = UnsentMessage(text: message, imageIDs: imageIDs, clientMessageID: id)
@@ -389,12 +396,4 @@ public final class ComposerModel {
             return false
         }
     }
-}
-
-/// UnsentMessage is a message that did not go through: its text, its images, and the identifier it
-/// went under, which it goes under again as long as it stays the same.
-struct UnsentMessage {
-    let text: String
-    let imageIDs: [UUID]
-    let clientMessageID: String
 }

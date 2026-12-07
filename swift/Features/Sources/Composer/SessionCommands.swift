@@ -12,11 +12,17 @@ public protocol SessionCommands: AnyObject {
     func sendMessage(
         _ sessionID: String, text: String, images: [MessageImage], now: Bool, snapshot: PreparedSnapshot?
     ) async throws
+    // A message goes whole in one call, with what it answers, so one sent again goes as it went.
+    // swiftlint:disable function_parameter_count
     /// Sends a message, with the snapshot of the settings a relaunch takes, under the identifier the
     /// composer gave it: sent again under the same one, as after a failure, the service takes it once.
+    /// answersCardIDs are the cards the chat showed waiting as the user sent it, which the message
+    /// answers instead when they still wait.
     func sendMessage(
-        _ sessionID: String, text: String, images: [MessageImage], snapshot: PreparedSnapshot?, clientMessageID: String?
+        _ sessionID: String, text: String, images: [MessageImage], snapshot: PreparedSnapshot?,
+        clientMessageID: String?, answersCardIDs: [String]
     ) async throws
+    // swiftlint:enable function_parameter_count
     /// Takes a message of the user out of the queue of the agent, before the agent takes it, and
     /// returns whether it did: false when the agent took it first.
     func withdrawMessage(_ sessionID: String, clientMessageID: String) async throws -> Bool
@@ -61,22 +67,29 @@ extension SessionCommands {
         try await sendMessage(sessionID, text: text, images: images, now: now)
     }
 
-    /// Sends the message without its identifier, for commands that give it none of their own.
+    // The message goes whole in one call, as the requirement takes it.
+    // swiftlint:disable function_parameter_count
+    /// Sends the message without its identifier nor the cards it answers, for commands that give it
+    /// none of their own.
     public func sendMessage(
-        _ sessionID: String, text: String, images: [MessageImage], snapshot: PreparedSnapshot?, clientMessageID: String?
+        _ sessionID: String, text: String, images: [MessageImage], snapshot: PreparedSnapshot?,
+        clientMessageID: String?, answersCardIDs: [String]
     ) async throws {
         try await sendMessage(sessionID, text: text, images: images, now: false, snapshot: snapshot)
     }
 }
 
 extension Store: SessionCommands {
-    /// Sends a message under the identifier the composer gave it.
+    /// Sends a message under the identifier the composer gave it, answering the cards it names.
     public func sendMessage(
-        _ sessionID: String, text: String, images: [MessageImage], snapshot: PreparedSnapshot?, clientMessageID: String?
+        _ sessionID: String, text: String, images: [MessageImage], snapshot: PreparedSnapshot?,
+        clientMessageID: String?, answersCardIDs: [String]
     ) async throws {
         try await sendMessage(
-            sessionID, text: text, images: images, now: false, snapshot: snapshot, clientMessageID: clientMessageID)
+            sessionID, text: text, images: images, now: false, snapshot: snapshot, clientMessageID: clientMessageID,
+            answersCardIDs: answersCardIDs)
     }
+    // swiftlint:enable function_parameter_count
 
     /// Answers a card of a session under a new command id.
     public func answerCard(sessionID: String, cardID: String, answer: Hubloo_V1_CardAnswer) async throws {
