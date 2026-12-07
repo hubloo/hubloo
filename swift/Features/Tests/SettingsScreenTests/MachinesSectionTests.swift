@@ -264,14 +264,21 @@ import Testing
 }
 
 @Suite struct ToolRowTests {
-    private func tool(_ name: String, title: String = "", version: String = "", problem: String = "")
-        -> Hubloo_V1_Tool
-    {
+    private func tool(
+        _ name: String, title: String = "", version: String = "", problem: String = "",
+        account: (server: String, name: String)? = nil
+    ) -> Hubloo_V1_Tool {
         .with {
             $0.name = name
             $0.title = title
             $0.version = version
             $0.problem = problem
+            if let account {
+                $0.account = .with {
+                    $0.server = account.server
+                    $0.name = account.name
+                }
+            }
         }
     }
 
@@ -293,6 +300,60 @@ import Testing
             ToolRow.advice(for: "TOOL_INCOMPATIBLE")
                 == "Doesn’t speak the version Hubloo speaks: update the older of the two.")
         #expect(ToolRow.advice(for: "TOOL_UNREACHABLE") == "Doesn’t answer on this machine.")
+        #expect(ToolRow.advice(for: "TOOL_NOT_JOINED") == "You haven’t joined it on this machine yet.")
         #expect(ToolRow.advice(for: "TOOL_LATER") == "Can’t be used on this machine.", "never the raw code")
+    }
+
+    @Test func showsWhereAToolInUseKeepsTheWorkOfTheUser() throws {
+        let row = try #require(
+            ToolRow.rows([
+                tool(
+                    "remember", title: "Remember", version: "v0.4.0",
+                    account: ("https://100.96.140.41:7444", "alanturing"))
+            ]).first)
+
+        #expect(row.account == ToolRow.Account(server: "https://100.96.140.41:7444", name: "alanturing"))
+        #expect(row.account?.line == "alanturing on 100.96.140.41:7444")
+        #expect(row.advice == nil)
+        #expect(!row.canJoin)
+        #expect(ToolRow.rows([tool("colony", title: "Colony")])[0].account == nil, "a tool that is not per user")
+    }
+
+    @Test func offersToJoinAToolTheUserHasNotJoined() throws {
+        let row = try #require(ToolRow.rows([tool("remember", title: "Remember", problem: "TOOL_NOT_JOINED")]).first)
+
+        #expect(row.canJoin)
+        #expect(row.advice == "You haven’t joined it on this machine yet.")
+        #expect(row.account == nil)
+    }
+
+    @Test func showsTheProblemOfAToolRatherThanItsAccount() throws {
+        func row(_ problem: String, server: String = "https://100.96.140.41:7444") throws -> SettingsScreen.ToolRow {
+            try #require(ToolRow.rows([tool("remember", problem: problem, account: (server, "alanturing"))]).first)
+        }
+        for problem in ["TOOL_UNREACHABLE", "TOOL_INCOMPATIBLE", "TOOL_LATER"] {
+            #expect(try row(problem).account == nil)
+            #expect(try !row(problem).canJoin, "joining fixes none of them")
+        }
+        #expect(
+            try row("TOOL_UNREACHABLE").advice
+                == "Its server at 100.96.140.41:7444 doesn’t answer. Check that it runs and that this machine reaches it.",
+            "the server it joined, rather than the tool on the machine")
+        #expect(
+            try row("TOOL_INCOMPATIBLE").advice
+                == "Its server at 100.96.140.41:7444 speaks another version: update the older of the two.")
+        #expect(try row("TOOL_LATER").advice == "Can’t be used on this machine.")
+        #expect(try row("TOOL_UNREACHABLE", server: "").advice == "Doesn’t answer on this machine.", "no server known")
+    }
+
+    @Test func writesTheServerOfAnAccountWithoutItsScheme() throws {
+        func line(_ server: String, _ name: String) -> String? { ToolRow.Account(server: server, name: name)?.line }
+
+        #expect(line("https://memory.example.com", "alanturing") == "alanturing on memory.example.com")
+        #expect(line("https://[fd7a:115c::1]:7444", "alanturing") == "alanturing on [fd7a:115c::1]:7444")
+        #expect(line("memory", "alanturing") == "alanturing on memory", "an address that is no URL, whole")
+        #expect(line("https://100.96.140.41:7444", "") == "100.96.140.41:7444")
+        #expect(line("", "alanturing") == "alanturing")
+        #expect(ToolRow.Account(server: "", name: "") == nil, "an account that tells nothing shows nothing")
     }
 }
