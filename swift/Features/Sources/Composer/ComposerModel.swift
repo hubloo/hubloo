@@ -30,10 +30,13 @@ public final class ComposerModel {
             guard text != oldValue else { return }
             if sendFailed && !canSend { sendFailed = false }
             startLookup()
+            keepDraft()
         }
     }
     /// The long texts pasted, shown as pills and sent after the text, in the order they came.
-    public internal(set) var pastes: [PastedSnippet] = []
+    public internal(set) var pastes: [PastedSnippet] = [] {
+        didSet { keepDraft() }
+    }
     /// The images attached to the message, shown as chips and sent with it.
     public let attachments = ImageAttachments()
     /// The number of the next paste.
@@ -73,6 +76,9 @@ public final class ComposerModel {
     @ObservationIgnored let store: Store
     @ObservationIgnored let commands: any SessionCommands
     @ObservationIgnored let catalog: any ModelCatalog
+    /// What keeps the text, the pastes and the images not sent while the chat is off screen; nil
+    /// keeps nothing.
+    @ObservationIgnored let drafts: ComposerDrafts?
     /// What reads the messages waiting in the queue out of the items, again only where they changed.
     @ObservationIgnored let queue = QueueReader()
     @ObservationIgnored let suggestionSource: any SuggestionSource
@@ -86,13 +92,15 @@ public final class ComposerModel {
     @ObservationIgnored private let logger = Logger(subsystem: "com.hubloo.app", category: "composer")
 
     /// The composer of the session sessionID. The commands, the model catalog and the suggestions
-    /// default to those of the Store; settings are those of the app.
+    /// default to those of the Store; settings are those of the app. drafts give it back what it
+    /// held and had not sent as its chat showed last, and keep what it holds from then on.
     public init(
         sessionID: String, store: Store, commands: (any SessionCommands)? = nil,
         catalog: (any ModelCatalog)? = nil, suggestions: (any SuggestionSource)? = nil,
-        settings: SettingsModel? = nil
+        settings: SettingsModel? = nil, drafts: ComposerDrafts? = nil
     ) {
         self.settings = settings
+        self.drafts = drafts
         self.sessionID = sessionID
         self.store = store
         self.commands = commands ?? store
@@ -102,6 +110,8 @@ public final class ComposerModel {
         models = catalog.keptModels(for: sessionID) ?? []
         defaults = catalog.keptDefaults(for: sessionID)
         runningEffort = catalog.keptRunningEffort(for: sessionID)
+        if let draft = drafts?.draft(of: sessionID) { bringBack(draft) }
+        attachments.onChange = { [weak self] in self?.keepDraft() }
     }
 
     // MARK: - What the composer shows

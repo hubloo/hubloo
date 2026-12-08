@@ -62,9 +62,14 @@ public struct AttachedImage: Identifiable, Sendable, Equatable {
 @MainActor @Observable
 public final class ImageAttachments {
     /// The images attached, in the order they came.
-    public private(set) var images: [AttachedImage] = []
+    public private(set) var images: [AttachedImage] = [] {
+        didSet { onChange?() }
+    }
     /// The number of pastes or drops of images still being prepared.
     public private(set) var preparing = 0
+    /// onChange runs each time the images attached change, as a preparation ends or the user removes
+    /// one: the composer keeps its draft with them.
+    @ObservationIgnored public var onChange: (@MainActor () -> Void)?
     /// The preparations under way, which a send waits for.
     @ObservationIgnored private var preparations: [Task<Void, Never>] = []
 

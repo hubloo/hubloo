@@ -112,12 +112,13 @@ public final class ChatModel {
 
     /// The chat of the session sessionID. The commands and the history commands default to the
     /// Store; copy writes to the pasteboard; relaunch serves a message relaunching an imported
-    /// session; the composer follows settings, those of the app.
+    /// session; the composer follows settings, those of the app, and keeps what it has not sent in
+    /// drafts.
     public init(
         sessionID: String, store: Store, commands: (any SessionCommands)? = nil,
         history: (any HistoryCommands)? = nil,
         copy: @escaping @MainActor (String) -> Void = Pasteboard.copy,
-        relaunch: Relaunch? = nil, settings: SettingsModel? = nil
+        relaunch: Relaunch? = nil, settings: SettingsModel? = nil, drafts: ComposerDrafts? = nil
     ) {
         self.sessionID = sessionID
         self.store = store
@@ -126,7 +127,8 @@ public final class ChatModel {
         self.copy = copy
         fetchAsset = { [store] sessionID, assetID in try await store.asset(sessionID, assetID: assetID) }
         fetchAssetFile = { [store] sessionID, asset in try await store.assetFile(sessionID, asset: asset) }
-        composer = ComposerModel(sessionID: sessionID, store: store, commands: commands, settings: settings)
+        composer = ComposerModel(
+            sessionID: sessionID, store: store, commands: commands, settings: settings, drafts: drafts)
         composer.onRewind = { [weak self] in self?.startRewind() }
         composer.waitingCardIDs = { [weak self] in self?.waitingCardIDs ?? [] }
         composer.relaunch = relaunch
