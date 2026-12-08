@@ -53,6 +53,10 @@ public final class Navigation: SessionFocus {
     /// until it is sent or closed: a chat beside that leaves the screen, or that ⌘D opens again, gets
     /// its text back, until the app quits.
     @ObservationIgnored public var draftTexts: [String: String] = [:]
+    /// composerDrafts are what is written in the composer of each session and not sent: a chat
+    /// that leaves the screen gets its text, its pastes and its images back as it shows again, until
+    /// they are sent, its session is deleted or archived by the user, or the app quits.
+    public let composerDrafts = ComposerDrafts()
     /// isDraftActive says the chat beside is the active chat: the keys go to it, and the inspector
     /// has nothing to show.
     public private(set) var isDraftActive = false
@@ -319,10 +323,11 @@ public final class Navigation: SessionFocus {
     /// which it leaves, else to the most recent of the other sessions the sidebar lists, or to the
     /// new session when it lists no other. session gives the sessions the store holds: one it no
     /// longer holds, or holds archived, is passed over. The chat beside of the session goes with it,
-    /// and so does what was written in it.
+    /// and so does what was written in it and in the composer of the session.
     public func leave(_ sessionID: String, session: (String) -> Hubloo_V1_Session?) {
         if draft?.anchorSessionID == sessionID { draft = nil }
         draftTexts[sessionID] = nil
+        composerDrafts.forget(sessionID)
         guard selectedSessionID == sessionID else { return }
         if groups.group(of: sessionID) != nil {
             leaveGroup(sessionID)

@@ -10,13 +10,16 @@ import SwiftUI
 /// Files dropped anywhere on it go into its composer (ChatFileDrop).
 ///
 /// It builds its model once, when it first appears: give it an `.id` of its session where the
-/// session changes.
+/// session changes. Its composer gets back what it held and had not sent as it showed last, which the
+/// navigation of the window keeps.
 public struct ChatScreen: View {
     let sessionID: String
     let store: Store
     let relaunch: Relaunch?
     let settings: SettingsModel?
     @State private var model: ChatModel?
+    /// The navigation of the window, absent from a preview.
+    @Environment(Navigation.self) private var navigation: Navigation?
 
     /// The chat of the session sessionID, reading and commanding through the Store. relaunch serves
     /// a message relaunching an imported session; the composer follows settings, those of the app.
@@ -32,7 +35,9 @@ public struct ChatScreen: View {
             ChatContent(model: model)
         } else {
             Color.clear.onAppear {
-                let built = ChatModel(sessionID: sessionID, store: store, relaunch: relaunch, settings: settings)
+                let built = ChatModel(
+                    sessionID: sessionID, store: store, relaunch: relaunch, settings: settings,
+                    drafts: navigation?.composerDrafts)
                 if let settings {
                     // A fork is a new chat: its folder comes into the list of the user.
                     built.onFork = { [store, sessionID] _ in

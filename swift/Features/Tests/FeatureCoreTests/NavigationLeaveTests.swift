@@ -77,6 +77,19 @@ private func session(_ id: String, archived: Bool = false, minutesAgo: Double = 
         #expect(navigation.selection == .session("b"), "the pull request merged under the reader")
     }
 
+    @Test func forgetsWhatWasWrittenInTheComposerOfASessionTheUserIsDoneWith() {
+        var held = sessionsByID([session("a"), session("b")])
+        let navigation = Navigation(selection: .session("b"))
+        navigation.visibleSessionIDs = ["a", "b"]
+        navigation.composerDrafts.keep(ComposerDraft(text: "Pour a"), for: "a")
+        navigation.composerDrafts.keep(ComposerDraft(text: "Pour b"), for: "b")
+
+        navigation.follow(archiving("a", in: &held)) { held[$0] }
+
+        #expect(navigation.composerDrafts.draft(of: "a") == nil, "archived by the user, though not open")
+        #expect(navigation.composerDrafts.draft(of: "b")?.text == "Pour b")
+    }
+
     @Test func choosesTheMostRecentSessionLeft() {
         let held = sessionsByID([
             session("a", minutesAgo: 30), session("b", minutesAgo: 5), session("c", minutesAgo: 5),
