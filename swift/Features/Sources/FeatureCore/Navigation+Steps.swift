@@ -2,6 +2,13 @@ import Foundation
 import Kit
 
 extension Navigation {
+    /// step opens the session before or after the open one in the sidebar. From the new session, or
+    /// a session the sidebar does not list, it opens the first or the last one; at an end, it stays.
+    public func step(_ direction: Direction) {
+        guard let target = Self.adjacent(to: selectedSessionID, in: visibleSessionIDs, direction) else { return }
+        selection = .session(target)
+    }
+
     /// mostRecent returns the session of ids that changed last, among those session gives not
     /// archived, the first by id of those that changed at the same time, as Récents orders them.
     public static func mostRecent(of ids: [String], session: (String) -> Hubloo_V1_Session?) -> String? {

@@ -390,11 +390,4 @@ public final class Navigation: SessionFocus {
         sidebarMode = .search
         searchFocusRequest += 1
     }
-
-    /// step opens the session before or after the open one in the sidebar. From the new session, or
-    /// a session the sidebar does not list, it opens the first or the last one; at an end, it stays.
-    public func step(_ direction: Direction) {
-        guard let target = Self.adjacent(to: selectedSessionID, in: visibleSessionIDs, direction) else { return }
-        selection = .session(target)
-    }
 }
