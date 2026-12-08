@@ -1,3 +1,4 @@
+import FeatureCore
 import Foundation
 
 /// The long texts pasted into the composer, held aside as pills and sent after its text.
