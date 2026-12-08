@@ -555,6 +555,12 @@ conversation do (`RowSnapshot`), in the color scheme of its environment.
   pill, so the line looks the same once the chat opens. The "/" and "@" lists
   open above the composer, over the conversation, and take none of its room: the conversation,
   whose bottom inset is that room, stays where it is as they open and close.
+- What the composer of a session holds and has not sent, its text, its pastes and its images, is
+  kept by the id of the session until it is sent, the session is deleted or archived by the user,
+  or the app quits (`ComposerDrafts`, `Navigation.composerDrafts`): the chat that shows again, as
+  the user comes back from another session, builds its composer with them. The composer writes
+  them at each change, since the chat that shows next may build its composer before the one
+  leaving is gone.
 - A chat whose machine the app lost the stream of says so above its composer once a second try
   failed, a single failure being mended within half a second most often: the name of the machine,
   the try that comes and the seconds left before it, counted down as each second ends, with a
