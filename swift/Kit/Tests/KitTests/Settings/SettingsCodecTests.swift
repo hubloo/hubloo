@@ -15,7 +15,7 @@ private func machineIDs(_ data: Data) throws -> [String] {
 func sampleSettings() -> AppSettings {
     var settings = AppSettings()
     settings.profile.firstName = "Alex"
-    settings.profile.mascotID = "robot"
+    settings.profile.backgroundColorID = "blue"
     settings.claude.baseURL = "https://proxy.example"
     settings.claude.environmentNames = ["CLAUDE_CODE_NO_FLICKER"]
     settings.claude.code.autoMemory = false

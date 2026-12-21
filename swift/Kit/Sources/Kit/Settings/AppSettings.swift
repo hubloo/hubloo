@@ -23,15 +23,12 @@ public struct AppSettings: Codable, Sendable, Equatable {
     public init() {}
 }
 
-/// Profile is who the user is in the app: a first name and a mascot.
+/// Profile is who the user is in the app: a first name and the color of their avatar.
 public struct Profile: Codable, Sendable, Equatable {
     public var firstName = ""
-    /// mascotID names a mascot of the design system, such as drop, robot, ghost or kitten.
-    public var mascotID = "drop"
-    /// backgroundColorID names one of the background colors of the mascots in the design system.
+    /// backgroundColorID names one of the colors of the avatars in the design system, such as orange or
+    /// blue.
     public var backgroundColorID = "orange"
-    /// mascotColorID names one of the colors of the mascots in the design system.
-    public var mascotColorID = "white"
     /// onboarded tells that the user went through the onboarding, on any device: the app shows it
     /// once, whatever the first name holds.
     public var onboarded = false
