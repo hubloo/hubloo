@@ -2,10 +2,10 @@
 
 A card is a block of native content the agent shows in the conversation, or a question it asks the
 user through one. The agent reaches cards through tools of the hubloo MCP server (`show_timeline`,
-`request_approval`, …); the service checks what it sends, stores a card as an item, and the app
-draws it. Nineteen elements build on one base. This document is the manual of both: what a card
-does from the call of its tool to its end, what an element may and may not touch, and the rules
-every element follows.
+`ask_choice`, …); the service checks what it sends, stores a card as an item, and the app draws
+it. Eighteen elements build on one base. This document is the manual of both: what a card does from
+the call of its tool to its end, what an element may and may not touch, and the rules every element
+follows.
 
 ## Vocabulary
 
@@ -63,15 +63,16 @@ on with its turn. A cancel leaves the state of the session to the run, which end
 ### Answer in the card
 
 The app sends `POST /v1/sessions/{session_id}/cards/{card_id}/answer` with a `CardAnswer` whose case
-is the kind's (`approval`, `choice`, `form`, `annotation`). The answer is required unless the card
-is declined, and an answer in words (`text`) is refused there: only a message answers in words.
+is the kind's (`choice`, `form`, `annotation`). The answer is required unless the card is declined,
+and an answer in words (`text`) is refused there: only a message answers in words.
 
 ### Decline
 
-Every asking card can be declined, and a refusal is always a decline: "Refuse…" of
-`request_approval` (which asks the user for an optional reason), "Cancel" of `ask_form` and
-dismissing `ask_choice` (which decline at once). The chrome draws the decline button, and its label
-is the app's. So ANSWERED always means the user went along, and the folded line colours follow.
+Every asking card can be declined, and a refusal is always a decline: "Cancel" of `ask_form` and
+`annotate_image` and dismissing `ask_choice` decline at once; "Refuse…", the decline of an asking
+card whose element names none, asks the user for an optional reason. The chrome draws the decline
+button, and its label is the app's. So ANSWERED always means the user went along, and the folded
+line colours follow.
 
 ### Answer in the composer
 
@@ -194,7 +195,6 @@ agent reads to fix its call. Any other failure reads "the tool failed".
 | Element      | Tool               | Kind | Rendering       | Assets            | Proto file                 | Go package    |
 | ------------ | ------------------ | ---- | --------------- | ----------------- | -------------------------- | ------------- |
 | timeline     | `show_timeline`    | show | drawn           | none              | `cards/timeline.proto`     | `timeline`    |
-| approval     | `request_approval` | ask  | drawn           | none              | `cards/approval.proto`     | `approval`    |
 | image        | `show_image`       | show | drawn           | images            | `cards/image.proto`        | `image`       |
 | metrics      | `show_metrics`     | show | drawn           | none              | `cards/metrics.proto`      | `metrics`     |
 | open         | `open`             | show | drawn           | none              | `cards/open.proto`         | `open`        |
@@ -219,11 +219,17 @@ behind a drawn poster until the reader activates it. The proto files are under
 in CamelCase (`CodeTour`, `FilePreview`); its fixture keeps the name of the table
 (`code_tour.json`).
 
+No card asks the user whether the agent may act: the permission mode of the session settles that,
+and a card that asked would stop a session the user runs without permission prompts. The prompt
+and the description of `ask_choice` tell the agent so. The cards of `request_approval`, which older
+sessions hold and an older service still asks, keep their body (`ApprovalCard` in
+`cards/approval.proto`, `card.Body.Approval`), and the app still draws and answers them
+(`CardRows+Approval.swift`, `Transcript/Cards/Approval.swift`); no tool of this service shows one.
+
 What each element must know:
 
-- **timeline** and **approval** are the references: copy their structure file for file. A timeline
-  draws the links of its events through the safe-link check. An approval takes a `verb` the app
-  labels, and `destructive` makes its button red; `action` is text and never a button.
+- **timeline** and **choice** are the references, one that shows and one that asks: copy their
+  structure file for file. A timeline draws the links of its events through the safe-link check.
 - **image**: one image or a gallery of up to 12, 50 MB together; a click shows them in Quick Look
   (`context.quickLook(ids, selected:)`). It takes the images `RowImages` decodes, PNG, JPEG, GIF,
   WebP and HEIC, and refuses an SVG, which the agent renders to a PNG first.
@@ -288,8 +294,8 @@ What each element must know:
 
 What applies to more than one element:
 
-- Every element that asks reuses the pattern of `request_approval`: `card.Asking`, the `Reply`
-  check, the short answer of the collapsed line, and the footer the chrome owns. The element hands
+- Every element that asks reuses the pattern of `ask_choice`: `card.Asking`, the `Reply` check, the
+  short answer of the collapsed line, and the footer the chrome owns. The element hands
   `ConversationLayouts.card` its state, its own `buttons` and the agent's `actions` once; a card
   that waits says how it is declined in its state, `.waiting(decline:)`, with `.refuse(locale:)`
   (asks why), `.cancel(locale:)` (a form) or `.dismiss(locale:)` (a choice), and the chrome draws
@@ -470,12 +476,11 @@ The agent writes what a card shows, and a card must not let it do more than show
   own.
 - **Buttons that answer.** Text the agent wrote never labels a button that answers a question: the
   words "Approve" or "Delete" would be the agent's to choose, and a button could say "Cancel" while
-  it approves. The app owns the labels: an approval takes a verb of `ApprovalVerb`, which the app
-  words in its own language, the options of a choice are answers rather than approvals, and a form
-  submits with a fixed "Send". A decline label is the app's too: the chrome draws the one the state
-  names ("Refuse…", "Cancel", "Dismiss"), and no element builds a decline of its own. A button
-  that sends an action (`CardAction`) may carry the agent's label, since its click only sends the
-  agent a message.
+  it approves. The app owns the labels: the options of a choice are answers rather than approvals,
+  and a form submits with a fixed "Send". A decline label is the app's too: the chrome draws the one
+  the state names ("Refuse…", "Cancel", "Dismiss"), and no element builds a decline of its own. A
+  button that sends an action (`CardAction`) may carry the agent's label, since its click only sends
+  the agent a message.
 - **SVG.** It is sniffed strictly on the service (above), and no element draws one: image and
   file_preview refuse it, and the agent renders it to a PNG or a PDF first.
 - **Images.** An image of a card is decoded through `RowImages` only, with the media type of its
