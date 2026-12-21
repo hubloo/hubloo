@@ -865,6 +865,17 @@
         }
       }
     },
+    "Show tools and edits" : {
+      "comment" : "A setting of the appearance: whether the chat shows the tools the agent runs, the files it changes and its sub-agents, or the conversation alone.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher les outils et les modifications"
+          }
+        }
+      }
+    },
     "Sign-in page" : {
       "localizations" : {
         "fr" : {
