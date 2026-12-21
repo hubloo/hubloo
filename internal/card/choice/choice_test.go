@@ -264,3 +264,12 @@ func TestAnAnswerTheCardDoesNotOfferIsRefusedWithoutQuotingIt(t *testing.T) {
 		})
 	}
 }
+
+// TestTheDescriptionLeavesApprovalsToThePermissionMode keeps the agent from asking with a choice
+// whether it may act: a session the user runs without permission prompts would still stop on it.
+func TestTheDescriptionLeavesApprovalsToThePermissionMode(t *testing.T) {
+	description := strings.Join(strings.Fields(kind{}.Tool().Description), " ")
+
+	assert.NotContains(t, description, "request_approval")
+	assert.Contains(t, description, "never use it to ask whether you may take an action, which the permission mode of the session settles")
+}
