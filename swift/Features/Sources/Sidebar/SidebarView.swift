@@ -60,7 +60,7 @@ public struct SidebarView: View {
             }
             .modifier(LeaveGroupDrop())
             ProfileBar(
-                name: settings.settings.profile.firstName, avatar: MascotStyle(profile: settings.settings.profile),
+                name: settings.settings.profile.firstName, avatarColor: settings.settings.profile.avatarColor,
                 onProfile: onOpenSettings, onSettings: onOpenSettings
             )
             // On the edge of the switcher above it.

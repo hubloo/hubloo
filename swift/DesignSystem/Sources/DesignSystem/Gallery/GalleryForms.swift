@@ -7,7 +7,7 @@ struct GalleryForms: View {
     @State private var memory = true
     @State private var appearance = "auto"
     @State private var effort = "high"
-    @State private var style = MascotStyle.standard
+    @State private var avatarColor = AvatarColor.standard
     @State private var isSearchFocused = false
 
     var body: some View {
@@ -44,22 +44,14 @@ struct GalleryForms: View {
                     PrimaryButton("Start") {}
                 }
             }
-            GalleryItem("MascotTile, ColorSwatch, InputField") {
+            GalleryItem("ColorSwatch, InputField") {
                 VStack(alignment: .leading, spacing: Spacing.m) {
                     InputField("Your first name", text: $name, style: .onCard)
-                    HStack(spacing: Spacing.sm) {
-                        ForEach(Mascot.allCases, id: \.self) { mascot in
-                            MascotTile(
-                                MascotStyle(mascot: mascot, background: style.background, color: style.color),
-                                isSelected: mascot == style.mascot
-                            ) { style.mascot = mascot }
-                        }
-                    }
                     HStack(spacing: Spacing.s) {
-                        ForEach(MascotBackground.allCases, id: \.self) { background in
-                            ColorSwatch(
-                                background.color, label: background.title, isSelected: background == style.background
-                            ) { style.background = background }
+                        ForEach(AvatarColor.allCases, id: \.self) { color in
+                            ColorSwatch(color.color, label: color.title, isSelected: color == avatarColor) {
+                                avatarColor = color
+                            }
                         }
                     }
                 }

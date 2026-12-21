@@ -42,7 +42,7 @@ public enum Radius {
 public enum Size {
     /// The avatar of the profile bar.
     public static var avatar: CGFloat { Zoom.current.points(24) }
-    /// The avatar of the onboarding and the gallery.
+    /// The avatar of the profile in the settings, and of the gallery.
     public static var largeAvatar: CGFloat { Zoom.current.points(64) }
     /// A small icon button, and the icons under a bubble.
     public static var iconButton: CGFloat { Zoom.current.points(24) }
@@ -155,8 +155,6 @@ public enum Size {
     public static var confirmation: CGFloat { Zoom.current.points(320) }
     /// The avatar at the top of the onboarding.
     public static var welcomeAvatar: CGFloat { Zoom.current.points(84) }
-    /// A mascot drawn in a tile of the picker.
-    public static var mascotInTile: CGFloat { Zoom.current.points(36) }
     /// A color swatch of the avatar pickers.
     public static var pickerSwatch: CGFloat { Zoom.current.points(26) }
     /// The menu of the folders of a new session.
@@ -193,9 +191,7 @@ public enum Opacity {
     public static let receded: Double = 0.3
     /// The messages of the user the rewind has not chosen.
     public static let unchosen: Double = 0.6
-    /// The cheeks of the ghost.
-    public static let blush: Double = 0.35
-    /// A choice that cannot be taken, such as a mascot color that would melt into its background.
+    /// A choice that cannot be taken, such as a faded row of a menu.
     public static let unavailable: Double = 0.3
 }
 

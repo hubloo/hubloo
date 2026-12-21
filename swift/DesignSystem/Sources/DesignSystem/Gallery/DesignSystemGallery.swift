@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The pages of the gallery, one per family of components.
 public enum GalleryPage: String, CaseIterable, Sendable, Identifiable {
-    case tokens, status, inspector, sidebar, mascots, chat, cards, composer, forms
+    case tokens, status, inspector, sidebar, avatars, chat, cards, composer, forms
 
     public var id: String { rawValue }
 
@@ -13,7 +13,7 @@ public enum GalleryPage: String, CaseIterable, Sendable, Identifiable {
         case .status: "States"
         case .inspector: "Inspector"
         case .sidebar: "Sidebar"
-        case .mascots: "Mascots"
+        case .avatars: "Avatars"
         case .chat: "Chat"
         case .cards: "Cards"
         case .composer: "Composer"
@@ -69,7 +69,7 @@ struct GalleryPageView: View {
         case .status: GalleryStatus()
         case .inspector: GalleryInspector()
         case .sidebar: GallerySidebar()
-        case .mascots: GalleryMascots()
+        case .avatars: GalleryAvatars()
         case .chat: GalleryChat()
         case .cards:
             #if os(macOS)

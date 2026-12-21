@@ -5,18 +5,19 @@ import SwiftUI
 /// square gear button that opens the settings.
 public struct ProfileBar: View {
     let name: String
-    let avatar: MascotStyle
+    let avatarColor: AvatarColor
     let onProfile: () -> Void
     let onSettings: () -> Void
     @State private var isProfileHovered = false
     @Environment(\.theme) private var theme
 
-    /// The bar of the given user, with the actions of its two blocks.
+    /// The bar of the given user, the color of their avatar, and the actions of its two blocks.
     public init(
-        name: String, avatar: MascotStyle, onProfile: @escaping () -> Void = {}, onSettings: @escaping () -> Void
+        name: String, avatarColor: AvatarColor, onProfile: @escaping () -> Void = {},
+        onSettings: @escaping () -> Void
     ) {
         self.name = name
-        self.avatar = avatar
+        self.avatarColor = avatarColor
         self.onProfile = onProfile
         self.onSettings = onSettings
     }
@@ -26,7 +27,7 @@ public struct ProfileBar: View {
             Button(action: onProfile) {
                 CappedWidth(maxWidth: Size.profileName) {
                     HStack(spacing: Spacing.s) {
-                        MascotAvatar(avatar)
+                        Avatar(name: name, color: avatarColor)
                         Text(name)
                             .textStyle(.heading, tone: .primary, weight: .medium)
                             .lineLimit(1)
@@ -68,13 +69,13 @@ private struct CappedWidth: Layout {
 
 #Preview("Light") {
     VStack(alignment: .leading, spacing: Spacing.l) {
-        ProfileBar(name: "Maxime", avatar: .standard) {}
-        ProfileBar(name: "Marie-Charlotte-Alexandrine", avatar: .standard) {}
+        ProfileBar(name: "Maxime", avatarColor: .standard) {}
+        ProfileBar(name: "Marie-Charlotte-Alexandrine", avatarColor: .standard) {}
     }
     .previewSurface(.light, on: .background, width: Size.sidebar)
 }
 
 #Preview("Dark") {
-    ProfileBar(name: "Maxime", avatar: MascotStyle(mascot: .robot, background: .blue, color: .yellow)) {}
+    ProfileBar(name: "Maxime", avatarColor: .blue) {}
         .previewSurface(.dark, on: .background, width: Size.sidebar)
 }

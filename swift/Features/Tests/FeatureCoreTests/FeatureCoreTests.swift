@@ -299,14 +299,12 @@ private func session(
         #expect(settings.settings.order.relaunches == ["ses_1": first])
     }
 
-    @Test func readsTheAvatarOfAProfile() {
+    @Test func readsTheAvatarColorOfAProfile() {
         var profile = Profile()
-        profile.avatar = MascotStyle(mascot: .robot, background: .blue, color: .yellow)
-        #expect(profile.mascotID == "robot")
+        profile.avatarColor = .blue
         #expect(profile.backgroundColorID == "blue")
-        #expect(profile.mascotColorID == "yellow")
-        profile.mascotID = "unknown"
-        #expect(profile.avatar.mascot == MascotStyle.standard.mascot)
+        profile.backgroundColorID = "unknown"
+        #expect(profile.avatarColor == .standard)
     }
 
     @Test func bindsASettingToTheModel() {
