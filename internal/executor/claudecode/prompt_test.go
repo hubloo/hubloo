@@ -26,11 +26,20 @@ func TestSystemPromptAsksToNameAndCompleteTheSession(t *testing.T) {
 func TestTheSystemPromptTellsTheCards(t *testing.T) {
 	prompt := claudecode.SystemPrompt()
 
-	assert.Equal(t, 2, claudecode.SystemPromptVersion)
+	assert.Equal(t, 3, claudecode.SystemPromptVersion)
 	assert.Contains(t, prompt, `"+hubloo card"`)
 	for _, prefix := range []string{"show_", "request_", "ask_"} {
 		assert.NotContains(t, prompt, prefix, "the prompt names no tool of the cards")
 	}
+}
+
+// TestTheSystemPromptLeavesApprovalsToThePermissionMode keeps the agent from asking with a card
+// whether it may act: a session the user runs without permission prompts would still stop on it.
+func TestTheSystemPromptLeavesApprovalsToThePermissionMode(t *testing.T) {
+	prompt := strings.Join(strings.Fields(claudecode.SystemPrompt()), " ")
+
+	assert.NotContains(t, prompt, "approv")
+	assert.Contains(t, prompt, "Never ask with a card whether you may take an action: the permission mode of the session settles that.")
 }
 
 // TestTheSystemPromptSearchesTheCardsAsTheHiddenSearch pins the search the prompt asks for to the
@@ -61,5 +70,5 @@ func TestTheSystemPromptSearchesTheCardsAsTheHiddenSearch(t *testing.T) {
 
 	assert.Contains(t, claudecode.SystemPrompt(),
 		fmt.Sprintf("query %q and `max_results` %d", search.Query, search.MaxResults))
-	assert.GreaterOrEqual(t, search.MaxResults, 30, "room for the 19 cards and the tools to come")
+	assert.GreaterOrEqual(t, search.MaxResults, 30, "room for the 18 cards and the tools to come")
 }
