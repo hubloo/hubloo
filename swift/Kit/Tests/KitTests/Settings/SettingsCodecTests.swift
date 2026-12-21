@@ -102,6 +102,17 @@ func sampleSettings() -> AppSettings {
         #expect(settings.sessions.model == "claude-next")
     }
 
+    @Test func showsTheToolsAndTheEditsUntilTheUserHidesThem() throws {
+        var settings = AppSettings()
+        try SettingsCodec.decode(.appearance, from: blob(#"{"version":1,"value":{"theme":"dark"}}"#), into: &settings)
+        #expect(settings.appearance.showToolsAndEdits)
+
+        try SettingsCodec.decode(
+            .appearance, from: blob(#"{"version":1,"value":{"showToolsAndEdits":false}}"#), into: &settings)
+        #expect(!settings.appearance.showToolsAndEdits)
+        #expect(settings.appearance.theme == .auto)
+    }
+
     @Test func readsAMachineNeverOfferedTheImportAsOneToOffer() throws {
         var settings = AppSettings()
         let json = #"""
