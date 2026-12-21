@@ -1,6 +1,6 @@
 // Package form is the card of the tool ask_form: a few fields the user fills in at once, each
-// starting from the value the agent proposes. It asks as request_approval does: an Asking whose
-// Reply checks the values against the fields and gives the agent each of them.
+// starting from the value the agent proposes. It is an Asking whose Reply checks the values against
+// the fields and gives the agent each of them.
 package form
 
 import (

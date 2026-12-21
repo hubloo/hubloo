@@ -152,7 +152,8 @@ type Body struct {
 	Diff *hubloov1.DiffCard
 	// Timeline is the body of the card of show_timeline: events in the order they happened.
 	Timeline *hubloov1.TimelineCard
-	// Approval is the body of the card of request_approval: an action the user approves.
+	// Approval is the body of an ApprovalCard, which no kind of this service builds: the case stays in
+	// the schema for the cards conversations hold, and Body keeps one field per case.
 	Approval *hubloov1.ApprovalCard
 	// Choice is the body of the card of ask_choice: options the user picks from.
 	Choice *hubloov1.ChoiceCard

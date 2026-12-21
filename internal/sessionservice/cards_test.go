@@ -37,7 +37,7 @@ func timelineDraft(key, title string) card.Draft {
 	}
 }
 
-// approvalDraft is a card of request_approval.
+// approvalDraft is a card with the body of an approval, the asking card of these tests.
 func approvalDraft() card.Draft {
 	return card.Draft{
 		Title: "Deploy", Fallback: "Approve: Deploy", Symbol: "shield",
@@ -488,7 +488,7 @@ func TestANewEffortWaitsWhileACardIsWaiting(t *testing.T) {
 	assert.Equal(t, "max", e.exec.spec(1).Settings.GetEffort())
 }
 
-// approvals checks that an answer approves, as the kind of request_approval does.
+// approvals is the check of the asking card of these tests, which takes only an approval.
 func approvals(a *hubloov1.CardAnswer) error {
 	if a.GetApproval() == nil {
 		return errors.New("the answer approves nothing")
