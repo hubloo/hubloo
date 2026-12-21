@@ -81,7 +81,7 @@ As soon as it launches, the app does two things at once:
   runs in the background, window closed or not. macOS asks you to allow it: the app shows a sheet
   explaining why, whose **Ouvrir les Réglages** button opens System Settings → General → Login
   Items & Extensions, where you turn Hubloo on.
-- **Onboarding**: a first name and a mascot for your profile.
+- **Onboarding**: a first name and the color of the avatar that shows its first letter.
 
 The app also registers itself as a login item, once, so that it opens when you log in; you can turn
 it off in the same System Settings page.
