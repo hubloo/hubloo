@@ -142,7 +142,8 @@ private func items(_ ids: [String], shapes: [String: Int] = [:]) -> [TableListIt
 #endif
 
 #if os(macOS)
-    /// The rows of one shape must share one height, the list measuring only the first of them.
+    /// The heights of the blocks of the sidebar, which the list measures once per shape: the rows of
+    /// one shape must share one height.
     @MainActor @Suite struct BlockShapeTests {
         private func height(_ view: some View) -> CGFloat {
             NSHostingView(rootView: view.frame(width: Size.sidebar)).fittingSize.height
@@ -169,6 +170,22 @@ private func items(_ ids: [String], shapes: [String: Int] = [:]) -> [TableListIt
             }
             #expect(heights.values.allSatisfy { $0.count == 1 })
             #expect(Set(heights.values.compactMap(\.first)).count == heights.count, "each count its own height")
+        }
+
+        @Test func theBlocksOfAGroupStandAsFarApartAsTheRowsOfAList() {
+            let session = SessionSummary(id: "1", title: "Titre", age: "2m")
+            let one = height(
+                GroupBlock(count: 1, isShown: false) {
+                    SessionBlock(session)
+                } open: {
+                })
+            let two = height(
+                GroupBlock(count: 2, isShown: false) {
+                    SessionBlock(session)
+                    SessionBlock(session)
+                } open: {
+                })
+            #expect(two - one == height(SessionBlock(session)) + 2 * Spacing.rowMargin)
         }
 
         @Test func foldersOfOneLineCountAreAsTall() {

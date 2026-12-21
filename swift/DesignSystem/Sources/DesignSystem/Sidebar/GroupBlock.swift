@@ -2,8 +2,9 @@ import SwiftUI
 
 /// The block of a group of chats in the sidebar: one row that holds the blocks of its sessions under
 /// a line naming it, "Group of 2", on a soft fill of its own. While the window shows the group, the
-/// line takes the accent and the fill its tint. A click on the line opens the group as it was left;
-/// the blocks of its sessions take their own clicks.
+/// line takes the accent and the fill its tint. Its line and the blocks of its sessions stand as far
+/// apart as the rows of the list. A click on the line opens the group as it was left; the blocks of
+/// its sessions take their own clicks.
 public struct GroupBlock<Sessions: View>: View {
     let count: Int
     let isShown: Bool
@@ -21,7 +22,7 @@ public struct GroupBlock<Sessions: View>: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: Spacing.rowMargin * 2) {
             HStack(spacing: Spacing.xxs) {
                 Image(.group).iconSize(.small)
                 Text("Group of \(count)", bundle: #bundle).textStyle(.subtitle, tone: isShown ? .accent : .secondary)
