@@ -907,17 +907,6 @@
         }
       }
     },
-    "Drop" : {
-      "comment" : "A mascot.",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Goutte"
-          }
-        }
-      }
-    },
     "Edit" : {
       "localizations" : {
         "fr" : {
@@ -1011,17 +1000,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Repartir d’ici"
-          }
-        }
-      }
-    },
-    "Ghost" : {
-      "comment" : "A mascot.",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fantôme"
           }
         }
       }
@@ -1215,17 +1193,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Encre"
-          }
-        }
-      }
-    },
-    "Kitten" : {
-      "comment" : "A mascot.",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chaton"
           }
         }
       }
@@ -1562,28 +1529,6 @@
         }
       }
     },
-    "Robot" : {
-      "comment" : "A mascot.",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Robot"
-          }
-        }
-      }
-    },
-    "Rose" : {
-      "comment" : "A color of the avatar.",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rose"
-          }
-        }
-      }
-    },
     "Running…" : {
       "comment" : "A result still to come.",
       "localizations" : {
@@ -1806,17 +1751,6 @@
         }
       }
     },
-    "Sky" : {
-      "comment" : "A color of the avatar.",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ciel"
-          }
-        }
-      }
-    },
     "Stop" : {
       "comment" : "Stops the agent.",
       "localizations" : {
@@ -1937,17 +1871,6 @@
         }
       }
     },
-    "White" : {
-      "comment" : "A color of the avatar.",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Blanc"
-          }
-        }
-      }
-    },
     "Working" : {
       "comment" : "A state: the agent works, a check runs.",
       "localizations" : {
@@ -1955,17 +1878,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "En cours"
-          }
-        }
-      }
-    },
-    "Yellow" : {
-      "comment" : "A color of the avatar.",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jaune"
           }
         }
       }

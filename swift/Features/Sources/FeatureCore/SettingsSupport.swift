@@ -3,17 +3,6 @@ import Foundation
 import Kit
 import SwiftUI
 
-extension MascotStyle {
-    /// MascotStyle(profile:) is the avatar a profile names; a name the design system does not know
-    /// keeps the value of the standard avatar.
-    public init(profile: Profile) {
-        self.init(
-            mascot: Mascot(rawValue: profile.mascotID) ?? MascotStyle.standard.mascot,
-            background: MascotBackground(rawValue: profile.backgroundColorID) ?? MascotStyle.standard.background,
-            color: MascotColor(rawValue: profile.mascotColorID) ?? MascotStyle.standard.color)
-    }
-}
-
 extension Appearance {
     /// animates tells whether the screens move: only while the Animations setting is on and the Mac
     /// does not ask to reduce the motion.
@@ -67,14 +56,11 @@ private struct AnimationGate: ViewModifier {
 }
 
 extension Profile {
-    /// avatar is the avatar of the profile; setting it stores the names of its parts.
-    public var avatar: MascotStyle {
-        get { MascotStyle(profile: self) }
-        set {
-            mascotID = newValue.mascot.rawValue
-            backgroundColorID = newValue.background.rawValue
-            mascotColorID = newValue.color.rawValue
-        }
+    /// avatarColor is the color of the avatar of the profile; setting it stores its name. A name the
+    /// design system does not know reads as the standard color.
+    public var avatarColor: AvatarColor {
+        get { AvatarColor(rawValue: backgroundColorID) ?? .standard }
+        set { backgroundColorID = newValue.rawValue }
     }
 }
 

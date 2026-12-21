@@ -592,26 +592,6 @@
         }
       }
     },
-    "Mascot" : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mascotte"
-          }
-        }
-      }
-    },
-    "Mascot color" : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Couleur de la mascotte"
-          }
-        }
-      }
-    },
     "Mode" : {
       "localizations" : {
         "fr" : {

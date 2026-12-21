@@ -93,17 +93,6 @@
         }
       }
     },
-    "Mascot" : {
-      "comment" : "The color of the mascot of the avatar.",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mascotte"
-          }
-        }
-      }
-    },
     "The service did not take this choice" : {
       "localizations" : {
         "fr" : {
@@ -140,16 +129,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ton prénom"
-          }
-        }
-      }
-    },
-    "Your mascot" : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ta mascotte"
           }
         }
       }

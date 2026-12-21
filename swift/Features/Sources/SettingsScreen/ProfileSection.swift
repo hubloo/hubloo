@@ -3,17 +3,17 @@ import FeatureCore
 import Kit
 import SwiftUI
 
-/// ProfileSection edits the first name and the avatar of the user. The onboarding asks for a first
-/// name, so a blank one is never saved: the field keeps what is typed, and gives the saved name back
-/// once the user submits it blank or leaves.
+/// ProfileSection edits the first name and the color of the avatar of the user. The onboarding asks
+/// for a first name, so a blank one is never saved: the field keeps what is typed, and gives the
+/// saved name back once the user submits it blank or leaves.
 struct ProfileSection: View {
     @Environment(SettingsModel.self) private var settings
     @State private var firstName: String?
 
     var body: some View {
-        let avatar = settings.binding(\.profile.avatar)
+        let avatarColor = settings.binding(\.profile.avatarColor)
         HStack(spacing: Spacing.l) {
-            MascotAvatar(avatar.wrappedValue, size: Size.largeAvatar)
+            Avatar(name: settings.settings.profile.firstName, color: avatarColor.wrappedValue, size: Size.largeAvatar)
             Text(settings.settings.profile.firstName)
                 .textStyle(.heading)
         }
@@ -24,30 +24,12 @@ struct ProfileSection: View {
                     .onSubmit { firstName = nil }
                     .onDisappear { firstName = nil }
             }
-            SettingsRow(String(localized: "Mascot", bundle: #bundle)) {
-                OptionMenuButton(
-                    Mascot.allCases.map { MenuOption($0.rawValue, title: $0.title) },
-                    selection: Binding(
-                        get: { avatar.wrappedValue.mascot.rawValue },
-                        set: { id in Mascot(rawValue: id).map { avatar.wrappedValue.mascot = $0 } }))
-            }
             SettingsRow(String(localized: "Background", bundle: #bundle)) {
                 HStack(spacing: Spacing.s) {
-                    ForEach(MascotBackground.allCases, id: \.self) { background in
-                        ColorSwatch(
-                            background.color, label: background.title,
-                            isSelected: background == avatar.wrappedValue.background
-                        ) { avatar.wrappedValue = avatar.wrappedValue.on(background) }
-                    }
-                }
-            }
-            SettingsRow(String(localized: "Mascot color", bundle: #bundle)) {
-                HStack(spacing: Spacing.s) {
-                    ForEach(MascotColor.allCases, id: \.self) { color in
-                        ColorSwatch(
-                            color.color, label: color.title, isSelected: color == avatar.wrappedValue.color,
-                            isEnabled: MascotStyle.isLegible(color, on: avatar.wrappedValue.background)
-                        ) { avatar.wrappedValue = avatar.wrappedValue.colored(color) }
+                    ForEach(AvatarColor.allCases, id: \.self) { color in
+                        ColorSwatch(color.color, label: color.title, isSelected: color == avatarColor.wrappedValue) {
+                            avatarColor.wrappedValue = color
+                        }
                     }
                 }
             }

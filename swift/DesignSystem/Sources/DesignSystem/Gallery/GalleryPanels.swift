@@ -84,7 +84,7 @@ struct GallerySidebar: View {
                             sessionCount: 3, pullRequestCount: 2))
                     FolderBlock(FolderSummary(id: "docs", name: "docs", age: "4h", sessionCount: 1))
                 }
-                ProfileBar(name: "Maxime", avatar: .standard) {}
+                ProfileBar(name: "Maxime", avatarColor: .standard) {}
             }
             .frame(width: Size.sidebar)
         }

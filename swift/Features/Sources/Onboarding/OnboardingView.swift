@@ -3,8 +3,8 @@ import FeatureCore
 import Kit
 import SwiftUI
 
-/// OnboardingView welcomes the user on the first launch: a first name, a mascot and its two colors,
-/// then "Get Started" saves them into the profile.
+/// OnboardingView welcomes the user on the first launch: a first name and the color of the avatar
+/// that shows its first letter, then "Get Started" saves them into the profile.
 public struct OnboardingView: View {
     @State private var model = OnboardingModel()
     @Environment(SettingsModel.self) private var settings
@@ -15,7 +15,7 @@ public struct OnboardingView: View {
 
     public var body: some View {
         VStack(spacing: 0) {
-            MascotAvatar(model.avatar, size: Size.welcomeAvatar)
+            Avatar(name: model.firstName, color: model.avatarColor, size: Size.welcomeAvatar)
                 .padding(.bottom, Spacing.m)
             Text("Welcome", bundle: #bundle)
                 .textStyle(.title)
@@ -28,32 +28,12 @@ public struct OnboardingView: View {
                 InputField(String(localized: "First name", bundle: #bundle), text: $model.firstName, style: .onCard)
                     .onSubmit(start)
                     .padding(.bottom, Spacing.xl)
-                label(LocalizedStringResource("Your mascot", bundle: #bundle))
-                HStack(spacing: Spacing.sm) {
-                    ForEach(Mascot.allCases, id: \.self) { mascot in
-                        MascotTile(
-                            MascotStyle(mascot: mascot, background: model.avatar.background, color: model.avatar.color),
-                            isSelected: mascot == model.avatar.mascot
-                        ) { model.pick(mascot: mascot) }
-                    }
-                }
-                .padding(.bottom, Spacing.l)
                 label(LocalizedStringResource("Background", bundle: #bundle))
                 HStack(spacing: Spacing.m) {
-                    ForEach(MascotBackground.allCases, id: \.self) { background in
-                        ColorSwatch(
-                            background.color, label: background.title, isSelected: background == model.avatar.background
-                        ) { model.pick(background: background) }
-                    }
-                }
-                .padding(.bottom, Spacing.l)
-                label(LocalizedStringResource("Mascot", bundle: #bundle))
-                HStack(spacing: Spacing.m) {
-                    ForEach(MascotColor.allCases, id: \.self) { color in
-                        ColorSwatch(
-                            color.color, label: color.title, isSelected: color == model.avatar.color,
-                            isEnabled: model.canPick(color: color)
-                        ) { model.pick(color: color) }
+                    ForEach(AvatarColor.allCases, id: \.self) { color in
+                        ColorSwatch(color.color, label: color.title, isSelected: color == model.avatarColor) {
+                            model.avatarColor = color
+                        }
                     }
                 }
                 .padding(.bottom, Spacing.xl)
@@ -65,7 +45,7 @@ public struct OnboardingView: View {
         .padding(.horizontal, Spacing.xl + Spacing.l)
         .frame(width: Size.onboarding)
         .surface(.card)
-        .animation(Motion.quick, value: model.avatar)
+        .animation(Motion.quick, value: model.avatarColor)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(theme.background)
     }

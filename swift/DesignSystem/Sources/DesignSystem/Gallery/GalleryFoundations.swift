@@ -132,23 +132,19 @@ struct GalleryStatus: View {
     }
 }
 
-/// The mascots and the avatars.
-struct GalleryMascots: View {
+/// The avatars, in every color and without a name.
+struct GalleryAvatars: View {
     var body: some View {
-        GalleryItem("MascotAvatar") {
+        GalleryItem("Avatar") {
             VStack(alignment: .leading, spacing: Spacing.m) {
                 HStack(spacing: Spacing.m) {
-                    ForEach(Mascot.allCases, id: \.self) { mascot in
-                        MascotAvatar(
-                            MascotStyle(mascot: mascot, background: .orange, color: .ink), size: Size.largeAvatar)
-                    }
+                    Avatar(name: "Maxime", color: .standard, size: Size.welcomeAvatar)
+                    Avatar(name: "Maxime", color: .standard, size: Size.largeAvatar)
+                    Avatar(name: "", color: .standard, size: Size.largeAvatar)
                 }
                 HStack(spacing: Spacing.s) {
-                    ForEach(MascotBackground.allCases, id: \.self) { background in
-                        MascotAvatar(
-                            MascotStyle(
-                                mascot: .ghost, background: background,
-                                color: MascotStyle.suggestedColor(on: background)))
+                    ForEach(AvatarColor.allCases, id: \.self) { color in
+                        Avatar(name: "Maxime", color: color)
                     }
                 }
             }
