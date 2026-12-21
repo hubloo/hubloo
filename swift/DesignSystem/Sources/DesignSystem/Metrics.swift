@@ -19,6 +19,9 @@ public enum Spacing {
     /// The room on each side of the chat in its card, its title and its conversation: the text of
     /// the conversation runs the whole width between, so it never touches the edges of the card.
     public static var chatSide: CGFloat { xl }
+    /// The room a row of a list of the sidebar keeps above and below it: two rows, or two sessions
+    /// of a group, stand twice as far apart, so the fill of one never touches the next.
+    public static var rowMargin: CGFloat { xxxs }
 }
 
 /// The corner radii of the app, at the zoom of the app.
