@@ -178,14 +178,17 @@
   scroll of one of them while the two others write, each frame within the 8.3 ms of a frame),
   `ChatScaleTests` the
   sessions of 20,000 and 76,000 items (their memory, an item that comes, a scroll, an answer
-  streaming, a zoom), `PeerMessageScaleTests` the naming of the recipients of the messages between agents
+  streaming, a zoom), `ChatToolsScaleTests` the frame that hides the work of the agent in those
+  sessions and shows it again, `PeerMessageScaleTests` the naming of the recipients of the messages between agents
   in those sessions (a lookup per message left unnamed, never a walk over every row),
   `ChatBottomTests` a scroll that reaches the bottom (no frame moves the conversation
   past what the gesture asks while rows land or the agent writes, and the bottom is followed
   again once it ends),
   `TranscriptListTests` check what the conversation holds and where it scrolls: no row
   in view left undrawn, no jump as rows come above the reader, the bottom followed while the agent
-  writes, the reader kept on their row through a zoom, and `ComposerInputTests` how the text of the
+  writes, the reader kept on their row through a zoom, `TranscriptToolsToggleTests` the reader
+  kept on what they read as the setting hides the tools and the edits and shows them again, and
+  `ComposerInputTests` how the text of the
   composer grows, scrolls and takes its keys and pastes, and that its "@" list opens over the
   conversation without moving it (those run in debug too). `ChatRowsParityTests` runs there with all
   its seeds: a debug build runs a few, its slow rows holding the main actor from the other tests. A
@@ -210,7 +213,7 @@
   text, a compaction, the prompt of a sub-agent, a long block of tool lines, as it is and as it
   grows past four lines; `TranscriptDetailTests` where the view stands as a
   detail opens at the bottom, high in the view or up in the conversation. They run in debug with
-  the others, and in release with `make test-chat-release`,
+  the others, `TranscriptToolsToggleTests` too, and in release with `make test-chat-release`,
   `make test-swift-release` and `make perf-swift-budget`.
 - The window of the harness is borderless and lies off every screen: a test never shows a window
   nor takes the focus. Every window of a harness is an `OffscreenWindow` (`FeatureTesting`), which

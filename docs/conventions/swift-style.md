@@ -90,6 +90,15 @@
   narrow line showing none, and writes it on a layer of its own, over its bands, as it turns its
   spinners (`RowOverlays`): a second that turns lays nothing out and draws no band, and a row out
   of a window counts nothing.
+- The setting "Show tools and edits" (Appearance, synced by iCloud) and the item of the View menu
+  that turns it (⌥⌘E, `ToolsAndEditsCommand`) leave the work of the agent out of every chat: its
+  tool lines, the cards of the files it changes, its sub-agents and its messages to them. The
+  messages of the user, the text and the plans of the agent, its cards and the lines of the
+  service stay, and the activity line still says what the agent does. The rows are built without
+  them (`TranscriptBuilder.showsToolsAndEdits`), never hidden as they are drawn, so the
+  conversation lays out, selects and copies only what it shows; a turn of the setting builds the
+  rows again whole, the reader kept on the row they read, or on the first row after it that stays
+  when the setting takes theirs away.
 - The text of the conversation is selected across rows, as in one document: a selection names its
   ends by the id of their row, the order of a text in it and an offset, so it stays on its text as
   rows come above, leave the view or grow. Its highlight and its copy are read from the layouts of
