@@ -103,6 +103,28 @@ import Testing
         // The text that followed the live text no longer does: it is not among the rows kept.
         if let live = before.firstIndex(where: \.followsLiveText) { #expect(kept <= live) }
     }
+
+    @Test func theRowsWithoutTheToolsKeepTheirFirstRowsButNoneAcrossTheSetting() throws {
+        let store = store(with: (100..<160).map { $0 % 5 == 0 ? text($0) : tool($0) })
+        let settings = SettingsModel(store: KeyValueSettingsStore(store: MemoryKeyValueStore()))
+        try settings.update { $0.appearance.showToolsAndEdits = false }
+        let model = ChatModel(sessionID: "ses_1", store: store, commands: NoCommands(), settings: settings)
+        let before = model.rows
+        var revision = model.rowsBuilder.revision
+        store.apply(tool(160))
+        store.apply(text(161))
+        let after = model.rows
+        // An item that comes builds again only what follows the last text, the tools hidden or not.
+        let kept = model.rowsBuilder.keptRows(since: revision) ?? 0
+        #expect(kept > 0)
+        #expect(Array(before[..<kept]) == Array(after[..<kept]), "the rows said kept are the same")
+        #expect(!after.contains { if case .tools = $0 { true } else { false } })
+
+        revision = model.rowsBuilder.revision
+        try settings.update { $0.appearance.showToolsAndEdits = true }
+        #expect(model.rows.contains { if case .tools = $0 { true } else { false } })
+        #expect(model.rowsBuilder.keptRows(since: revision) == 0, "a turn of the setting keeps no row")
+    }
 }
 
 extension ChatRowsBuildTests {
@@ -186,6 +208,7 @@ extension RowsCache {
     private static func key(_ items: [Hubloo_V1_Item], builder: TranscriptBuilder) -> RowsKey {
         RowsKey(
             revision: nil, items: items, agentID: builder.agentID, pending: [], queued: [],
-            agentPrompt: builder.agentPrompt, agentDirectory: builder.agentDirectory)
+            agentPrompt: builder.agentPrompt, agentDirectory: builder.agentDirectory,
+            showsToolsAndEdits: builder.showsToolsAndEdits)
     }
 }

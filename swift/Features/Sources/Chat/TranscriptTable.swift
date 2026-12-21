@@ -340,7 +340,7 @@ final class TranscriptTableController: NSObject {
             if wasPinned {
                 scrollToBottom()
             } else if let anchor {
-                restore(anchor)
+                restore(anchor, leaving: old)
             }
         }
     }

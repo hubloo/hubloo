@@ -92,6 +92,31 @@ extension ChatHarness {
         return durations
     }
 
+    /// Turns the setting that shows the work of the agent in settings, as the settings and the View
+    /// menu do, and draws the frame that takes it, then framesAfter frames as the background lays
+    /// out the rows that came; returns the work of each frame, the setting's first.
+    func showToolsAndEdits(_ shows: Bool, in settings: SettingsModel, framesAfter: Int = 0) -> [Duration] {
+        var durations = [
+            Self.work {
+                try? settings.update { $0.appearance.showToolsAndEdits = shows }
+                RunLoop.main.run(mode: .default, before: .now)
+                drawFrame()
+            }
+        ]
+        for _ in 0..<framesAfter {
+            let deadline = Date(timeIntervalSinceNow: Self.frameBudget / .seconds(1))
+            durations.append(
+                Self.work {
+                    RunLoop.main.run(mode: .default, before: .now)
+                    drawFrame()
+                    while Date() < deadline {
+                        RunLoop.main.run(mode: .default, before: deadline)
+                    }
+                })
+        }
+        return durations
+    }
+
     /// Resizes the window by step points a frame, narrower then wider, between its width and
     /// that width less span, for count frames, as the reader drags its edge; returns the work of
     /// each frame. afterEach runs once each frame is drawn, out of its work.

@@ -48,10 +48,11 @@ extension TranscriptTableController {
         return info
     }
 
-    /// Gives a row a height to come, from the length of its text, for the background to lay it out.
+    /// Gives a row a height to come, from the lines it is estimated at, for the background to lay it
+    /// out.
     func estimate(_ row: TranscriptRow, state: RowState) {
         version += 1
-        let lines = CGFloat(max(1, (accessibilityText(of: row) ?? "").count / Self.estimatedCharactersPerLine))
+        let lines = CGFloat(estimatedLines(of: row))
         let height = lines * Self.estimatedLineHeight * zoom.factor
         infos[row.id] = RowInfo(
             row: row, state: state, width: width, readingSize: readingSize, zoom: zoom, height: height,
@@ -63,6 +64,24 @@ extension TranscriptTableController {
     /// The characters of a line, and its height at the actual size, a row to come is given.
     static let estimatedCharactersPerLine = 90
     static let estimatedLineHeight: CGFloat = 20
+    /// The lines a file to come is given: its header and the first lines of its diff, folded.
+    static let estimatedFileLines = 4
+
+    /// The lines a row to come is given. The work of the agent counts its lines, a line of tools or
+    /// a sub-agent each, without reading the input of a call: shown again in a long conversation, it
+    /// brings thousands of rows to estimate in one update. The other rows count the characters
+    /// VoiceOver reads of them.
+    func estimatedLines(of row: TranscriptRow) -> Int {
+        switch row {
+        case .tools(let id, let entries):
+            let unfolded = unfoldedTools[id] ?? false
+            let folds = entries.count >= ToolPresentation.fewestLinesToFold
+            return ToolPresentation.shown(entries, unfolded: unfolded).count + (folds ? 1 : 0)
+        case .file: return Self.estimatedFileLines
+        case .agents(_, let entries): return max(1, entries.count)
+        default: return max(1, (accessibilityText(of: row) ?? "").count / Self.estimatedCharactersPerLine)
+        }
+    }
 
     /// The layout of a row at its version, when it is kept.
     func layout(of id: String) -> RowLayout? {

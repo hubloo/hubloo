@@ -22,16 +22,21 @@ public struct TranscriptBuilder: Sendable {
     /// What the messages to the sub-agents started out of the rows call them, by their handles:
     /// for the chat of a sub-agent, those the agent of the session started.
     public var agentDirectory: [String: String] = [:]
+    /// showsToolsAndEdits tells whether the rows show the work of the agent: its tools, the files it
+    /// changes, its sub-agents and its messages to them. Without it, the conversation alone stays.
+    public var showsToolsAndEdits = true
 
     public init(
         agentID: String = "", pending: [UserRow] = [],
-        queued: [QueuedMessage] = [], agentPrompt: String = "", agentDirectory: [String: String] = [:]
+        queued: [QueuedMessage] = [], agentPrompt: String = "", agentDirectory: [String: String] = [:],
+        showsToolsAndEdits: Bool = true
     ) {
         self.agentID = agentID
         self.pending = pending
         self.queued = queued
         self.agentPrompt = agentPrompt
         self.agentDirectory = agentDirectory
+        self.showsToolsAndEdits = showsToolsAndEdits
     }
 
     /// The rows of the given items, in their order, the last text among them following its live
@@ -161,7 +166,7 @@ public struct TranscriptBuilder: Sendable {
         switch item.content {
         case .userMessage, .agentText, .plan, .notice, .card: true
         case .toolCall(let call):
-            !ToolKinds.isHidden(call) && (ToolKinds.files.contains(call.name) || ToolKinds.messages.contains(call.name))
+            isShown(call) && (ToolKinds.files.contains(call.name) || ToolKinds.messages.contains(call.name))
         case .turnEnded, nil: false
         }
     }
@@ -212,8 +217,14 @@ public struct TranscriptBuilder: Sendable {
         }
     }
 
+    /// Whether a call takes a place among the rows: never one the chat hides, and none while the
+    /// rows leave the work of the agent out.
+    private func isShown(_ call: Hubloo_V1_ToolCall) -> Bool {
+        showsToolsAndEdits && !ToolKinds.isHidden(call)
+    }
+
     private func add(_ call: Hubloo_V1_ToolCall, of item: Hubloo_V1_Item, to assembly: inout Assembly) {
-        if ToolKinds.isHidden(call) { return }
+        if !isShown(call) { return }
         if ToolKinds.files.contains(call.name) {
             assembly.append(.file(id: item.id, call: call))
         } else if ToolKinds.agents.contains(call.name) {

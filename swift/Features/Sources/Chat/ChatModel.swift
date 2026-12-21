@@ -66,6 +66,8 @@ public final class ChatModel {
     @ObservationIgnored let commands: any SessionCommands
     @ObservationIgnored let history: any HistoryCommands
     @ObservationIgnored let copy: @MainActor (String) -> Void
+    /// The settings of the app, read as they change; nil leaves every setting to its default.
+    @ObservationIgnored let settings: SettingsModel?
     @ObservationIgnored let rowsBuilder = RowsBuilder()
     /// The presses of Escape in the conversation, out of the composer, which keeps its own.
     @ObservationIgnored private var escapes = EscapeTracker()
@@ -125,6 +127,7 @@ public final class ChatModel {
         self.commands = commands ?? store
         self.history = history ?? store
         self.copy = copy
+        self.settings = settings
         fetchAsset = { [store] sessionID, assetID in try await store.asset(sessionID, assetID: assetID) }
         fetchAssetFile = { [store] sessionID, asset in try await store.assetFile(sessionID, asset: asset) }
         composer = ComposerModel(
@@ -143,9 +146,14 @@ public final class ChatModel {
         store.session(sessionID).map(SessionPresentation.title(of:)) ?? SessionPresentation.untitled
     }
 
+    /// showsToolsAndEdits tells whether the chat shows the work of the agent, as the settings of the
+    /// app say: its tools, the files it changes, its sub-agents and its messages to them.
+    var showsToolsAndEdits: Bool { settings?.settings.appearance.showToolsAndEdits ?? true }
+
     /// The rows of the open chat: the session's, or the sub-agent's without the messages of the user
     /// waiting or pending. They are built again only when the items, the pending or queued messages,
-    /// or the open agent change; the live text never rebuilds them.
+    /// the open agent or whether the work of the agent shows change; the live text never rebuilds
+    /// them.
     public var rows: RowList {
         let isMain = openedAgent == nil
         // The prompt opens the chat of a sub-agent once its first page came and holds its first
@@ -155,7 +163,8 @@ public final class ChatModel {
             pending: isMain ? store.pendingMessages(for: sessionID).map(UserRow.init(pending:)) : [],
             queued: isMain ? composer.queuedMessages : [],
             agentPrompt: openedAgent.map { $0.id == loadedAgent && !hasOlderItems ? $0.prompt : "" } ?? "",
-            agentDirectory: isMain ? [:] : agentDirectory.directory(of: items(in: .main)))
+            agentDirectory: isMain ? [:] : agentDirectory.directory(of: items(in: .main)),
+            showsToolsAndEdits: showsToolsAndEdits)
         return rowsBuilder.rows(from: rowsSource(in: scope), builder: builder)
     }
 

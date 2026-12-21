@@ -55,8 +55,12 @@ final class ChatHarness {
     var appended = 0
 
     /// A harness on a session of itemCount items, its agent writing into a last item when streaming,
-    /// one message of the user in imageEvery carrying images when given, its stream live.
-    init(itemCount: Int = 2_000, endsWithLongAnswer: Bool = false, streaming: Bool = false, imageEvery: Int = 0) {
+    /// one message of the user in imageEvery carrying images when given, its stream live, its chat
+    /// following settings when given.
+    init(
+        itemCount: Int = 2_000, endsWithLongAnswer: Bool = false, streaming: Bool = false, imageEvery: Int = 0,
+        settings: SettingsModel? = nil
+    ) {
         let synthetic = SyntheticSession(
             itemCount: itemCount, endsWithLongAnswer: endsWithLongAnswer, imageEvery: imageEvery)
         sessionID = synthetic.session.id
@@ -68,7 +72,7 @@ final class ChatHarness {
             snapshot: synthetic.snapshot(machine: Self.machine, items: shown.items, session: shown.session),
             flushInterval: .zero)
         stream = ScriptedStreamTransport()
-        model = ChatModel(sessionID: sessionID, store: store)
+        model = ChatModel(sessionID: sessionID, store: store, settings: settings)
         let transport = FakeTransport()
         transport.on(
             "GET", "/v1/sessions", answer: Hubloo_V1_ListSessionsResponse.with { $0.sessions = [shown.session] })

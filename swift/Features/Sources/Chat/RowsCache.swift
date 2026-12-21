@@ -14,6 +14,7 @@ struct RowsKey: Equatable {
     let queued: [QueuedMessage]
     let agentPrompt: String
     let agentDirectory: [String: String]
+    let showsToolsAndEdits: Bool
 }
 
 /// RowsSource is the items the rows of a chat come from, with the revision of their list and how
@@ -48,12 +49,13 @@ final class RowsBuilder {
     static let remembered = 16
 
     /// The rows of the items, built again only when the items, the agent shown, its prompt and the
-    /// agents it knows, or the messages pending or queued changed.
+    /// agents it knows, the messages pending or queued, or whether the work of the agent shows
+    /// changed.
     func rows(from source: RowsSource, builder: TranscriptBuilder) -> RowList {
         let key = RowsKey(
             revision: source.revision, items: source.revision == nil ? source.items : nil, agentID: builder.agentID,
             pending: builder.pending, queued: builder.queued, agentPrompt: builder.agentPrompt,
-            agentDirectory: builder.agentDirectory)
+            agentDirectory: builder.agentDirectory, showsToolsAndEdits: builder.showsToolsAndEdits)
         if let cache, cache.key == key {
             return cache.rows
         }
@@ -153,8 +155,11 @@ struct RowsCache {
     mutating func reassembled(
         _ items: [Hubloo_V1_Item], key new: RowsKey, change: ItemsChange?, builder: TranscriptBuilder
     ) -> Reuse? {
-        // The rows kept name their messages by the agents known when they were assembled.
-        guard new.agentID == key.agentID, new.agentDirectory == key.agentDirectory else { return nil }
+        // The rows kept name their messages by the agents known when they were assembled, and show
+        // the work of the agent or not as the rows did then.
+        guard new.agentID == key.agentID, new.agentDirectory == key.agentDirectory,
+            new.showsToolsAndEdits == key.showsToolsAndEdits
+        else { return nil }
         let reusesHead: Bool
         let reusesFirstMessage: Bool
         let added: Int
