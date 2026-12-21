@@ -63,6 +63,17 @@
         }
       }
     },
+    "Hide Tools and Edits" : {
+      "comment" : "The item of the View menu that leaves the conversation alone in the chat.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Masquer les outils et les modifications"
+          }
+        }
+      }
+    },
     "Hide inspector (%@)" : {
       "comment" : "The help of the button that hides the inspector, with its shortcut: Hide inspector (⌥⌘I).",
       "localizations" : {
@@ -133,6 +144,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Afficher l’inspecteur"
+          }
+        }
+      }
+    },
+    "Show Tools and Edits" : {
+      "comment" : "The item of the View menu that shows the tools and the edits of the agent in the chat again.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher les outils et les modifications"
           }
         }
       }

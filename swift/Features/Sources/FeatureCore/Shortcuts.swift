@@ -110,6 +110,7 @@ public enum AppShortcut: String, CaseIterable, Identifiable, Sendable {
     case nextChat
     case closeChat
     case toggleInspector
+    case toggleToolsAndEdits
     case actualSize
     case zoomIn
     case zoomOut
@@ -154,6 +155,7 @@ public enum AppShortcut: String, CaseIterable, Identifiable, Sendable {
         case .nextChat: String(localized: "Next Chat", bundle: #bundle)
         case .closeChat: String(localized: "Close Chat or Window", bundle: #bundle)
         case .toggleInspector: String(localized: "Show or Hide Inspector", bundle: #bundle)
+        case .toggleToolsAndEdits: String(localized: "Show or Hide Tools and Edits", bundle: #bundle)
         case .actualSize: String(localized: "Actual Size", bundle: #bundle)
         case .zoomIn: String(localized: "Zoom In", bundle: #bundle)
         case .zoomOut: String(localized: "Zoom Out", bundle: #bundle)
@@ -169,7 +171,7 @@ public enum AppShortcut: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .newSession, .search, .previousSession, .nextSession: .sessions
         case .newChatBeside, .previousChat, .nextChat, .closeChat: .chats
-        case .toggleInspector, .actualSize, .zoomIn, .zoomOut: .view
+        case .toggleInspector, .toggleToolsAndEdits, .actualSize, .zoomIn, .zoomOut: .view
         case .stop, .rewind, .validate, .cycleMode: .chat
         }
     }
@@ -186,6 +188,7 @@ public enum AppShortcut: String, CaseIterable, Identifiable, Sendable {
         case .nextChat: KeyCombo(.rightArrow, modifiers: [.command, .option])
         case .closeChat: KeyCombo(.character("w"), modifiers: .command)
         case .toggleInspector: KeyCombo(.character("i"), modifiers: [.command, .option])
+        case .toggleToolsAndEdits: KeyCombo(.character("e"), modifiers: [.command, .option])
         case .actualSize: KeyCombo(.character("0"), modifiers: .command)
         case .zoomIn: KeyCombo(.character("+"), modifiers: .command)
         case .zoomOut: KeyCombo(.character("-"), modifiers: .command)
@@ -279,7 +282,7 @@ public struct ChatKeyCommands {
         case .validate: validate
         case .cycleMode: cycleMode
         case .newSession, .search, .previousSession, .nextSession, .newChatBeside, .previousChat, .nextChat,
-            .closeChat, .toggleInspector, .actualSize, .zoomIn, .zoomOut:
+            .closeChat, .toggleInspector, .toggleToolsAndEdits, .actualSize, .zoomIn, .zoomOut:
             nil
         }
     }

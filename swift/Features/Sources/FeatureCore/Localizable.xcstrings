@@ -465,6 +465,17 @@
         }
       }
     },
+    "Show or Hide Tools and Edits" : {
+      "comment" : "A shortcut of the View menu, as the settings list it: whether the chat shows the work of the agent or the conversation alone.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher ou masquer les outils et les modifications"
+          }
+        }
+      }
+    },
     "Stop Claude and Send the Waiting Messages" : {
       "localizations" : {
         "fr" : {

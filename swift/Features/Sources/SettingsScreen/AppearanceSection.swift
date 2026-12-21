@@ -24,6 +24,11 @@ struct AppearanceSection: View {
                     String(localized: "Show the activity line", bundle: #bundle),
                     isOn: settings.binding(\.appearance.showActivityLine))
             }
+            SettingsRow(String(localized: "Show tools and edits", bundle: #bundle)) {
+                SettingsToggle(
+                    String(localized: "Show tools and edits", bundle: #bundle),
+                    isOn: settings.binding(\.appearance.showToolsAndEdits))
+            }
             SettingsRow(String(localized: "Animations", bundle: #bundle)) {
                 SettingsToggle(
                     String(localized: "Animations", bundle: #bundle), isOn: settings.binding(\.appearance.animations))

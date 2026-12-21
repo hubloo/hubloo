@@ -25,7 +25,8 @@ import Testing
             labels == [
                 .newSession: "⌘N", .search: "⌘K", .previousSession: "⌘↑", .nextSession: "⌘↓",
                 .newChatBeside: "⌘D", .previousChat: "⌥⌘←", .nextChat: "⌥⌘→", .closeChat: "⌘W",
-                .toggleInspector: "⌥⌘I", .actualSize: "⌘0", .zoomIn: "⌘+", .zoomOut: "⌘-", .stop: "Esc",
+                .toggleInspector: "⌥⌘I", .toggleToolsAndEdits: "⌥⌘E", .actualSize: "⌘0", .zoomIn: "⌘+", .zoomOut: "⌘-",
+                .stop: "Esc",
                 .rewind: "Esc Esc", .validate: "↩", .cycleMode: "⇧Tab",
             ])
     }
@@ -40,6 +41,7 @@ import Testing
         #expect(AppShortcut.newSession.spokenLabel == "Command N")
         #expect(AppShortcut.previousSession.spokenLabel == "Command Up Arrow")
         #expect(AppShortcut.toggleInspector.spokenLabel == "Option Command I")
+        #expect(AppShortcut.toggleToolsAndEdits.spokenLabel == "Option Command E")
         #expect(AppShortcut.previousChat.spokenLabel == "Option Command Left Arrow")
         #expect(AppShortcut.nextChat.spokenLabel == "Option Command Right Arrow")
         #expect(AppShortcut.rewind.spokenLabel == "Escape, Escape")
@@ -80,7 +82,10 @@ import Testing
         let listed = AppShortcut.Group.allCases.flatMap(AppShortcut.shortcuts(in:))
         #expect(listed == AppShortcut.allCases)
         #expect(AppShortcut.shortcuts(in: .chat) == [.stop, .rewind, .validate, .cycleMode])
-        #expect(AppShortcut.shortcuts(in: .view) == [.toggleInspector, .actualSize, .zoomIn, .zoomOut])
+        #expect(
+            AppShortcut.shortcuts(in: .view) == [
+                .toggleInspector, .toggleToolsAndEdits, .actualSize, .zoomIn, .zoomOut,
+            ])
         #expect(AppShortcut.shortcuts(in: .chats) == [.newChatBeside, .previousChat, .nextChat, .closeChat])
         #expect(AppShortcut.allCases.filter(\.isZoom) == [.actualSize, .zoomIn, .zoomOut])
         #expect(Set(AppShortcut.allCases.map(\.title)).count == AppShortcut.allCases.count)
@@ -102,6 +107,9 @@ import Testing
         let inspector = try #require(AppShortcut.toggleInspector.keyboardShortcut)
         #expect(inspector.key == KeyEquivalent("i"))
         #expect(inspector.modifiers == [.command, .option])
+        let toolsAndEdits = try #require(AppShortcut.toggleToolsAndEdits.keyboardShortcut)
+        #expect(toolsAndEdits.key == KeyEquivalent("e"))
+        #expect(toolsAndEdits.modifiers == [.command, .option])
     }
 
     @Test func theMenuBindsTheKeysOfTheZoom() throws {
@@ -133,6 +141,7 @@ import Testing
         #expect(commands.command(for: .validate) == nil)
         #expect(commands.command(for: .newSession) == nil)
         #expect(commands.command(for: .toggleInspector) == nil)
+        #expect(commands.command(for: .toggleToolsAndEdits) == nil)
         #expect(commands.command(for: .zoomIn) == nil)
     }
 

@@ -8,9 +8,10 @@ import SwiftUI
 #endif
 
 /// ShellCommands are the menu commands of the window, bound to the shortcuts of `AppShortcut`: a new
-/// session, a new chat beside and Close in the File menu; the inspector shown or hidden and the
-/// zoom in the View menu; the search, the steps through the sidebar and between the chats side by
-/// side, and the commands of the chat in the Session menu. The commands of the chat are listed
+/// session, a new chat beside and Close in the File menu; the inspector shown or hidden, the tools
+/// and the edits of the agent shown or hidden in the chats, and the zoom in the View menu; the
+/// search, the steps through the sidebar and between the chats side by side, and the commands of the
+/// chat in the Session menu. The commands of the chat are listed
 /// without their keys, which the chat reads itself, and enabled only while the chat in front can
 /// run them; those of the zoom while they would change it. ⌘↑ and ⌘↓ leave a text that holds
 /// something its own move to its start and its end, whatever the text. ⌘W takes the active chat out of its group
@@ -18,15 +19,18 @@ import SwiftUI
 public struct ShellCommands: Commands {
     let navigation: Navigation
     let zoom: InterfaceZoom
+    let settings: SettingsModel
     @FocusedValue(\.chatKeyCommands) private var focusedChat
     @FocusedValue(\.chatDockCommands) private var dock
     @FocusedValue(\.inspectorCommand) private var inspector
     @FocusedValue(\.chatColumnCommands) private var columns
 
-    /// ShellCommands drive navigation and zoom.
-    public init(navigation: Navigation, zoom: InterfaceZoom) {
+    /// ShellCommands drive navigation and zoom, and turn the settings of the app the View menu
+    /// shows.
+    public init(navigation: Navigation, zoom: InterfaceZoom, settings: SettingsModel) {
         self.navigation = navigation
         self.zoom = zoom
+        self.settings = settings
     }
 
     public var body: some Commands {
@@ -61,11 +65,14 @@ public struct ShellCommands: Commands {
             .disabled(action == nil)
     }
 
-    /// title is what the menu item of shortcut says: the inspector says whether a click hides or
-    /// shows it, and Close whether it closes a chat or the window, as the menus of the Mac do.
+    /// title is what the menu item of shortcut says: the inspector and the tools say whether a click
+    /// hides or shows them, and Close whether it closes a chat or the window, as the menus of the Mac
+    /// do.
     private func title(of shortcut: AppShortcut) -> String {
         switch shortcut {
         case .toggleInspector: return InspectorToggle.menuTitle(isShown: inspector?.isShown ?? true)
+        case .toggleToolsAndEdits:
+            return ToolsAndEditsCommand.menuTitle(isShown: ToolsAndEditsCommand.isShown(in: settings))
         case .closeChat:
             if columns?.closeChat != nil { return String(localized: "Close Chat", bundle: #bundle) }
             return String(localized: "Close", bundle: #bundle)
@@ -81,6 +88,7 @@ public struct ShellCommands: Commands {
         case .nextSession: stepSession(.next)
         case .newChatBeside, .previousChat, .nextChat, .closeChat: columnAction(for: shortcut)
         case .toggleInspector: inspector.flatMap { $0.isEnabled ? $0.toggle : nil }
+        case .toggleToolsAndEdits: { [settings] in ToolsAndEditsCommand.toggle(settings) }
         case .actualSize, .zoomIn, .zoomOut: zoom.command(for: shortcut)
         case .stop, .rewind, .validate, .cycleMode:
             (focusedChat ?? ChatKeyCommands()).merging(dock).command(for: shortcut)
