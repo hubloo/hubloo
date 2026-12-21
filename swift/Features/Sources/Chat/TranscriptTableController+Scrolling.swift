@@ -22,6 +22,23 @@ extension TranscriptTableController {
         scroll(to: document.offsets[index] + anchor.offset)
     }
 
+    /// Restores the anchor among rows that changed from old: when the change took its row away, as
+    /// hiding the work of the agent takes the tools, the first row after it that stayed comes to the
+    /// top of the view, so the reader goes on from where they read.
+    func restore(_ anchor: Anchor, leaving old: RowList) {
+        if document.index(of: anchor.id) != nil {
+            restore(anchor)
+            return
+        }
+        guard let start = old.firstIndex(where: { $0.id == anchor.id }) else { return }
+        for row in old[start...] {
+            if let index = document.index(of: row.id) {
+                scroll(to: document.offsets[index])
+                return
+            }
+        }
+    }
+
     /// How far the bottom of the conversation is below the bottom of the view.
     var distanceToBottom: CGFloat {
         document.frame.height + scrollView.contentInsets.bottom - scrollView.contentView.bounds.maxY

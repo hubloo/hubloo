@@ -10,8 +10,8 @@ import Testing
 /// The rows built again from the items that changed alone always equal the rows built whole,
 /// whatever a long run of random edits does: items appended, updated anywhere, inserted between
 /// others, pages put before, the list set whole, compactions, messages between agents, sub-agents
-/// with their prompts, cards and the messages their buttons send, and the chat moving between the
-/// session and a sub-agent.
+/// with their prompts, cards and the messages their buttons send, the chat moving between the
+/// session and a sub-agent, and the work of the agent hidden and shown again.
 @MainActor
 @Suite struct ChatRowsParityTests {
     /// SplitMix64: the same edits for a seed, on every machine.
@@ -31,6 +31,7 @@ import Testing
     @MainActor
     final class Session {
         let store: Store
+        let settings = SettingsModel(store: KeyValueSettingsStore(store: MemoryKeyValueStore()))
         let model: ChatModel
         var random: Random
         var agent = ""
@@ -45,7 +46,7 @@ import Testing
                 snapshot: StoreSnapshot(
                     machines: ["m": .init(sessions: [session], items: ["ses_1": []], itemScopes: ["ses_1": .main])]),
                 flushInterval: .zero)
-            model = ChatModel(sessionID: "ses_1", store: store, commands: NoCommands())
+            model = ChatModel(sessionID: "ses_1", store: store, commands: NoCommands(), settings: settings)
         }
 
         var scope: ItemScope { agent.isEmpty ? .main : .agent(agent) }
@@ -128,7 +129,8 @@ import Testing
                 model.openedAgent.map { $0.id == model.loadedAgent && !model.hasOlderItems ? $0.prompt : "" } ?? ""
             return TranscriptBuilder(
                 agentID: agent, agentPrompt: prompt,
-                agentDirectory: agent.isEmpty ? [:] : model.agentDirectory.directory(of: model.items(in: .main))
+                agentDirectory: agent.isEmpty ? [:] : model.agentDirectory.directory(of: model.items(in: .main)),
+                showsToolsAndEdits: settings.settings.appearance.showToolsAndEdits
             ).rows(for: items)
         }
 
@@ -228,8 +230,9 @@ import Testing
         case 87..<91:
             session.store.apply(session.item(at: session.next, kind: 3))
             session.next += 1000
-        case 91..<96: loadSubAgent(session)
-        default: switchScope(session)
+        case 91..<95: loadSubAgent(session)
+        case 95..<98: switchScope(session)
+        default: try? session.settings.update { $0.appearance.showToolsAndEdits.toggle() }
         }
     }
 
