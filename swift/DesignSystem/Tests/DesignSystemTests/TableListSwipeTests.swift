@@ -138,6 +138,11 @@
                 "the table reads no scroll itself")
         }
 
+        @Test func aRowKeepsItsMarginAboveAndBelow() {
+            let harness = SwipeHarness()
+            #expect(harness.table.rect(ofRow: 0).height == 44 + 2 * Spacing.rowMargin)
+        }
+
         @Test func theScrollsOverARowReachItsSwipe() throws {
             let harness = SwipeHarness()
             let view = try #require(harness.rowView(2))

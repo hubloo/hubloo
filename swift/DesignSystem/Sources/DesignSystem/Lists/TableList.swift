@@ -13,7 +13,8 @@ extension EnvironmentValues {
 /// TableList is a long list of rows that scrolls at the pace of the display however many it holds:
 /// a table of AppKit lays out the rows by their heights alone, one per shape, and draws only those
 /// in sight, each in a cell it reuses as the list scrolls. The rows draw everything, their
-/// selection and hover included, as the blocks of the sidebar do.
+/// selection and hover included, as the blocks of the sidebar do; the list keeps a margin above and
+/// below each (`Spacing.rowMargin`).
 ///
 /// A row reads what it shows from observable models, so it follows their changes on its own: the
 /// list lays its rows out again only when their ids, their order or their shapes change, and
@@ -52,6 +53,7 @@ public struct TableList<ID: Hashable & Sendable, Row: View>: View {
             List {
                 ForEach(items, id: \.id) { item in
                     row(item.id)
+                        .padding(.vertical, Spacing.rowMargin)
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
@@ -235,7 +237,7 @@ public struct TableList<ID: Hashable & Sendable, Row: View>: View {
         func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
             let item = items[row]
             if let height = heights[item.shape] { return height }
-            sizer.rootView = AnyView(content(for: item.id))
+            sizer.rootView = AnyView(IdentifiedRow(id: item.id, content: content(for: item.id)))
             let height = max(1, sizer.fittingSize.height.rounded(.up))
             heights[item.shape] = height
             return height
@@ -347,13 +349,16 @@ public struct TableList<ID: Hashable & Sendable, Row: View>: View {
         }
     }
 
-    /// IdentifiedRow is a row that tells its views the identity of the row they draw.
+    /// IdentifiedRow is a row, with the room it keeps above and below it, that tells its views the
+    /// identity of the row they draw. The list measures the height of a row through it too.
     private struct IdentifiedRow<ID: Hashable, Content: View>: View {
         let id: ID
         let content: Content
 
         var body: some View {
-            content.environment(\.listRowIdentity, AnyHashable(id))
+            content
+                .padding(.vertical, Spacing.rowMargin)
+                .environment(\.listRowIdentity, AnyHashable(id))
         }
     }
 
