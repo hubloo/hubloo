@@ -114,8 +114,8 @@ public nonisolated enum Hubloo_V1_ApprovalVerb: SwiftProtobuf.Enum, Swift.CaseIt
 
 }
 
-/// ApprovalCard is the card the tool request_approval shows: an action the agent asks the user to
-/// approve before it takes it. The agent waits for the answer.
+/// ApprovalCard is the card the tool request_approval of older services shows: an action the agent
+/// asks the user to approve before it takes it. The agent waits for the answer.
 public nonisolated struct Hubloo_V1_ApprovalCard: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for

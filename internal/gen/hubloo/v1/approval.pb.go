@@ -112,8 +112,8 @@ func (ApprovalVerb) EnumDescriptor() ([]byte, []int) {
 	return file_hubloo_v1_cards_approval_proto_rawDescGZIP(), []int{0}
 }
 
-// ApprovalCard is the card the tool request_approval shows: an action the agent asks the user to
-// approve before it takes it. The agent waits for the answer.
+// ApprovalCard is the card the tool request_approval of older services shows: an action the agent
+// asks the user to approve before it takes it. The agent waits for the answer.
 type ApprovalCard struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The action to approve, in a few words: the phrase that describes it, never the text of a
