@@ -1374,8 +1374,8 @@ components:
              the agent wrote never labels the button; unspecified reads "Approve".
           format: enum
       description: |-
-        ApprovalCard is the card the tool request_approval shows: an action the agent asks the user to
-         approve before it takes it. The agent waits for the answer.
+        ApprovalCard is the card the tool request_approval of older services shows: an action the agent
+         asks the user to approve before it takes it. The agent waits for the answer.
     hubloo.v1.ApprovalDetail:
       type: object
       properties:
