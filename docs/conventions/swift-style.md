@@ -446,7 +446,9 @@ view writes no number of its own:
 - six text styles only, in whole points at every zoom: title 22, section title 17 (the titles a
   step under the name of the app in the header row of the window: "Session" and the title of the
   conversation), heading 12, text 13, subtitle 11, mono 11 (`.textStyle(_:)`), with a tone of the
-  theme and a weight when a text needs one (`.textStyle(_:tone:weight:)`);
+  theme and a weight when a text needs one (`.textStyle(_:tone:weight:)`). The letter of an
+  `Avatar`, or the person in its place, is a part of its drawing, not a text nor an icon: it takes
+  a share of the size of the avatar;
 - the messages of the conversation alone are read at the size the reader chose in the settings
   (S, M, L): their text, code and Markdown headings take `.readingStyle(_:)`, which scales the
   text and mono styles by the `readingSize` of the environment. The reading size picks the size of
