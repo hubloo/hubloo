@@ -459,9 +459,10 @@ view writes no number of its own:
   text reaches a contrast of 4.5 on the surfaces it is laid on, which a test checks, but for the
   phase of the activity line, which takes the very color of the spinner beside it;
 - the spacings of `Spacing`: hairline 1, xxxs 2, inset 3 (a well in its group, a segment in its
-  track), xxs 4, xs 6, s 8, sm 10 (the side padding of rows and chips), m 12, l 16, xl 24, and
+  track), xxs 4, xs 6, s 8, sm 10 (the side padding of rows and chips), m 12, l 16, xl 24,
   `chatSide` (xl), the room the title and the conversation of the chat keep from the edges of
-  its card;
+  its card, and `rowMargin` (xxxs), the room a row of a list of the sidebar keeps above and below
+  it;
 - the radii of `Radius`: tight 6 (small buttons, tags), small 8, well 11 (a well, a track), card 14,
   pill 20;
 - the fixed sizes of `Size` (avatar, controls, columns, folded contents), the opacities of
@@ -543,6 +544,9 @@ conversation do (`RowSnapshot`), in the color scheme of its environment.
   it, with its shortcut. The search shows its field alone until the user types.
 - Every clickable row of the sidebar takes the same faint fill under the pointer, lighter than the
   fill of the selected row.
+- The rows of a list of the sidebar stand a little apart, each keeping `Spacing.rowMargin` above and
+  below it (`TableList`), and the line and the sessions of a group stand as far apart in their
+  block (`GroupBlock`): the fill of a row never touches the next.
 - Every block of the sidebar, a session or a folder, centres its two columns on each other
   (`SidebarColumns`), whatever lines it hides: a session listed inside its folder, its folder line
   hidden, lines up as it does in En cours.
