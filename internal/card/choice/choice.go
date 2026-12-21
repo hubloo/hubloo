@@ -1,6 +1,6 @@
 // Package choice is the card of the tool ask_choice: a question the agent asks with a few options,
-// which the user picks from. It asks as request_approval does: an Asking whose Reply checks the
-// pick and tells the agent what the user chose.
+// which the user picks from. It is an Asking whose Reply checks the pick and tells the agent what
+// the user chose.
 package choice
 
 import (
@@ -86,8 +86,8 @@ func (kind) Tool() card.Tool {
 			"Use it when the user must decide between a few clear alternatives, such as two designs, two " +
 			"architectures or which checks to run, rather than asking in prose. Mark the option you " +
 			"recommend, and give every option a preview image when the options are visual. The options " +
-			"answer the question and never approve an action: ask that with request_approval. The user " +
-			"may dismiss the card, which declines it.",
+			"answer the question: never use it to ask whether you may take an action, which the permission " +
+			"mode of the session settles. The user may dismiss the card, which declines it.",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{` +
 			`"question":{"type":"string","description":"The question, a short sentence, such as Where should the views be stored?","minLength":1,"maxLength":200},` +
 			`"options":{"type":"array","description":"The options, in the order to show them, numbered from 1.","minItems":2,"maxItems":4,` +
