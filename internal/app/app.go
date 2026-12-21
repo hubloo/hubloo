@@ -23,7 +23,6 @@ import (
 	"github.com/hubloo/hubloo/internal/bus/memory"
 	"github.com/hubloo/hubloo/internal/card"
 	cardannotation "github.com/hubloo/hubloo/internal/card/annotation"
-	cardapproval "github.com/hubloo/hubloo/internal/card/approval"
 	cardchart "github.com/hubloo/hubloo/internal/card/chart"
 	cardchoice "github.com/hubloo/hubloo/internal/card/choice"
 	cardcodetour "github.com/hubloo/hubloo/internal/card/codetour"
@@ -124,7 +123,6 @@ func Modules(cfg config.Config, log zerolog.Logger) fx.Option {
 		agenttools.Module,
 		agenttoolsbuiltin.Module,
 		cardannotation.Module,
-		cardapproval.Module,
 		cardchart.Module,
 		cardchoice.Module,
 		cardcodetour.Module,

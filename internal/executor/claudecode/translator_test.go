@@ -755,7 +755,7 @@ func TestARunningToolNeverStalls(t *testing.T) {
 func TestAWaitingToolIsNeverStalled(t *testing.T) {
 	tr, c := busy(t)
 	called := tr.event(agentEvent(`{"type":"assistant","message":{"id":"msg_A","content":[{"type":"tool_use",` +
-		`"id":"toolu_A","name":"mcp__hubloo__request_approval","input":{}}]},"parent_tool_use_id":null}`))
+		`"id":"toolu_A","name":"mcp__hubloo__ask_choice","input":{}}]},"parent_tool_use_id":null}`))
 
 	c.advance(time.Hour)
 	ticked := tr.tick(c.now())
@@ -765,7 +765,7 @@ func TestAWaitingToolIsNeverStalled(t *testing.T) {
 	assert.Equal(t, tool, tr.activity.phase)
 	assert.Empty(t, tr.activity.tool, "the name of the call stays hidden too")
 	tr.event(agentEvent(`{"type":"user","message":{"role":"user","content":[{"type":"tool_result",` +
-		`"tool_use_id":"toolu_A","content":"Approved."}]},"parent_tool_use_id":null}`))
+		`"tool_use_id":"toolu_A","content":"The user chose: Staging"}]},"parent_tool_use_id":null}`))
 	assert.Equal(t, sending, tr.activity.phase, "its result hands the turn back to the model")
 }
 
