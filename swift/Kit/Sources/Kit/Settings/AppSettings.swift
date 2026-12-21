@@ -128,6 +128,9 @@ public struct Appearance: Codable, Sendable, Equatable {
     public var theme = Theme.auto
     public var chatTextSize = TextSize.medium
     public var showActivityLine = true
+    /// showToolsAndEdits keeps the work of the agent in the chat: its tools, the files it changes,
+    /// its sub-agents and its messages to them. Off, the chat shows the conversation alone.
+    public var showToolsAndEdits = true
     public var animations = true
 
     public init() {}
