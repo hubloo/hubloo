@@ -81,9 +81,8 @@ import Testing
         let sleeper = ManualSleeper()
         let notifier = FakeNotifier()
         var context = nothing
-        let dispatcher = NotificationDispatcher(window: .seconds(1), context: { context }, sleep: sleeper.sleep) {
-            notifier.outputs.append($0)
-        }
+        let dispatcher = NotificationDispatcher(
+            window: .seconds(1), context: { context }, sleep: sleeper.sleep, output: { notifier.outputs.append($0) })
         dispatcher.receive(ended(.worker))
         dispatcher.flush()
         #expect(notifier.posted.isEmpty)
