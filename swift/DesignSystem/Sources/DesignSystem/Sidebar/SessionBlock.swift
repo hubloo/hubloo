@@ -7,6 +7,8 @@ public struct SessionSummary: Identifiable, Hashable, Sendable {
     public let id: String
     /// The name of the folder of the session.
     public var folder: String?
+    /// The task the session is a chat of and what it belongs to, which stand in place of the folder.
+    public var task: String?
     /// The title of the session.
     public var title: String
     /// The branch, absent outside git.
@@ -24,12 +26,13 @@ public struct SessionSummary: Identifiable, Hashable, Sendable {
 
     /// The summary of a session.
     public init(
-        id: String, folder: String? = nil, title: String, branch: String? = nil,
+        id: String, folder: String? = nil, task: String? = nil, title: String, branch: String? = nil,
         age: String, status: ActivityStatus? = nil, pullRequest: PullRequestState? = nil, added: Int = 0,
         removed: Int = 0
     ) {
         self.id = id
         self.folder = folder
+        self.task = task
         self.title = title
         self.branch = branch
         self.age = age
@@ -41,9 +44,11 @@ public struct SessionSummary: Identifiable, Hashable, Sendable {
 }
 
 extension SessionSummary {
-    /// place is the first line of its block, when shown: its folder.
-    public func place(showsFolder: Bool = true) -> String? {
-        showsFolder ? folder : nil
+    /// place is the first line of its block, when shown: its task, else its folder, which a list
+    /// already under the name of the folder leaves out.
+    public func place(showsFolder: Bool = true) -> MetaLine? {
+        if let task { return MetaLine(.checklist, task) }
+        return showsFolder ? folder.map { MetaLine(.folder, $0) } : nil
     }
 
     /// lineCount is the number of lines of its block, which sets its height: the longer of its two
@@ -56,8 +61,8 @@ extension SessionSummary {
 }
 
 /// The block of a session in the sidebar, in two columns centred on each other, as every block of
-/// the sidebar lays them out. On the left the folder, the title and the branch; on the right the
-/// age, the state, and the pull request with the uncommitted changes.
+/// the sidebar lays them out. On the left the folder, or the task of a chat of a task, the title and
+/// the branch; on the right the age, the state, and the pull request with the uncommitted changes.
 public struct SessionBlock: View {
     let session: SessionSummary
     let isSelected: Bool
@@ -79,8 +84,8 @@ public struct SessionBlock: View {
 
     public var body: some View {
         SidebarColumns {
-            if let place {
-                SidebarMetaLine(symbol: .folder, text: place)
+            if let place = session.place(showsFolder: showsFolder) {
+                SidebarMetaLine(symbol: place.symbol, text: place.text)
             }
             Text(session.title)
                 .textStyle(.heading, tone: .primary, weight: session.status == .unread ? .semibold : .medium)
@@ -116,10 +121,6 @@ public struct SessionBlock: View {
         .accessibilityLabel(AccessibilityText.session(session, showsFolder: showsFolder, showsGroup: showsGroup))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
-
-    private var place: String? {
-        session.place(showsFolder: showsFolder)
-    }
 }
 
 // The previews show their samples as they are.
@@ -138,6 +139,9 @@ private let previewSessions = [
     SessionSummary(id: "4", folder: "docs", title: "Review the install guide", age: "4h", status: .working),
     SessionSummary(id: "5", folder: "finder-kit", title: "Map the finder kit", age: "5h", status: .done),
     SessionSummary(id: "6", title: "Check disk and RAM", age: "5h", status: .done),
+    SessionSummary(
+        id: "7", folder: "api", task: "Share a ride › Dev", title: "Routes", branch: "colony/routes", age: "6h",
+        status: .working),
 ]
 
 private struct SessionBlockPreview: View {

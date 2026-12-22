@@ -1,0 +1,131 @@
+import SwiftUI
+
+/// LinkChip is a small grey chip after a text of a page: the symbol and the name of a thing, which a
+/// click opens. A long name is cut in its middle.
+public struct LinkChip: View {
+    let title: String
+    let symbol: Symbol
+    let action: () -> Void
+    @State private var isHovered = false
+    @Environment(\.theme) private var theme
+
+    /// The chip of the thing named title, which action opens.
+    public init(_ title: String, symbol: Symbol, action: @escaping () -> Void) {
+        self.title = title
+        self.symbol = symbol
+        self.action = action
+    }
+
+    public var body: some View {
+        Button(action: action) {
+            HStack(spacing: Spacing.xxs) {
+                Image(symbol).iconSize(.small).foregroundStyle(theme.textSecondary).accessibilityHidden(true)
+                Text(title).textStyle(.subtitle, tone: .primary).lineLimit(1).truncationMode(.middle)
+            }
+            .padding(.horizontal, Spacing.xs)
+            .padding(.vertical, Spacing.xxxs)
+            .background(isHovered ? theme.solidFill : theme.surfaceSecondary, in: .rect(cornerRadius: Radius.tight))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            withAnimation(Motion.quick) { isHovered = hovering }
+        }
+        .help(title)
+    }
+}
+
+/// LinkRow is a link of a page on a line of its own: its symbol, its title, underlined under the
+/// pointer, a grey detail and the arrow of what opens outside the app.
+public struct LinkRow: View {
+    let title: String
+    let symbol: Symbol
+    let detail: String
+    let action: () -> Void
+    @State private var isHovered = false
+    @Environment(\.theme) private var theme
+
+    /// The link of the given title and detail, which action opens.
+    public init(_ title: String, symbol: Symbol, detail: String, action: @escaping () -> Void) {
+        self.title = title
+        self.symbol = symbol
+        self.detail = detail
+        self.action = action
+    }
+
+    public var body: some View {
+        Button(action: action) {
+            HStack(spacing: Spacing.xs) {
+                Image(symbol).iconSlot(.medium).foregroundStyle(theme.textSecondary).accessibilityHidden(true)
+                Text(title).textStyle(.text).underline(isHovered).lineLimit(1)
+                Text(detail).textStyle(.text, tone: .secondary).lineLimit(1).layoutPriority(1)
+                Image(.externalLink)
+                    .iconSize(.small)
+                    .imageScale(.small)
+                    .foregroundStyle(theme.textSecondary)
+                    .accessibilityHidden(true)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isLink)
+    }
+}
+
+/// LinkHeading is the title of a section of a page that opens a page of its own: the title, then a
+/// chevron, on a light fill under the pointer.
+public struct LinkHeading: View {
+    let title: String
+    let action: () -> Void
+    @State private var isHovered = false
+    @Environment(\.theme) private var theme
+
+    /// The heading of the given title, whose page action opens.
+    public init(_ title: String, action: @escaping () -> Void) {
+        self.title = title
+        self.action = action
+    }
+
+    public var body: some View {
+        Button(action: action) {
+            HStack(spacing: Spacing.xxs) {
+                Text(title).textStyle(.text, tone: .primary, weight: .semibold)
+                Image(.chevronRight)
+                    .iconSize(.small)
+                    .imageScale(.small)
+                    .foregroundStyle(theme.textSecondary)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, Spacing.xs)
+            .padding(.vertical, Spacing.xxxs)
+            .background(isHovered ? theme.hoverFill : .clear, in: .rect(cornerRadius: Radius.tight))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            withAnimation(Motion.quick) { isHovered = hovering }
+        }
+        // The title, not its padding, stands on the edge of the page.
+        .padding(.horizontal, -Spacing.xs)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+// The previews show their samples as they are.
+// swiftlint:disable design_system_text
+private struct PageLinksPreview: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.m) {
+            LinkHeading("Intention") {}
+            LinkChip("Route tests.txt", symbol: .fileText) {}
+            LinkRow("Share a ride", symbol: .pullRequest, detail: "api #415") {}
+        }
+    }
+}
+
+#Preview("Light") { PageLinksPreview().previewSurface(.light, width: Size.chatMinimum) }
+
+#Preview("Dark") { PageLinksPreview().previewSurface(.dark, width: Size.chatMinimum) }
+// swiftlint:enable design_system_text

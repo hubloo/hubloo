@@ -46,24 +46,31 @@ public enum AccessibilityText {
         return resource.string(in: locale)
     }
 
-    /// session says a block of the sidebar: the title, that it is in a group when that shows, the
-    /// folder when shown, the branch, the state, the pull request, the uncommitted changes and the
-    /// age.
+    /// session says a block of the sidebar: the title, that it is in a group when that shows, the task
+    /// or the folder when shown, the branch, the state, the pull request, the uncommitted changes and
+    /// the age.
     public static func session(
         _ session: SessionSummary, showsFolder: Bool = true, showsGroup: Bool = false, locale: Locale = .current
     ) -> String {
         sentence([
             session.title,
             showsGroup ? LocalizedStringResource("in a group", bundle: #bundle).string(in: locale) : nil,
-            showsFolder
-                ? session.folder.map { LocalizedStringResource("folder \($0)", bundle: #bundle).string(in: locale) }
-                : nil,
+            place(of: session, showsFolder: showsFolder, locale: locale),
             session.branch.map { LocalizedStringResource("branch \($0)", bundle: #bundle).string(in: locale) },
             session.status?.label(in: locale),
             session.pullRequest.map { pullRequest($0, locale: locale) },
             diff(added: session.added, removed: session.removed, locale: locale),
             age(session.age, locale: locale),
         ])
+    }
+
+    /// place says the first line of a block of the sidebar, when shown.
+    private static func place(of session: SessionSummary, showsFolder: Bool, locale: Locale) -> String? {
+        if let task = session.task {
+            return LocalizedStringResource("task \(task)", bundle: #bundle).string(in: locale)
+        }
+        guard showsFolder, let folder = session.folder else { return nil }
+        return LocalizedStringResource("folder \(folder)", bundle: #bundle).string(in: locale)
     }
 
     /// folder says a block of a folder: its name, branch, repository, state, counts and age.

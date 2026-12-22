@@ -2016,6 +2016,17 @@
         }
       }
     },
+    "task %@" : {
+      "comment" : "VoiceOver: the task a chat is for, and what it belongs to.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "tâche %@"
+          }
+        }
+      }
+    },
     "waiting for your answer" : {
       "comment" : "What VoiceOver says of a card the agent waits on.",
       "localizations" : {
