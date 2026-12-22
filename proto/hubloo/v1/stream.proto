@@ -9,6 +9,7 @@ import "hubloo/v1/machine.proto";
 import "hubloo/v1/module.proto";
 import "hubloo/v1/project.proto";
 import "hubloo/v1/session.proto";
+import "hubloo/v1/task.proto";
 
 // The stream of a machine, over a WebSocket at GET /v1/stream: the client writes ClientFrames, the
 // service writes ServerFrames, each a binary WebSocket message holding one protobuf message.
@@ -76,6 +77,8 @@ message Event {
     GitState git = 13;
     // A project was found or changed.
     Project project = 14;
+    // A space of tasks changed, or something it holds.
+    TaskChanged task_changed = 15;
   }
   // Set on a session event when the items of the session changed in bulk, as an import writes
   // them, without an event per item: a client holding items of the session reloads its latest
