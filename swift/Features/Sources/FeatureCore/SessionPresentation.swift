@@ -46,7 +46,7 @@ public enum SessionPresentation {
 
     /// title is the title of a session, or untitled while the agent has not named it.
     public static func title(of session: Hubloo_V1_Session) -> String {
-        let title = session.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let title = session.shownTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         return title.isEmpty ? untitled : title
     }
 

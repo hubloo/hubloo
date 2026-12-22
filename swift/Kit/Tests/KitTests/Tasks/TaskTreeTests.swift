@@ -16,6 +16,20 @@ private func task(
     }
 }
 
+@Suite struct ShownTitleTests {
+    @Test func onlyTheTitleTheServiceGivesTheOrchestratorIsTranslated() throws {
+        func session(_ title: String, _ role: Hubloo_V1_TaskRole) -> Hubloo_V1_Session {
+            .with {
+                $0.title = title
+                $0.taskRole = role
+            }
+        }
+        #expect(session("Orchestrator", .orchestrator).shownTitle == "Orchestrator", "the English of the code")
+        #expect(session("My conductor", .orchestrator).shownTitle == "My conductor")
+        #expect(session("Orchestrator", .chat).shownTitle == "Orchestrator")
+    }
+}
+
 @Suite struct TaskTreeTests {
     private let tree = TaskTree([
         task("share", folders: ["/api"]), task("other"),

@@ -123,6 +123,17 @@
         }
       }
     },
+    "Orchestrator" : {
+      "comment" : "The title of the chat that drives the execution of a task by agents.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chef d’orchestre"
+          }
+        }
+      }
+    },
     "Session failed" : {
       "localizations" : {
         "fr" : {

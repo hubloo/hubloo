@@ -146,7 +146,7 @@ public struct NotificationPlanner: Sendable {
         let known = after.map { notified[sessionID]?.contains($0) == true } ?? false
         if let after, change.live, !known, Self.allows(after.reason, sessionID, context) {
             let alert = SessionAlert(
-                sessionID: sessionID, machineID: change.machineID, title: session.title,
+                sessionID: sessionID, machineID: change.machineID, title: session.shownTitle,
                 folder: URL(fileURLWithPath: session.cwd).lastPathComponent, reason: after.reason)
             held.append(Held(alert: alert, call: after))
         }
