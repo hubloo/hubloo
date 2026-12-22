@@ -20,24 +20,20 @@ public struct TextSwitcher<Value: Hashable & Sendable>: View {
     public var body: some View {
         HStack(spacing: 0) {
             ForEach(options) { option in
-                let isSelected = option.id == selection
-                Button {
-                    withAnimation(Motion.quick) { selection = option.id }
-                } label: {
+                SwitcherSegment(isSelected: option.id == selection, namespace: namespace) {
+                    selection = option.id
+                } label: { tone in
                     Text(option.title)
-                        .textStyle(.heading, tone: isSelected ? .primary : .secondary)
+                        .textStyle(.heading, tone: tone)
                         .lineLimit(1)
                         .padding(.horizontal, fillsWidth ? 0 : Spacing.sm)
                         .frame(maxWidth: fillsWidth ? .infinity : nil)
+                        .frame(height: Size.sidebarLine)
                         .padding(.vertical, Spacing.xs)
-                        .background { SwitcherSelection(isSelected: isSelected, namespace: namespace) }
-                        .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
-        .segmentedTrack()
+        .segmentedTrack(selection: selection)
     }
 }
 
@@ -71,36 +67,19 @@ public struct SymbolSwitcher<Value: Hashable & Sendable>: View {
     public var body: some View {
         HStack(spacing: 0) {
             ForEach(options) { option in
-                let isSelected = option.id == selection
-                Button {
-                    withAnimation(Motion.quick) { selection = option.id }
-                } label: {
+                SwitcherSegment(isSelected: option.id == selection, namespace: namespace) {
+                    selection = option.id
+                } label: { tone in
                     Image(option.symbol)
                         .iconSize(.small)
-                        .foregroundStyle(isSelected ? theme.textPrimary : theme.textSecondary)
+                        .foregroundStyle(tone.color(in: theme))
                         .frame(width: Size.control, height: Size.smallControl)
-                        .background { SwitcherSelection(isSelected: isSelected, namespace: namespace) }
-                        .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
                 .help(option.help)
                 .accessibilityLabel(option.help)
-                .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
-        .segmentedTrack()
-    }
-}
-
-/// SwitcherSelection is the raised segment under the option selected, which slides to the next one.
-private struct SwitcherSelection: View {
-    let isSelected: Bool
-    let namespace: Namespace.ID
-
-    var body: some View {
-        if isSelected {
-            Color.clear.raisedSegment(true).matchedGeometryEffect(id: "selection", in: namespace)
-        }
+        .segmentedTrack(selection: selection)
     }
 }
 

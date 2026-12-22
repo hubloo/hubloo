@@ -6,6 +6,7 @@ public struct SegmentedPicker<Value: Hashable & Sendable>: View {
     let title: String
     let options: [MenuOption<Value>]
     @Binding var selection: Value
+    @Namespace private var namespace
     @Environment(\.theme) private var theme
 
     /// SegmentedPicker picks among options, bound to the selected value; title is its accessibility
@@ -20,26 +21,19 @@ public struct SegmentedPicker<Value: Hashable & Sendable>: View {
         HStack(spacing: 0) {
             ForEach(options) { option in
                 let isSelected = option.id == selection
-                Button {
-                    withAnimation(Motion.quick) { selection = option.id }
-                } label: {
+                SwitcherSegment(look: .flat, isSelected: isSelected, namespace: namespace) {
+                    selection = option.id
+                } label: { tone in
                     Text(option.title)
-                        .textStyle(
-                            .subtitle, tone: isSelected ? .primary : .secondary, weight: isSelected ? .medium : nil
-                        )
+                        .textStyle(.subtitle, tone: tone, weight: isSelected ? .medium : nil)
                         .padding(.vertical, Spacing.inset)
                         .padding(.horizontal, Spacing.sm)
-                        .background(
-                            isSelected ? theme.surfaceSecondary : .clear, in: .rect(cornerRadius: Radius.tight)
-                        )
-                        .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
         .padding(Spacing.xxxs)
         .background(theme.surface, in: .rect(cornerRadius: Radius.small))
+        .slidesSegments(to: selection)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(title)
     }
