@@ -296,6 +296,21 @@ func TestTheTasksAboveFollow(t *testing.T) {
 	assert.Equal(t, review, h.status(dev))
 }
 
+func TestTheTasksAboveAreNoLongerBlockedOnceNoSubtaskIs(t *testing.T) {
+	h := setUp(t)
+	top := h.create("", "Share a ride")
+	dev := h.create(top, "Dev")
+	model, routes := h.create(dev, "Model"), h.create(dev, "Routes")
+
+	h.set(model, blocked)
+	h.set(routes, blocked)
+	h.set(model, todo)
+	assert.Equal(t, blocked, h.status(top), "a sub-task is blocked still")
+	h.set(routes, todo)
+	assert.Equal(t, todo, h.status(dev))
+	assert.Equal(t, todo, h.status(top))
+}
+
 func TestAStatusSetByHandHoldsUntilASubtaskMoves(t *testing.T) {
 	h := setUp(t)
 	top := h.create("", "Share a ride")
