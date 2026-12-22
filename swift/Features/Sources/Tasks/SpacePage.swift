@@ -23,7 +23,7 @@ struct SpacePage: View {
                     onEnd: { place.endNaming() },
                     onCommit: { name in
                         guard !name.isEmpty else { return }
-                        Task { try? await board.renameSpace(space.id, name: name) }
+                        try await board.renameSpace(space.id, name: name)
                     })
                 OverflowMenu { close in
                     MenuItem(String(localized: "Delete", bundle: #bundle)) {

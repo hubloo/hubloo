@@ -64,6 +64,36 @@ import Testing
         try await screen.settle { $0.place.place == .board }
     }
 
+    @Test func aTextTheServiceRefusesStaysInItsField() async throws {
+        let screen = await TaskScreen([task("alone")])
+        screen.transport.on("PATCH", "/v1/tasks/alone", failWith: "INTERNAL", status: 500)
+        screen.place.open("alone")
+        screen.place.startNaming("alone")
+        try await screen.settle { $0.editor != nil }
+        let editor = try #require(screen.editor)
+        editor.insertText("Share a ride", replacementRange: editor.selectedRange())
+        try screen.press("\r", code: 0x24)
+        try await screen.settle { $0.transport.requests.contains { $0.method == "PATCH" } }
+        try await screen.settle { $0.field("Share a ride") != nil }
+    }
+
+    @Test func aTextBeingTypedIsKeptAsThePageLeaves() async throws {
+        let screen = await TaskScreen([task("share"), task("alone")])
+        screen.transport.on(
+            "PATCH", "/v1/tasks/alone", answer: Hubloo_V1_UpdateTaskResponse.with { $0.task = task("alone") })
+        screen.place.open("alone")
+        screen.place.startNaming("alone")
+        try await screen.settle { $0.editor != nil }
+        let editor = try #require(screen.editor)
+        editor.insertText("Share a ride", replacementRange: editor.selectedRange())
+
+        screen.place.open("share", remembering: false)
+
+        try await screen.settle { $0.transport.requests.contains { $0.method == "PATCH" } }
+        let sent = try #require(screen.transport.requests.last { $0.method == "PATCH" })
+        #expect(try Hubloo_V1_UpdateTaskRequest(serializedBytes: sent.body).title == "Share a ride")
+    }
+
     @Test func deletingATaskShowsWhatIsAboveItFirst() async throws {
         let screen = await TaskScreen([task("share"), task("dev", under: "share"), task("model", under: "dev")])
         let board = screen.store.tasks
@@ -145,6 +175,24 @@ import Testing
 
     /// The text being edited, while a field has the focus.
     var editor: NSTextView? { window.firstResponder as? NSTextView }
+
+    /// The field that holds a text, with the focus or not.
+    func field(_ text: String) -> NSTextField? {
+        fields.first { $0.stringValue == text || $0.currentEditor()?.string == text }
+    }
+
+    /// The field that shows a placeholder.
+    func field(placeholder: String) -> NSTextField? { fields.first { $0.placeholderString == placeholder } }
+
+    /// Gives a field the focus, as a click in it does.
+    func focus(_ field: NSTextField) { window.makeFirstResponder(field) }
+
+    private var fields: [NSTextField] {
+        func find(_ view: NSView) -> [NSTextField] {
+            ((view as? NSTextField).map { [$0] } ?? []) + view.subviews.flatMap(find)
+        }
+        return find(host)
+    }
 
     /// Presses a key in the window, as the keyboard does: what the menus and the buttons take of it
     /// first, then the view with the focus.
