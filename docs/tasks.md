@@ -268,7 +268,8 @@ sessions hold is let go with the last.
   leaves the keys to the page until the user writes in it, so that Escape goes back.
   Its width is its own, never the one of the inspector: 460 points until the user drags its edge, 320 at
   least. It gives way before the page, which keeps the minimum of a chat, and hides in a window that
-  cannot hold it, its button widening the window (docs/conventions/swift-style.md).
+  cannot hold it, its button widening the window (docs/conventions/swift-style.md). The messages of the
+  user may take its whole width, there alone.
 - **The buttons of a task** are decided by `TaskActions`: an execution starts while a direct sub-task
   is to do, none of them holds sub-tasks and none runs. Its settings go through `Store.prepare`, as
   those of a new session. The page says in words why the service refused one. The service titles the

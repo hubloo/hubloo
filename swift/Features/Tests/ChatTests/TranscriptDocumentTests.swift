@@ -242,7 +242,8 @@ import Testing
             )
         }
         return Controller.Batch(
-            kind: kind, jobs: jobs, width: 400, readingSize: .medium, zoom: .actualSize, widthChange: widthChange)
+            kind: kind, jobs: jobs, width: 400, readingSize: .medium, zoom: .actualSize, bubbleSpan: .share,
+            widthChange: widthChange)
     }
 
     @Test func aBatchAwayFromTheViewStopsAtANewWidth() {

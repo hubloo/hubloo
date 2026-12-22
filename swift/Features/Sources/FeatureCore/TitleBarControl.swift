@@ -43,6 +43,9 @@ extension EnvironmentValues {
     /// isSmallChat says the chat is the small one beside the page of a task, in the last column of the
     /// window: it shows no title and keeps narrow sides.
     @Entry public var isSmallChat = false
+    /// bubbleSpan is how far across the chat the messages of the user may run: the whole width of the
+    /// small chat, too narrow to keep a gap on their left.
+    public var bubbleSpan: BubbleSpan { isSmallChat ? .whole : .share }
     /// takesFocus says the text of the chat takes the focus on its own, as it shows and as its window
     /// comes forward. The small chat of a task leaves the keys to the page, but for the one whose
     /// first message was just sent.

@@ -173,6 +173,7 @@ extension TranscriptTableController {
                 images: TranscriptImage.previews(message.images.map(\.data), of: message.id).compactMap {
                     $0.decoded?.image
                 },
+                span: bubbleSpan,
                 onSendNow: { Task { await composer.sendNow(message) } },
                 onEdit: { Task { await composer.edit(message) } },
                 onRemove: { Task { await composer.remove(message) } }
@@ -181,11 +182,12 @@ extension TranscriptTableController {
     }
 
     /// The height of a view of its own at the width of the rows, measured again only when its
-    /// content, the width, the reading size or the zoom change. SwiftUI measures it in the width of
+    /// content, the width, the reading size, the zoom or the span of the bubbles change. SwiftUI measures it in the width of
     /// the rows, where its text wraps; the view takes the frame of its slot, and AppKit sizes nothing.
     func hostedHeight(key: String, content: Int, view: () -> AnyView) -> CGFloat {
         if let measured = hostedHeights[key], hosted[key] != nil, measured.content == content,
-            measured.width == width, measured.readingSize == readingSize, measured.zoom == zoom
+            measured.width == width, measured.readingSize == readingSize, measured.zoom == zoom,
+            measured.bubbleSpan == bubbleSpan
         {
             return measured.height
         }
@@ -201,7 +203,8 @@ extension TranscriptTableController {
         let fitting = hosting.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude))
         let height = ceil(fitting.height)
         hostedHeights[key] = HostedHeight(
-            content: content, width: width, readingSize: readingSize, zoom: zoom, height: height)
+            content: content, width: width, readingSize: readingSize, zoom: zoom, bubbleSpan: bubbleSpan,
+            height: height)
         return height
     }
 

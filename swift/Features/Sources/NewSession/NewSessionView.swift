@@ -51,6 +51,8 @@ public struct NewSessionView: View {
     /// isActiveChat says the chat beside is the active chat of the window; the new session of ⌘N
     /// always is.
     @Environment(\.isActiveChat) private var isActiveChat
+    /// How far the bubble of the message sent runs, as in the chat that opens on it.
+    @Environment(\.bubbleSpan) private var bubbleSpan
     /// The keys the machines must hold, for the secrets of the session.
     @Environment(\.pinnedKeys) var pinnedKeys
     /// The models the machine of the session serves, once it answered; the list of the app until then.
@@ -218,7 +220,7 @@ public struct NewSessionView: View {
                 .padding(.top, Spacing.l)
                 .padding(.bottom, Spacing.m)
             if stage.showsBubble, let shownMessage {
-                UserBubble(shownMessage)
+                UserBubble(shownMessage, span: bubbleSpan)
                     .matchedGeometry(id: MessageID.sent, in: motion)
                     .padding(.top, Spacing.xl)
             }

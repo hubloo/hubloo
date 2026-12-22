@@ -6,25 +6,27 @@ import SwiftUI
 public struct QueuedMessageBubble: View {
     let text: String
     let images: [CGImage]
+    let span: BubbleSpan
     let onSendNow: () -> Void
     let onEdit: () -> Void
     let onRemove: () -> Void
     @Environment(\.theme) private var theme
 
-    /// The bubble of the given waiting message.
+    /// The bubble of the given waiting message, as wide as span lets it.
     public init(
-        _ text: String, images: [CGImage] = [], onSendNow: @escaping () -> Void, onEdit: @escaping () -> Void,
-        onRemove: @escaping () -> Void
+        _ text: String, images: [CGImage] = [], span: BubbleSpan = .share, onSendNow: @escaping () -> Void,
+        onEdit: @escaping () -> Void, onRemove: @escaping () -> Void
     ) {
         self.text = text
         self.images = images
+        self.span = span
         self.onSendNow = onSendNow
         self.onEdit = onEdit
         self.onRemove = onRemove
     }
 
     public var body: some View {
-        BubbleRow {
+        BubbleRow(span: span) {
             HStack(alignment: .top, spacing: Spacing.xs) {
                 Image(.clock)
                     .iconSize(.medium)

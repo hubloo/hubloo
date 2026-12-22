@@ -44,14 +44,16 @@ struct StreamingText: Hashable, Sendable {
     let text: String
 }
 
-/// RowContext is what every row is laid out with: the width, the reading size, the zoom, and how
-/// its Markdown renders, which a row laid out on the main thread takes from the render cache.
+/// RowContext is what every row is laid out with: the width, the reading size, the zoom, how far the
+/// bubbles of the user run, and how its Markdown renders, which a row laid out on the main thread takes from the render cache.
 struct RowContext: Sendable {
     var width: CGFloat
     let readingSize: ReadingSize
     /// The zoom the tokens of the layout read, whatever the zoom of the app meanwhile: a row laid out
     /// in the background as the zoom changes is laid out whole at the zoom it was asked at.
     let zoom: Zoom
+    /// How far across the conversation the messages of the user may run.
+    let bubbleSpan: BubbleSpan
     /// The Markdown of a text by its id, or nil while a long one renders, which shows the plain
     /// text.
     let markdown: @Sendable (_ text: String, _ id: String, _ isStreaming: Bool) -> RenderedMarkdown?
@@ -59,8 +61,11 @@ struct RowContext: Sendable {
     var memo: MarkdownMemoLayout?
 
     /// The context of a layout away from the main thread, which renders the Markdown on the spot.
-    static func background(width: CGFloat, readingSize: ReadingSize, zoom: Zoom) -> RowContext {
-        RowContext(width: width, readingSize: readingSize, zoom: zoom, markdown: NativeRows.render)
+    static func background(
+        width: CGFloat, readingSize: ReadingSize, zoom: Zoom, bubbleSpan: BubbleSpan = .share
+    ) -> RowContext {
+        RowContext(
+            width: width, readingSize: readingSize, zoom: zoom, bubbleSpan: bubbleSpan, markdown: NativeRows.render)
     }
 
     /// The same context at another width, keeping no memo.
@@ -89,7 +94,7 @@ enum NativeRows {
         let width = context.width
         switch row {
         case .user(let user):
-            return userMessage(user, state: state, width: width)
+            return userMessage(user, state: state, in: context)
         case .agentText(let id, let text, _):
             return message(text + state.live, id: id, state: state, in: context)
         case .plan(let id, let text, _):
@@ -163,14 +168,14 @@ enum NativeRows {
     }
 
     /// A message of the user: its bubble, or the grey line of the button of a card it stands for.
-    private static func userMessage(_ user: UserRow, state: RowState, width: CGFloat) -> RowLayout {
-        if user.cardAction != nil { return ConversationLayouts.notice(user.shownText, width: width) }
+    private static func userMessage(_ user: UserRow, state: RowState, in context: RowContext) -> RowLayout {
+        if user.cardAction != nil { return ConversationLayouts.notice(user.shownText, width: context.width) }
         let pasted = PastedText(user.text, lineLimit: ChatMetrics.pastedLineLimit)
         let isCut = pasted.pastedLineCount != nil && !state.pastedExpanded
         return ConversationLayouts.userMessage(
             text: isCut ? pasted.lead : user.text, images: user.images.compactMap(\.decoded),
             pastedLineCount: isCut ? pasted.pastedLineCount : nil, actions: user.actions,
-            showsActions: user.isConfirmed, width: width)
+            showsActions: user.isConfirmed, width: context.width, span: context.bubbleSpan)
     }
 
     private static func tools(_ entries: [ToolEntry], state: RowState, width: CGFloat) -> RowLayout {
