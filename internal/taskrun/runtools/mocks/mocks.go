@@ -48,8 +48,8 @@ func (_m *Execution) EXPECT() *Execution_Expecter {
 }
 
 // Block provides a mock function for the type Execution
-func (_mock *Execution) Block(ctx context.Context, userID string, sessionID string) (string, error) {
-	ret := _mock.Called(ctx, userID, sessionID)
+func (_mock *Execution) Block(ctx context.Context, userID string, sessionID string, reason string) (string, error) {
+	ret := _mock.Called(ctx, userID, sessionID, reason)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Block")
@@ -57,16 +57,16 @@ func (_mock *Execution) Block(ctx context.Context, userID string, sessionID stri
 
 	var r0 string
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) (string, error)); ok {
-		return returnFunc(ctx, userID, sessionID)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) (string, error)); ok {
+		return returnFunc(ctx, userID, sessionID, reason)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) string); ok {
-		r0 = returnFunc(ctx, userID, sessionID)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) string); ok {
+		r0 = returnFunc(ctx, userID, sessionID, reason)
 	} else {
 		r0 = ret.Get(0).(string)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
-		r1 = returnFunc(ctx, userID, sessionID)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, string) error); ok {
+		r1 = returnFunc(ctx, userID, sessionID, reason)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -82,11 +82,12 @@ type Execution_Block_Call struct {
 //   - ctx context.Context
 //   - userID string
 //   - sessionID string
-func (_e *Execution_Expecter) Block(ctx any, userID any, sessionID any) *Execution_Block_Call {
-	return &Execution_Block_Call{Call: _e.mock.On("Block", ctx, userID, sessionID)}
+//   - reason string
+func (_e *Execution_Expecter) Block(ctx any, userID any, sessionID any, reason any) *Execution_Block_Call {
+	return &Execution_Block_Call{Call: _e.mock.On("Block", ctx, userID, sessionID, reason)}
 }
 
-func (_c *Execution_Block_Call) Run(run func(ctx context.Context, userID string, sessionID string)) *Execution_Block_Call {
+func (_c *Execution_Block_Call) Run(run func(ctx context.Context, userID string, sessionID string, reason string)) *Execution_Block_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -100,10 +101,15 @@ func (_c *Execution_Block_Call) Run(run func(ctx context.Context, userID string,
 		if args[2] != nil {
 			arg2 = args[2].(string)
 		}
+		var arg3 string
+		if args[3] != nil {
+			arg3 = args[3].(string)
+		}
 		run(
 			arg0,
 			arg1,
 			arg2,
+			arg3,
 		)
 	})
 	return _c
@@ -114,7 +120,7 @@ func (_c *Execution_Block_Call) Return(s string, err error) *Execution_Block_Cal
 	return _c
 }
 
-func (_c *Execution_Block_Call) RunAndReturn(run func(ctx context.Context, userID string, sessionID string) (string, error)) *Execution_Block_Call {
+func (_c *Execution_Block_Call) RunAndReturn(run func(ctx context.Context, userID string, sessionID string, reason string) (string, error)) *Execution_Block_Call {
 	_c.Call.Return(run)
 	return _c
 }
