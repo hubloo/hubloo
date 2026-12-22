@@ -412,8 +412,11 @@ func (a *agents) FinishReview(ctx context.Context, userID, sessionID, changes st
 		r.State = taskrun.ReviewApproved
 		if changes = strings.TrimSpace(changes); changes != "" {
 			r.State = taskrun.ReviewChanges
-			said = from + " asks for changes. Give them to the agents of the sub-tasks concerned with message_agent, gather their work " +
-				"again, then call start_review.\n\n" + changes
+			how := "Give them to the agents of the sub-tasks concerned with message_agent, gather their work again"
+			if sc.exec.Mode == inChat {
+				how = "Make them here and push them"
+			}
+			said = from + " asks for changes. " + how + ", then call start_review.\n\n" + changes
 		}
 		news, err := sc.advance()
 		if err != nil {
