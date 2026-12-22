@@ -2,8 +2,12 @@ package task
 
 import (
 	"context"
+	"errors"
 	"io"
 )
+
+// ErrNoFile is returned for a path of the machine that leads to no file that can be read.
+var ErrNoFile = errors.New("NO_FILE")
 
 // File is a file Files holds.
 type File struct {
@@ -20,6 +24,9 @@ type Files interface {
 	// Write writes what r reads as a new file of the task at the top taskID, named after no part of
 	// name but its extension. A write that fails, or whose ctx is done, leaves nothing.
 	Write(ctx context.Context, taskID, name string, r io.Reader) (File, error)
+	// Open opens a file of the machine by its absolute path, for Write to copy it. It fails with
+	// ErrNoFile for what is not a file that can be read, as a folder or one that is not there.
+	Open(path string) (io.ReadCloser, error)
 	// Path returns the absolute path of a file by its name.
 	Path(name string) string
 	// Remove deletes a file; one already gone is no error.

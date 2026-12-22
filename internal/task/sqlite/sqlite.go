@@ -248,11 +248,11 @@ func (r *repository) List(ctx context.Context, userID, spaceID string) ([]*hublo
 	return r.tasks(ctx, "t.user_id = ? AND t.space_id = ?", userID, spaceID)
 }
 
-// tasks returns the tasks that match where, with their folders, what they wait for and their
-// criteria.
+// tasks returns the tasks that match where, with their folders, what they wait for, their criteria,
+// the lines of their intention and their pull requests.
 func (r *repository) tasks(ctx context.Context, where string, args ...any) ([]*hubloov1.Task, error) {
 	tasks, err := query(ctx, r.conn, "the tasks", `SELECT t.id, t.space_id, COALESCE(t.parent_id, ''), t.title, t.description,
-			t.status, t.created_at, t.updated_at
+			t.status, t.intention <> '', t.created_at, t.updated_at
 		FROM tasks t WHERE `+where+` ORDER BY t.position, t.id`, args, scanTask)
 	if err != nil {
 		return nil, err
@@ -290,16 +290,52 @@ func (r *repository) tasks(ctx context.Context, where string, args ...any) ([]*h
 		return nil, err
 	}
 	if _, err := query(ctx, r.conn, "the criteria of the tasks",
-		"SELECT h.task_id, h.id, h.text, h.done FROM task_criteria h"+join+" ORDER BY h.task_id, h.position", args,
+		"SELECT h.task_id, h.id, h.text, h.done, COALESCE(h.proof_artefact_id, '') FROM task_criteria h"+join+
+			" ORDER BY h.task_id, h.position", args,
 		func(row func(dest ...any) error) (struct{}, error) {
 			var (
 				taskID string
 				c      hubloov1.TaskCriterion
 			)
-			if err := row(&taskID, &c.Id, &c.Text, &c.Done); err != nil {
+			if err := row(&taskID, &c.Id, &c.Text, &c.Done, &c.ProofArtefactId); err != nil {
 				return struct{}{}, err
 			}
 			byID[taskID].Criteria = append(byID[taskID].Criteria, &c)
+			return struct{}{}, nil
+		}); err != nil {
+		return nil, err
+	}
+	if _, err := query(ctx, r.conn, "the lines of the intentions",
+		"SELECT h.task_id, h.wanted, h.text FROM task_points h"+join+" ORDER BY h.task_id, h.wanted, h.position", args,
+		func(row func(dest ...any) error) (struct{}, error) {
+			var (
+				taskID, text string
+				wanted       bool
+			)
+			if err := row(&taskID, &wanted, &text); err != nil {
+				return struct{}{}, err
+			}
+			if t := byID[taskID]; wanted {
+				t.Wants = append(t.Wants, text)
+			} else {
+				t.NotWants = append(t.NotWants, text)
+			}
+			return struct{}{}, nil
+		}); err != nil {
+		return nil, err
+	}
+	if _, err := query(ctx, r.conn, "the pull requests of the tasks",
+		"SELECT h.task_id, h.repository, h.number, h.title, h.url FROM task_pull_requests h"+join+
+			" ORDER BY h.task_id, h.created_at, h.number", args,
+		func(row func(dest ...any) error) (struct{}, error) {
+			var (
+				taskID string
+				pr     hubloov1.TaskPullRequest
+			)
+			if err := row(&taskID, &pr.Repository, &pr.Number, &pr.Title, &pr.Url); err != nil {
+				return struct{}{}, err
+			}
+			byID[taskID].PullRequests = append(byID[taskID].PullRequests, &pr)
 			return struct{}{}, nil
 		}); err != nil {
 		return nil, err
@@ -312,7 +348,7 @@ func scanTask(row func(dest ...any) error) (*hubloov1.Task, error) {
 		t                hubloov1.Task
 		created, updated int64
 	)
-	if err := row(&t.Id, &t.SpaceId, &t.ParentId, &t.Title, &t.Description, &t.Status, &created, &updated); err != nil {
+	if err := row(&t.Id, &t.SpaceId, &t.ParentId, &t.Title, &t.Description, &t.Status, &t.HasIntention, &created, &updated); err != nil {
 		return nil, err
 	}
 	t.CreateTime, t.UpdateTime = at(created), at(updated)
@@ -322,7 +358,8 @@ func scanTask(row func(dest ...any) error) (*hubloov1.Task, error) {
 func (r *repository) Update(ctx context.Context, userID string, t *hubloov1.Task) (*hubloov1.Task, error) {
 	err := database.InTx(ctx, r.conn, func(tx database.Conn) error {
 		if err := change(ctx, tx, "update a task", task.ErrNotFound,
-			"UPDATE tasks SET title = ?, description = ?, status = ?, updated_at = ? WHERE id = ? AND user_id = ?",
+			`UPDATE tasks SET title = ?1, description = ?2, status = ?3, updated_at = ?4,
+				revision = revision + (title <> ?1 OR description <> ?2) WHERE id = ?5 AND user_id = ?6`,
 			t.GetTitle(), t.GetDescription(), t.GetStatus(), now(), t.GetId(), userID); err != nil {
 			return err
 		}
@@ -370,10 +407,83 @@ func (r *repository) Delete(ctx context.Context, userID, taskID string) error {
 		"DELETE FROM tasks WHERE id = ? AND user_id = ?", taskID, userID)
 }
 
-// touch records that a task of the user changed, or fails with ErrNotFound.
-func touch(ctx context.Context, conn database.Conn, userID, taskID string, when int64) error {
+// Whether what a task says changes with it, as SQL: the reworded of touch.
+const (
+	keptWords  = "0"
+	otherWords = "1"
+)
+
+// touch records that a task of the user changed, or fails with ErrNotFound. reworded is an expression
+// of 1 when what the task says changes too, else 0, on the row of the task and args.
+func touch(ctx context.Context, conn database.Conn, userID, taskID string, when int64, reworded string, args ...any) error {
 	return change(ctx, conn, "update a task", task.ErrNotFound,
-		"UPDATE tasks SET updated_at = ? WHERE id = ? AND user_id = ?", when, taskID, userID)
+		"UPDATE tasks SET updated_at = ?, revision = revision + ("+reworded+") WHERE id = ? AND user_id = ?",
+		append(append([]any{when}, args...), taskID, userID)...)
+}
+
+func (r *repository) Revision(ctx context.Context, userID, taskID string) (int64, error) {
+	return text(ctx, r.conn, "revision", userID, taskID, func(row func(dest ...any) error) (revision int64, err error) {
+		err = row(&revision)
+		return revision, err
+	})
+}
+
+func (r *repository) Document(ctx context.Context, userID, taskID string) (string, error) {
+	return text(ctx, r.conn, "intention", userID, taskID, scanID)
+}
+
+// text reads a column of a task Task leaves out, or fails with ErrNotFound.
+func text[T any](
+	ctx context.Context, conn database.Conn, column, userID, taskID string, scan func(row func(dest ...any) error) (T, error),
+) (T, error) {
+	var none T
+	read, err := query(ctx, conn, "the "+column+" of a task",
+		"SELECT "+column+" FROM tasks WHERE id = ? AND user_id = ?", []any{taskID, userID}, scan)
+	if err != nil {
+		return none, err
+	}
+	if len(read) == 0 {
+		return none, task.ErrNotFound
+	}
+	return read[0], nil
+}
+
+func (r *repository) WriteIntention(ctx context.Context, userID, taskID string, in task.Intention) error {
+	return database.InTx(ctx, r.conn, func(tx database.Conn) error { //nolint:wrapcheck // says what failed
+		if err := change(ctx, tx, "write an intention", task.ErrNotFound,
+			"UPDATE tasks SET intention = ?, updated_at = ?, revision = revision + 1 WHERE id = ? AND user_id = ?",
+			in.Document, now(), taskID, userID); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM task_points WHERE task_id = ?", taskID); err != nil {
+			return fmt.Errorf("write the lines of an intention: %w", err)
+		}
+		for wanted, lines := range map[bool][]string{true: in.Wants, false: in.NotWants} {
+			for position, line := range lines {
+				if _, err := tx.ExecContext(ctx, "INSERT INTO task_points (task_id, wanted, position, text) VALUES (?, ?, ?, ?)",
+					taskID, wanted, position, line); err != nil {
+					return fmt.Errorf("write the lines of an intention: %w", err)
+				}
+			}
+		}
+		return nil
+	})
+}
+
+func (r *repository) PutPullRequest(ctx context.Context, userID, taskID string, pr *hubloov1.TaskPullRequest) error {
+	return database.InTx(ctx, r.conn, func(tx database.Conn) error { //nolint:wrapcheck // says what failed
+		recorded := now()
+		if err := touch(ctx, tx, userID, taskID, recorded, keptWords); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO task_pull_requests (task_id, repository, number, title, url, created_at)
+			VALUES (?, ?, ?, ?, ?, ?)
+			ON CONFLICT (task_id, repository, number) DO UPDATE SET title = excluded.title, url = excluded.url`,
+			taskID, pr.GetRepository(), pr.GetNumber(), pr.GetTitle(), pr.GetUrl(), recorded); err != nil {
+			return fmt.Errorf("record a pull request: %w", err)
+		}
+		return nil
+	})
 }
 
 func (r *repository) AddCriterion(ctx context.Context, userID, taskID, text string) (*hubloov1.TaskCriterion, error) {
@@ -382,7 +492,7 @@ func (r *repository) AddCriterion(ctx context.Context, userID, taskID, text stri
 		return nil, err //nolint:wrapcheck // already says what failed
 	}
 	err = database.InTx(ctx, r.conn, func(tx database.Conn) error {
-		if err := touch(ctx, tx, userID, taskID, now()); err != nil {
+		if err := touch(ctx, tx, userID, taskID, now(), otherWords); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO task_criteria (id, task_id, position, text, done)
@@ -399,19 +509,24 @@ func (r *repository) AddCriterion(ctx context.Context, userID, taskID, text stri
 }
 
 func (r *repository) UpdateCriterion(ctx context.Context, userID, taskID string, c *hubloov1.TaskCriterion) error {
-	return r.changeCriterion(ctx, userID, taskID, "update a criterion",
-		"UPDATE task_criteria SET text = ?, done = ? WHERE id = ? AND task_id = ?", c.GetText(), c.GetDone(), c.GetId(), taskID)
+	reworded := "SELECT COUNT(*) FROM task_criteria c WHERE c.id = ? AND c.task_id = tasks.id AND c.text <> ?"
+	return r.changeCriterion(ctx, userID, taskID, reworded, []any{c.GetId(), c.GetText()}, "update a criterion",
+		"UPDATE task_criteria SET text = ?, done = ?, proof_artefact_id = NULLIF(?, '') WHERE id = ? AND task_id = ?",
+		c.GetText(), c.GetDone(), c.GetProofArtefactId(), c.GetId(), taskID)
 }
 
 func (r *repository) DeleteCriterion(ctx context.Context, userID, taskID, criterionID string) error {
-	return r.changeCriterion(ctx, userID, taskID, "delete a criterion",
+	return r.changeCriterion(ctx, userID, taskID, otherWords, nil, "delete a criterion",
 		"DELETE FROM task_criteria WHERE id = ? AND task_id = ?", criterionID, taskID)
 }
 
-// changeCriterion runs a statement on a criterion of a task of the user.
-func (r *repository) changeCriterion(ctx context.Context, userID, taskID, what, statement string, args ...any) error {
+// changeCriterion runs a statement on a criterion of a task of the user, touched with reworded and its
+// arguments.
+func (r *repository) changeCriterion(
+	ctx context.Context, userID, taskID, reworded string, rewordedArgs []any, what, statement string, args ...any,
+) error {
 	return database.InTx(ctx, r.conn, func(tx database.Conn) error { //nolint:wrapcheck // says what failed
-		err := touch(ctx, tx, userID, taskID, now())
+		err := touch(ctx, tx, userID, taskID, now(), reworded, rewordedArgs...)
 		if errors.Is(err, task.ErrNotFound) {
 			return task.ErrCriterionNotFound
 		}
@@ -429,7 +544,7 @@ func (r *repository) AddComment(ctx context.Context, userID, taskID, text string
 	}
 	created := now()
 	err = database.InTx(ctx, r.conn, func(tx database.Conn) error {
-		if err := touch(ctx, tx, userID, taskID, created); err != nil {
+		if err := touch(ctx, tx, userID, taskID, created, keptWords); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, "INSERT INTO task_comments (id, task_id, text, created_at) VALUES (?, ?, ?, ?)",
@@ -487,7 +602,7 @@ func (r *repository) AddArtefact(ctx context.Context, userID string, a task.NewA
 	var added *hubloov1.Artefact
 	err = database.InTx(ctx, r.conn, func(tx database.Conn) error {
 		created := now()
-		if err := touch(ctx, tx, userID, a.TaskID, created); err != nil {
+		if err := touch(ctx, tx, userID, a.TaskID, created, keptWords); err != nil {
 			return err
 		}
 		var artefactID string

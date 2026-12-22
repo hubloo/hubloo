@@ -337,6 +337,143 @@ func runHeld(t *testing.T, open func(t *testing.T) Repositories) {
 		require.ErrorIs(t, err, task.ErrNotFound)
 	})
 
+	t.Run("keeps the intention, its document apart", func(t *testing.T) {
+		f := setUp(t, open)
+		it, other := f.create(t, "", "Task"), f.create(t, "", "Other")
+		document, err := f.repo.Document(t.Context(), f.owner, it.GetId())
+		require.NoError(t, err)
+		assert.Empty(t, document)
+		assert.False(t, it.GetHasIntention())
+
+		for _, in := range []task.Intention{
+			{Document: "# Why", Wants: []string{"Share", "Stop"}, NotWants: []string{"An account"}},
+			{Document: "# Why, again", Wants: []string{"Share"}},
+		} {
+			require.NoError(t, f.repo.WriteIntention(t.Context(), f.owner, it.GetId(), in))
+
+			got, err := f.repo.Get(t.Context(), f.owner, it.GetId())
+			require.NoError(t, err)
+			assert.True(t, got.GetHasIntention())
+			assert.Equal(t, in.Wants, got.GetWants())
+			assert.Equal(t, in.NotWants, got.GetNotWants())
+			document, err = f.repo.Document(t.Context(), f.owner, it.GetId())
+			require.NoError(t, err)
+			assert.Equal(t, in.Document, document)
+		}
+		listed, err := f.repo.Get(t.Context(), f.owner, other.GetId())
+		require.NoError(t, err)
+		equal(t, other, listed)
+	})
+
+	t.Run("counts the changes of what a task says, and nothing else", func(t *testing.T) {
+		f := setUp(t, open)
+		it := f.create(t, "", "Task")
+		revision := func() int64 {
+			got, err := f.repo.Revision(t.Context(), f.owner, it.GetId())
+			require.NoError(t, err)
+			return got
+		}
+		update := func(change func(it *hubloov1.Task)) func() error {
+			return func() error {
+				change(it)
+				_, err := f.repo.Update(t.Context(), f.owner, it)
+				return err
+			}
+		}
+		criterion, err := f.repo.AddCriterion(t.Context(), f.owner, it.GetId(), "The link opens")
+		require.NoError(t, err)
+		criterionWith := func(change func()) func() error {
+			return func() error {
+				change()
+				return f.repo.UpdateCriterion(t.Context(), f.owner, it.GetId(), criterion)
+			}
+		}
+		for _, step := range []struct {
+			name string
+			says bool
+			do   func() error
+		}{
+			{"the title", true, update(func(it *hubloov1.Task) { it.Title = "Renamed" })},
+			{"the description", true, update(func(it *hubloov1.Task) { it.Description = "Live" })},
+			{"the status", false, update(func(it *hubloov1.Task) { it.Status = hubloov1.TaskStatus_TASK_STATUS_RUNNING })},
+			{"a folder", false, update(func(it *hubloov1.Task) { it.Folders = []*hubloov1.TaskFolder{{Name: "api", Path: "/api"}} })},
+			{"the intention", true, func() error {
+				return f.repo.WriteIntention(t.Context(), f.owner, it.GetId(), task.Intention{Document: "# Why"})
+			}},
+			{"the text of a criterion", true, criterionWith(func() { criterion.Text = "It opens" })},
+			{"a criterion met", false, criterionWith(func() { criterion.Done = true })},
+			{"a new criterion", true, func() error {
+				_, err := f.repo.AddCriterion(t.Context(), f.owner, it.GetId(), "The tests pass")
+				return err
+			}},
+			{"a criterion deleted", true, func() error {
+				return f.repo.DeleteCriterion(t.Context(), f.owner, it.GetId(), criterion.GetId())
+			}},
+			{"a comment", false, func() error {
+				_, err := f.repo.AddComment(t.Context(), f.owner, it.GetId(), "Hello")
+				return err
+			}},
+			{"an artefact", false, func() error {
+				_, err := f.repo.AddArtefact(t.Context(), f.owner, task.NewArtefact{TaskID: it.GetId(), Name: "map", URL: "https://hubloo.com"})
+				return err
+			}},
+			{"a pull request", false, func() error {
+				return f.repo.PutPullRequest(t.Context(), f.owner, it.GetId(), &hubloov1.TaskPullRequest{Repository: "hubloo/api", Number: 1})
+			}},
+		} {
+			before := revision()
+			require.NoError(t, step.do(), step.name)
+			assert.Equal(t, step.says, revision() > before, step.name)
+		}
+	})
+
+	t.Run("keeps the artefact that proves a criterion", func(t *testing.T) {
+		f := setUp(t, open)
+		it := f.create(t, "", "Task")
+		c, err := f.repo.AddCriterion(t.Context(), f.owner, it.GetId(), "The link opens")
+		require.NoError(t, err)
+		proof, err := f.repo.AddArtefact(t.Context(), f.owner, task.NewArtefact{TaskID: it.GetId(), Name: "map", URL: "https://hubloo.com"})
+		require.NoError(t, err)
+		read := func() *hubloov1.TaskCriterion {
+			got, err := f.repo.Get(t.Context(), f.owner, it.GetId())
+			require.NoError(t, err)
+			require.Len(t, got.GetCriteria(), 1)
+			return got.GetCriteria()[0]
+		}
+
+		c.Done, c.ProofArtefactId = true, proof.GetId()
+		require.NoError(t, f.repo.UpdateCriterion(t.Context(), f.owner, it.GetId(), c))
+		equal(t, c, read())
+
+		c.Done, c.ProofArtefactId = false, ""
+		require.NoError(t, f.repo.UpdateCriterion(t.Context(), f.owner, it.GetId(), c))
+		equal(t, c, read())
+		c.ProofArtefactId = "art_gone"
+		require.Error(t, f.repo.UpdateCriterion(t.Context(), f.owner, it.GetId(), c))
+	})
+
+	t.Run("keeps the pull requests in the order they were recorded", func(t *testing.T) {
+		f := setUp(t, open)
+		it := f.create(t, "", "Task")
+		put := func(repository string, number int32, title string) *hubloov1.TaskPullRequest {
+			pr := &hubloov1.TaskPullRequest{
+				Repository: repository, Number: number, Title: title, Url: "https://github.com/" + repository + "/pull/" + title,
+			}
+			require.NoError(t, f.repo.PutPullRequest(t.Context(), f.owner, it.GetId(), pr))
+			return pr
+		}
+		put("hubloo/mac", 9, "Draw the map")
+		api := put("hubloo/api", 9, "Share a ride")
+		mac := put("hubloo/mac", 9, "Draw the map of a ride")
+
+		got, err := f.repo.Get(t.Context(), f.owner, it.GetId())
+
+		require.NoError(t, err)
+		require.Len(t, got.GetPullRequests(), 2)
+		equal(t, mac, got.GetPullRequests()[0])
+		equal(t, api, got.GetPullRequests()[1])
+	})
+
 	t.Run("keeps the comments, the oldest first", func(t *testing.T) {
 		f := setUp(t, open)
 		it := f.create(t, "", "Task")
@@ -440,6 +577,14 @@ func runStranger(t *testing.T, open func(t *testing.T) Repositories) {
 			_, err := f.repo.AddComment(ctx, f.stranger, it.GetId(), "Mine")
 			return err
 		},
+		"revision": func(ctx context.Context) error { _, err := f.repo.Revision(ctx, f.stranger, it.GetId()); return err },
+		"document": func(ctx context.Context) error { _, err := f.repo.Document(ctx, f.stranger, it.GetId()); return err },
+		"intention": func(ctx context.Context) error {
+			return f.repo.WriteIntention(ctx, f.stranger, it.GetId(), task.Intention{Document: "Mine"})
+		},
+		"pull request": func(ctx context.Context) error {
+			return f.repo.PutPullRequest(ctx, f.stranger, it.GetId(), &hubloov1.TaskPullRequest{Repository: "me/mine", Number: 1})
+		},
 		"artefact": func(ctx context.Context) error {
 			_, err := f.repo.AddArtefact(ctx, f.stranger, task.NewArtefact{TaskID: it.GetId(), Name: "mine"})
 			return err
@@ -480,6 +625,25 @@ func RunFiles(t *testing.T, open func(t *testing.T) task.Files) {
 
 	t.Run("drops an extension that is not one", func(t *testing.T) {
 		assert.Empty(t, filepath.Ext(write(t, open(t), "tsk_1", "notes.a b", "x").Name))
+	})
+
+	t.Run("opens the files of the machine, and nothing else", func(t *testing.T) {
+		files := open(t)
+		dir := t.TempDir()
+		path := filepath.Join(dir, "shot.png")
+		require.NoError(t, os.WriteFile(path, []byte("png"), 0o600))
+
+		in, err := files.Open(path)
+
+		require.NoError(t, err)
+		content, err := io.ReadAll(in)
+		require.NoError(t, err)
+		require.NoError(t, in.Close())
+		assert.Equal(t, "png", string(content))
+		for _, none := range []string{dir, path + ".gone", "shot.png", ""} {
+			_, err := files.Open(none)
+			require.ErrorIs(t, err, task.ErrNoFile, none)
+		}
 	})
 
 	t.Run("leaves nothing of a write that fails", func(t *testing.T) {

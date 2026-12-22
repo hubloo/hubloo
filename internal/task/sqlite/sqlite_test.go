@@ -55,11 +55,19 @@ func TestFailuresOfTheDatabaseAreReturned(t *testing.T) {
 		"delete":            func() error { return repo.Delete(ctx, owner, it.GetId()) },
 		"add a criterion":   func() error { _, err := repo.AddCriterion(ctx, owner, it.GetId(), "Met"); return err },
 		"write a criterion": func() error { return repo.UpdateCriterion(ctx, owner, it.GetId(), &hubloov1.TaskCriterion{}) },
-		"comment":           func() error { _, err := repo.AddComment(ctx, owner, it.GetId(), "Hello"); return err },
-		"comments":          func() error { _, err := repo.Comments(ctx, owner, it.GetId()); return err },
-		"add an artefact":   func() error { _, err := repo.AddArtefact(ctx, owner, task.NewArtefact{TaskID: it.GetId()}); return err },
-		"artefacts":         func() error { _, err := repo.Artefacts(ctx, owner, it.GetId()); return err },
-		"files":             func() error { _, err := repo.AllFiles(ctx); return err },
+		"revision":          func() error { _, err := repo.Revision(ctx, owner, it.GetId()); return err },
+		"document":          func() error { _, err := repo.Document(ctx, owner, it.GetId()); return err },
+		"write an intention": func() error {
+			return repo.WriteIntention(ctx, owner, it.GetId(), task.Intention{Document: "Why"})
+		},
+		"pull request": func() error {
+			return repo.PutPullRequest(ctx, owner, it.GetId(), &hubloov1.TaskPullRequest{Repository: "hubloo/api"})
+		},
+		"comment":         func() error { _, err := repo.AddComment(ctx, owner, it.GetId(), "Hello"); return err },
+		"comments":        func() error { _, err := repo.Comments(ctx, owner, it.GetId()); return err },
+		"add an artefact": func() error { _, err := repo.AddArtefact(ctx, owner, task.NewArtefact{TaskID: it.GetId()}); return err },
+		"artefacts":       func() error { _, err := repo.Artefacts(ctx, owner, it.GetId()); return err },
+		"files":           func() error { _, err := repo.AllFiles(ctx); return err },
 	} {
 		require.ErrorContains(t, call(), "closed", name)
 	}
@@ -90,6 +98,15 @@ func TestAWriteTheDatabaseRefusesIsAnError(t *testing.T) {
 	refuse(t, db, "INSERT", "task_criteria")
 	_, err = repo.AddCriterion(ctx, owner, it.GetId(), "Met")
 	require.ErrorContains(t, err, "add a criterion")
+	refuse(t, db, "INSERT", "task_points")
+	err = repo.WriteIntention(ctx, owner, it.GetId(), task.Intention{Document: "Why", Wants: []string{"Share"}})
+	require.ErrorContains(t, err, "write the lines of an intention")
+	document, err := repo.Document(ctx, owner, it.GetId())
+	require.NoError(t, err)
+	require.Empty(t, document, "an intention is written whole or not at all")
+	refuse(t, db, "INSERT", "task_pull_requests")
+	err = repo.PutPullRequest(ctx, owner, it.GetId(), &hubloov1.TaskPullRequest{Repository: "hubloo/api", Number: 1})
+	require.ErrorContains(t, err, "record a pull request")
 	refuse(t, db, "INSERT", "task_comments")
 	_, err = repo.AddComment(ctx, owner, it.GetId(), "Hello")
 	require.ErrorContains(t, err, "add a comment")

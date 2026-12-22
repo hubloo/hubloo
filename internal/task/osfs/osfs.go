@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"syscall"
 
 	"github.com/google/uuid"
 	"go.uber.org/fx"
@@ -93,6 +94,22 @@ func (r reader) Read(p []byte) (int, error) {
 		return 0, err //nolint:wrapcheck // wrapped by the write
 	}
 	return r.r.Read(p) //nolint:wrapcheck // io.EOF must stay itself
+}
+
+// Open never blocks on a named pipe, which nobody may write.
+func (f *files) Open(path string) (io.ReadCloser, error) {
+	if !filepath.IsAbs(path) {
+		return nil, task.ErrNoFile
+	}
+	in, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0) //nolint:gosec // a file its user, or their agent, names
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", task.ErrNoFile, err)
+	}
+	if info, err := in.Stat(); err != nil || !info.Mode().IsRegular() {
+		_ = in.Close()
+		return nil, task.ErrNoFile
+	}
+	return in, nil
 }
 
 func (f *files) Path(name string) string { return filepath.Join(f.root, name) }

@@ -46,6 +46,14 @@ type NewArtefact struct {
 	Size int64
 }
 
+// Intention is why a task exists and what was decided for it.
+type Intention struct {
+	// Document is the whole of it, in Markdown, written for the agents.
+	Document string
+	// Wants and NotWants are what it wants and what it does not, a line each, for people.
+	Wants, NotWants []string
+}
+
 // Repository stores the spaces and the tasks. Every call but AllFiles is scoped to a user: what
 // another user holds does not exist. It gives the identifiers, and sets nothing in what it is given.
 type Repository interface {
@@ -82,9 +90,22 @@ type Repository interface {
 	// ErrNotFound.
 	Delete(ctx context.Context, userID, taskID string) error
 
+	// Revision returns the revision of a task, which grows each time what it says changes: its title,
+	// its description, its intention, or the text of a criterion added, changed or deleted. Where it
+	// stands, what it waits for and the rest leave it as it is. It fails with ErrNotFound.
+	Revision(ctx context.Context, userID, taskID string) (int64, error)
+	// Document returns the document of the intention of a task, empty without one, or ErrNotFound.
+	Document(ctx context.Context, userID, taskID string) (string, error)
+	// WriteIntention replaces the intention of a task, or fails with ErrNotFound.
+	WriteIntention(ctx context.Context, userID, taskID string, in Intention) error
+	// PutPullRequest adds a pull request, the last of the task, or gives the one of the same
+	// repository and number its title and address. It fails with ErrNotFound.
+	PutPullRequest(ctx context.Context, userID, taskID string, pr *hubloov1.TaskPullRequest) error
+
 	// AddCriterion adds a criterion, the last of the task, not met, or fails with ErrNotFound.
 	AddCriterion(ctx context.Context, userID, taskID, text string) (*hubloov1.TaskCriterion, error)
-	// UpdateCriterion writes a criterion of the task, or fails with ErrCriterionNotFound.
+	// UpdateCriterion writes a criterion of the task, its proof an artefact that exists or none, or
+	// fails with ErrCriterionNotFound.
 	UpdateCriterion(ctx context.Context, userID, taskID string, c *hubloov1.TaskCriterion) error
 	// DeleteCriterion deletes a criterion of the task, or fails with ErrCriterionNotFound.
 	DeleteCriterion(ctx context.Context, userID, taskID, criterionID string) error
