@@ -213,6 +213,9 @@ sessions hold is let go with the last.
 - The switch under the name of the app goes between the chats and the tasks. While the tasks show, no
   session does but the small chat of the page: each may notify, and the inspector hides. Opening a
   chat, a new session or the search goes back to the chats.
+- An agent of an execution ends its turn each time it leaves the hand to another. That end notifies once
+  its task waits for the user alone (`WaitingTasks`): a sub-task in the name of its chat, the task in
+  that of the one that leads it. A permission, a question card and a failure always notify.
 - The sidebar lists the spaces, or the sub-tasks of one task under a line back, one level at a time.
   It follows the page (`TaskNavigation.level(in:)`): a task without sub-tasks leaves it as it is.
 - The board of a space has a column per status. A card dropped on another column takes its status.

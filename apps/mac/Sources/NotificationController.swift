@@ -33,7 +33,8 @@ final class NotificationController {
         dispatcher = NotificationDispatcher(
             context: {
                 NotificationContext(
-                    visibleSessionIDs: navigation.seenSessionIDs, settings: settings.settings.sessions)
+                    visibleSessionIDs: navigation.seenSessionIDs, settings: settings.settings.sessions,
+                    tasks: store.tasks.waiting)
             },
             output: { output in
                 switch output {
@@ -56,11 +57,17 @@ final class NotificationController {
         let changes = store.sessionChanges()
         let navigation = navigation
         let notifier = notifier
+        let tasks = store.tasks
+        let dispatcher = dispatcher
         async let notifying: Void = dispatcher.run(changes)
+        async let following: Void = {
+            for await _ in Observations({ tasks.waiting }) { dispatcher.tasksChanged() }
+        }()
         for await sessionIDs in Observations({ navigation.seenSessionIDs }) {
             notifier.withdraw(sessions: sessionIDs)
         }
         await notifying
+        await following
     }
 }
 

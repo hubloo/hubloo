@@ -10,6 +10,8 @@ public enum NotificationReason: Sendable, Equatable, Hashable {
     case plan
     /// The agent ended its turn and waits for the answer of the user.
     case reply
+    /// The execution of a task ended, and its work waits for the user to look at it.
+    case review
     /// The agent declared the work done.
     case completed
     /// The agent failed and cannot go on.
@@ -18,7 +20,7 @@ public enum NotificationReason: Sendable, Equatable, Hashable {
     /// Whether the agent waits for the user, as opposed to having ended.
     public var isWaiting: Bool {
         switch self {
-        case .permission, .question, .plan, .reply: true
+        case .permission, .question, .plan, .reply, .review: true
         case .completed, .failed: false
         }
     }
@@ -80,18 +82,24 @@ public struct NotificationContext: Sendable, Equatable {
     public var notifyWhenWaiting: Bool
     /// Whether the end of a session plays a sound.
     public var soundAtEnd: Bool
+    /// The tasks that wait for the user.
+    public var tasks: WaitingTasks
 
-    public init(visibleSessionIDs: Set<String> = [], notifyWhenWaiting: Bool = true, soundAtEnd: Bool = false) {
+    public init(
+        visibleSessionIDs: Set<String> = [], notifyWhenWaiting: Bool = true, soundAtEnd: Bool = false,
+        tasks: WaitingTasks = WaitingTasks()
+    ) {
         self.visibleSessionIDs = visibleSessionIDs
         self.notifyWhenWaiting = notifyWhenWaiting
         self.soundAtEnd = soundAtEnd
+        self.tasks = tasks
     }
 
-    /// The context of the settings of the user, with the sessions visible.
-    public init(visibleSessionIDs: Set<String>, settings: SessionDefaults) {
+    /// The context of the settings of the user, with the sessions visible and the tasks that wait.
+    public init(visibleSessionIDs: Set<String>, settings: SessionDefaults, tasks: WaitingTasks = WaitingTasks()) {
         self.init(
             visibleSessionIDs: visibleSessionIDs, notifyWhenWaiting: settings.notifyWhenWaiting,
-            soundAtEnd: settings.soundAtEnd)
+            soundAtEnd: settings.soundAtEnd, tasks: tasks)
     }
 }
 
@@ -101,7 +109,9 @@ public struct NotificationContext: Sendable, Equatable {
 /// a burst ends up as one notification per session, or one for all, and a call answered in the
 /// meantime as none. Each call is notified once until the agent works again: a session the service
 /// restarts goes through interrupted and starting, and calls for the same answer again, and the
-/// questions of parallel tool calls may be answered in any order.
+/// questions of parallel tool calls may be answered in any order. An agent of the execution of a task
+/// ends its turn each time it leaves the hand to another: that end is held until its task waits for
+/// the user, and notifies nothing while it does not.
 public struct NotificationPlanner: Sendable {
     /// Why a session calls for the user; the request tells two permissions in a row apart.
     struct Call: Hashable, Sendable {
@@ -110,8 +120,10 @@ public struct NotificationPlanner: Sendable {
     }
 
     private struct Held: Sendable {
-        let alert: SessionAlert
+        var alert: SessionAlert
         let call: Call
+        /// The session, when the end of its turn calls for the user through its task alone.
+        let ofExecution: Hubloo_V1_Session?
     }
 
     /// Above this many sessions at once, one notification tells them all.
@@ -148,17 +160,31 @@ public struct NotificationPlanner: Sendable {
             let alert = SessionAlert(
                 sessionID: sessionID, machineID: change.machineID, title: session.shownTitle,
                 folder: URL(fileURLWithPath: session.cwd).lastPathComponent, reason: after.reason)
-            held.append(Held(alert: alert, call: after))
+            let ofExecution = after.reason == .reply && session.isOfExecution ? session : nil
+            held.append(Held(alert: alert, call: after, ofExecution: ofExecution))
         }
         // A call notified already keeps its notification: the session still waits for that answer.
         if before != nil, !known { stale.insert(sessionID) }
         return stale
     }
 
-    /// Hands the notifications held over, those the context still allows, and forgets them.
+    /// Hands the notifications held over, those the context still allows, and forgets them. The end
+    /// of a turn whose task does not wait for the user stays held.
     public mutating func flush(_ context: NotificationContext) -> [PlannedNotification] {
-        let kept = held.filter { Self.allows($0.alert.reason, $0.alert.sessionID, context) }
-        held = []
+        var (kept, left): ([Held], [Held]) = ([], [])
+        for var item in held where Self.allows(item.alert.reason, item.alert.sessionID, context) {
+            guard let session = item.ofExecution else {
+                kept.append(item)
+                continue
+            }
+            guard let alert = context.tasks.alert(item.alert, of: session) else {
+                left.append(item)
+                continue
+            }
+            item.alert = alert
+            kept.append(item)
+        }
+        held = left
         for item in kept { notified[item.alert.sessionID, default: []].insert(item.call) }
         let alerts = kept.map(\.alert)
         guard !alerts.isEmpty else { return [] }

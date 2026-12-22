@@ -59,6 +59,18 @@ private func changed(_ seq: Int64, _ spaceID: String) -> SyncUpdate {
         http.requests.last { $0.method == method && $0.path == path }
     }
 
+    @Test func tellsTheTasksThatWaitForTheUser() async {
+        var (top, asking, ready) = (
+            task("tsk_1", "Task"), task("tsk_2", "Asks", under: "tsk_1"), task("tsk_3", "Ready")
+        )
+        (top.status, asking.status, ready.status) = (.blocked, .blocked, .review)
+        lists([space("spc_1", "Home")], tasks: ["spc_1": [top, asking, ready, task("tsk_4", "Other")]])
+
+        await follow()
+
+        #expect(store.tasks.waiting == WaitingTasks(blocked: ["tsk_2": "Asks"], toReview: ["tsk_3": "Ready"]))
+    }
+
     @Test func readsTheSpacesAndTheirTasks() async {
         lists([space("spc_1", "Home"), space("spc_2", "Work")], tasks: ["spc_1": [task("tsk_1", "Task")]])
 

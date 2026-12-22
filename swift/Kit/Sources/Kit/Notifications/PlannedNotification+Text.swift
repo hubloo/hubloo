@@ -43,6 +43,7 @@ extension NotificationReason {
         case .question: String(localized: "Claude has a question for you", bundle: #bundle)
         case .plan: String(localized: "Claude is proposing a plan", bundle: #bundle)
         case .reply: String(localized: "Claude is waiting for your reply", bundle: #bundle)
+        case .review: String(localized: "A task is ready for you to review", bundle: #bundle)
         case .completed: String(localized: "Session finished", bundle: #bundle)
         case .failed: String(localized: "Session failed", bundle: #bundle)
         }
