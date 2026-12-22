@@ -51,24 +51,22 @@ func (_m *TaskFolders) EXPECT() *TaskFolders_Expecter {
 }
 
 // Additional provides a mock function for the type TaskFolders
-func (_mock *TaskFolders) Additional(ctx context.Context, userID string, sess *hubloov1.Session) ([]string, error) {
+func (_mock *TaskFolders) Additional(ctx context.Context, userID string, sess *hubloov1.Session) (sessionservice.OtherFolders, error) {
 	ret := _mock.Called(ctx, userID, sess)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Additional")
 	}
 
-	var r0 []string
+	var r0 sessionservice.OtherFolders
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, *hubloov1.Session) ([]string, error)); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, *hubloov1.Session) (sessionservice.OtherFolders, error)); ok {
 		return returnFunc(ctx, userID, sess)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, *hubloov1.Session) []string); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, *hubloov1.Session) sessionservice.OtherFolders); ok {
 		r0 = returnFunc(ctx, userID, sess)
 	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]string)
-		}
+		r0 = ret.Get(0).(sessionservice.OtherFolders)
 	}
 	if returnFunc, ok := ret.Get(1).(func(context.Context, string, *hubloov1.Session) error); ok {
 		r1 = returnFunc(ctx, userID, sess)
@@ -114,12 +112,12 @@ func (_c *TaskFolders_Additional_Call) Run(run func(ctx context.Context, userID 
 	return _c
 }
 
-func (_c *TaskFolders_Additional_Call) Return(strings []string, err error) *TaskFolders_Additional_Call {
-	_c.Call.Return(strings, err)
+func (_c *TaskFolders_Additional_Call) Return(otherFolders sessionservice.OtherFolders, err error) *TaskFolders_Additional_Call {
+	_c.Call.Return(otherFolders, err)
 	return _c
 }
 
-func (_c *TaskFolders_Additional_Call) RunAndReturn(run func(ctx context.Context, userID string, sess *hubloov1.Session) ([]string, error)) *TaskFolders_Additional_Call {
+func (_c *TaskFolders_Additional_Call) RunAndReturn(run func(ctx context.Context, userID string, sess *hubloov1.Session) (sessionservice.OtherFolders, error)) *TaskFolders_Additional_Call {
 	_c.Call.Return(run)
 	return _c
 }
