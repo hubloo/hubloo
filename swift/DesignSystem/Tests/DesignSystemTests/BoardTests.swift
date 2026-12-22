@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 import Testing
 
 @testable import DesignSystem
@@ -17,6 +17,17 @@ import Testing
         #expect(WorkSummary(id: "1", name: "Counted", meta: [MetaLine(.checklist, "1/2")]).lineCount == 2)
         #expect(WorkSummary(id: "1", name: "Started", age: "2m", stage: .running).lineCount == 2)
         #expect(WorkSummary(id: "1", name: "Aged", age: "2m").lineCount == 1)
+    }
+
+    @MainActor @Test func aMenuIsAsWideAsItsNamesWithinBounds() {
+        func width(_ name: String) -> CGFloat {
+            NSHostingView(rootView: MenuPanel { MenuItem(name, stage: .todo) {} }).fittingSize.width
+        }
+        #expect(width("api") == Size.menu)
+        let named = width("Notifications of the friend")
+        #expect(named > Size.menu, "a name that fits is not cut")
+        #expect(named < Size.folderMenu)
+        #expect(width(String(repeating: "A very long name ", count: 12)) == Size.folderMenu)
     }
 
     @Test func aTextEditedInPlaceIsKeptWhenItChanged() {
