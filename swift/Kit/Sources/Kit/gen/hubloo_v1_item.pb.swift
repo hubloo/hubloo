@@ -463,11 +463,40 @@ public nonisolated struct Hubloo_V1_UserMessage: Sendable {
   /// Clears the value of `cardAction`. Subsequent reads from it will return its default value.
   public mutating func clearCardAction() {self._cardAction = nil}
 
+  /// Who wrote the message when it is not the user: the agent of another session, or the service for
+  /// the execution of a task; unset for a message of the user.
+  public var sender: Hubloo_V1_MessageSender {
+    get {_sender ?? Hubloo_V1_MessageSender()}
+    set {_sender = newValue}
+  }
+  /// Returns true if `sender` has been explicitly set.
+  public var hasSender: Bool {self._sender != nil}
+  /// Clears the value of `sender`. Subsequent reads from it will return its default value.
+  public mutating func clearSender() {self._sender = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
   fileprivate var _cardAction: Hubloo_V1_CardActionRef? = nil
+  fileprivate var _sender: Hubloo_V1_MessageSender? = nil
+}
+
+/// MessageSender is who wrote a message given to an agent in place of the user.
+public nonisolated struct Hubloo_V1_MessageSender: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The session whose agent wrote it; empty for the service.
+  public var sessionID: String = String()
+
+  /// The name shown, such as the title of its task.
+  public var name: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
 }
 
 /// ImagePreview is a small copy of an image a message of the user carried, for the conversation to
@@ -878,7 +907,7 @@ nonisolated extension Hubloo_V1_Item: SwiftProtobuf.Message, SwiftProtobuf._Mess
 
 nonisolated extension Hubloo_V1_UserMessage: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".UserMessage"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}client_message_id\0\u{1}text\0\u{1}queued\0\u{1}unacknowledged\0\u{1}images\0\u{3}card_action\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}client_message_id\0\u{1}text\0\u{1}queued\0\u{1}unacknowledged\0\u{1}images\0\u{3}card_action\0\u{1}sender\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -892,6 +921,7 @@ nonisolated extension Hubloo_V1_UserMessage: SwiftProtobuf.Message, SwiftProtobu
       case 4: try { try decoder.decodeSingularBoolField(value: &self.unacknowledged) }()
       case 5: try { try decoder.decodeRepeatedMessageField(value: &self.images) }()
       case 6: try { try decoder.decodeSingularMessageField(value: &self._cardAction) }()
+      case 7: try { try decoder.decodeSingularMessageField(value: &self._sender) }()
       default: break
       }
     }
@@ -920,6 +950,9 @@ nonisolated extension Hubloo_V1_UserMessage: SwiftProtobuf.Message, SwiftProtobu
     try { if let v = self._cardAction {
       try visitor.visitSingularMessageField(value: v, fieldNumber: 6)
     } }()
+    try { if let v = self._sender {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 7)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -930,6 +963,42 @@ nonisolated extension Hubloo_V1_UserMessage: SwiftProtobuf.Message, SwiftProtobu
     if lhs.unacknowledged != rhs.unacknowledged {return false}
     if lhs.images != rhs.images {return false}
     if lhs._cardAction != rhs._cardAction {return false}
+    if lhs._sender != rhs._sender {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_MessageSender: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".MessageSender"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{1}name\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.sessionID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.name) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.sessionID.isEmpty {
+      try visitor.visitSingularStringField(value: self.sessionID, fieldNumber: 1)
+    }
+    if !self.name.isEmpty {
+      try visitor.visitSingularStringField(value: self.name, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_MessageSender, rhs: Hubloo_V1_MessageSender) -> Bool {
+    if lhs.sessionID != rhs.sessionID {return false}
+    if lhs.name != rhs.name {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

@@ -92,6 +92,68 @@ public nonisolated enum Hubloo_V1_SessionState: SwiftProtobuf.Enum, Swift.CaseIt
 
 }
 
+/// TaskRole is what a session does for its task, which decides the text and the tools its agent gets.
+public nonisolated enum Hubloo_V1_TaskRole: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+  case unspecified // = 0
+
+  /// A chat the user opened from the task: it discusses, writes the intention and cuts the task.
+  case chat // = 1
+
+  /// The small chat beside the page of the task: it changes what the user could change by hand. The
+  /// lists of sessions leave it out.
+  case panel // = 2
+
+  /// The session that drives the execution of the task.
+  case orchestrator // = 3
+
+  /// A session that does the task, a sub-task of an execution.
+  case worker // = 4
+
+  /// A session that reviews a pull request of the task.
+  case reviewer // = 5
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .chat
+    case 2: self = .panel
+    case 3: self = .orchestrator
+    case 4: self = .worker
+    case 5: self = .reviewer
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .chat: return 1
+    case .panel: return 2
+    case .orchestrator: return 3
+    case .worker: return 4
+    case .reviewer: return 5
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Hubloo_V1_TaskRole] = [
+    .unspecified,
+    .chat,
+    .panel,
+    .orchestrator,
+    .worker,
+    .reviewer,
+  ]
+
+}
+
 /// PermissionKind is what a PermissionRequest asks for.
 public nonisolated enum Hubloo_V1_PermissionKind: SwiftProtobuf.Enum, Swift.CaseIterable {
   public typealias RawValue = Int
@@ -366,6 +428,19 @@ public nonisolated struct Hubloo_V1_Session: @unchecked Sendable {
   /// Clears the value of `worksite`. Subsequent reads from it will return its default value.
   public mutating func clearWorksite() {_uniqueStorage()._worksite = nil}
 
+  /// The task the session is a chat of; empty for an ordinary session. It is gone once the task is
+  /// deleted.
+  public var taskID: String {
+    get {_storage._taskID}
+    set {_uniqueStorage()._taskID = newValue}
+  }
+
+  /// What the session does for its task; unspecified without one.
+  public var taskRole: Hubloo_V1_TaskRole {
+    get {_storage._taskRole}
+    set {_uniqueStorage()._taskRole = newValue}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -624,6 +699,12 @@ public nonisolated struct Hubloo_V1_CreateSessionRequest: Sendable {
 
   /// The images of the first message, as SendMessageRequest.images.
   public var images: [Hubloo_V1_ImageAttachment] = []
+
+  /// The task the session is a chat of; empty for an ordinary session.
+  public var taskID: String = String()
+
+  /// CHAT or PANEL with a task_id, CHAT when unspecified; the service gives the other roles itself.
+  public var taskRole: Hubloo_V1_TaskRole = .unspecified
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -1551,6 +1632,10 @@ nonisolated extension Hubloo_V1_SessionState: SwiftProtobuf._ProtoNameProviding 
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0SESSION_STATE_UNSPECIFIED\0\u{1}SESSION_STATE_STARTING\0\u{1}SESSION_STATE_WORKING\0\u{1}SESSION_STATE_WAITING\0\u{1}SESSION_STATE_INTERRUPTED\0\u{1}SESSION_STATE_DONE\0\u{1}SESSION_STATE_FAILED\0")
 }
 
+nonisolated extension Hubloo_V1_TaskRole: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0TASK_ROLE_UNSPECIFIED\0\u{1}TASK_ROLE_CHAT\0\u{1}TASK_ROLE_PANEL\0\u{1}TASK_ROLE_ORCHESTRATOR\0\u{1}TASK_ROLE_WORKER\0\u{1}TASK_ROLE_REVIEWER\0")
+}
+
 nonisolated extension Hubloo_V1_PermissionKind: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0PERMISSION_KIND_UNSPECIFIED\0\u{1}PERMISSION_KIND_TOOL\0\u{1}PERMISSION_KIND_QUESTION\0\u{1}PERMISSION_KIND_PLAN\0")
 }
@@ -1561,7 +1646,7 @@ nonisolated extension Hubloo_V1_AgentScope: SwiftProtobuf._ProtoNameProviding {
 
 nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Session"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}machine_id\0\u{1}kind\0\u{1}title\0\u{1}state\0\u{1}cwd\0\u{1}settings\0\u{1}unread\0\u{1}archived\0\u{3}parent_session_id\0\u{3}create_time\0\u{3}update_time\0\u{4}\u{2}pending_permissions\0\u{1}summary\0\u{1}failure\0\u{3}effort_pending\0\u{1}git\0\u{2}\u{2}imported\0\u{3}is_live\0\u{1}deleted\0\u{3}forked_from_session_id\0\u{3}archived_automatically\0\u{1}worksite\0\u{b}pending_permission\0\u{c}\u{d}\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}machine_id\0\u{1}kind\0\u{1}title\0\u{1}state\0\u{1}cwd\0\u{1}settings\0\u{1}unread\0\u{1}archived\0\u{3}parent_session_id\0\u{3}create_time\0\u{3}update_time\0\u{4}\u{2}pending_permissions\0\u{1}summary\0\u{1}failure\0\u{3}effort_pending\0\u{1}git\0\u{2}\u{2}imported\0\u{3}is_live\0\u{1}deleted\0\u{3}forked_from_session_id\0\u{3}archived_automatically\0\u{1}worksite\0\u{3}task_id\0\u{3}task_role\0\u{b}pending_permission\0\u{c}\u{d}\u{1}")
 
   fileprivate class _StorageClass {
     var _id: String = String()
@@ -1587,6 +1672,8 @@ nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._M
     var _git: Hubloo_V1_GitState? = nil
     var _deleted: Bool = false
     var _worksite: Hubloo_V1_Worksite? = nil
+    var _taskID: String = String()
+    var _taskRole: Hubloo_V1_TaskRole = .unspecified
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -1620,6 +1707,8 @@ nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._M
       _git = source._git
       _deleted = source._deleted
       _worksite = source._worksite
+      _taskID = source._taskID
+      _taskRole = source._taskRole
     }
   }
 
@@ -1661,6 +1750,8 @@ nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._M
         case 23: try { try decoder.decodeSingularStringField(value: &_storage._forkedFromSessionID) }()
         case 24: try { try decoder.decodeSingularBoolField(value: &_storage._archivedAutomatically) }()
         case 25: try { try decoder.decodeSingularMessageField(value: &_storage._worksite) }()
+        case 26: try { try decoder.decodeSingularStringField(value: &_storage._taskID) }()
+        case 27: try { try decoder.decodeSingularEnumField(value: &_storage._taskRole) }()
         default: break
         }
       }
@@ -1742,6 +1833,12 @@ nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._M
       try { if let v = _storage._worksite {
         try visitor.visitSingularMessageField(value: v, fieldNumber: 25)
       } }()
+      if !_storage._taskID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._taskID, fieldNumber: 26)
+      }
+      if _storage._taskRole != .unspecified {
+        try visitor.visitSingularEnumField(value: _storage._taskRole, fieldNumber: 27)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -1774,6 +1871,8 @@ nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._M
         if _storage._git != rhs_storage._git {return false}
         if _storage._deleted != rhs_storage._deleted {return false}
         if _storage._worksite != rhs_storage._worksite {return false}
+        if _storage._taskID != rhs_storage._taskID {return false}
+        if _storage._taskRole != rhs_storage._taskRole {return false}
         return true
       }
       if !storagesAreEqual {return false}
@@ -2169,7 +2268,7 @@ nonisolated extension Hubloo_V1_QuestionAnswer: SwiftProtobuf.Message, SwiftProt
 
 nonisolated extension Hubloo_V1_CreateSessionRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".CreateSessionRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}cwd\0\u{1}kind\0\u{1}settings\0\u{1}text\0\u{3}client_message_id\0\u{1}images\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}cwd\0\u{1}kind\0\u{1}settings\0\u{1}text\0\u{3}client_message_id\0\u{1}images\0\u{3}task_id\0\u{3}task_role\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2183,6 +2282,8 @@ nonisolated extension Hubloo_V1_CreateSessionRequest: SwiftProtobuf.Message, Swi
       case 4: try { try decoder.decodeSingularStringField(value: &self.text) }()
       case 5: try { try decoder.decodeSingularStringField(value: &self.clientMessageID) }()
       case 6: try { try decoder.decodeRepeatedMessageField(value: &self.images) }()
+      case 7: try { try decoder.decodeSingularStringField(value: &self.taskID) }()
+      case 8: try { try decoder.decodeSingularEnumField(value: &self.taskRole) }()
       default: break
       }
     }
@@ -2211,6 +2312,12 @@ nonisolated extension Hubloo_V1_CreateSessionRequest: SwiftProtobuf.Message, Swi
     if !self.images.isEmpty {
       try visitor.visitRepeatedMessageField(value: self.images, fieldNumber: 6)
     }
+    if !self.taskID.isEmpty {
+      try visitor.visitSingularStringField(value: self.taskID, fieldNumber: 7)
+    }
+    if self.taskRole != .unspecified {
+      try visitor.visitSingularEnumField(value: self.taskRole, fieldNumber: 8)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -2221,6 +2328,8 @@ nonisolated extension Hubloo_V1_CreateSessionRequest: SwiftProtobuf.Message, Swi
     if lhs.text != rhs.text {return false}
     if lhs.clientMessageID != rhs.clientMessageID {return false}
     if lhs.images != rhs.images {return false}
+    if lhs.taskID != rhs.taskID {return false}
+    if lhs.taskRole != rhs.taskRole {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
