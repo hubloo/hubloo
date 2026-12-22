@@ -20,7 +20,7 @@ struct CriteriaSection: View {
                 ForEach(task.criteria, id: \.id, content: row)
                 EditableText(
                     "", placeholder: String(localized: "Add a criterion…", bundle: #bundle), keepsEditing: true
-                ) { text in change { try await $0.addCriterion(text, to: task.id) } }
+                ) { text in try await store.tasks.addCriterion(text, to: task.id) }
                 // Under the text of the criteria, past their boxes.
                 .padding(.leading, task.criteria.isEmpty ? 0 : IconSize.medium.slot + Spacing.xxs)
             }
@@ -31,7 +31,7 @@ struct CriteriaSection: View {
         let proof = TaskPresentation.proof(of: criterion, among: artefacts)
         return HStack(alignment: .firstTextBaseline, spacing: Spacing.xxs) {
             Button {
-                change { try await $0.updateCriterion(criterion.id, of: task.id, done: !criterion.done) }
+                Task { try? await store.tasks.updateCriterion(criterion.id, of: task.id, done: !criterion.done) }
             } label: {
                 // On the edge of the page, as the titles.
                 Image(criterion.done ? .taskDone : .taskPending)
@@ -44,12 +44,10 @@ struct CriteriaSection: View {
             .accessibilityLabel(LocalizedStringResource("Met", bundle: #bundle))
             .accessibilityAddTraits(criterion.done ? .isSelected : [])
             EditableText(criterion.text, placeholder: criterion.text, fillsWidth: proof == nil) { text in
-                change { board in
-                    if text.isEmpty {
-                        try await board.deleteCriterion(criterion.id, of: task.id)
-                    } else {
-                        try await board.updateCriterion(criterion.id, of: task.id, text: text)
-                    }
+                if text.isEmpty {
+                    try await store.tasks.deleteCriterion(criterion.id, of: task.id)
+                } else {
+                    try await store.tasks.updateCriterion(criterion.id, of: task.id, text: text)
                 }
             }
             if let proof {
@@ -57,10 +55,6 @@ struct CriteriaSection: View {
                     .padding(.leading, Spacing.xxs)
             }
         }
-    }
-
-    private func change(_ send: @escaping (TaskBoard) async throws -> Void) {
-        Task { try? await send(store.tasks) }
     }
 }
 
@@ -117,9 +111,7 @@ struct SubtasksSection: View {
             "", placeholder: String(localized: "New sub-task", bundle: #bundle), role: .name, startsEditing: true,
             onEnd: { isNaming = false },
             onCommit: { title in
-                Task {
-                    _ = try? await store.tasks.createTask(title: title, in: task.spaceID, parentID: task.id)
-                }
+                _ = try await store.tasks.createTask(title: title, in: task.spaceID, parentID: task.id)
             }
         )
         .padding(Spacing.m)

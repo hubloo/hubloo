@@ -32,7 +32,7 @@ struct TaskPageView: View {
                                 startsEditing: place.namedID == task.id, onEnd: { place.endNaming() },
                                 onCommit: { title in
                                     guard !title.isEmpty else { return }
-                                    update { $0.title = title }
+                                    try await update { $0.title = title }
                                 })
                             TaskActionBar(task: task, tree: tree, builder: builder) {
                                 deleting = TaskDeletion(task, in: tree)
@@ -43,7 +43,7 @@ struct TaskPageView: View {
                     PageSection(String(localized: "Description", bundle: #bundle)) {
                         EditableText(
                             task.description_p, placeholder: String(localized: "Add a description…", bundle: #bundle)
-                        ) { text in update { $0.description_p = text } }
+                        ) { text in try await update { $0.description_p = text } }
                     }
                     IntentionSection(task: task)
                     CriteriaSection(task: task, artefacts: page?.artefacts ?? [], files: files)
@@ -67,8 +67,8 @@ struct TaskPageView: View {
         }
     }
 
-    private func update(_ change: @escaping (inout Hubloo_V1_UpdateTaskRequest) -> Void) {
-        Task { try? await store.tasks.updateTask(task.id, change) }
+    private func update(_ change: (inout Hubloo_V1_UpdateTaskRequest) -> Void) async throws {
+        try await store.tasks.updateTask(task.id, change)
     }
 }
 
