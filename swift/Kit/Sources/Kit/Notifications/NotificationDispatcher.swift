@@ -49,7 +49,17 @@ public final class NotificationDispatcher {
     public func receive(_ change: SessionChange) {
         let stale = planner.receive(change, context: context())
         if !stale.isEmpty { output(.withdraw(stale)) }
-        guard planner.hasHeld, flushTask == nil else { return }
+        if planner.hasHeld { flushLater() }
+    }
+
+    /// Takes in that the tasks that wait for the user changed: the end of a turn held for its task may
+    /// call for the user now.
+    public func tasksChanged() {
+        flushLater()
+    }
+
+    private func flushLater() {
+        guard flushTask == nil else { return }
         let sleep = sleep
         let window = window
         flushTask = Task { [weak self] in

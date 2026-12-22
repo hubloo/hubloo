@@ -83,6 +83,16 @@
         }
       }
     },
+    "A task is ready for you to review" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une tâche est à valider"
+          }
+        }
+      }
+    },
     "Claude has a question for you" : {
       "localizations" : {
         "fr" : {
