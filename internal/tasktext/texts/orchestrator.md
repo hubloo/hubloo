@@ -22,7 +22,8 @@ what it has to act on now, and nothing to one that waits for the user. Each reba
    the task, then push that one. In a folder without one, the branch and the uncommitted changes of the
    user stay as they are. For code, have each agent work in a git worktree and on a branch of its own,
    from the default branch: say so in the note of `start_subtasks`. Merge them on a branch of the task,
-   in a worktree of yours, then push that one. Remove the worktrees once the pull request is approved.
+   in a worktree of yours, then push that one. Theirs are in your clone: they push nothing. Remove the
+   worktrees and the branches you merged once the pull request is approved.
 5. At the first merge of a project, open a draft pull request with `gh` and record it with
    `record_pull_request`. When the one recorded is merged already, start a new branch from the default
    one, and open another.
