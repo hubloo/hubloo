@@ -88,6 +88,7 @@
         @Binding var kind: FormFieldKind
         let onSubmit: @MainActor () -> Void
         @State private var isPresented = false
+        @Namespace private var namespace
         @Environment(\.locale) private var locale
         @Environment(\.theme) private var theme
 
@@ -143,27 +144,19 @@
                     let option = options[index]
                     let frame = frames[index]
                     let isSelected = option == selected
-                    Button {
-                        withAnimation(Motion.quick) { kind = .choice(option, options: options) }
-                    } label: {
+                    SwitcherSegment(look: .flat, isSelected: isSelected, namespace: namespace) {
+                        kind = .choice(option, options: options)
+                    } label: { tone in
                         Text(verbatim: option)
-                            .textStyle(
-                                .subtitle, tone: isSelected ? .primary : .secondary,
-                                weight: isSelected ? .medium : nil
-                            )
+                            .textStyle(.subtitle, tone: tone, weight: isSelected ? .medium : nil)
                             .lineLimit(1)
                             .frame(width: frame.width, height: frame.height)
-                            .background(
-                                isSelected ? theme.surfaceSecondary : .clear, in: .rect(cornerRadius: Radius.tight)
-                            )
-                            .contentShape(.rect)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
             .padding(Spacing.xxxs)
             .background(theme.surface, in: .rect(cornerRadius: Radius.small))
+            .slidesSegments(to: selected)
             .accessibilityElement(children: .contain)
         }
 

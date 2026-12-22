@@ -37,11 +37,10 @@ public enum SidebarMode: String, CaseIterable, Sendable, Hashable {
     }
 }
 
-/// The four-icon segmented control at the top of the sidebar. The icons carry no badge; the one
-/// under the pointer darkens.
+/// The four-icon segmented control at the top of the sidebar, as tall as the switcher in words above
+/// it whatever its icons. The icons carry no badge; the one under the pointer darkens.
 public struct ViewSwitcher: View {
     @Binding var selection: SidebarMode
-    @State private var hovered: SidebarMode?
     @Namespace private var namespace
     @Environment(\.theme) private var theme
 
@@ -53,33 +52,21 @@ public struct ViewSwitcher: View {
     public var body: some View {
         HStack(spacing: 0) {
             ForEach(SidebarMode.allCases, id: \.self) { mode in
-                Button {
-                    withAnimation(Motion.quick) { selection = mode }
-                } label: {
+                SwitcherSegment(isSelected: selection == mode, namespace: namespace) {
+                    selection = mode
+                } label: { tone in
                     Image(mode.symbol)
                         .iconSize(.large)
-                        .foregroundStyle(selection == mode || hovered == mode ? theme.textPrimary : theme.textSecondary)
+                        .foregroundStyle(tone.color(in: theme))
                         .frame(maxWidth: .infinity)
+                        .frame(height: Size.sidebarLine)
                         .padding(.vertical, Spacing.xs)
-                        .background {
-                            if selection == mode {
-                                Color.clear
-                                    .raisedSegment(true)
-                                    .matchedGeometryEffect(id: "selection", in: namespace)
-                            }
-                        }
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .onHover { hovering in
-                    withAnimation(Motion.quick) { hovered = hovering ? mode : (hovered == mode ? nil : hovered) }
                 }
                 .help(mode.titleResource)
                 .accessibilityLabel(mode.titleResource)
-                .accessibilityAddTraits(selection == mode ? .isSelected : [])
             }
         }
-        .segmentedTrack()
+        .segmentedTrack(selection: selection)
     }
 }
 
