@@ -37,7 +37,7 @@ func NewUpdateTask(agents taskservice.Agents) agenttools.Tool {
 			`you start the work itself, review once it is done and its criteria are proven. Talking about it or writing its intention ` +
 			`moves nothing. Never done unless the user says it is good. The tasks above follow by themselves."},` +
 			`"folders":{"type":"array","items":{"type":"string"},"description":"Every folder it touches, by absolute paths, one at most ` +
-			`for a sub-task without sub-tasks. It replaces the ones it has."},` +
+			`for a sub-task without sub-tasks: ` + folder + ` It replaces the ones it has."},` +
 			`"waits_for":{"type":"array","items":{"type":"string"},"description":"The ids of every task it waits for: siblings, or siblings ` +
 			`of the tasks above it. It replaces the ones it has."},` + criteria,
 		run: func(ctx context.Context, by taskservice.Agent, in updateTask) (string, error) {
@@ -132,7 +132,7 @@ func NewAddSubtasks(agents taskservice.Agents) agenttools.Tool {
 			`"not_wants":{"type":"array","items":{"type":"string"},"description":"What is not wanted, a short line each. Needs a document."},` +
 			`"criteria":{"type":"array","items":{"type":"string"},"description":"What must hold for it to be done, each one thing a proof can show."},` +
 			`"folder":{"type":"string","description":"The absolute path of the one folder it is done in: needed when the ` +
-			`task has several, the one of the task when left out."},` +
+			`task has several, the one of the task when left out. It is ` + folder + `"},` +
 			`"waits_for":{"type":"array","items":{"type":"string"},"description":"What must be done before it starts: keys of this call, or ids of tasks."}` +
 			`},"required":["title"],"additionalProperties":false}}`,
 		required: []string{"subtasks"},

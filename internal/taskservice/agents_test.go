@@ -75,6 +75,13 @@ func (h *tree) read(by taskservice.Agent, taskID string) *taskservice.Reading {
 	return reading
 }
 
+// gives sets the folders of a task, as the user does on its page.
+func (h *tree) gives(taskID string, folders ...*hubloov1.TaskFolder) {
+	h.t.Helper()
+	_, err := h.UpdateTask(h.t.Context(), h.user, &hubloov1.UpdateTaskRequest{TaskId: taskID, Folders: &hubloov1.TaskFolders{Folders: folders}})
+	require.NoError(h.t, err)
+}
+
 // refuses checks that err is a refusal whose reason holds words.
 func refuses(t *testing.T, err error, words string) {
 	t.Helper()
@@ -354,11 +361,6 @@ func TestASubtaskWithoutAFolderTakesTheOnlyOneOfItsTask(t *testing.T) {
 	by := h.as(h.top, panel)
 	api := &hubloov1.TaskFolder{Name: "api", Path: "/work/api", Remote: "github.com/hubloo/api"}
 	mac := &hubloov1.TaskFolder{Name: "mac", Path: "/work/app/mac", Remote: "github.com/hubloo/app", Place: "mac"}
-	holds := func(folders ...*hubloov1.TaskFolder) {
-		t.Helper()
-		_, err := h.UpdateTask(t.Context(), h.user, &hubloov1.UpdateTaskRequest{TaskId: h.top, Folders: &hubloov1.TaskFolders{Folders: folders}})
-		require.NoError(t, err)
-	}
 	adds := func(subtasks ...taskservice.Subtask) ([]*hubloov1.Task, error) {
 		return h.agents.AddSubtasks(t.Context(), by, "", subtasks)
 	}
@@ -367,7 +369,7 @@ func TestASubtaskWithoutAFolderTakesTheOnlyOneOfItsTask(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, added[0].GetFolders(), "the task has none to give")
 
-	holds(api)
+	h.gives(h.top, api)
 	added, err = adds(taskservice.Subtask{Title: "Rows"}, taskservice.Subtask{Title: "Routes"})
 	require.NoError(t, err)
 	for _, it := range added {
@@ -376,7 +378,7 @@ func TestASubtaskWithoutAFolderTakesTheOnlyOneOfItsTask(t *testing.T) {
 		assert.True(t, proto.Equal(api, held[0]))
 	}
 
-	holds(api, mac)
+	h.gives(h.top, api, mac)
 	_, err = adds(taskservice.Subtask{Title: "Named", Folder: "/work/api"}, taskservice.Subtask{Title: "Page"})
 	refuses(t, err, `the sub-task "Page": "Share a ride" has several folders: name the one it is done in, among /work/api, /work/app/mac`)
 	assert.Len(t, h.read(by, "").Tree.Subtasks(h.top), 5, "nothing is added")
@@ -399,7 +401,8 @@ func TestACutIsWrittenWholeOrNotAtAll(t *testing.T) {
 		"the document of the intention is empty": {Title: "Second", Intention: task.Intention{Wants: []string{"Share"}}},
 		"the criterion is empty":                 {Title: "Second", Criteria: []string{" "}},
 		"is not an absolute path":                {Title: "Second", Folder: "work/api"},
-		"there is no folder at":                  {Title: "Second", Folder: "/work/gone"},
+		"there is no folder at":                  {Title: "Second", Folder: "/work/api/gone"},
+		"is no folder the user chose":            {Title: "Second", Folder: "/work/gone"},
 		"the description is longer than":         {Title: "Second", Description: strings.Repeat("é", taskservice.MaxText+1)},
 	} {
 		_, err := h.agents.AddSubtasks(t.Context(), by, "", []taskservice.Subtask{first, wrong})
@@ -423,11 +426,10 @@ func TestACutIsWrittenWholeOrNotAtAll(t *testing.T) {
 func TestTheFoldersAnAgentNames(t *testing.T) {
 	h := plant(t)
 	known := &hubloov1.TaskFolder{Name: "The API", Path: "/work/api", Remote: "github.com/hubloo/api"}
-	_, err := h.UpdateTask(t.Context(), h.user, &hubloov1.UpdateTaskRequest{
-		TaskId: h.dev, Folders: &hubloov1.TaskFolders{Folders: []*hubloov1.TaskFolder{known}},
-	})
-	require.NoError(t, err)
+	h.gives(h.dev, known)
+	h.gives(h.design, &hubloov1.TaskFolder{Name: "app", Path: "/work/app"})
 	by := h.as(h.top, chat)
+	var err error
 	named := func(paths ...string) []*hubloov1.TaskFolder {
 		t.Helper()
 		_, err := h.agents.Update(t.Context(), by, taskservice.Change{Folders: &paths})
@@ -456,10 +458,7 @@ func TestTheFoldersAnAgentNames(t *testing.T) {
 	assert.Empty(t, h.read(by, "").OtherFolders, "none of them is there")
 	there, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
-	_, err = h.UpdateTask(t.Context(), h.user, &hubloov1.UpdateTaskRequest{
-		TaskId: h.design, Folders: &hubloov1.TaskFolders{Folders: []*hubloov1.TaskFolder{{Name: "design", Path: there}}},
-	})
-	require.NoError(t, err)
+	h.gives(h.model, &hubloov1.TaskFolder{Name: "model", Path: there})
 	assert.Equal(t, []string{there}, h.read(by, h.dev).OtherFolders, "those of the task of the chat, whatever the one read")
 	assert.Empty(t, h.read(h.as(h.top, panel), "").OtherFolders)
 
@@ -469,6 +468,63 @@ func TestTheFoldersAnAgentNames(t *testing.T) {
 	require.NoError(t, err)
 	_, err = h.agents.Update(t.Context(), by, taskservice.Change{Folders: &[]string{"/work/api"}})
 	require.ErrorIs(t, err, session.ErrNotFound)
+}
+
+func TestAnAgentNamesOnlyTheFoldersTheUserGave(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	at := func(name string) string { return filepath.Join(root, name) }
+	found := folders{}
+	for _, name := range []string{"api/routes", "api-keys", "secret", "home/notes", "site/page"} {
+		require.NoError(t, os.MkdirAll(at(name), 0o700))
+	}
+	require.NoError(t, os.Symlink(at("secret"), at("api/link")))
+	require.NoError(t, os.Symlink(at("site"), at("shown")))
+	for name, dir := range map[string]string{
+		"api/routes": "api/routes", "api-keys": "api-keys", "secret": "secret", "api/link": "secret", "home/notes": "home/notes",
+		"site/page": "site/page", "shown/page": "site/page", ".": ".",
+	} {
+		found[at(name)] = &hubloov1.InspectFolderResponse{Path: at(dir), Exists: true}
+	}
+	h := plant(t)
+	agents := taskservice.NewAgents(h.store, h.bus, osfs.New(h.root), found, zerolog.Nop())
+	h.gives(h.dev, &hubloov1.TaskFolder{Name: "api", Path: at("api")}, &hubloov1.TaskFolder{Name: "site", Path: at("shown")})
+	h.gives(h.other, &hubloov1.TaskFolder{Name: "secret", Path: at("secret")})
+	in := func(role hubloov1.TaskRole, cwd string) taskservice.Agent {
+		t.Helper()
+		by := h.as(h.top, role)
+		sessions := sessionsqlite.New(h.db)
+		sess, err := sessions.Get(t.Context(), h.user, by.SessionID)
+		require.NoError(t, err)
+		sess.Cwd = cwd
+		require.NoError(t, sessions.Update(t.Context(), h.user, sess))
+		return by
+	}
+	names := func(by taskservice.Agent, path string) error {
+		_, err := agents.Update(t.Context(), by, taskservice.Change{Folders: &[]string{path}})
+		_, cut := agents.AddSubtasks(t.Context(), by, "", []taskservice.Subtask{{Title: "Sub", Folder: path}})
+		assert.Equal(t, err == nil, cut == nil, "every tool is held to the same")
+		return err
+	}
+
+	user, small := in(chat, at("home")), in(panel, at("home"))
+	for _, path := range []string{at("api"), at("api/routes"), at("shown/page"), at("site/page"), at("api") + "/../api/routes"} {
+		require.NoError(t, names(user, path), path)
+		require.NoError(t, names(small, path), path)
+	}
+	require.NoError(t, names(user, at("home/notes")), "the folder the chat works for is one the user chose")
+	h.gives(h.top)
+	for _, sub := range h.read(user, "").Tree.Subtasks(h.top)[2:] {
+		h.gives(sub.GetId())
+	}
+	refuses(t, names(small, at("home/notes")), "ask them to add it on the page of the task")
+	for _, path := range []string{at("secret"), at("api-keys"), at("api/link"), root, "/", at("api") + "/../secret", at("nowhere")} {
+		for _, by := range []taskservice.Agent{user, small, in(orchestrator, at("api"))} {
+			refuses(t, names(by, path), "is no folder the user chose")
+		}
+	}
+	refuses(t, names(user, at("api/gone")), "there is no folder at")
+	assert.Empty(t, h.page(h.top).GetTask().GetFolders())
 }
 
 func TestWhatAnAgentGetsWrongIsSaid(t *testing.T) {

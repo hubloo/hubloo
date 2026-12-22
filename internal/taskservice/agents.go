@@ -94,7 +94,8 @@ type Change struct {
 	// Title, Description and Status are those of the task.
 	Title, Description *string
 	Status             *hubloov1.TaskStatus
-	// Folders are the absolute paths of all its folders.
+	// Folders are the absolute paths of all its folders, each one the user chose for a task the agent
+	// reaches, the one its session works for, or a place inside one of them.
 	Folders *[]string
 	// WaitsFor are the identifiers of all the tasks it waits for.
 	WaitsFor *[]string
@@ -131,7 +132,8 @@ type Subtask struct {
 	Intention task.Intention
 	// Criteria are the texts of its criteria.
 	Criteria []string
-	// Folder is the absolute path of its folder; empty for the only one of the task it is added to.
+	// Folder is the absolute path of its folder, as those of a Change; empty for the only one of the task
+	// it is added to.
 	Folder string
 	// WaitsFor are the tasks it waits for: the keys of others added with it, or identifiers.
 	WaitsFor []string
