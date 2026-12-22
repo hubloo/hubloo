@@ -44,6 +44,21 @@ import Testing
         #expect(width(String(repeating: "A very long name ", count: 12)) == Size.folderMenu)
     }
 
+    @MainActor @Test func aLongMenuScrollsRatherThanLeaveTheScreen() {
+        func menu(_ count: Int) -> NSView {
+            let menu = NSHostingView(
+                rootView: MenuPanel { ForEach(0..<count, id: \.self) { MenuItem("Task \($0)") {} } })
+            menu.frame.size = menu.fittingSize
+            menu.layoutSubtreeIfNeeded()
+            return menu
+        }
+        func scrolls(_ view: NSView) -> Bool { view is NSScrollView || view.subviews.contains(where: scrolls) }
+        #expect(menu(2).frame.height < menu(3).frame.height, "a short one is as tall as its entries")
+        #expect(!scrolls(menu(3)))
+        #expect(menu(200).frame.height == Size.menuHeight)
+        #expect(scrolls(menu(200)))
+    }
+
     @Test func aTextEditedInPlaceIsKeptWhenItChanged() {
         #expect(EditableText.kept(" Share a ride \n", from: "Share") == "Share a ride")
         #expect(EditableText.kept(" Share ", from: "Share") == nil)

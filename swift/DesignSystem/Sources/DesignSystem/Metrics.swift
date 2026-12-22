@@ -176,6 +176,8 @@ public enum Size {
     /// The tallest the list of the directories of a machine runs in the menu of the folders, before
     /// it scrolls.
     public static var directoryList: CGFloat { Zoom.current.points(260) }
+    /// The tallest a menu of a page runs before its entries scroll.
+    public static var menuHeight: CGFloat { Zoom.current.points(400) }
     /// The menu of a popup of the settings.
     public static var popupMenu: CGFloat { Zoom.current.points(170) }
     /// The column of the models of the model picker.
