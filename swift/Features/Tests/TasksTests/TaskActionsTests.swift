@@ -147,7 +147,7 @@ private func running(_ state: Hubloo_V1_TaskExecutionState, _ task: Hubloo_V1_Ta
 
     @Test func saysACommandThatDidNotGoThrough() async {
         let store = await store()
-        transport.on("POST", "/v1/tasks/dev/execution", failWith: "EXECUTION_RUNNING", status: 409)
+        transport.on("POST", "/v1/tasks/dev/execution", failWith: "INTERNAL", status: 500)
         let control = ExecutionControl()
 
         await start(control, in: store)
@@ -157,6 +157,33 @@ private func running(_ state: Hubloo_V1_TaskExecutionState, _ task: Hubloo_V1_Ta
         await control.resume("dev", in: store)
         #expect(control.failure == "The execution could not resume")
         #expect(!control.isSending)
+        await store.disconnect(machine: "mac")
+    }
+
+    @Test(arguments: [
+        ("EXECUTION_RUNNING", "The execution is already running"),
+        ("NOTHING_TO_EXECUTE", "No sub-task can start"),
+        ("TASK_WITHOUT_FOLDER", "The task has no folder"),
+    ])
+    func saysWhyAnExecutionDidNotStart(code: String, message: String) async {
+        let store = await store()
+        transport.on("POST", "/v1/tasks/dev/execution", failWith: code, status: 409)
+        let control = ExecutionControl()
+        await start(control, in: store)
+        #expect(control.failure == message)
+        await store.disconnect(machine: "mac")
+    }
+
+    @Test func saysThatTheExecutionToPauseIsOver() async {
+        let store = await store()
+        transport.on("POST", "/v1/tasks/dev/execution/pause", failWith: "EXECUTION_NOT_RUNNING", status: 409)
+        transport.on("POST", "/v1/tasks/dev/execution/resume", failWith: "EXECUTION_NOT_RUNNING", status: 409)
+        let control = ExecutionControl()
+        await control.pause("dev", in: store)
+        #expect(control.failure == "The execution is over")
+        control.failure = nil
+        await control.resume("dev", in: store)
+        #expect(control.failure == "The execution is over")
         await store.disconnect(machine: "mac")
     }
 }
