@@ -247,6 +247,10 @@ sessions hold is let go with the last.
   (`TaskLookup`), also in the list of a folder. The name of the task is left out when the chat has it
   as its title, which leaves the space for a task at the top. A task not read yet, or gone, leaves the
   folder.
+- **A message another agent or the service sent** (`UserMessage.sender`) shows as a message between
+  agents (`TranscriptRow.received`), signed by its sender, whose name opens its session while the app
+  holds it. It is never a message of the user: the rewind leaves it out, and it can be neither edited nor
+  taken back while it waits in the queue.
 - **The small chat** (`PANEL`) is the last column of the window, beside the page of a task and nowhere
   else (`Navigation.sideColumn`). The button of the inspector and ⌥⌘I hide it, a choice of its own. Its
   first message creates its session, in the first folder of the task, else the home folder, never in a

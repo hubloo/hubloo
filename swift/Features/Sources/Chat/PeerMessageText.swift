@@ -1,10 +1,11 @@
 import DesignSystem
 import Foundation
+import Kit
 
 /// PeerMessageContent is what a card of a message between agents shows: its frame, its text and
 /// the text of its well, each with the key its Markdown renders and folds its code by.
 struct PeerMessageContent {
-    let card: ConversationLayouts.PeerMessageCard
+    var card: ConversationLayouts.PeerMessageCard
     let text: String
     let textKey: String
     /// The reply, or why the message was not delivered; nil for neither.
@@ -23,6 +24,10 @@ enum PeerMessageText {
             PeerMessageContent(
                 card: .init(header: String(localized: "Sent by the main agent", bundle: #bundle)), text: text,
                 textKey: id, reply: nil, replyKey: "")
+        case .received(let message):
+            PeerMessageContent(
+                card: .init(header: header(message.sender), status: message.isQueued ? .pending : nil),
+                text: message.text, textKey: message.id, reply: nil, replyKey: "")
         case .peerMessage(let message):
             PeerMessageContent(
                 card: card(message), text: message.text, textKey: message.id,
@@ -37,6 +42,7 @@ enum PeerMessageText {
     static func textKeys(of row: TranscriptRow) -> [String] {
         switch row {
         case .agentPrompt(let id, _): [id]
+        case .received(let message): [message.id]
         case .peerMessage(let message): [message.id, replyKey(message.id)]
         case .agents(_, let entries): entries.map { promptKey($0.id) }
         default: []
@@ -47,6 +53,15 @@ enum PeerMessageText {
     static func promptKey(_ agentID: String) -> String { "prompt-\(agentID)" }
 
     private static func replyKey(_ id: String) -> String { "\(id)-reply" }
+
+    /// The header of a message sent in place of the user. The service names the agent that drives an
+    /// execution in English, as it titles its session: it reads in the language of the user here.
+    private static func header(_ sender: Hubloo_V1_MessageSender) -> String {
+        if sender.name == "Orchestrator", !sender.sessionID.isEmpty {
+            return String(localized: "Sent by the orchestrator", bundle: #bundle)
+        }
+        return String(localized: "Sent by \(sender.name)", bundle: #bundle)
+    }
 
     /// The frame of a message the agent sent: to whom, and the title of the reply it got or of why
     /// it was not delivered.

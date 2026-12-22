@@ -27,6 +27,17 @@ public enum PeerRecipient: Equatable, Sendable {
     case unknown
 }
 
+/// ReceivedMessage is a message given to the agent of the session in place of the user: the agent of
+/// another session wrote it, or the service.
+public struct ReceivedMessage: Equatable, Sendable {
+    /// The id of its item.
+    public let id: String
+    public let text: String
+    public let sender: Hubloo_V1_MessageSender
+    /// Whether it still waits in the queue of the agent, after the conversation.
+    public let isQueued: Bool
+}
+
 extension PeerMessage {
     /// The name the agent of the session goes by in a message.
     static let mainAgentName = "main"

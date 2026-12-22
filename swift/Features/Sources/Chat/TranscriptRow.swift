@@ -21,6 +21,8 @@ public enum TranscriptRow: Identifiable, Equatable, Sendable {
     case agentPrompt(id: String, text: String)
     /// A message the agent sent another agent, with the reply it got.
     case peerMessage(PeerMessage)
+    /// A message another agent, or the service, sent the agent of the session.
+    case received(ReceivedMessage)
     /// A plan the agent proposes, in Markdown; the last one follows its live text too.
     case plan(id: String, text: String, followsLive: Bool)
     /// A line of the service.
@@ -45,6 +47,7 @@ public enum TranscriptRow: Identifiable, Equatable, Sendable {
             id
         case .agentPrompt(let id, _): id
         case .peerMessage(let message): message.id
+        case .received(let message): message.isQueued ? "queued:\(message.id)" : message.id
         case .card(let entry): entry.id
         case .queued(let message): "queued:\(message.id)"
         case .streaming: "streaming"
@@ -74,6 +77,7 @@ public enum TranscriptRow: Identifiable, Equatable, Sendable {
         switch self {
         case .streaming, .queued, .agentPrompt: false
         case .user(let user): user.isConfirmed
+        case .received(let message): !message.isQueued
         default: true
         }
     }

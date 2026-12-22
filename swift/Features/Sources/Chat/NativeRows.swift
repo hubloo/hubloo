@@ -26,6 +26,8 @@ struct RowState: Hashable, Sendable {
     var copiedByKey: [String: Set<Int>] = [:]
     /// Whether a pasted message shows whole.
     var pastedExpanded = false
+    /// The session of the sender of a message, which its name opens; nil while the app holds none.
+    var senderSessionID: String?
     /// The height of a row drawn by SwiftUI: a queued message.
     var hostedHeight: CGFloat = 0
     /// The texts streaming into items not received yet, by item.
@@ -98,7 +100,7 @@ enum NativeRows {
             return tools(entries, state: state, width: width)
         case .file(_, let call):
             return file(call, state: state, width: width)
-        case .agents, .agentPrompt, .peerMessage:
+        case .agents, .agentPrompt, .peerMessage, .received:
             return agentRow(row, state: state, in: context)
         case .notice(_, let text):
             return ConversationLayouts.notice(text, width: width)
@@ -138,7 +140,8 @@ enum NativeRows {
                 },
                 prompts: prompts, width: width)
         }
-        guard let content = PeerMessageText.content(of: row) else { return .empty(width: width) }
+        guard var content = PeerMessageText.content(of: row) else { return .empty(width: width) }
+        content.card.senderSessionID = state.senderSessionID
         let body = keyed(
             content.text, key: content.textKey, state: state, in: context,
             width: ConversationLayouts.peerBodyWidth(width))

@@ -88,7 +88,8 @@ extension TranscriptTableController {
             return (lines + [fold].compactMap { $0 }).joined(separator: "\n")
         case .file(_, let call): return ToolPresentation.path(of: call)
         case .agents(_, let entries): return entries.map { "\($0.name), \($0.task)" }.joined(separator: "\n")
-        case .agentPrompt, .peerMessage: return PeerMessageText.content(of: row).map(PeerMessageText.accessibility)
+        case .agentPrompt, .peerMessage, .received:
+            return PeerMessageText.content(of: row).map(PeerMessageText.accessibility)
         case .notice(_, let text): return text
         case .compaction(_, _, let idle): return NoticeText.compactionTitle(idle: idle)
         case .queued(let message): return model.queuedLine(of: message) ?? message.text
@@ -237,7 +238,8 @@ extension TranscriptTableController {
         }
     }
 
-    /// Opens a tool line or a sub-agent, or runs an action on a message of the user.
+    /// Opens a tool line, a sub-agent or the sender of a message, or runs an action on a message of the
+    /// user.
     func performOnRow(_ command: String, rowID: String) {
         if command.hasPrefix("tool/toggle/") {
             model.toggleDetail(String(command.dropFirst("tool/toggle/".count)))
@@ -246,6 +248,8 @@ extension TranscriptTableController {
         } else if command.hasPrefix("agent/open/") {
             let id = String(command.dropFirst("agent/open/".count))
             withAnimation(Motion.standard) { model.openAgent(id) }
+        } else if command.hasPrefix("sender/open/") {
+            model.onOpenSender?(String(command.dropFirst("sender/open/".count)))
         } else if let action = UserMessageAction.allCases.first(where: {
             ConversationLayouts.actionCommand($0) == command
         }), let row = rows.first(where: { $0.id == rowID }), case .user(let user) = row {

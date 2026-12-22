@@ -44,6 +44,10 @@ public struct ChatScreen: View {
                         Task { await FolderKeeper.addFolder(of: sessionID, store: store, settings: settings) }
                     }
                 }
+                built.onOpenSender = { [navigation, store] in
+                    // The session may have gone since its message was laid out.
+                    if store.session($0) != nil { navigation?.openMainChat($0) }
+                }
                 model = built
             }
         }

@@ -96,6 +96,9 @@ extension TranscriptTableController {
         return memo
     }
 
+    // One case per kind of row: the switch grows with them, and stays exhaustive.
+    // swiftlint:disable cyclomatic_complexity
+
     /// The state of a row: what the reader opened in it, and the live text it follows.
     func state(for row: TranscriptRow, snapshot: Snapshot) -> RowState {
         var state = RowState()
@@ -123,12 +126,15 @@ extension TranscriptTableController {
             state.card = model.cardState(entry.id)
             state.card.isSending = model.cardsSending.contains(entry.card.cardID)
             state.cardContext = model.cardContext(for: entry, readingSize: readingSize)
+        case .received(let message):
+            state.senderSessionID = model.holdsSender(of: message) ? message.sender.sessionID : nil
         case .notice, .agentPrompt, .peerMessage:
             break
         }
         addCodeStates(of: row, to: &state)
         return state
     }
+    // swiftlint:enable cyclomatic_complexity
 
     /// The state of a block of tool lines: whether it shows every line, and the details open among
     /// the lines it shows. Unfolded on its own, a block stays so until the reader folds it, even
