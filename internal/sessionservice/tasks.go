@@ -39,12 +39,13 @@ func taskLink(req *hubloov1.CreateSessionRequest) (string, hubloov1.TaskRole, er
 }
 
 // inFolder returns the settings of the small chat of a task, whose agent works in the folder itself: it
-// changes the task and touches no code, so no worksite is prepared for it.
+// changes the task and touches no code, so no worksite is prepared for it, and the merge of a pull
+// request of the branch the user has there says nothing of it.
 func inFolder(settings *hubloov1.SessionSettings) *hubloov1.SessionSettings {
 	if settings = proto.CloneOf(settings); settings == nil {
 		settings = &hubloov1.SessionSettings{}
 	}
-	settings.Worksite = proto.String("")
+	settings.Worksite, settings.ArchiveOnMerge = proto.String(""), false
 	return settings
 }
 

@@ -261,6 +261,25 @@ func TestAMessageThatAnswersACardAnswersTheTaskToo(t *testing.T) {
 	assert.Equal(t, []string{"tsk_1"}, answered)
 }
 
+func TestTheSmallChatOfATaskIsNotArchivedOnMerge(t *testing.T) {
+	e := newEnv(t)
+	create := func(role hubloov1.TaskRole) *hubloov1.Session {
+		s, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{
+			Cwd: work, TaskId: "tsk_1", TaskRole: role, Settings: &hubloov1.SessionSettings{ArchiveOnMerge: true},
+		})
+		require.NoError(t, err)
+		e.exec.next(t)
+		return s
+	}
+
+	assert.True(t, create(chat).GetSettings().GetArchiveOnMerge())
+	small := create(panel)
+	assert.False(t, small.GetSettings().GetArchiveOnMerge())
+	duplicate, err := e.service.Duplicate(t.Context(), e.owner, &hubloov1.DuplicateSessionRequest{SessionId: small.GetId()})
+	require.NoError(t, err)
+	assert.False(t, duplicate.GetSettings().GetArchiveOnMerge())
+}
+
 func TestTheChatsOfDeletedTasksStayAsOrdinarySessions(t *testing.T) {
 	e := newEnv(t)
 	first, _, _ := e.chatOf(t, "tsk_1", chat)
