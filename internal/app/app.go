@@ -82,6 +82,8 @@ import (
 	storesqlite "github.com/hubloo/hubloo/internal/store/sqlite"
 	"github.com/hubloo/hubloo/internal/stream"
 	taskosfs "github.com/hubloo/hubloo/internal/task/osfs"
+	"github.com/hubloo/hubloo/internal/taskrun/runtools"
+	"github.com/hubloo/hubloo/internal/taskrunservice"
 	"github.com/hubloo/hubloo/internal/taskservice"
 	"github.com/hubloo/hubloo/internal/taskservice/tasktools"
 	"github.com/hubloo/hubloo/internal/tool"
@@ -154,6 +156,9 @@ func Modules(cfg config.Config, log zerolog.Logger) fx.Option {
 		// The sessions and the tasks know each other through what each declares.
 		fx.Provide(func(links taskservice.Links) sessionservice.Tasks { return links }),
 		fx.Provide(func(sessions sessionservice.SessionService) taskservice.Chats { return sessions }),
+		taskrunservice.Module,
+		fx.Decorate(taskrunservice.ForUser),
+		runtools.Module,
 		connector.Module,
 		github.Module,
 		fx.Provide(system.New),
