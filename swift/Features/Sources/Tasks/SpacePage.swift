@@ -74,8 +74,8 @@ struct SpacePage: View {
 }
 
 /// TaskColumns is a board: a column per stage, each with its tasks in their order. A click on a card
-/// opens it; dropped on another column, it takes its status. The columns share the width, down to the
-/// one they need, past which the board scrolls.
+/// opens it; dropped on another column, it takes its status. A card whose status changes glides to its
+/// column. The columns share the width, down to the one they need, past which the board scrolls.
 struct TaskColumns<Card: View, Lead: View>: View {
     let tasks: [Hubloo_V1_Task]
     let stages: [Stage]
@@ -86,6 +86,7 @@ struct TaskColumns<Card: View, Lead: View>: View {
     let open: (Hubloo_V1_Task) -> Void
     let delete: (Hubloo_V1_Task) -> Void
     @State private var width: CGFloat = 0
+    @Namespace private var namespace
 
     /// The board of tasks in the columns of stages, each minHeight high at least; card draws a task,
     /// lead stands above the cards of the first column, open opens a card, and delete asks to delete a
@@ -112,7 +113,8 @@ struct TaskColumns<Card: View, Lead: View>: View {
                 ForEach(stages, id: \.self) { stage in
                     TaskColumn(
                         stage: stage, tasks: tasks.filter { TaskPresentation.stage($0.status) == stage },
-                        showsCount: showsCounts, minHeight: minHeight, card: card, open: open, delete: delete
+                        showsCount: showsCounts, minHeight: minHeight, namespace: namespace, card: card, open: open,
+                        delete: delete
                     ) {
                         if stage == stages.first { lead }
                     }
@@ -121,6 +123,7 @@ struct TaskColumns<Card: View, Lead: View>: View {
             // Every column is as tall as the tallest, so a card drops anywhere under a short one.
             .fixedSize(horizontal: false, vertical: true)
             .frame(width: max(width, needed))
+            .animation(Motion.standard, value: tasks.map { CardPlace(id: $0.id, status: $0.status) })
         }
         .scrollIndicators(.never)
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
@@ -134,12 +137,19 @@ struct TaskColumns<Card: View, Lead: View>: View {
     }
 }
 
+/// CardPlace is where the card of a task stands on a board.
+private struct CardPlace: Equatable {
+    let id: String
+    let status: Hubloo_V1_TaskStatus
+}
+
 /// TaskColumn is the column of a stage.
 private struct TaskColumn<Card: View, Lead: View>: View {
     let stage: Stage
     let tasks: [Hubloo_V1_Task]
     let showsCount: Bool
     let minHeight: CGFloat
+    let namespace: Namespace.ID
     let card: (Hubloo_V1_Task) -> Card
     let open: (Hubloo_V1_Task) -> Void
     let delete: (Hubloo_V1_Task) -> Void
@@ -157,6 +167,7 @@ private struct TaskColumn<Card: View, Lead: View>: View {
             lead
             ForEach(tasks, id: \.id) { task in
                 card(task)
+                    .matchedGeometryEffect(id: task.id, in: namespace)
                     .onTapGesture { open(task) }
                     .onDrag {
                         place.draggedTaskID = task.id
