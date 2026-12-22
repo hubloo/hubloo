@@ -200,6 +200,62 @@ func TestAChatOfATaskWritesItsIntentionAndCutsIt(t *testing.T) {
 	h.stop()
 }
 
+func TestTheBriefOfATaskStartsWithoutAWordOfTheUser(t *testing.T) {
+	h := newHarness(t)
+	h.start()
+	live, _ := h.dial()
+	live.subscribe(0)
+	taskID := newTask(h)
+	c := &chatting{h: h, live: live, cwd: t.TempDir()}
+	press := func() *hubloov1.Session {
+		created := &hubloov1.CreateSessionResponse{}
+		h.call(http.MethodPost, "/v1/sessions", &hubloov1.CreateSessionRequest{
+			Cwd: c.cwd, TaskId: taskID, ClientMessageId: "brief-1",
+			TaskStart: hubloov1.TaskStart_TASK_START_INTENTION, Language: briefLanguage,
+		}, created)
+		return created.GetSession()
+	}
+
+	opened := press()
+	c.id = opened.GetId()
+	assert.Equal(t, hubloov1.TaskStart_TASK_START_INTENTION, opened.GetTaskStart())
+	assert.Equal(t, c.id, press().GetId(), "two presses make one session")
+	assert.Contains(t, c.returned(), "# Share a ride\n\n- Task: "+taskID, "the agent reads the task on its own")
+
+	// Nothing shows what started it: neither its item, nor the title, nor the search.
+	kept := func() (*hubloov1.UserMessage, *hubloov1.Session) {
+		items := &hubloov1.ListItemsResponse{}
+		h.call(http.MethodGet, "/v1/sessions/"+c.id+"/items", nil, items)
+		read := &hubloov1.GetSessionResponse{}
+		h.call(http.MethodGet, "/v1/sessions/"+c.id, nil, read)
+		require.NotEmpty(t, items.GetItems())
+		return items.GetItems()[0].GetUserMessage(), read.GetSession()
+	}
+	first, sess := kept()
+	assert.True(t, first.GetHidden())
+	assert.Equal(t, "Hubloo", first.GetSender().GetName(), "an older app draws it as a message of the service")
+	assert.Equal(t, tasktext.Start(hubloov1.TaskStart_TASK_START_INTENTION, briefLanguage), first.GetText())
+	assert.Empty(t, sess.GetTitle())
+	found := func(query string) int {
+		hits := &hubloov1.SearchResponse{}
+		h.call(http.MethodGet, "/v1/search?query="+query, nil, hits)
+		return len(hits.GetHits())
+	}
+	assert.Zero(t, found("nothing+more+yet"))
+	assert.Positive(t, found("revision"), "what the agent says is found")
+
+	// The user goes on as in any chat, whose first message names it.
+	assert.Contains(t, c.call("read_task", `{"task_id":"`+taskID+`"}`), "# Share a ride")
+	_, sess = kept()
+	assert.True(t, strings.HasPrefix(sess.GetTitle(), callText+"read_task"), sess.GetTitle())
+	h.stop()
+	h.start()
+	first, sess = kept()
+	assert.True(t, first.GetHidden())
+	assert.Equal(t, hubloov1.TaskStart_TASK_START_INTENTION, sess.GetTaskStart())
+	h.stop()
+}
+
 func TestAnOrdinarySessionHasNoneOfTheToolsOfTheTasks(t *testing.T) {
 	h := newHarness(t)
 	h.start()
