@@ -58,8 +58,8 @@ func (sc *scene) mine(sessionID string) *taskrun.Part {
 func (a *agents) Block(ctx context.Context, userID, sessionID string) (string, error) {
 	return a.act(ctx, userID, sessionID, func(sc *scene) (string, error) {
 		it := sc.it
-		if p := sc.mine(sessionID); p != nil && p.State == taskrun.PartStarted {
-			it, p.Blocked = sc.tree.Task(p.TaskID), taskrun.CauseAsked
+		if p := sc.mine(sessionID); p != nil && (p.State == taskrun.PartStarted || sc.revises(p)) {
+			it, p.State, p.Blocked = sc.tree.Task(p.TaskID), taskrun.PartStarted, taskrun.CauseAsked
 		} else if sessionID == sc.exec.SessionID {
 			sc.exec.Blocked = taskrun.CauseAsked
 		} else {
@@ -80,6 +80,12 @@ func (a *agents) Block(ctx context.Context, userID, sessionID string) (string, e
 		return quoted(it) + " is blocked. Ask your question as the last message of your turn, then stop: the next message of the user " +
 			"unblocks it.", sc.tell(news)
 	})
+}
+
+// revises tells whether the agent of a sub-task that is finished, or merged, may take it up again, as
+// for the changes asked of it. The one chat has nobody ask it for any.
+func (sc *scene) revises(p *taskrun.Part) bool {
+	return p.SessionID != sc.exec.SessionID && (p.State == taskrun.PartFinished || p.State == taskrun.PartMerged)
 }
 
 func (a *agents) Finish(ctx context.Context, userID, sessionID string) (string, error) {
