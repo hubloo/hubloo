@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"time"
 )
@@ -28,6 +29,19 @@ func ResolveFolder(cwd string) string {
 // stall on a sleeping mount: past either, it returns the folder as given, and false.
 func ResolveFolderWithin(ctx context.Context, cwd string, timeout time.Duration) (string, bool) {
 	return resolveWithin(ctx, cwd, timeout, ResolveFolder)
+}
+
+// FindFolder returns a folder as ResolveFolder does, and whether it is there: not one that is gone, that
+// is no directory, or that takes longer than FolderTimeout to answer, as on a sleeping mount.
+func FindFolder(ctx context.Context, folder string) (string, bool) {
+	found, ok := resolveWithin(ctx, folder, FolderTimeout, func(folder string) string {
+		resolved := ResolveFolder(folder)
+		if info, err := os.Stat(resolved); err != nil || !info.IsDir() {
+			return ""
+		}
+		return resolved
+	})
+	return found, ok && found != ""
 }
 
 func resolveWithin(ctx context.Context, cwd string, timeout time.Duration, resolve func(string) string) (string, bool) {

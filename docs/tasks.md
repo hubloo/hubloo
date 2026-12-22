@@ -86,6 +86,9 @@ instructions of Hubloo, and the tools it has. An ordinary session has neither.
 - The app asks for the first two alone. The small chat works in the folder itself, never in a
   worksite: it touches no code. So the merge of a pull request of that folder never archives it. The
   lists of sessions leave it out, and so does the search, archived or not.
+- The agents of the first two are given, besides the folder they work for, the others their task
+  touches: its own, and those of the tasks under it (`taskservice.OtherFolders`). They are the folders of
+  the user as they are: no worksite is prepared for them. One that is gone is left out.
 - A duplicate or a fork is a chat of the same task; that of a session of an execution is a `CHAT`.
 - `Task.session_id`, which "open the chat" shows, is the latest session created for the task, the
   small chat and the reviewers left out.

@@ -10,7 +10,9 @@ import (
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/session"
 	"github.com/hubloo/hubloo/internal/sessionservice"
+	"github.com/hubloo/hubloo/internal/task"
 	"github.com/hubloo/hubloo/internal/taskrun"
+	"github.com/hubloo/hubloo/internal/taskservice"
 	"github.com/hubloo/hubloo/internal/worksite"
 )
 
@@ -242,12 +244,28 @@ func (s *service) addSite(ctx context.Context, userID string, e *taskrun.Executi
 	return err
 }
 
-// Additional returns the folders the driver of an execution works in besides its own: the sites of the
-// other projects.
-func (f *folders) Additional(ctx context.Context, userID string, sess *hubloov1.Session) (dirs []string, err error) {
-	if sess.GetTaskRole() != orchestrator {
-		return nil, nil
+// Additional gives the driver of an execution the sites of its other projects, and a chat of the user the
+// other folders its task touches, as they are.
+func (f *folders) Additional(ctx context.Context, userID string, sess *hubloov1.Session) ([]string, error) {
+	switch sess.GetTaskRole() {
+	case orchestrator:
+		return f.gathered(ctx, userID, sess)
+	case chat, panel:
+		var tree *task.Tree
+		if err := f.engine.read(ctx, userID, func(w *work) (err error) {
+			tree, _, err = w.tree(sess.GetTaskId())
+			return err
+		}); err != nil {
+			return nil, err
+		}
+		return taskservice.OtherFolders(ctx, tree, sess), nil
+	case worker, reviewer, hubloov1.TaskRole_TASK_ROLE_UNSPECIFIED:
 	}
+	return nil, nil
+}
+
+// gathered returns the sites of the execution a session drives, but the one it works in.
+func (f *folders) gathered(ctx context.Context, userID string, sess *hubloov1.Session) (dirs []string, err error) {
 	err = f.engine.read(ctx, userID, func(w *work) error {
 		e, err := w.tx.Executions().OfSession(w.ctx, userID, sess.GetId())
 		if errors.Is(err, taskrun.ErrNotFound) {
