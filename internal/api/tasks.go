@@ -8,7 +8,10 @@ import (
 
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/identity"
+	"github.com/hubloo/hubloo/internal/sessionservice"
 	"github.com/hubloo/hubloo/internal/task"
+	"github.com/hubloo/hubloo/internal/taskrun"
+	"github.com/hubloo/hubloo/internal/taskrunservice"
 	"github.com/hubloo/hubloo/internal/taskservice"
 	"github.com/hubloo/hubloo/internal/user"
 )
@@ -16,6 +19,7 @@ import (
 // taskRoutes serve the routes of the TaskService, for the person the request acts for.
 type taskRoutes struct {
 	tasks taskservice.TaskService
+	runs  taskrunservice.TaskRunService
 	enc   encoder
 }
 
@@ -29,6 +33,12 @@ var taskFailures = []failure{
 	{taskservice.ErrTooManyFolders, http.StatusConflict, "a sub-task without sub-tasks has one folder"},
 	{taskservice.ErrFileTooLarge, http.StatusRequestEntityTooLarge, "the file is too large"},
 	{taskservice.ErrInvalidArgument, http.StatusBadRequest, ""},
+	{taskrun.ErrRunning, http.StatusConflict, "the execution of the task already runs"},
+	{taskrun.ErrNotRunning, http.StatusConflict, "the task has no execution under way"},
+	{taskrun.ErrNothingToExecute, http.StatusConflict, "the task has no sub-task to do that can start, or its sub-tasks hold sub-tasks"},
+	{taskrun.ErrNoFolder, http.StatusConflict, "the task and its sub-tasks have no folder"},
+	// The settings and the folder an execution starts with are refused as those of a session.
+	{sessionservice.ErrInvalidArgument, http.StatusBadRequest, ""},
 }
 
 // handlers returns the handler of each route of the TaskService, by pattern.
@@ -87,7 +97,8 @@ func (t taskRoutes) handlers() map[string]http.HandlerFunc {
 				return nil, err
 			}
 			req.TaskId = r.PathValue("task_id")
-			updated, err := t.tasks.UpdateTask(r.Context(), userID, req)
+			// A status the user sets may stop the agents of the task.
+			updated, err := t.runs.UpdateTask(r.Context(), userID, req)
 			return &hubloov1.UpdateTaskResponse{Task: updated}, err
 		}),
 		"POST /v1/tasks/{task_id}/place": t.serve(func(r *http.Request, userID string) (proto.Message, error) {
@@ -104,6 +115,23 @@ func (t taskRoutes) handlers() map[string]http.HandlerFunc {
 		"GET /v1/tasks/{task_id}/intention": t.serve(func(r *http.Request, userID string) (proto.Message, error) {
 			document, err := t.tasks.GetIntention(r.Context(), userID, r.PathValue("task_id"))
 			return &hubloov1.GetIntentionResponse{Document: document}, err
+		}),
+		"POST /v1/tasks/{task_id}/execution": t.serve(func(r *http.Request, userID string) (proto.Message, error) {
+			req := &hubloov1.StartExecutionRequest{}
+			if err := t.decode(r, req); err != nil {
+				return nil, err
+			}
+			req.TaskId = r.PathValue("task_id")
+			started, err := t.runs.Start(r.Context(), userID, req)
+			return &hubloov1.StartExecutionResponse{Task: started}, err
+		}),
+		"POST /v1/tasks/{task_id}/execution/pause": t.serve(func(r *http.Request, userID string) (proto.Message, error) {
+			it, err := t.runs.Pause(r.Context(), userID, r.PathValue("task_id"))
+			return &hubloov1.PauseExecutionResponse{Task: it}, err
+		}),
+		"POST /v1/tasks/{task_id}/execution/resume": t.serve(func(r *http.Request, userID string) (proto.Message, error) {
+			it, err := t.runs.ResumeExecution(r.Context(), userID, r.PathValue("task_id"))
+			return &hubloov1.ResumeExecutionResponse{Task: it}, err
 		}),
 		"POST /v1/tasks/{task_id}/criteria": t.serve(func(r *http.Request, userID string) (proto.Message, error) {
 			req := &hubloov1.AddCriterionRequest{}

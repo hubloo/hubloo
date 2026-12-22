@@ -35,6 +35,7 @@ import (
 	searchmocks "github.com/hubloo/hubloo/internal/search/mocks"
 	sessionmocks "github.com/hubloo/hubloo/internal/sessionservice/mocks"
 	streammocks "github.com/hubloo/hubloo/internal/stream/mocks"
+	runmocks "github.com/hubloo/hubloo/internal/taskrunservice/mocks"
 	taskmocks "github.com/hubloo/hubloo/internal/taskservice/mocks"
 	toolmocks "github.com/hubloo/hubloo/internal/tool/mocks"
 	usermocks "github.com/hubloo/hubloo/internal/user/mocks"
@@ -53,7 +54,7 @@ func historyHandler(t *testing.T, imports *importermocks.Service, users identity
 	t.Helper()
 	return api.NewHandler(mocks.NewMachineService(t), toolmocks.NewTools(t), streammocks.NewStream(t), searchmocks.NewSearchIndex(t), users,
 		projectmocks.NewProjectRepository(t), projectmocks.NewFolderInspector(t), sessionmocks.NewSessionService(t), modulemocks.NewRunner(t), inspectormocks.NewInspector(t), imports,
-		directorymocks.NewDisk(t), usermocks.NewKeyRepository(t), cardmocks.NewRepository(t), taskmocks.NewTaskService(t), zerolog.Nop())
+		directorymocks.NewDisk(t), usermocks.NewKeyRepository(t), cardmocks.NewRepository(t), taskmocks.NewTaskService(t), runmocks.NewTaskRunService(t), zerolog.Nop())
 }
 
 func request(t *testing.T, method, path, contentType string, body []byte) *http.Request {

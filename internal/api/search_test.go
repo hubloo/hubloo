@@ -32,6 +32,7 @@ import (
 	searchmocks "github.com/hubloo/hubloo/internal/search/mocks"
 	sessionmocks "github.com/hubloo/hubloo/internal/sessionservice/mocks"
 	streammocks "github.com/hubloo/hubloo/internal/stream/mocks"
+	runmocks "github.com/hubloo/hubloo/internal/taskrunservice/mocks"
 	taskmocks "github.com/hubloo/hubloo/internal/taskservice/mocks"
 	toolmocks "github.com/hubloo/hubloo/internal/tool/mocks"
 	usermocks "github.com/hubloo/hubloo/internal/user/mocks"
@@ -55,7 +56,7 @@ func searchRequestLogged(t *testing.T, index *searchmocks.SearchIndex, users ide
 	rec := httptest.NewRecorder()
 	api.NewHandler(mocks.NewMachineService(t), toolmocks.NewTools(t), streammocks.NewStream(t), index, users,
 		projectmocks.NewProjectRepository(t), projectmocks.NewFolderInspector(t),
-		sessionmocks.NewSessionService(t), modulemocks.NewRunner(t), inspectormocks.NewInspector(t), importermocks.NewService(t), directorymocks.NewDisk(t), usermocks.NewKeyRepository(t), cardmocks.NewRepository(t), taskmocks.NewTaskService(t), log).ServeHTTP(rec, req)
+		sessionmocks.NewSessionService(t), modulemocks.NewRunner(t), inspectormocks.NewInspector(t), importermocks.NewService(t), directorymocks.NewDisk(t), usermocks.NewKeyRepository(t), cardmocks.NewRepository(t), taskmocks.NewTaskService(t), runmocks.NewTaskRunService(t), log).ServeHTTP(rec, req)
 	return rec
 }
 
