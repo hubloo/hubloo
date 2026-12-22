@@ -11,6 +11,16 @@
         }
       }
     },
+    "Chats" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chats"
+          }
+        }
+      }
+    },
     "Delete" : {
       "localizations" : {
         "fr" : {
@@ -88,6 +98,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nouvelle session (%@)"
+          }
+        }
+      }
+    },
+    "New task" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nouvelle tâche"
           }
         }
       }
@@ -188,6 +208,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sessions"
+          }
+        }
+      }
+    },
+    "Tasks" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tâches"
           }
         }
       }

@@ -4,10 +4,12 @@ import Kit
 import SwiftUI
 
 /// SidebarView is the left column of the window: in the header row, beside the traffic lights, the
-/// name of the app and the "+" of a new session, then the switcher of the four views, the view
-/// itself, which slides in the direction of the switch, and the profile bar.
-public struct SidebarView: View {
+/// name of the app and the "+" of a new session, or of a new task, then the switch between the chats
+/// and the tasks. For the chats, the switcher of the four views and the view itself, which slides in
+/// the direction of the switch; for the tasks, their own list. The profile bar ends it.
+public struct SidebarView<TaskList: View>: View {
     let onOpenSettings: () -> Void
+    let taskList: () -> TaskList
     @Environment(Store.self) private var store
     @Environment(SettingsModel.self) private var settings
     @Environment(Navigation.self) private var navigation
@@ -15,15 +17,18 @@ public struct SidebarView: View {
     @State private var pager = SidebarPager()
     @State private var model = SidebarModel()
 
-    /// SidebarView opens the settings with onOpenSettings, from the profile bar.
-    public init(onOpenSettings: @escaping () -> Void) {
+    /// SidebarView opens the settings with onOpenSettings, from the profile bar, and lists the tasks
+    /// with tasks.
+    public init(onOpenSettings: @escaping () -> Void, @ViewBuilder tasks: @escaping () -> TaskList) {
         self.onOpenSettings = onOpenSettings
+        taskList = tasks
     }
 
     public var body: some View {
         // swiftlint:disable:next redundant_discardable_let
         let _ = BodyCount.record(.sidebar)
         @Bindable var navigation = navigation
+        @Bindable var tasks = navigation.tasks
         VStack(spacing: Spacing.m) {
             // The header row, centred on the traffic lights: the name of the app beside them, or on
             // the edge of the switcher in full screen, where they hide; the "+" of a new session on
@@ -40,11 +45,12 @@ public struct SidebarView: View {
                     .layoutMark(.appName)
                 Spacer(minLength: 0)
                 // The twin of the button of the settings at the bottom of the sidebar.
-                SquareIconButton(
-                    .plus,
-                    help: String(localized: "New session (\(AppShortcut.newSession.label))", bundle: #bundle)
-                ) {
-                    navigation.startNewSession()
+                SquareIconButton(.plus, help: tasks.isShown ? Self.newTaskHelp : Self.newSessionHelp) {
+                    if tasks.isShown {
+                        Task { await NewWork.task(in: store.tasks, navigation: tasks) }
+                    } else {
+                        navigation.startNewSession()
+                    }
                 }
                 .titleBarControl()
                 .layoutMark(.newSession)
@@ -52,13 +58,24 @@ public struct SidebarView: View {
             .frame(height: Size.profileBlock)
             .padding(.leading, (isFullScreen ? Spacing.m : Size.trafficLights) - Spacing.sm)
             .padding(.trailing, Spacing.xxxs)
-            ViewSwitcher(selection: $navigation.sidebarMode)
-                .layoutMark(.viewSwitcher)
-                .padding(.horizontal, Spacing.xxxs)
-            SidebarPages(mode: navigation.sidebarMode, pager: pager, animation: Motion.standard) {
-                SidebarPage(mode: $0)
+            TextSwitcher(
+                [
+                    MenuOption(false, title: String(localized: "Chats", bundle: #bundle)),
+                    MenuOption(true, title: String(localized: "Tasks", bundle: #bundle)),
+                ], selection: $tasks.isShown
+            )
+            .layoutMark(.viewSwitcher)
+            .padding(.horizontal, Spacing.xxxs)
+            if tasks.isShown {
+                taskList()
+            } else {
+                ViewSwitcher(selection: $navigation.sidebarMode)
+                    .padding(.horizontal, Spacing.xxxs)
+                SidebarPages(mode: navigation.sidebarMode, pager: pager, animation: Motion.standard) {
+                    SidebarPage(mode: $0)
+                }
+                .modifier(LeaveGroupDrop())
             }
-            .modifier(LeaveGroupDrop())
             ProfileBar(
                 name: settings.settings.profile.firstName, avatarColor: settings.settings.profile.avatarColor,
                 onProfile: onOpenSettings, onSettings: onOpenSettings
@@ -75,6 +92,18 @@ public struct SidebarView: View {
         .environment(model)
         .onAppear { model.attach(store: store, settings: settings, navigation: navigation) }
         .onDisappear { model.detach() }
+    }
+
+    private static var newSessionHelp: String {
+        String(localized: "New session (\(AppShortcut.newSession.label))", bundle: #bundle)
+    }
+    private static var newTaskHelp: String { String(localized: "New task", bundle: #bundle) }
+}
+
+extension SidebarView where TaskList == EmptyView {
+    /// SidebarView of the chats alone, for the previews and the tests.
+    init(onOpenSettings: @escaping () -> Void) {
+        self.init(onOpenSettings: onOpenSettings) { EmptyView() }
     }
 }
 

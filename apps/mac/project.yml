@@ -124,6 +124,10 @@ targets:
           - UTTypeIdentifier: com.hubloo.session
             UTTypeDescription: Hubloo session
             UTTypeConformsTo: [public.data]
+          # A card dragged from a column of a board of tasks onto another (TaskDrag).
+          - UTTypeIdentifier: com.hubloo.task
+            UTTypeDescription: Hubloo task
+            UTTypeConformsTo: [public.data]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.hubloo.app

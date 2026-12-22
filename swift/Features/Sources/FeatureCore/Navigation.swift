@@ -3,20 +3,6 @@ import Foundation
 import Kit
 import Observation
 
-/// SessionFocus tells which sessions the user looks at: those the window shows, side by side or
-/// alone, while the window is in front. The notifications leave those sessions alone.
-@MainActor
-public protocol SessionFocus: AnyObject {
-    /// selectedSessionID is the session open in the window, the active chat of its group, nil on
-    /// the new session.
-    var selectedSessionID: String? { get }
-    /// shownSessionIDs are the sessions the window shows, side by side or alone, empty on the new
-    /// session.
-    var shownSessionIDs: [String] { get }
-    /// isWindowActive says the window is the key window of the active app.
-    var isWindowActive: Bool { get }
-}
-
 /// Navigation is what the window shows: the session open in the centre or the new session, the groups
 /// of chats and the one shown, the view of the sidebar, the folder opened in it, whether the
 /// inspector shows. It is the state of the interface alone; the state of the sessions lives in the
@@ -53,6 +39,8 @@ public final class Navigation: SessionFocus {
     /// until it is sent or closed: a chat beside that leaves the screen, or that ⌘D opens again, gets
     /// its text back, until the app quits.
     @ObservationIgnored public var draftTexts: [String: String] = [:]
+    /// tasks is what the window shows of the tasks, which take the place of the chats while they show.
+    public let tasks: TaskNavigation
     /// composerDrafts are what is written in the composer of each session and not sent: a chat
     /// that leaves the screen gets its text, its pastes and its images back as it shows again, until
     /// they are sent, its session is deleted or archived by the user, or the app quits.
@@ -129,6 +117,7 @@ public final class Navigation: SessionFocus {
         self.selection = selection
         self.sidebarMode = sidebarMode
         self.defaults = defaults
+        tasks = TaskNavigation(defaults: defaults)
         isInspectorShown = defaults?.object(forKey: Self.inspectorShownKey) as? Bool ?? true
         self.groups =
             defaults?.data(forKey: Self.chatGroupsKey).flatMap { try? JSONDecoder().decode(ChatGroups.self, from: $0) }
@@ -176,14 +165,15 @@ public final class Navigation: SessionFocus {
     }
 
     /// shownSessionIDs are the sessions the centre shows, from left to right: those of the group
-    /// shown, or the session open alone.
+    /// shown, or the session open alone; none while it shows the tasks.
     public var shownSessionIDs: [String] {
-        shownGroup?.sessionIDs ?? selectedSessionID.map { [$0] } ?? []
+        guard !tasks.isShown else { return [] }
+        return shownGroup?.sessionIDs ?? selectedSessionID.map { [$0] } ?? []
     }
 
-    /// canToggleInspector says the window has an inspector to hide or show: a session is open.
+    /// canToggleInspector says the window has an inspector to hide or show: it shows a session.
     public var canToggleInspector: Bool {
-        selectedSessionID != nil
+        selectedSessionID != nil && !tasks.isShown
     }
 
     /// toggleInspector hides the inspector, or shows it again, and keeps the choice for the next
@@ -195,6 +185,7 @@ public final class Navigation: SessionFocus {
 
     /// startNewSession shows the empty session of ⌘N, its field ready for the first message.
     public func startNewSession() {
+        tasks.isShown = false
         selection = .newSession
         newSessionFocusRequest += 1
     }
@@ -214,6 +205,7 @@ public final class Navigation: SessionFocus {
 
     /// open shows the session sessionID, its composer taking the focus even where its chat shows.
     public func open(_ sessionID: String) {
+        tasks.isShown = false
         selection = .session(sessionID)
         focusComposer(of: sessionID)
     }
@@ -392,6 +384,7 @@ public final class Navigation: SessionFocus {
 
     /// focusSearch opens the search of the sidebar and gives its field the focus.
     public func focusSearch() {
+        tasks.isShown = false
         sidebarMode = .search
         searchFocusRequest += 1
     }
