@@ -126,6 +126,18 @@ type SessionService interface {
 	// naming the button and the card, and its item names them. A card or a button the session does
 	// not hold is refused with card.ErrCardNotFound. The card itself is left as it is.
 	ActOnCard(ctx context.Context, userID string, req *hubloov1.ActOnCardRequest) error
+	// OpenForTask opens a session for a task, starting, and answers it: its site is prepared behind the
+	// answer, and its first message starts its agent. It refuses what Create refuses, and a folder that
+	// cannot be read, with ErrInvalidArgument, and a session to take the settings of that is gone with
+	// session.ErrNotFound.
+	OpenForTask(ctx context.Context, userID string, o TaskSession) (*hubloov1.Session, error)
+	// WaitPlaced waits, while ctx lets it, until the site of a session just opened is prepared.
+	WaitPlaced(ctx context.Context, sessionID string) error
+	// Tell gives the agent of a session a message another agent or the service wrote, as Send gives one
+	// of the user: its item names m.Sender, and it answers nothing the agent waits for the user for.
+	Tell(ctx context.Context, userID, sessionID string, m *hubloov1.UserMessage) error
+	// ArchiveAutomatically is Archive for an archive of the service rather than of the user.
+	ArchiveAutomatically(ctx context.Context, userID, sessionID string) error
 	// Stop ends the agent of a session; its next message starts it again where it stopped.
 	Stop(ctx context.Context, userID string, req *hubloov1.StopSessionRequest) error
 	// Complete marks a session as done.

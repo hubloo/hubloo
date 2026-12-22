@@ -1567,6 +1567,7 @@ func TestModuleProvidesTheServiceTheUpdaterAndTheCards(t *testing.T) {
 			func() importer.Claims { return &fakeClaims{} },
 			func() worksite.Sites { return newFakeSites() },
 			func() sessionservice.Tasks { return &fakeTasks{} },
+			func() sessionservice.TaskFolders { return &fakeTaskFolders{} },
 			func() workspace.GitRepository { return workspacemocks.NewGitRepository(t) },
 		),
 		memory.Module,

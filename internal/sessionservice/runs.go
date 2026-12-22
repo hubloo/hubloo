@@ -104,6 +104,9 @@ type liveRun struct {
 	// them. A command writes it under actionsMu, under which the loop of the run reads it.
 	actionsMu sync.Mutex
 	actions   map[string]*hubloov1.CardActionRef
+	// senders holds who wrote the messages given to the agent in place of the user, by the identifier
+	// each message was given, as actions holds their buttons; guarded by actionsMu.
+	senders map[string]*hubloov1.MessageSender
 	// rewinding holds, by the message of the user a rewind goes back to, the channel that gets the
 	// outcome of the withdrawal of the items the rewind dropped; guarded by rewindMu.
 	rewindMu  sync.Mutex
@@ -209,6 +212,20 @@ func (lr *liveRun) action(clientMessageID string) *hubloov1.CardActionRef {
 	return lr.actions[clientMessageID]
 }
 
+// sentBy records who wrote the message clientMessageID, about to be given to the agent.
+func (lr *liveRun) sentBy(clientMessageID string, from *hubloov1.MessageSender) {
+	lr.actionsMu.Lock()
+	defer lr.actionsMu.Unlock()
+	lr.senders[clientMessageID] = from
+}
+
+// sender returns who wrote the message clientMessageID, nil for the user.
+func (lr *liveRun) sender(clientMessageID string) *hubloov1.MessageSender {
+	lr.actionsMu.Lock()
+	defer lr.actionsMu.Unlock()
+	return lr.senders[clientMessageID]
+}
+
 // give gives the agent of a run a message of the user and its images, counted for the restarts.
 func (lr *liveRun) give(ctx context.Context, clientMessageID, text string, images []executor.Image, now bool) error {
 	lr.sends.Add(1)
@@ -300,7 +317,7 @@ func (s *service) start(
 		run, err = exec.Start(ctx, executor.Spec{
 			UserID: userID, SessionID: sessionID, Cwd: site.Dir, Resume: resume, AgentSessionID: agentSessionID,
 			Settings: ExecutorSettings(sess.GetSettings()), SystemPromptAppend: site.Instructions, Worksite: site,
-			TaskID: sess.GetTaskId(), TaskRole: sess.GetTaskRole(),
+			TaskID: sess.GetTaskId(), TaskRole: sess.GetTaskRole(), AdditionalDirectories: s.additional(ctx, userID, sess),
 		})
 		if err == nil {
 			lr := &liveRun{
@@ -308,6 +325,7 @@ func (s *service) start(
 				items: map[string]string{}, streamed: map[string]*streamedText{}, queued: map[string]string{},
 				withdrawn: map[string]bool{}, givenAgain: map[string]bool{},
 				rewinding: map[string]chan rewindOutcome{}, actions: map[string]*hubloov1.CardActionRef{},
+				senders: map[string]*hubloov1.MessageSender{},
 			}
 			s.mu.Lock()
 			if s.closing {
@@ -623,6 +641,7 @@ func (s *service) upsert(ctx context.Context, lr *liveRun, it *hubloov1.Item) er
 		if ref := lr.action(m.GetClientMessageId()); ref != nil {
 			m.CardAction = proto.CloneOf(ref)
 		}
+		m.Sender = proto.CloneOf(lr.sender(m.GetClientMessageId()))
 	}
 	// A message of the user leaving the queue takes its place in the conversation when the agent
 	// takes it, after what the agent wrote meanwhile: its item queued is withdrawn for a new one.
@@ -820,6 +839,7 @@ func (s *service) untaken(ctx context.Context, lr *liveRun, u executor.Untaken) 
 	}
 	undelivered := &hubloov1.UserMessage{
 		ClientMessageId: u.ClientMessageID, Text: u.Text, Images: u.Images, CardAction: lr.action(u.ClientMessageID),
+		Sender: lr.sender(u.ClientMessageID),
 	}
 	if lr.givenAgain[u.ClientMessageID] {
 		lr.log.Warn().Msg("the agent let a message given again go: it stays undelivered")
@@ -1436,6 +1456,9 @@ func (s *service) giveQueued(
 	for _, m := range queued {
 		if ref := m.GetCardAction(); ref != nil {
 			lr.act(m.GetClientMessageId(), ref)
+		}
+		if from := m.GetSender(); from != nil {
+			lr.sentBy(m.GetClientMessageId(), from)
 		}
 		if err := lr.giveAgain(ctx, m.GetClientMessageId(), m.GetText(), fromPreviews(m.GetImages())); err != nil {
 			log.Warn().Err(err).Msg("give a queued message to the agent started again")

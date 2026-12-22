@@ -157,7 +157,7 @@ func (s *service) place(ctx context.Context, userID string, sess *hubloov1.Sessi
 	case sess.GetWorksite() != nil:
 		placed, err = s.sites.Reopen(ctx, siteOf(sess), req)
 	case !started && s.firstPlacing(sess.GetId()):
-		placed, err = s.sites.Open(ctx, req)
+		placed, err = s.openSite(ctx, userID, sess, req)
 	default:
 		return worksite.Site{Dir: sess.GetCwd()}, nil
 	}
@@ -373,6 +373,19 @@ func (s *service) releaseBehind(userID, sessionID string) {
 		defer unlock()
 		sess, err := s.sessions.Get(ctx, userID, sessionID)
 		if err != nil || !sess.GetArchived() || sess.GetWorksite() == nil || sess.GetWorksite().GetReleased() {
+			return
+		}
+		if s.shared(ctx, userID, sess) {
+			// The session leaves it to the others.
+			if _, err := s.change(ctx, userID, sessionID, "", func(current *hubloov1.Session) bool {
+				if current.GetWorksite() == nil {
+					return false
+				}
+				current.Worksite.Released = true
+				return true
+			}); err != nil {
+				s.log.Warn().Err(err).Str("session_id", sessionID).Msg("leave the worksite of an archived session to the others")
+			}
 			return
 		}
 		err = s.releaseSite(ctx, userID, sess, false)
