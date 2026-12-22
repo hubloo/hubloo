@@ -6,15 +6,17 @@ for the user of the app: nothing is shared, and no other machine holds them.
 
 ## The pieces
 
-| Piece                    | Role                                                                          |
-| ------------------------ | ----------------------------------------------------------------------------- |
-| `internal/task`          | the interfaces and the rules: how a task follows its sub-tasks, what may wait |
-| `internal/task/sqlite`   | the spaces, the tasks and what they hold, in the database of the service      |
-| `internal/task/osfs`     | the files of the artefacts, in `artefacts/` of the data directory             |
-| `internal/taskservice`   | the commands, in units of work with the event that announces them             |
-| `internal/api/tasks.go`  | the routes of `TaskService` (`proto/hubloo/v1/task.proto`)                    |
-| `swift/Kit/…/Tasks`      | `TaskBoard`, what the app holds of the tasks, and its commands                |
-| `swift/Features/…/Tasks` | the screens; `TaskNavigation` (`FeatureCore`) says which one shows            |
+| Piece                     | Role                                                                          |
+| ------------------------- | ----------------------------------------------------------------------------- |
+| `internal/task`           | the interfaces and the rules: how a task follows its sub-tasks, what may wait |
+| `internal/task/sqlite`    | the spaces, the tasks and what they hold, in the database of the service      |
+| `internal/task/osfs`      | the files of the artefacts, in `artefacts/` of the data directory             |
+| `internal/taskservice`    | the commands, in units of work with the event that announces them             |
+| `internal/taskrun`        | the executions: what each knows, and the rules that say what follows          |
+| `internal/taskrunservice` | the execution at work: its sessions, their messages, the stops and restarts   |
+| `internal/api/tasks.go`   | the routes of `TaskService` (`proto/hubloo/v1/task.proto`)                    |
+| `swift/Kit/…/Tasks`       | `TaskBoard`, what the app holds of the tasks, and its commands                |
+| `swift/Features/…/Tasks`  | the screens; `TaskNavigation` (`FeatureCore`) says which one shows            |
 
 ## The rules
 
@@ -22,7 +24,8 @@ for the user of the app: nothing is shared, and no other machine holds them.
   sub-task changes status, comes or goes, its parent takes the first that applies: blocked when one
   is, in progress when one is, to review when all are done; one that was to review or done goes back
   to in progress when a sub-task is to review, else to do; any other keeps its status
-  (`task.Follow`). The parents follow in turn. A status set by hand holds until then.
+  (`task.Follow`). The parents follow in turn. A status set by hand holds until then. A task being
+  executed takes its status from its execution instead (below).
 - **Approving** a task to review sets it done, and with it the tasks under it that are to review.
 - **Waiting.** A task may wait for its siblings and for those of the tasks above it, never for one
   that cannot be done before it: the service says which (`Task.can_wait_for_ids`), and the app offers
@@ -128,6 +131,79 @@ exist. Those that read and write the tasks are in `internal/taskservice/tasktool
   and the user alone removes one.
 - What an agent may not have is refused in words it can act on (`taskservice.Reason`). Of any other
   failure, it reads that the tool failed and nothing more.
+
+## The execution
+
+The user launches the sub-tasks of a task: with an agent each, in parallel, and an orchestrator that
+gathers their work, or in one chat that does them one after the other. What drives it is an agent; what
+it knows is in the database (`task_executions` and the tables beside it), never in a conversation.
+
+- **What decides** is `taskrun.Execution.Advance`, without any I/O: from the tasks and the sessions as
+  they stand, it says which statuses change and what the driver, the orchestrator or the one chat, has
+  to be told. The service calls it after each change of a task or of a session of a task, and as it
+  starts. An event only wakes it: one that is missed is made up for by the next.
+- **Ready** is a sub-task present at the launch, to do, whose waits are over. All that is ready starts,
+  without a limit. One added since, or put back to do, is held until the next resume or launch. One the
+  user takes in hand is left alone.
+- **The task** is blocked while a sub-task or one of its agents is, else in progress. It is to review
+  once everything is gathered, every pull request approved, and every criterion of the task met. A
+  criterion without proof blocks it, and the driver is told which. When only held sub-tasks are left,
+  the execution ends and the task is to do.
+- **Blocked** is a sub-task whose agent asked a question (`block_task`), waits for a permission or a
+  card, failed, or stopped for five seconds without a word on where it stands. The next message of the
+  user, or its agent working again, puts it back in progress. The orchestrator hears of all but the
+  last.
+- **Messages** of the service and between the agents are kept (`task_messages`), given in their order,
+  and once each: after a restart, an agent is told only what it was not. `UserMessage.sender` signs
+  them. The orchestrator reads what follows from its own calls in their answers.
+- **Pausing** starts nothing new, and what runs goes to its end. **Resuming** takes in what was held.
+- **Leaving in progress** by hand, or through a chat of the user, interrupts the agents of the task and
+  of its sub-tasks, whatever its new status. On the task launched, it ends the execution, and the
+  sub-tasks that ran are to do. No agent is woken for it: what it did not read waits for the next
+  message of the user in its chat.
+- **Launching again** opens a new orchestrator, in the site of the one before while its pull request is
+  not merged. A sub-task begun before starts again from the branch of the task, its agent told the
+  branch where another left it.
+
+### Where the agents work
+
+The first site of each project is that of the task: its branch is the branch of the task. The
+orchestrator works in the site of the first project, and is given the others as additional folders. The
+sites of its agents are branched from them (`Sites.Branch`), and so is the chat the user opens on a
+sub-task: once that one is done, the orchestrator gathers its branch too. A reviewer works in the site
+of its pull request itself. A project is the repository of a folder, by its remote, else its path.
+
+`mark_merged` asks for an open pull request of the repository first, unless the sub-task changed
+nothing. Work merged after a review asks for another.
+
+A project without Colony, or that Colony fails, has no site: its agents work in the folder of the user,
+and are told that others do too. Hubloo makes no worktree and no branch there, and asks for no pull
+request; one they record is reviewed as any other.
+
+### The tools of the execution
+
+They are in `internal/taskrun/runtools`. They change what is kept, and `taskrunservice` does the rest
+behind them: a tool cannot need the sessions, which need the tools.
+
+| Tool             | `ORCHESTRATOR` | `WORKER` | `REVIEWER` |
+| ---------------- | :------------: | :------: | :--------: |
+| `block_task`     |       ✓        |    ✓     |            |
+| `finish_subtask` |                |    ✓     |            |
+| `message_agent`  |       ✓        |    ✓     |     ✓      |
+| `start_subtasks` |       ✓        |          |            |
+| `mark_merged`    |       ✓        |          |            |
+| `start_review`   |       ✓        |          |            |
+| `finish_review`  |                |          |     ✓      |
+
+### Its sessions
+
+`SessionService.OpenForTask` opens them, and nothing else gives their roles. The orchestrator takes the
+settings the app sends, the others copy its own, secrets included, as a duplicate does. A session asks
+`sessionservice.TaskFolders` where it works. Its first message starts its agent.
+
+None is archived as its pull request merges. Once the task is done and all its pull requests are
+merged, all are archived together, when the settings they were launched with ask for it. A worksite two
+sessions hold is let go with the last.
 
 ## The screens
 

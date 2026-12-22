@@ -164,6 +164,9 @@ chose, which the session is listed under; the app is told both.
 - **A deletion** lets the worksite go too, once the agent of the session has stopped: never under an
   agent still working in it. One holding work stays with Colony, which keeps it until it is removed
   there (`colony env rm --discard`): the session that would say so is gone.
+- **The sessions of an execution** of a task are given their worksites by the task (docs/tasks.md): the
+  orchestrator one per project, each agent of a sub-task one branched from it, a reviewer the one its
+  pull request comes from. A worksite another session not archived holds stays when one lets it go.
 - **A duplicate or a fork** of a session in a worksite gets a worksite of its own at once, from the
   branch of its source as far as the provider can reach it; when that is not the last commit of the
   source, the conversation of the copy says so (`NOTICE_KIND_WORKSITE_FROM_ORIGIN`): what the source
