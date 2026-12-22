@@ -32,7 +32,7 @@ for the user of the app: nothing is shared, and no other machine holds them.
 - **Order.** A new task comes first in its space, a new sub-task last in its parent; a drag in the
   sidebar moves it.
 - **Deleting** is for good: the rows go at once with everything under them, and no event ever held
-  their content. Their chats stay (below).
+  their content. Their chats stay, but for the small ones (below).
 
 ## Events
 
@@ -81,7 +81,8 @@ instructions of Hubloo, and the tools it has. An ordinary session has neither.
 | `REVIEWER`     | the execution             | reads one pull request                           |
 
 - The app asks for the first two alone. The small chat works in the folder itself, never in a
-  worksite: it touches no code. The lists of sessions leave it out.
+  worksite: it touches no code. So the merge of a pull request of that folder never archives it. The
+  lists of sessions leave it out, and so does the search, archived or not.
 - A duplicate or a fork is a chat of the same task; that of a session of an execution is a `CHAT`.
 - `Task.session_id`, which "open the chat" shows, is the latest session created for the task, the
   small chat and the reviewers left out.
@@ -91,7 +92,8 @@ instructions of Hubloo, and the tools it has. An ordinary session has neither.
   says with `update_task` that it works on the task, or that it is to review.
 - Deleting a task, or a space, makes its chats ordinary sessions in the same unit of work, each told
   by its session event and left where it stands in the lists. Their agents then stop behind the
-  answer: the next message starts one with neither the text nor the tools.
+  answer: the next message starts one with neither the text nor the tools. The small chat alone is
+  deleted for good with its task, as a session the user deletes: nothing else shows it.
 - `sessionservice` knows a task by its identifier alone. It declares what it asks of the tasks
   (`sessionservice.Tasks`), `taskservice` what it asks of the sessions (`taskservice.Chats`), and
   `internal/app` gives each to the other. Both work in the unit of work they are handed.
