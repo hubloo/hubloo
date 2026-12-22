@@ -132,10 +132,14 @@ public final class ComposerModel {
     public var showsActivityLine: Bool { settings?.settings.appearance.showActivityLine ?? true }
 
     /// What the activity line shows, while the agent works and the settings show it, but for the
-    /// line of a lost connection: it would count on from what the machine said last.
+    /// line of a lost connection: it would count on from what the machine said last. An agent that
+    /// starts without a word of the user has nothing else on the screen to say that it does: its line
+    /// runs before it tells what it is doing.
     public var activity: ActivityReading? {
         guard showsActivityLine, isBusy, connection == nil else { return nil }
-        return store.activity(for: sessionID).flatMap(ActivityReading.init)
+        if let activity = store.activity(for: sessionID) { return ActivityReading(activity) }
+        guard let session, session.taskStart != .unspecified else { return nil }
+        return ActivityReading(startingSince: session.updateTime.date)
     }
 
     /// Whether the text, a paste or an image holds something to send.

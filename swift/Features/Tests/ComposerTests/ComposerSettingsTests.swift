@@ -81,4 +81,15 @@ import Testing
         let (built, _) = self.model(Sessions.session(state: .working), settings: hidden)
         #expect(!built.showsActivityLine, "a composer built with the settings follows them from the start")
     }
+
+    @Test func anAgentThatStartsWithoutAWordShowsItsLineBeforeItSaysWhatItDoes() throws {
+        var brief = Sessions.session(state: .starting)
+        #expect(model(brief, settings: try settings()).0.activity == nil, "its message shows that any other starts")
+        brief.taskStart = .intention
+        let reading = try #require(model(brief, settings: try settings()).0.activity)
+        #expect(reading.phase == .sending)
+        #expect(reading.since == brief.updateTime.date)
+        brief.state = .waiting
+        #expect(model(brief, settings: try settings()).0.activity == nil)
+    }
 }

@@ -151,6 +151,64 @@ private let tasks = [
         }
     }
 
+    @Test func aChatWhoseAgentStartedOnItsOwnOpensWithoutAQuestion() async {
+        let board = await board()
+        let session = Hubloo_V1_Session.with {
+            $0.taskID = "share"
+            $0.taskRole = .chat
+            $0.taskStart = .intention
+        }
+        let brief = TaskOpening(title: "Title share", folders: ["app", "api"], asks: false)
+        #expect(TaskOpening(of: session, in: board) == brief)
+    }
+
+    @Test func twoPressesOnTheBriefAreOneChat() async throws {
+        let board = await board()
+        let navigation = Navigation()
+        navigation.tasks.isShown = true
+        navigation.startIntention(of: "dev", in: board)
+        let chat = try #require(navigation.newSessionTask)
+        #expect(chat.task.start == .intention)
+        #expect(chat.task.role == .chat)
+        #expect(chat.task.language == Bundle.main.preferredLocalizations.first)
+        #expect(chat.folder == "/dev/app")
+        #expect(!navigation.tasks.isShown)
+
+        navigation.startIntention(of: "dev", in: board)
+        #expect(navigation.newSessionTask == chat)
+        navigation.tasks.isShown = true
+        navigation.startIntention(of: "dev", in: board)
+        #expect(navigation.newSessionTask == chat, "back on the page before the service answered, it is the same")
+
+        navigation.endStart(of: chat)
+        navigation.tasks.isShown = true
+        navigation.startIntention(of: "dev", in: board)
+        #expect(navigation.newSessionTask != chat, "the service answered: the next press asks for another")
+        navigation.startIntention(of: "gone", in: board)
+        #expect(navigation.newSessionTask?.task.id == "dev", "a task that left starts nothing")
+    }
+
+    @Test func aRefusalGoesBackToThePageUnlessTheUserLeft() async throws {
+        let board = await board()
+        let navigation = Navigation()
+        navigation.tasks.openSpace("spc_1")
+        navigation.tasks.open("dev")
+        navigation.startIntention(of: "dev", in: board)
+        let chat = try #require(navigation.newSessionTask)
+
+        navigation.refuseStart(of: chat, saying: "No")
+        #expect(navigation.tasks.isShown)
+        #expect(navigation.tasks.place == .task("dev"))
+        #expect(navigation.tasks.failure == "No")
+        #expect(navigation.newSessionTask == nil)
+
+        navigation.startIntention(of: "dev", in: board)
+        navigation.open("ses_2")
+        navigation.refuseStart(of: chat, saying: "No")
+        #expect(!navigation.tasks.isShown, "the user reads another chat")
+        #expect(navigation.selectedSessionID == "ses_2")
+    }
+
     @Test func theNewSessionForgetsItsTaskOnceAnotherPlaceOpens() {
         let navigation = Navigation(selection: .session("ses_1"))
         navigation.tasks.isShown = true

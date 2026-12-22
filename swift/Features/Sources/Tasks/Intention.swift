@@ -4,7 +4,8 @@ import Kit
 import SwiftUI
 
 /// IntentionSection shows what the intention of a task wants and does not want, a line each, under a
-/// heading that opens its document. Without an intention, a grey line starts the chat that writes one.
+/// heading that opens its document. Without an intention, a grey line starts the chat that writes one,
+/// whose agent speaks first.
 struct IntentionSection: View {
     let task: Hubloo_V1_Task
     /// work runs what works on the task, once it has its folders.
@@ -21,7 +22,7 @@ struct IntentionSection: View {
                 }
             } else if !task.hasIntention_p {
                 AddLine(title: String(localized: "Add a brief…", bundle: #bundle)) {
-                    work { navigation.startNewChat(of: task.id, in: store.tasks) }
+                    work { navigation.startIntention(of: task.id, in: store.tasks) }
                 }
             }
         }

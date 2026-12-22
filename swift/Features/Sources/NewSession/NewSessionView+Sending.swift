@@ -45,6 +45,48 @@ extension NewSessionView {
         }
     }
 
+    /// play walks the stages of the movement, each in its own animation; a new sending or a refusal
+    /// cancels the walk where it stands. send already took the first stage, which play finds
+    /// reached, and begin the last one.
+    func play(isSent: Bool) async {
+        if isSent, startsAlone { return }
+        for step in SendChoreography.steps(isSent: isSent, animated: animated) {
+            if step.delay > .zero {
+                try? await Task.sleep(for: step.delay)
+                if Task.isCancelled { return }
+            }
+            withAnimation(SendChoreography.animation(into: step.stage, animated: animated)) {
+                stage = step.stage
+            }
+        }
+    }
+
+    /// startsAlone says the session is a chat of a task whose agent starts without a word of the user.
+    var startsAlone: Bool { model.task?.startID != nil }
+
+    /// begin sends chat as it shows when its agent starts without a word of the user, straight to the
+    /// last stage of the movement, in the update that shows it. A refusal is told on the page of the task,
+    /// where the user is back. It goes on should the user leave the chat meanwhile.
+    func begin(_ chat: TaskChat) {
+        let starting = model.start(
+            chat, in: store, settings: settings.settings, builder: builder, pins: pinnedKeys)
+        guard let starting else { return }
+        sentOpening = opening
+        stage = .settled
+        let (model, navigation) = (model, navigation)
+        Task {
+            do {
+                try await starting.value
+                navigation.endStart(of: chat)
+            } catch {
+                // Without an answer, the service may have made the session: the next press asks for the same.
+                if error is APIError { navigation.endStart(of: chat) }
+                sentOpening = nil
+                navigation.refuseStart(of: chat, saying: model.failureText)
+            }
+        }
+    }
+
     /// draftKey names what is written here among the texts the navigation keeps (draftTexts): the
     /// session a chat beside was opened from, or the task of the small chat; nil for the new session of
     /// ⌘N.
@@ -86,7 +128,7 @@ extension NewSessionView {
     var opening: TaskOpening? {
         if let sentOpening { return sentOpening }
         guard smallChat == nil, let task else { return nil }
-        return TaskOpening(of: task.task.id, in: store.tasks)
+        return TaskOpening(of: task.task.id, in: store.tasks, asks: task.startID == nil)
     }
 
     /// machines are the machines the session may run on: a chat of a task runs on the one that holds

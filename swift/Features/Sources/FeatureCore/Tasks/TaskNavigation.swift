@@ -48,6 +48,9 @@ public final class TaskNavigation {
     @ObservationIgnored var openedChatID: String?
     /// returning goes back there once no second press of Escape can come.
     @ObservationIgnored var returning: Task<Void, Never>?
+    /// startIDs are the identifiers of the chats being started without a word of the user, by the id of
+    /// their task, until the service answers for each (Navigation.startIntention).
+    @ObservationIgnored var startIDs: [String: String] = [:]
     /// isChatShown says the small chat shows beside the page of a task: the user hides it, and shows
     /// it again, as the inspector of a session, of which it is a choice apart.
     public private(set) var isChatShown: Bool

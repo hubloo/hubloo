@@ -132,8 +132,8 @@ public final class ChatModel {
         self.history = history ?? store
         self.copy = copy
         self.settings = settings
-        // Items kept from before say whether older ones remain.
-        hasLoaded = store.items(for: sessionID, scope: .main)?.isEmpty == false
+        // Items read before say whether older ones remain.
+        hasLoaded = store.hasReadItems(for: sessionID, scope: .main)
         fetchAsset = { [store] sessionID, assetID in try await store.asset(sessionID, assetID: assetID) }
         fetchAssetFile = { [store] sessionID, asset in try await store.assetFile(sessionID, asset: asset) }
         composer = ComposerModel(

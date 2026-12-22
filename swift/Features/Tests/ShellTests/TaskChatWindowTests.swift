@@ -203,6 +203,54 @@ private func session(_ id: String, _ role: Hubloo_V1_TaskRole = .unspecified, of
         #expect(app.fieldFrame == field)
     }
 
+    @Test func theBriefOpensOnTheAgentAtWorkAndNothingMovesAsItsSessionArrives() async throws {
+        let app = await TaskWindow()
+        app.transport.on(
+            "POST", "/v1/sessions", answer: Hubloo_V1_CreateSessionResponse.with { $0.session.id = "chat" })
+        app.transport.on("GET", "/v1/sessions/chat/items", answer: Hubloo_V1_ListItemsResponse())
+        app.navigation.tasks.open("dev")
+        try await app.settle { $0.fields.count == 1 }
+
+        app.navigation.startIntention(of: "dev", in: app.store.tasks)
+        try await app.settle { $0.created.count == 1 && $0.marks[.chatTitle] != nil && $0.fields.count == 1 }
+        #expect(app.created.first?.taskStart == .intention)
+        #expect(app.navigation.selection == .newSession, "it shows before the service announces its session")
+        let title = try #require(app.marks[.chatTitle])
+        let field = try #require(app.fieldFrame)
+        try await app.holds { $0.marks[.chatTitle] == title && $0.fieldFrame == field && $0.created.count == 1 }
+
+        var opened = session("chat", .chat, of: "dev")
+        (opened.title, opened.state, opened.taskStart) = ("", .starting, .intention)
+        app.stream.connection.pushSession(opened, seq: 1)
+        try await app.settle { $0.conversations == 1 && $0.fields.count == 1 && $0.rows.count == 1 }
+        #expect(app.rows == ["We are on the task Title dev, in app."])
+        let after = try #require(app.marks[.chatTitle])
+        #expect(abs(after.minX - title.minX) <= 0.5)
+        #expect(abs(after.midY - title.midY) <= 0.5)
+        #expect(app.fieldFrame == field)
+        #expect(app.marks[.composerLines] != nil, "the line of the activity runs on while the agent starts")
+
+        // What started the agent never shows, and what it says comes under the first line.
+        app.stream.connection.pushItem(
+            .with {
+                $0.id = "itm_1"
+                $0.sessionID = "chat"
+                $0.position = 1
+                $0.userMessage.text = "Start now."
+                $0.userMessage.sender.name = "Hubloo"
+                $0.userMessage.hidden = true
+            }, seq: 2)
+        app.stream.connection.pushItem(
+            .with {
+                $0.id = "itm_2"
+                $0.sessionID = "chat"
+                $0.position = 2
+                $0.agentText.text = "The app holds no map yet."
+            }, seq: 3)
+        try await app.settle { $0.rows.count == 2 }
+        #expect(app.rows == ["We are on the task Title dev, in app.", "The app holds no map yet."])
+    }
+
     @Test func escapeInAChatOpenedFromATaskComesBackToIt() async throws {
         let app = await TaskWindow(sessions: [session("chat", .worker, of: "dev")])
         app.navigation.tasks.open("share")

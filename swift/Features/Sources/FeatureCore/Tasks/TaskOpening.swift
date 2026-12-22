@@ -9,20 +9,23 @@ public struct TaskOpening: Hashable, Sendable {
     public let title: String
     /// folders are the names of the folders the task touches.
     public let folders: [String]
+    /// asks says it asks the user what they want to do: not where the agent speaks first.
+    public let asks: Bool
 
-    /// TaskOpening speaks of the task title, in folders.
-    public init(title: String, folders: [String] = []) {
+    /// TaskOpening speaks of the task title, in folders, and asks what to do unless asks is false.
+    public init(title: String, folders: [String] = [], asks: Bool = true) {
         self.title = title
         self.folders = folders
+        self.asks = asks
     }
 
-    /// TaskOpening speaks of the task taskID of board; nil while the board does not hold it.
+    /// TaskOpening speaks of the task taskID of board, as above; nil while the board does not hold it.
     @MainActor
-    public init?(of taskID: String, in board: TaskBoard) {
+    public init?(of taskID: String, in board: TaskBoard, asks: Bool = true) {
         guard let tree = board.spaceID(of: taskID).flatMap(board.tree), let task = tree.task(taskID) else {
             return nil
         }
-        self.init(title: task.title, folders: tree.folders(of: taskID).map(\.name))
+        self.init(title: task.title, folders: tree.folders(of: taskID).map(\.name), asks: asks)
     }
 
     /// TaskOpening opens the chat of session; nil for a session the user did not open to talk of a
@@ -30,7 +33,7 @@ public struct TaskOpening: Hashable, Sendable {
     @MainActor
     public init?(of session: Hubloo_V1_Session, in board: TaskBoard) {
         guard session.taskRole == .chat else { return nil }
-        self.init(of: session.taskID, in: board)
+        self.init(of: session.taskID, in: board, asks: session.taskStart == .unspecified)
     }
 
     /// text is the message in the language of locale, the names it holds in bold as they are written:
@@ -60,7 +63,7 @@ public struct TaskOpening: Hashable, Sendable {
             bold.inlinePresentationIntent = .stronglyEmphasized
             text += bold
         }
-        return text + AttributedString("\n" + String(localized: question))
+        return asks ? text + AttributedString("\n" + String(localized: question)) : text
     }
 
     /// firstMark starts the private use area of Unicode, where no script has a character.
