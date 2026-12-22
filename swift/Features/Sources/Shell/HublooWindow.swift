@@ -195,7 +195,6 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
                     \.titleBarTrailingInset,
                     navigation.sideColumn != nil && !isInspectorVisible ? ShellLayout.hiddenInspectorHeaderInset : 0
                 )
-                .surface(.card)
                 .clipShape(.rect(cornerRadius: Radius.card))
                 // Behind the page: the shadow of a surface falls from each thing laid on it as well.
                 .background { Color.clear.surface(.card) }

@@ -8,35 +8,27 @@ public struct PageTitleRow: Layout {
 
     public func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         guard subviews.count == 2 else { return .zero }
-        let (title, actions) = (subviews[0].dimensions(in: .unspecified), subviews[1].dimensions(in: .unspecified))
+        let (title, actions) = (subviews[0].sizeThatFits(.unspecified), subviews[1].sizeThatFits(.unspecified))
         let width = proposal.width ?? title.width + Spacing.s + actions.width
-        guard Self.fits(title: title.width, actions: actions.width, in: width) else {
-            let height = subviews[0].sizeThatFits(ProposedViewSize(width: width, height: nil)).height
-            return CGSize(width: width, height: height + Spacing.s + actions.height)
-        }
-        let baseline = max(title[.firstTextBaseline], actions[.firstTextBaseline])
-        let under = max(title.height - title[.firstTextBaseline], actions.height - actions[.firstTextBaseline])
-        return CGSize(width: width, height: baseline + under)
+        let isOneLine = Self.fits(title: title.width, actions: actions.width, in: width)
+        return CGSize(
+            width: width,
+            height: isOneLine ? max(title.height, actions.height) : title.height + Spacing.s + actions.height)
     }
 
     public func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         guard subviews.count == 2 else { return }
-        let (title, actions) = (subviews[0].dimensions(in: .unspecified), subviews[1].dimensions(in: .unspecified))
+        let (title, actions) = (subviews[0].sizeThatFits(.unspecified), subviews[1].sizeThatFits(.unspecified))
         guard Self.fits(title: title.width, actions: actions.width, in: bounds.width) else {
-            let line = ProposedViewSize(width: bounds.width, height: nil)
-            subviews[0].place(at: bounds.origin, proposal: line)
+            subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: nil))
             subviews[1].place(
-                at: CGPoint(x: bounds.minX, y: bounds.minY + subviews[0].sizeThatFits(line).height + Spacing.s),
-                proposal: .unspecified)
+                at: CGPoint(x: bounds.minX, y: bounds.minY + title.height + Spacing.s), proposal: .unspecified)
             return
         }
-        let baseline = max(title[.firstTextBaseline], actions[.firstTextBaseline])
         subviews[0].place(
-            at: CGPoint(x: bounds.minX, y: bounds.minY + baseline - title[.firstTextBaseline]),
+            at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading,
             proposal: ProposedViewSize(width: bounds.width - actions.width - Spacing.s, height: nil))
-        subviews[1].place(
-            at: CGPoint(x: bounds.maxX - actions.width, y: bounds.minY + baseline - actions[.firstTextBaseline]),
-            proposal: .unspecified)
+        subviews[1].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: .unspecified)
     }
 
     /// Whether a title and actions of the given widths stand on one line of width.

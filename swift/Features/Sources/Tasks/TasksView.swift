@@ -9,7 +9,6 @@ import SwiftUI
 public struct TasksView: View {
     @Environment(Store.self) private var store
     @Environment(Navigation.self) private var navigation
-    @Environment(\.theme) private var theme
     private let builder: SessionSettingsBuilder
     private let defaults: UserDefaults
 
@@ -91,12 +90,13 @@ struct StartPage: View {
     }
 }
 
-/// PageHeader is the header row of a page, on the line of the traffic lights, which leaves the button
-/// of the last column its room once that column is hidden.
+/// PageHeader is the header row of a page, on the line of the traffic lights, over what the page
+/// scrolls under it. It leaves the button of the last column its room once that column is hidden.
 struct PageHeader<Content: View>: View {
     @ViewBuilder let content: Content
     @Environment(\.titleBarTopInset) private var titleBarTopInset
     @Environment(\.titleBarTrailingInset) private var titleBarTrailingInset
+    @Environment(\.theme) private var theme
 
     var body: some View {
         HStack(spacing: Spacing.s) { content }

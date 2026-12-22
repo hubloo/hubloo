@@ -42,8 +42,9 @@ struct TaskChatColumn<Chat: View>: View {
         .environment(\.isSmallChat, true)
         .environment(\.titleBarTopInset, ShellLayout.cardHeaderInset)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .surface(.card)
         .clipShape(.rect(cornerRadius: Radius.card))
+        // Behind the chat, as behind the page: the shadow of a surface falls from what is laid on it.
+        .background { Color.clear.surface(.card) }
         .padding(.vertical, ShellLayout.gutter)
         .padding(.trailing, ShellLayout.gutter)
     }

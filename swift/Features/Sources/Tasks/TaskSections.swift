@@ -16,33 +16,45 @@ struct CriteriaSection: View {
 
     var body: some View {
         PageSection(String(localized: "Acceptance criteria", bundle: #bundle)) {
-            ForEach(task.criteria, id: \.id) { criterion in
-                let proof = TaskPresentation.proof(of: criterion, among: artefacts)
-                HStack(alignment: .firstTextBaseline, spacing: Spacing.xs) {
-                    Button {
-                        change { try await $0.updateCriterion(criterion.id, of: task.id, done: !criterion.done) }
-                    } label: {
-                        Image(criterion.done ? .taskDone : .taskPending)
-                            .iconSlot(.medium)
-                            .foregroundStyle(criterion.done ? theme.success : theme.textSecondary)
-                            .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(LocalizedStringResource("Met", bundle: #bundle))
-                    .accessibilityAddTraits(criterion.done ? .isSelected : [])
-                    EditableText(criterion.text, placeholder: criterion.text, fillsWidth: proof == nil) { text in
-                        change { board in
-                            if text.isEmpty {
-                                try await board.deleteCriterion(criterion.id, of: task.id)
-                            } else {
-                                try await board.updateCriterion(criterion.id, of: task.id, text: text)
-                            }
-                        }
-                    }
-                    if let proof {
-                        ProofChip(artefact: proof, among: artefacts, files: files)
+            VStack(alignment: .leading, spacing: Spacing.m) {
+                ForEach(task.criteria, id: \.id, content: row)
+                EditableText(
+                    "", placeholder: String(localized: "Add a criterion…", bundle: #bundle), keepsEditing: true
+                ) { text in change { try await $0.addCriterion(text, to: task.id) } }
+                // Under the text of the criteria, past their boxes.
+                .padding(.leading, task.criteria.isEmpty ? 0 : IconSize.medium.slot + Spacing.xxs)
+            }
+        }
+    }
+
+    private func row(_ criterion: Hubloo_V1_TaskCriterion) -> some View {
+        let proof = TaskPresentation.proof(of: criterion, among: artefacts)
+        return HStack(alignment: .firstTextBaseline, spacing: Spacing.xxs) {
+            Button {
+                change { try await $0.updateCriterion(criterion.id, of: task.id, done: !criterion.done) }
+            } label: {
+                // On the edge of the page, as the titles.
+                Image(criterion.done ? .taskDone : .taskPending)
+                    .iconSize(.medium)
+                    .frame(width: IconSize.medium.slot, alignment: .leading)
+                    .foregroundStyle(criterion.done ? theme.success : theme.textSecondary)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(LocalizedStringResource("Met", bundle: #bundle))
+            .accessibilityAddTraits(criterion.done ? .isSelected : [])
+            EditableText(criterion.text, placeholder: criterion.text, fillsWidth: proof == nil) { text in
+                change { board in
+                    if text.isEmpty {
+                        try await board.deleteCriterion(criterion.id, of: task.id)
+                    } else {
+                        try await board.updateCriterion(criterion.id, of: task.id, text: text)
                     }
                 }
+            }
+            if let proof {
+                ProofChip(artefact: proof, among: artefacts, files: files)
+                    .padding(.leading, Spacing.xxs)
             }
         }
     }

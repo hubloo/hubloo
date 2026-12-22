@@ -55,15 +55,22 @@ public struct LinkRow: View {
 
     public var body: some View {
         Button(action: action) {
-            HStack(spacing: Spacing.xs) {
-                Image(symbol).iconSlot(.medium).foregroundStyle(theme.textSecondary).accessibilityHidden(true)
-                Text(title).textStyle(.text).underline(isHovered).lineLimit(1)
-                Text(detail).textStyle(.text, tone: .secondary).lineLimit(1).layoutPriority(1)
-                Image(.externalLink)
-                    .iconSize(.small)
-                    .imageScale(.small)
+            HStack(spacing: Spacing.xxs) {
+                // On the edge of the page, its title under the text of the lists above it.
+                Image(symbol)
+                    .iconSize(.medium)
+                    .frame(width: IconSize.medium.slot, alignment: .leading)
                     .foregroundStyle(theme.textSecondary)
                     .accessibilityHidden(true)
+                HStack(spacing: Spacing.xs) {
+                    Text(title).textStyle(.text).underline(isHovered).lineLimit(1)
+                    Text(detail).textStyle(.text, tone: .secondary).lineLimit(1).layoutPriority(1)
+                    Image(.externalLink)
+                        .iconSize(.small)
+                        .imageScale(.small)
+                        .foregroundStyle(theme.textSecondary)
+                        .accessibilityHidden(true)
+                }
             }
             .contentShape(.rect)
         }

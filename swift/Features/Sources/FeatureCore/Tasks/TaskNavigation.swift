@@ -66,6 +66,8 @@ public final class TaskNavigation {
     public static let shownKey = "hubloo.window.tasksShown"
     public static let spaceKey = "hubloo.window.taskSpace"
     public static let chatShownKey = "hubloo.window.taskChatShown"
+    /// graphKey is the key of the choice between the board of the sub-tasks and their graph.
+    public static let graphKey = "hubloo.tasks.showsGraph"
 
     /// TaskNavigation starts where defaults kept it, on the chats without them, the small chat shown.
     public init(defaults: UserDefaults? = nil) {
