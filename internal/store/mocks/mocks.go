@@ -14,6 +14,7 @@ import (
 	"github.com/hubloo/hubloo/internal/item"
 	"github.com/hubloo/hubloo/internal/session"
 	"github.com/hubloo/hubloo/internal/store"
+	"github.com/hubloo/hubloo/internal/task"
 	mock "github.com/stretchr/testify/mock"
 )
 
@@ -371,6 +372,52 @@ func (_c *Tx_Sessions_Call) Return(sessionRepository session.SessionRepository) 
 }
 
 func (_c *Tx_Sessions_Call) RunAndReturn(run func() session.SessionRepository) *Tx_Sessions_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Tasks provides a mock function for the type Tx
+func (_mock *Tx) Tasks() task.Repository {
+	ret := _mock.Called()
+
+	if len(ret) == 0 {
+		panic("no return value specified for Tasks")
+	}
+
+	var r0 task.Repository
+	if returnFunc, ok := ret.Get(0).(func() task.Repository); ok {
+		r0 = returnFunc()
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(task.Repository)
+		}
+	}
+	return r0
+}
+
+// Tx_Tasks_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Tasks'
+type Tx_Tasks_Call struct {
+	*mock.Call
+}
+
+// Tasks is a helper method to define mock.On call
+func (_e *Tx_Expecter) Tasks() *Tx_Tasks_Call {
+	return &Tx_Tasks_Call{Call: _e.mock.On("Tasks")}
+}
+
+func (_c *Tx_Tasks_Call) Run(run func()) *Tx_Tasks_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run()
+	})
+	return _c
+}
+
+func (_c *Tx_Tasks_Call) Return(repository task.Repository) *Tx_Tasks_Call {
+	_c.Call.Return(repository)
+	return _c
+}
+
+func (_c *Tx_Tasks_Call) RunAndReturn(run func() task.Repository) *Tx_Tasks_Call {
 	_c.Call.Return(run)
 	return _c
 }
