@@ -11,7 +11,7 @@ import Testing
 @Suite struct ChatRewindTests {
     private let commands = NoCommands()
 
-    @Test func aRewindNeverBringsTheSentenceOfAButtonOfACardToTheComposer() async throws {
+    @Test func aRewindBringsBackToTheComposerTheMessagesTheUserTypedAlone() async throws {
         let transport = FakeTransport()
         var message = Hubloo_V1_Item()
         message.id = "itm_1"
@@ -24,10 +24,14 @@ import Testing
                 $0.actionID = "pause"
             }
         }
+        let received = Hubloo_V1_UserMessage.with {
+            $0.text = "The execution goes on."
+            $0.sender = .with { $0.name = "Hubloo" }
+        }
         transport.on(
             "POST", "/v1/sessions/ses_1/rewind",
             answer: Hubloo_V1_RewindSessionResponse.with {
-                $0.dropped = [.with { $0.text = "plus tard" }, clicked, .with { $0.text = "et ensuite" }]
+                $0.dropped = [.with { $0.text = "plus tard" }, clicked, received, .with { $0.text = "et ensuite" }]
             })
         transport.on(
             "GET", "/v1/sessions/ses_1/items",
@@ -40,7 +44,6 @@ import Testing
         await model.perform(.edit, on: UserRow(id: "itm_1", itemID: "itm_1", text: "un"))
 
         #expect(model.composer.text == "un\n\nplus tard\n\net ensuite", "the messages the user typed come back, alone")
-        #expect(!model.composer.text.contains("clicked"))
         await store.disconnect(machine: "m")
     }
 }

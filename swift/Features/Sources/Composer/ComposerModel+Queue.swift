@@ -63,8 +63,10 @@ extension ComposerModel {
         attachments.restore(back)
     }
 
-    /// Takes a waiting message out of the queue, and returns whether it left it.
+    /// Takes a waiting message out of the queue, and returns whether it left it; one another agent or
+    /// the service sent is not the user's to take back.
     private func withdraw(_ message: QueuedMessage) async -> Bool {
+        guard message.sender == nil else { return false }
         do {
             return try await commands.withdrawMessage(sessionID, clientMessageID: message.clientMessageID)
         } catch {
