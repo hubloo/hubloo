@@ -173,7 +173,6 @@ public struct TableList<ID: Hashable & Sendable, Row: View>: View {
         private var heights: [Int: CGFloat] = [:]
         /// The zoom the heights were measured at.
         private var zoom = Zoom.actualSize
-        private lazy var sizer = NSHostingView(rootView: AnyView(EmptyView()))
 
         func take(_ view: TableListView<ID, Row>) {
             onMove = view.onMove
@@ -237,7 +236,8 @@ public struct TableList<ID: Hashable & Sendable, Row: View>: View {
         func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
             let item = items[row]
             if let height = heights[item.shape] { return height }
-            sizer.rootView = AnyView(IdentifiedRow(id: item.id, content: content(for: item.id)))
+            // A view of its own: one given the same row again would still lay out what it showed before.
+            let sizer = NSHostingView(rootView: IdentifiedRow(id: item.id, content: content(for: item.id)))
             let height = max(1, sizer.fittingSize.height.rounded(.up))
             heights[item.shape] = height
             return height

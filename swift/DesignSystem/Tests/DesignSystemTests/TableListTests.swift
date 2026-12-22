@@ -146,6 +146,54 @@ private func items(_ ids: [String], shapes: [String: Int] = [:]) -> [TableListIt
             #expect(!cell.acceptsFirstResponder, "a click on a row leaves the keyboard where it was")
         }
     }
+
+    /// Lines is what the row of a GrowingList reads: how many lines it has.
+    @MainActor @Observable private final class Lines {
+        var count = 1
+    }
+
+    /// GrowingList is a list of one row, whose shape is how many lines it has.
+    private struct GrowingList: View {
+        let lines: Lines
+
+        var body: some View {
+            TableList([TableListItem(id: "a", shape: lines.count)]) { _ in GrowingRow(lines: lines) }
+        }
+    }
+
+    private struct GrowingRow: View {
+        let lines: Lines
+
+        var body: some View { Color.clear.frame(height: 10 * CGFloat(lines.count)) }
+    }
+
+    @MainActor @Suite struct TableListHeightTests {
+        private func table(in view: NSView) -> NSTableView? {
+            (view as? NSTableView) ?? view.subviews.lazy.compactMap { table(in: $0) }.first
+        }
+
+        @Test func aRowAloneOfItsListGrowsWithItsLines() async throws {
+            let lines = Lines()
+            // Off every screen, never ordered in.
+            let window = NSWindow(
+                contentRect: CGRect(x: -20_000, y: -20_000, width: 200, height: 200), styleMask: [.borderless],
+                backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            let host = NSHostingView(rootView: GrowingList(lines: lines))
+            window.contentView = host
+            func height(of count: Int) async throws -> CGFloat? {
+                lines.count = count
+                let expected = 10 * CGFloat(count) + 2 * Spacing.rowMargin
+                for _ in 0..<100 where table(in: host)?.rect(ofRow: 0).height != expected {
+                    host.layoutSubtreeIfNeeded()
+                    try await Task.sleep(for: .milliseconds(10))
+                }
+                return table(in: host)?.rect(ofRow: 0).height
+            }
+            let heights = [try await height(of: 1), try await height(of: 2), try await height(of: 3)]
+            #expect(heights == [14, 24, 34], "measured as it stands now, never as it was measured before")
+        }
+    }
 #endif
 
 #if os(macOS)
