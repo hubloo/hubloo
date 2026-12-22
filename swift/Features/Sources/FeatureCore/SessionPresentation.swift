@@ -51,22 +51,27 @@ public enum SessionPresentation {
     }
 
     /// summary is the block of a session in the sidebar at now: its folder and its git state as
-    /// lookup knows them. The branch shows once git names one, the pull request once its branch has
-    /// one, and the lines not committed once there are some.
+    /// lookup knows them, and its task as tasks do. The branch shows once git names one, the pull
+    /// request once its branch has one, and the lines not committed once there are some.
     public static func summary(
-        of session: Hubloo_V1_Session, now: Date, lookup: FolderLookup = FolderLookup()
+        of session: Hubloo_V1_Session, now: Date, lookup: FolderLookup = FolderLookup(),
+        tasks: TaskLookup = TaskLookup()
     ) -> SessionSummary {
         let git = lookup.git(of: session).flatMap { $0.isRepo ? $0 : nil }
         return SessionSummary(
-            id: session.id, folder: lookup.folderName(of: session), title: title(of: session),
+            id: session.id, folder: lookup.folderName(of: session), task: tasks.place(of: session),
+            title: title(of: session),
             branch: git.flatMap { $0.branch.isEmpty ? nil : $0.branch },
             age: Format.age(of: session.updateTime.date, now: now), status: status(of: session),
             pullRequest: git.flatMap(pullRequest(of:)), added: Int(git?.added ?? 0), removed: Int(git?.removed ?? 0))
     }
 
-    /// place is where session works, as a line of the sidebar says it: the name of its folder.
-    public static func place(of session: Hubloo_V1_Session, lookup: FolderLookup) -> String? {
-        lookup.folderName(of: session)
+    /// place is where session works, as a line of the sidebar says it: its task, else the name of its
+    /// folder.
+    public static func place(
+        of session: Hubloo_V1_Session, lookup: FolderLookup, tasks: TaskLookup = TaskLookup()
+    ) -> String? {
+        tasks.place(of: session) ?? lookup.folderName(of: session)
     }
 
     /// pullRequest is the state of the pull request of the branch of git, nil without one or in a

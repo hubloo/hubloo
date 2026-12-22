@@ -72,14 +72,18 @@ public struct SidebarInput: Sendable {
     /// groupSessions are the sessions of the groups that sessions leaves out, archived by the
     /// service on their own: their groups still show them.
     public var groupSessions: [Hubloo_V1_Session]
+    /// tasks names the tasks the sessions are chats of.
+    public var tasks: TaskLookup
 
     /// SidebarInput lays out sessions, with gitStates, in folders and in order, their ages written at
-    /// now, the sessions of groups as their rows, with groupSessions.
+    /// now, the sessions of groups as their rows, with groupSessions, and the chats of tasks under
+    /// their names.
     public init(
         sessions: [Hubloo_V1_Session], gitStates: [String: Hubloo_V1_GitState] = [:],
         folders: FolderList = FolderList(), order: ManualOrder, now: Date, groups: ChatGroups = ChatGroups(),
-        groupSessions: [Hubloo_V1_Session] = []
+        groupSessions: [Hubloo_V1_Session] = [], tasks: TaskLookup = TaskLookup()
     ) {
+        self.tasks = tasks
         self.sessions = sessions
         self.gitStates = gitStates
         self.folders = folders
@@ -149,7 +153,8 @@ public struct SidebarSnapshot: Equatable, Sendable {
         let grouped = input.groupSessions.filter { input.groups.group(of: $0.id) != nil }
         for session in inProgressSessions + grouped {
             rows[session.id] = SessionRow(
-                id: session.id, summary: SessionPresentation.summary(of: session, now: input.now, lookup: lookup),
+                id: session.id,
+                summary: SessionPresentation.summary(of: session, now: input.now, lookup: lookup, tasks: input.tasks),
                 actions: SessionAction.available(for: session), swiped: SessionAction.swiped(for: session),
                 groupID: input.groups.group(of: session.id)?.id)
         }
