@@ -1,0 +1,183 @@
+import DesignSystem
+import FeatureCore
+import Kit
+import SwiftUI
+
+/// TaskActions is what the page of a task offers to do beside its title, each only when there is
+/// something for it to do. A new chat is always offered.
+struct TaskActions: Equatable {
+    /// Execution is what the page offers of the execution of the sub-tasks.
+    enum Execution: Equatable {
+        case start
+        case pause
+        case resume
+    }
+
+    /// sessionID is the chat "Open the chat" opens, nil without one.
+    let sessionID: String?
+    /// execution is what the execution offers, nil for nothing.
+    let execution: Execution?
+    /// approves says the task waits for someone to approve it.
+    let approves: Bool
+
+    /// TaskActions is what task of tree offers. An execution starts while a sub-task is to do, none
+    /// of them holding sub-tasks of its own, which are launched from their page, and pauses or
+    /// resumes until it ended; a task to review is approved first.
+    init(of task: Hubloo_V1_Task, in tree: TaskTree) {
+        sessionID = task.sessionID.isEmpty ? nil : task.sessionID
+        approves = task.status == .review
+        switch task.hasExecution ? task.execution.state : .ended {
+        case .running: execution = .pause
+        case .paused: execution = .resume
+        case .ended, .unspecified, .UNRECOGNIZED:
+            let subtasks = tree.subtasks(of: task.id)
+            let isReady =
+                subtasks.contains { TaskPresentation.stage($0.status) == .todo }
+                && subtasks.allSatisfy { tree.subtasks(of: $0.id).isEmpty }
+            execution = isReady && !approves ? .start : nil
+        }
+    }
+}
+
+/// ExecutionSettings are the settings the sessions of an execution start with: those of the user, as
+/// builder takes them with their secrets, for the machine whose key pins says it holds.
+struct ExecutionSettings {
+    let settings: AppSettings
+    let builder: SessionSettingsBuilder
+    let pins: any PinnedKeys
+
+    /// prepared are the settings as they go to the machine of the tasks, as those of a new session do
+    /// (Store.prepare).
+    @MainActor
+    func prepared(in store: Store) async throws -> PreparedSnapshot {
+        let machineID = store.tasks.machineID ?? ""
+        return try await store.prepare(
+            builder.build(from: settings), for: machineID, pinnedKeyID: pins.pinnedKeyID(of: machineID))
+    }
+}
+
+/// ExecutionControl sends the commands on the execution of a task, and says while one is on its way
+/// and why the last one did not go through.
+@MainActor @Observable
+final class ExecutionControl {
+    /// isSending says a command is on its way: a start prepares the settings, then waits for the
+    /// service to open the session that drives it.
+    private(set) var isSending = false
+    /// failure is what the page says of a command refused.
+    var failure: String?
+
+    /// start has the sub-tasks to do of the task taskID done, by who mode says, with settings.
+    func start(
+        _ taskID: String, mode: Hubloo_V1_TaskExecutionMode, in store: Store, settings: ExecutionSettings
+    ) async {
+        await send(String(localized: "The execution could not start", bundle: #bundle)) {
+            let prepared = try await settings.prepared(in: store)
+            try await store.tasks.startExecution(of: taskID, mode: mode, settings: prepared)
+        }
+    }
+
+    /// pause starts no new sub-task of the task taskID.
+    func pause(_ taskID: String, in store: Store) async {
+        await send(String(localized: "The execution could not be paused", bundle: #bundle)) {
+            try await store.tasks.pauseExecution(of: taskID)
+        }
+    }
+
+    /// resume goes on with the paused execution of the task taskID.
+    func resume(_ taskID: String, in store: Store) async {
+        await send(String(localized: "The execution could not resume", bundle: #bundle)) {
+            try await store.tasks.resumeExecution(of: taskID)
+        }
+    }
+
+    /// send runs command alone, and says message when it fails, or that the keys of the machine
+    /// failed their checks.
+    private func send(_ message: String, _ command: () async throws -> Void) async {
+        guard !isSending else { return }
+        isSending = true
+        defer { isSending = false }
+        do {
+            try await command()
+        } catch {
+            let reason = SendFailure(error)
+            failure = reason == .keysUnproven ? reason.text : message
+        }
+    }
+}
+
+/// TaskActionBar is the row of buttons beside the title of a task: what its execution offers, its
+/// chat, a new one, what moves it on, in black, then what is done rarely.
+struct TaskActionBar: View {
+    let task: Hubloo_V1_Task
+    let tree: TaskTree
+    let builder: SessionSettingsBuilder
+    let delete: () -> Void
+    @Environment(Store.self) private var store
+    @Environment(SettingsModel.self) private var settings
+    @Environment(Navigation.self) private var navigation
+    @Environment(\.pinnedKeys) private var pinnedKeys
+    @State private var control = ExecutionControl()
+
+    var body: some View {
+        @Bindable var control = control
+        let actions = TaskActions(of: task, in: tree)
+        HStack(spacing: Spacing.s) {
+            if actions.execution == .pause {
+                ActionButton(String(localized: "Pause", bundle: #bundle), isRunning: control.isSending) {
+                    Task { await control.pause(task.id, in: store) }
+                }
+            } else if actions.execution == .resume {
+                ActionButton(String(localized: "Resume", bundle: #bundle), isRunning: control.isSending) {
+                    Task { await control.resume(task.id, in: store) }
+                }
+            }
+            if let sessionID = actions.sessionID {
+                ActionButton(String(localized: "Open the chat", bundle: #bundle)) { navigation.open(sessionID) }
+            }
+            ActionButton(String(localized: "New chat", bundle: #bundle)) {
+                navigation.startNewChat(of: task.id, in: store.tasks)
+            }
+            if actions.approves {
+                ActionButton(String(localized: "Approve", bundle: #bundle), style: .primary) {
+                    Task { try? await store.tasks.updateTask(task.id) { $0.status = .done } }
+                }
+            }
+            if actions.execution == .start {
+                ActionMenu(
+                    String(localized: "Start the execution", bundle: #bundle), isRunning: control.isSending
+                ) { close in
+                    MenuItem(String(localized: "In a chat", bundle: #bundle)) {
+                        close()
+                        start(.chat)
+                    }
+                    MenuItem(String(localized: "With agents", bundle: #bundle)) {
+                        close()
+                        start(.agents)
+                    }
+                }
+            }
+            OverflowMenu { close in
+                MenuItem(String(localized: "Delete", bundle: #bundle)) {
+                    close()
+                    delete()
+                }
+            }
+        }
+        .fixedSize()
+        .confirmation(control.failure.map { .alert($0) }, subject: $control.failure) { _ in }
+    }
+
+    private func start(_ mode: Hubloo_V1_TaskExecutionMode) {
+        let settings = ExecutionSettings(settings: settings.settings, builder: builder, pins: pinnedKeys)
+        Task { await control.start(task.id, mode: mode, in: store, settings: settings) }
+    }
+}
+
+extension Navigation {
+    /// startNewChat shows the new session of ⌘N for the task taskID of board: its first message makes
+    /// it a chat of the task.
+    func startNewChat(of taskID: String, in board: TaskBoard) {
+        guard let chat = TaskChat.new(of: taskID, in: board) else { return }
+        startNewSession(for: chat)
+    }
+}

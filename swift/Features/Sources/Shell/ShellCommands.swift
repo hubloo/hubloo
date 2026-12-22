@@ -70,7 +70,9 @@ public struct ShellCommands: Commands {
     /// do.
     private func title(of shortcut: AppShortcut) -> String {
         switch shortcut {
-        case .toggleInspector: return InspectorToggle.menuTitle(isShown: inspector?.isShown ?? true)
+        case .toggleInspector:
+            return InspectorToggle.menuTitle(
+                isShown: inspector?.isShown ?? true, isTaskChat: inspector?.isTaskChat ?? false)
         case .toggleToolsAndEdits:
             return ToolsAndEditsCommand.menuTitle(isShown: ToolsAndEditsCommand.isShown(in: settings))
         case .closeChat:

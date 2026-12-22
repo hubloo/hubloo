@@ -22,8 +22,8 @@ import Tasks
 /// inspector hides for that view, then the window widens as far as its screen allows. On the first
 /// launch, the onboarding comes first, then the import options of each machine added, once.
 ///
-/// While the user looks at their tasks, the board of a space or the page of a task takes the centre,
-/// without an inspector.
+/// While the user looks at their tasks, the board of a space or the page of a task takes the centre.
+/// The page of a task has its small chat in place of the inspector, hidden and shown the same way.
 ///
 /// It reads the Store, the SettingsModel and the Navigation from the environment.
 public struct HublooWindow<Chat: View, Inspector: View>: View {
@@ -72,7 +72,7 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ColumnsView(
-                    chats: chats,
+                    chats: chats, holdsTaskChat: navigation.tasks.isShown,
                     sidebar: { SidebarView(onOpenSettings: { openSettings() }, tasks: { TaskSidebar() }) },
                     center: { center(columns) },
                     inspector: isInspectorVisible && navigation.canToggleInspector ? { inspectorColumn } : nil
@@ -88,7 +88,10 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
                     // Over the header of the inspector, or over the card of the last chat once the
                     // inspector is hidden: at the same place either way.
                     if navigation.canToggleInspector {
-                        InspectorToggle(isShown: isInspectorVisible, isEnabled: canToggleInspector(chats: chats)) {
+                        InspectorToggle(
+                            isShown: isInspectorVisible, isEnabled: canToggleInspector(chats: chats),
+                            isTaskChat: navigation.sideColumn != .inspector
+                        ) {
                             toggleInspector(chats: chats)
                         }
                         .padding(.top, Size.titleBarInset)
@@ -140,10 +143,10 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
         }
     }
 
-    /// isInspectorVisible says the inspector shows: a session is open, the user did not hide it, and
-    /// the window holds it beside the chats.
+    /// isInspectorVisible says the inspector, or the small chat of a task in its place, shows: the
+    /// user did not hide it, and the window holds it beside the chats.
     private var isInspectorVisible: Bool {
-        navigation.isInspectorShown && inspectorFits
+        navigation.isSideColumnShown && inspectorFits
     }
 
     /// canToggleInspector says the inspector can be hidden, or shown again: the window holds it beside
@@ -159,7 +162,7 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
             navigation.toggleInspector()
             return
         }
-        if !navigation.isInspectorShown { navigation.toggleInspector() }
+        if !navigation.isSideColumnShown { navigation.toggleInspector() }
         if !inspectorFits {
             room.widen(toAtLeast: ColumnLayout.minimumWidthWithInspector(chats: chats))
         }
@@ -167,8 +170,10 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
 
     /// inspectorCommand is what the View menu offers for the inspector, nil on the new session.
     private func inspectorCommand(chats: Int) -> InspectorCommand? {
-        guard navigation.canToggleInspector else { return nil }
-        return InspectorCommand(isShown: isInspectorVisible, isEnabled: canToggleInspector(chats: chats)) {
+        guard let column = navigation.sideColumn else { return nil }
+        return InspectorCommand(
+            isShown: isInspectorVisible, isEnabled: canToggleInspector(chats: chats), isTaskChat: column != .inspector
+        ) {
             toggleInspector(chats: chats)
         }
     }
@@ -184,8 +189,13 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
 
     @ViewBuilder private func center(_ columns: [ChatColumn]) -> some View {
         if navigation.tasks.isShown {
-            TasksView()
+            TasksView(secrets: secrets)
                 .environment(\.titleBarTopInset, ShellLayout.cardHeaderInset)
+                .environment(
+                    \.titleBarTrailingInset,
+                    navigation.sideColumn != nil && !isInspectorVisible ? ShellLayout.hiddenInspectorHeaderInset : 0
+                )
+                .surface(.card)
                 .clipShape(.rect(cornerRadius: Radius.card))
                 // Behind the page: the shadow of a surface falls from each thing laid on it as well.
                 .background { Color.clear.surface(.card) }
@@ -205,9 +215,12 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
     }
 
     /// inspectorColumn is the inspector of the active chat, empty while the active chat is the chat
-    /// beside of ⌘D, which has no session yet: the column keeps its place, so nothing moves.
+    /// beside of ⌘D, which has no session yet: the column keeps its place, so nothing moves. Beside the
+    /// page of a task, it is its small chat.
     @ViewBuilder private var inspectorColumn: some View {
-        if let id = navigation.inspectedSessionID {
+        if case .taskChat(let taskID) = navigation.sideColumn {
+            TaskChatColumn(taskID: taskID, secrets: secrets, chat: chat).id(taskID)
+        } else if let id = navigation.inspectedSessionID {
             inspector(id)
         } else {
             theme.background

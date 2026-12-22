@@ -7,14 +7,17 @@ import SwiftUI
 /// click that hid the inspector brings it back, and looks the same either way: once the inspector is
 /// hidden, the filled button lies over the corner of the card of the chat. Where chats side by side
 /// leave the inspector no room, which the screen cannot give it, the button is disabled and says why.
+/// Beside the page of a task, it hides and shows its small chat, whose card it lies on.
 struct InspectorToggle: View {
     let isShown: Bool
     var isEnabled = true
+    var isTaskChat = false
     let toggle: () -> Void
 
     var body: some View {
         SquareIconButton(
-            .inspector, help: Self.help(isShown: isShown, isEnabled: isEnabled), isOnCard: !isShown, action: toggle
+            .inspector, help: Self.help(isShown: isShown, isEnabled: isEnabled, isTaskChat: isTaskChat),
+            isOnCard: !isShown || isTaskChat, action: toggle
         )
         .disabled(!isEnabled)
         .titleBarControl()
@@ -23,10 +26,15 @@ struct InspectorToggle: View {
 
     /// help is the tooltip and the accessibility label of the button: what a click does, with its
     /// shortcut, or why it does nothing.
-    static func help(isShown: Bool, isEnabled: Bool = true) -> String {
+    static func help(isShown: Bool, isEnabled: Bool = true, isTaskChat: Bool = false) -> String {
         let shortcut = AppShortcut.toggleInspector.label
         guard isEnabled else {
             return String(localized: "No room for the inspector beside these chats", bundle: #bundle)
+        }
+        if isTaskChat {
+            return isShown
+                ? String(localized: "Hide chat (\(shortcut))", bundle: #bundle)
+                : String(localized: "Show chat (\(shortcut))", bundle: #bundle)
         }
         return isShown
             ? String(localized: "Hide inspector (\(shortcut))", bundle: #bundle)
@@ -34,8 +42,12 @@ struct InspectorToggle: View {
     }
 
     /// menuTitle is the item of the View menu: what it does.
-    static func menuTitle(isShown: Bool) -> String {
-        isShown
+    static func menuTitle(isShown: Bool, isTaskChat: Bool = false) -> String {
+        if isTaskChat {
+            return isShown
+                ? String(localized: "Hide Chat", bundle: #bundle) : String(localized: "Show Chat", bundle: #bundle)
+        }
+        return isShown
             ? String(localized: "Hide Inspector", bundle: #bundle)
             : String(localized: "Show Inspector", bundle: #bundle)
     }
