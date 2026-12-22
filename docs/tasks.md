@@ -110,6 +110,14 @@ instructions of Hubloo, and the tools it has. An ordinary session has neither.
   by its session event and left where it stands in the lists. Their agents then stop behind the
   answer: the next message starts one with neither the text nor the tools. The small chat alone is
   deleted for good with its task, as a session the user deletes: nothing else shows it.
+- **A chat may start without a word of the user** (`CreateSessionRequest.task_start`): the service writes
+  the message that starts its agent, beside the texts of the roles (`tasktext.Start`), in English and
+  with the language of the app, which the request gives since nothing the user wrote tells it. Such a
+  request has no message of its own, and is for a `CHAT` alone. The session keeps what it started on
+  (`Session.task_start`), and so does its fork; its duplicate, whose conversation is empty, does not.
+- That message is `UserMessage.hidden`: no app shows it, the search never finds it and it names no
+  session, which its agent or the first message of the user names. Its sender is Hubloo, as whom an app
+  that does not know the mark shows it. It answers nothing the task waits for.
 - `sessionservice` knows a task by its identifier alone. It declares what it asks of the tasks
   (`sessionservice.Tasks`), `taskservice` what it asks of the sessions (`taskservice.Chats`), and
   `internal/app` gives each to the other. Both work in the unit of work they are handed.
@@ -277,8 +285,14 @@ sessions hold is let go with the last.
   name of the task as its title, which it keeps until its agent names it, the composer at the bottom,
   the inspector empty beside it, so that its first message moves nothing else. The navigation forgets
   the task once the message is sent or another place opens, ⌘N included.
+- **"Add a brief…"** opens the same chat, whose agent speaks first (`Navigation.startIntention`): it is
+  sent as it shows, on the last stage of the movement of a new session, the line of the activity
+  running, so that nothing moves as its session arrives. The press gives the command its identifier,
+  kept until the service answers: a second press asks for the same session. A refusal is told on the
+  page of the task, where the user is back (`Navigation.refuseStart`), unless they opened another place
+  meanwhile: the page tells it once it shows.
 - **What the app says at its top** (`TaskOpening`): the task, the folders it touches, then what the
-  user wants to do. It is the first row of the conversation of every `CHAT` session whose task the app
+  user wants to do, which it does not ask where the agent speaks first. It is the first row of the conversation of every `CHAT` session whose task the app
   knows, once its first message is loaded (`TranscriptRow.opening`), and of no other session. The app
   writes it: it goes neither to the service nor to the agent, costs nothing, and never says that the
   agent read anything. It is no message: a selection, a copy, the search, the rewind and the
