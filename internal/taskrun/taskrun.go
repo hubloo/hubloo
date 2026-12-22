@@ -154,6 +154,8 @@ const (
 	ReviewChanges
 	// ReviewApproved is a pull request its reviewer found good.
 	ReviewApproved
+	// ReviewHeld is a pull request whose review was asked for during a pause: it starts at the resume.
+	ReviewHeld
 )
 
 // Review is the review of a pull request of the task.

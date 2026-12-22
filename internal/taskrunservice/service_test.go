@@ -3,6 +3,7 @@ package taskrunservice_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -219,6 +220,58 @@ func TestAPausedExecutionStartsNothingNew(t *testing.T) {
 		_, err = command(t.Context(), h.owner, "tsk_gone")
 		require.ErrorIs(t, err, task.ErrNotFound)
 	}
+}
+
+func TestAReviewAskedForDuringAPauseStartsAtTheResume(t *testing.T) {
+	h := setUp(t)
+	top := h.create("", "Task", "/work/api")
+	first := h.create(top, "First", "")
+	driver := h.launch(top, agents)
+	one := h.does(driver, first)[0]
+	url := h.records(top, "acme/api", 1)
+	_, err := h.agents.Finish(t.Context(), h.owner, one)
+	require.NoError(t, err)
+	_, err = h.agents.MarkMerged(t.Context(), h.owner, driver, first, false)
+	require.NoError(t, err)
+	// asks has a review asked for during a pause, which begins nothing before the resume.
+	asks := func() {
+		t.Helper()
+		_, err := h.runs.Pause(t.Context(), h.owner, top)
+		require.NoError(t, err)
+		h.sessions.mu.Lock()
+		opened, told := len(h.sessions.opened), len(h.sessions.told)
+		h.sessions.mu.Unlock()
+		said, err := h.agents.StartReview(t.Context(), h.owner, driver, url)
+		require.NoError(t, err)
+		assert.Contains(t, said, "once they resume it")
+		time.Sleep(20 * time.Millisecond)
+		h.sessions.mu.Lock()
+		assert.Len(t, h.sessions.opened, opened, "no agent starts")
+		assert.Len(t, h.sessions.told, told, "nor is one woken")
+		h.sessions.mu.Unlock()
+		assert.Equal(t, running, h.get(top).GetStatus())
+		_, err = h.runs.ResumeExecution(t.Context(), h.owner, top)
+		require.NoError(t, err)
+	}
+
+	asks()
+
+	var reader string
+	require.Eventually(t, func() bool {
+		reader = h.executions(top)[0].Review(url).SessionID
+		return reader != ""
+	}, waitFor, time.Millisecond)
+	h.hears(reader, "Review the pull request "+url)
+	_, err = h.agents.FinishReview(t.Context(), h.owner, reader, "main.go:3 leaks")
+	require.NoError(t, err)
+	h.hears(driver, "asks for changes")
+
+	asks()
+
+	h.hears(reader, url+" changed since your review")
+	_, err = h.agents.FinishReview(t.Context(), h.owner, reader, "")
+	require.NoError(t, err)
+	assert.Equal(t, review, h.get(top).GetStatus())
 }
 
 func TestASubtaskAddedDuringAnExecutionWaitsForTheNext(t *testing.T) {

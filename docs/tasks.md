@@ -158,7 +158,8 @@ it knows is in the database (`task_executions` and the tables beside it), never 
 - **Messages** of the service and between the agents are kept (`task_messages`), given in their order,
   and once each: after a restart, an agent is told only what it was not. `UserMessage.sender` signs
   them. The orchestrator reads what follows from its own calls in their answers.
-- **Pausing** starts nothing new, and what runs goes to its end. **Resuming** takes in what was held.
+- **Pausing** starts no new agent, and what runs goes to its end: a review asked for meanwhile starts at
+  the resume. **Resuming** takes in what was held.
 - **Leaving in progress** by hand, or through a chat of the user, interrupts the agents of the task and
   of its sub-tasks, whatever its new status. On the task launched, it ends the execution, and the
   sub-tasks that ran are to do. No agent is woken for it: what it did not read waits for the next
