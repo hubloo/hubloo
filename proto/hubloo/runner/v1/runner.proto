@@ -59,6 +59,10 @@ message Start {
   // The absolute paths of the folders the agent works in besides cwd, such as the worksites of the
   // other projects of a task.
   repeated string additional_directories = 13;
+  // The absolute paths of the folders the agent reads besides those, and changes nothing in, such as
+  // the folders of the user the other sub-tasks of a task are about. The runner gives them to the
+  // agent too, and denies the tools that edit files under each, whatever the permission mode.
+  repeated string read_only_directories = 14;
 }
 
 // Plug is what a program of the machine plugs into an agent of Claude Code, in the forms of the
