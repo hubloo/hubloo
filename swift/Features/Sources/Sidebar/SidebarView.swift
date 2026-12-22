@@ -55,8 +55,7 @@ public struct SidebarView<TaskList: View>: View {
                 .layoutMark(.newSession)
             }
             .frame(height: Size.profileBlock)
-            .padding(.leading, (isFullScreen ? Spacing.m : Size.trafficLights) - Spacing.sm)
-            .padding(.trailing, Spacing.xxxs)
+            .padding(.leading, isFullScreen ? 0 : Size.trafficLights - Spacing.sm)
             TextSwitcher(
                 [
                     MenuOption(false, title: String(localized: "Chats", bundle: #bundle)),
@@ -64,7 +63,6 @@ public struct SidebarView<TaskList: View>: View {
                 ], selection: $tasks.isShown
             )
             .layoutMark(.viewSwitcher)
-            .padding(.horizontal, Spacing.xxxs)
             SlidingPages(tasks.isShown) { _, showsTasks in
                 showsTasks ? .forward : .backward
             } content: { showsTasks in
@@ -73,7 +71,6 @@ public struct SidebarView<TaskList: View>: View {
                 } else {
                     VStack(spacing: Spacing.m) {
                         ViewSwitcher(selection: $navigation.sidebarMode)
-                            .padding(.horizontal, Spacing.xxxs)
                         SlidingPages(navigation.sidebarMode, slide: SidebarMode.slide) { SidebarPage(mode: $0) }
                             .modifier(LeaveGroupDrop())
                     }
@@ -83,10 +80,9 @@ public struct SidebarView<TaskList: View>: View {
                 name: settings.settings.profile.firstName, avatarColor: settings.settings.profile.avatarColor,
                 onProfile: onOpenSettings, onSettings: onOpenSettings
             )
-            // On the edge of the switcher above it.
-            .padding(.horizontal, Spacing.xxxs)
         }
         .padding(.top, Size.titleBarInset)
+        // The one edge of the column: nothing in it adds a margin of its own.
         .padding(.horizontal, Spacing.sm)
         .padding(.bottom, Spacing.sm)
         // The lists change as the sessions do: what follows them stands apart, so the sidebar itself
