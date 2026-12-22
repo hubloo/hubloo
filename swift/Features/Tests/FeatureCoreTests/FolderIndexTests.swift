@@ -116,7 +116,7 @@ private func lookup(_ folders: [Folder], _ states: [Hubloo_V1_GitState] = []) ->
         let group = FolderIndex.folders(
             from: [session("a", state: .working), session("b", state: .failed), session("c")], lookup: lookup)[0]
 
-        #expect(group.status == .failed)
+        #expect(group.status() == .failed)
         let summary = group.summary(now: now)
         #expect(summary.remote == "hubloo/api")
         #expect(summary.isRepo)
@@ -129,7 +129,7 @@ private func lookup(_ folders: [Folder], _ states: [Hubloo_V1_GitState] = []) ->
             0]
 
         #expect(group.lastActivity == now.addingTimeInterval(-7200))
-        #expect(group.status == nil)
+        #expect(group.status() == nil)
         #expect(!group.summary(now: now).isRepo, "nothing tells it is a repository")
     }
 

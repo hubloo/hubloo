@@ -66,6 +66,35 @@ private let tasks = [
     }
 }
 
+/// The orange dot of a chat is for the user: the agents of a task end their turns for each other.
+@Suite struct TaskAgentStatusTests {
+    private func session(_ role: Hubloo_V1_TaskRole, asks: Bool = false) -> Hubloo_V1_Session {
+        .with {
+            $0.taskID = "dev"
+            $0.taskRole = role
+            $0.state = .waiting
+            $0.unread = true
+            if asks { $0.pendingPermissions = [.with { $0.requestID = "r" }] }
+        }
+    }
+
+    @Test func anAgentThatRestsWaitsForNobody() {
+        for role in [Hubloo_V1_TaskRole.orchestrator, .worker, .reviewer] {
+            #expect(SessionPresentation.status(of: session(role)) == nil)
+            #expect(SessionPresentation.status(of: session(role, asks: true)) == .unread, "a permission is asked of the user")
+        }
+        #expect(SessionPresentation.status(of: session(.chat)) == .unread)
+    }
+
+    @Test func itsTaskWaitingForTheUserLightsIt() {
+        let blocked = TaskLookup(waiting: WaitingTasks(blocked: ["dev": "Dev"]))
+        #expect(SessionPresentation.status(of: session(.worker), tasks: blocked) == .unread)
+        let ready = TaskLookup(waiting: WaitingTasks(toReview: ["dev": "Dev"]))
+        #expect(SessionPresentation.status(of: session(.orchestrator), tasks: ready) == .unread)
+        #expect(SessionPresentation.status(of: session(.reviewer), tasks: ready) == nil)
+    }
+}
+
 /// The task a new session carries, and the last column of the window.
 @MainActor @Suite struct TaskChatTests {
     private let chat = TaskChat(task: SessionTask(id: "dev"), machineID: "mac", folder: "/dev/app")

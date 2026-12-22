@@ -7,18 +7,25 @@ public struct TaskLookup: Sendable, Equatable {
     /// spaces are the names of the spaces, by id.
     private let spaces: [String: String]
     private let trees: [TaskTree]
+    /// waiting are the tasks that wait for the user.
+    private let waiting: WaitingTasks
 
-    /// TaskLookup knows spaces and their tasks; an empty one knows no task.
-    public init(spaces: [Hubloo_V1_Space] = [], trees: [TaskTree] = []) {
+    /// TaskLookup knows spaces, their tasks and those that wait for the user; an empty one knows no
+    /// task.
+    public init(spaces: [Hubloo_V1_Space] = [], trees: [TaskTree] = [], waiting: WaitingTasks = WaitingTasks()) {
         self.spaces = Dictionary(spaces.map { ($0.id, $0.name) }) { $1 }
         self.trees = trees
+        self.waiting = waiting
     }
 
     /// TaskLookup knows what board holds.
     @MainActor
     public init(_ board: TaskBoard) {
-        self.init(spaces: board.spaces ?? [], trees: Array(board.trees.values))
+        self.init(spaces: board.spaces ?? [], trees: Array(board.trees.values), waiting: board.waiting)
     }
+
+    /// call tells whether what session says is for the user, and not for the other agents of its task.
+    public func call(_ session: Hubloo_V1_Session) -> Bool { waiting.call(session) }
 
     /// place is the task of session after those above it, "Share a ride › Dev": the name of the task
     /// is left out when the chat already has it as its title, leaving what it belongs to, the space

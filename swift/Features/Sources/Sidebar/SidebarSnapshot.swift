@@ -168,7 +168,7 @@ public struct SidebarSnapshot: Equatable, Sendable {
         recents = rowItems(SidebarLists.recents(input.sessions).map(\.id), groups: input.groups)
         let groups = SidebarLists.folders(input.sessions, lookup: lookup)
         for group in groups {
-            folderRows[group.id] = FolderRow(id: group.id, summary: group.summary(now: input.now))
+            folderRows[group.id] = FolderRow(id: group.id, summary: group.summary(now: input.now, tasks: input.tasks))
             folderNames[group.id] = group.name
             folderSessions[group.id] = []
         }
