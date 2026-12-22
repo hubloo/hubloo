@@ -251,7 +251,7 @@ extension TranscriptTableController {
             model.toggleDetail(String(command.dropFirst("agent/prompt/".count)))
         } else if command.hasPrefix("agent/open/") {
             let id = String(command.dropFirst("agent/open/".count))
-            withAnimation(Motion.standard) { model.openAgent(id) }
+            model.openAgent(id)
         } else if command.hasPrefix("sender/open/") {
             model.onOpenSender?(String(command.dropFirst("sender/open/".count)))
         } else if let action = UserMessageAction.allCases.first(where: {
