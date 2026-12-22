@@ -159,7 +159,7 @@ struct ChatContent: View {
     @ViewBuilder private var header: some View {
         if let agent = model.openedAgent {
             Breadcrumb(parent: model.title, current: agent.name) {
-                withAnimation(Motion.standard) { model.closeAgent() }
+                model.closeAgent()
             }
             .titleBarControl()
         } else if isSmallChat {
