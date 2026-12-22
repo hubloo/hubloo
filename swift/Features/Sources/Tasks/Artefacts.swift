@@ -66,13 +66,13 @@ struct ArtefactsSection: View {
     let files: ArtefactFiles
     @Environment(Navigation.self) private var navigation
 
-    /// shownCount is how many artefacts the page of a task shows.
-    private static let shownCount = 5
+    /// shownCount is how many artefacts the page of a task shows: a row of them.
+    private static let shownCount = ArtefactGrid.columnCount
 
     var body: some View {
         PageSection(String(localized: "Artefacts", bundle: #bundle)) {
             if artefacts.count > Self.shownCount {
-                SecondaryButton(String(localized: "See all", bundle: #bundle)) {
+                QuietButton(String(localized: "See all", bundle: #bundle)) {
                     navigation.tasks.openArtefacts(of: taskID)
                 }
             }
@@ -95,7 +95,7 @@ struct AddArtefactButton: View {
     var body: some View {
         PlainIconButton(.plus, help: String(localized: "Add an artefact", bundle: #bundle)) { isPresented.toggle() }
             .popover(isPresented: $isPresented, arrowEdge: .bottom) {
-                VStack(alignment: .leading, spacing: 0) {
+                MenuPanel {
                     MenuItem(String(localized: "File…", bundle: #bundle)) {
                         isPresented = false
                         files.isImporting = true
@@ -105,24 +105,27 @@ struct AddArtefactButton: View {
                         files.isLinking = true
                     }
                 }
-                .padding(Spacing.xxs)
-                .frame(minWidth: Size.menu, alignment: .leading)
             }
     }
 }
 
-/// ArtefactGrid lays out artefacts as tiles, a click opening one.
+/// ArtefactGrid lays out artefacts as tiles, a click opening one: five to a row, fewer where they
+/// would get too narrow.
 struct ArtefactGrid: View {
+    /// columnCount is how many tiles a row holds at most.
+    static let columnCount = 5
+
     let artefacts: [Hubloo_V1_Artefact]
     /// among are the artefacts Quick Look steps through.
     let among: [Hubloo_V1_Artefact]
     let files: ArtefactFiles
     @Environment(\.openURL) private var openURL
+    @State private var width: CGFloat = 0
 
     var body: some View {
+        let column = GridItem(.flexible(), spacing: Spacing.m, alignment: .top)
         LazyVGrid(
-            columns: [GridItem(.adaptive(minimum: Size.fileTileMinimum), spacing: Spacing.m, alignment: .top)],
-            alignment: .leading, spacing: Spacing.m
+            columns: Array(repeating: column, count: Self.columns(in: width)), alignment: .leading, spacing: Spacing.m
         ) {
             ForEach(artefacts, id: \.id) { artefact in
                 ArtefactTile(artefact: artefact)
@@ -130,6 +133,17 @@ struct ArtefactGrid: View {
                     .accessibilityAction { open(artefact) }
             }
         }
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.width
+        } action: {
+            width = $0
+        }
+    }
+
+    /// columns is how many tiles a row width wide holds.
+    static func columns(in width: CGFloat) -> Int {
+        let fitting = Int((width + Spacing.m) / (Size.fileTileMinimum + Spacing.m))
+        return min(max(fitting, 1), columnCount)
     }
 
     private func open(_ artefact: Hubloo_V1_Artefact) {
@@ -137,20 +151,18 @@ struct ArtefactGrid: View {
     }
 }
 
-/// ArtefactTile is an artefact with the picture the Mac makes of its file.
+/// ArtefactTile is an artefact with what its file looks like.
 struct ArtefactTile: View {
     let artefact: Hubloo_V1_Artefact
-    @State private var picture: Image?
+    @State private var look: FileLook?
     @Environment(\.displayScale) private var displayScale
 
     var body: some View {
         FileTile(
-            artefact.name, symbol: TaskPresentation.symbol(of: artefact.kind), picture: picture,
+            artefact.name, symbol: TaskPresentation.symbol(of: artefact.kind), look: look,
             version: Int(artefact.version)
         )
-        .task(id: artefact.path) {
-            picture = await ArtefactPicture.make(of: artefact.path, scale: displayScale)
-        }
+        .task(id: artefact.path) { look = await ArtefactLook.make(of: artefact, scale: displayScale) }
     }
 }
 
@@ -168,26 +180,26 @@ struct ArtefactsPage: View {
         let title = String(localized: "Artefacts", bundle: #bundle)
         let all = store.tasks.page(of: task.id)?.artefacts ?? []
         VStack(spacing: 0) {
-            PageHeader {
-                TaskPath(task: task, space: space, tree: tree, page: title)
-                Spacer(minLength: 0)
-                AddArtefactButton(files: files)
-            }
+            PageHeader { TaskPath(task: task, space: space, tree: tree, page: title) }
             ScrollView {
                 VStack(alignment: .leading, spacing: Spacing.l) {
+                    HStack(spacing: Spacing.s) {
+                        Text(title).textStyle(.title).accessibilityAddTraits(.isHeader)
+                        Spacer(minLength: 0)
+                        AddArtefactButton(files: files)
+                    }
                     HStack(spacing: Spacing.m) {
                         InputField(String(localized: "Search", bundle: #bundle), text: $query, style: .onCard)
                             .frame(width: Size.field)
-                        SegmentedPicker(
-                            String(localized: "Kind", bundle: #bundle), options: Self.kinds, selection: $kind
-                        )
-                        .surface(.group)
-                        .clipShape(.rect(cornerRadius: Radius.small))
+                        TextSwitcher(Self.kinds, selection: $kind, fillsWidth: false)
+                            .accessibilityElement(children: .contain)
+                            .accessibilityLabel(LocalizedStringResource("Kind", bundle: #bundle))
                     }
                     ArtefactGrid(
                         artefacts: Self.found(query, kind: kind, in: all), among: all, files: files)
                 }
                 .padding(.horizontal, Spacing.chatSide)
+                .padding(.top, Spacing.xxs)
                 .padding(.bottom, Spacing.xl)
             }
         }
@@ -199,8 +211,8 @@ struct ArtefactsPage: View {
             MenuOption(.unspecified, title: String(localized: "All", bundle: #bundle)),
             MenuOption(.file, title: String(localized: "Files", bundle: #bundle)),
             MenuOption(.image, title: String(localized: "Images", bundle: #bundle)),
-            MenuOption(.video, title: String(localized: "Videos", bundle: #bundle)),
             MenuOption(.link, title: String(localized: "Links", bundle: #bundle)),
+            MenuOption(.video, title: String(localized: "Videos", bundle: #bundle)),
         ]
     }
 

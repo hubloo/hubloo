@@ -38,6 +38,9 @@ public final class TaskNavigation {
     /// namedID is the space or the task just made, whose name its page opens for the user to type;
     /// nil once they did.
     public private(set) var namedID: String?
+    /// draggedTaskID is the task whose card the last drag within the window carried (TaskDrag): the
+    /// column it hovers reads it to say whether it takes it. Nothing draws from it.
+    @ObservationIgnored public var draggedTaskID: String?
     /// history are the places a link or a card led away from, the last one last.
     @ObservationIgnored private var history: [Place] = []
     @ObservationIgnored private let defaults: UserDefaults?
@@ -45,6 +48,8 @@ public final class TaskNavigation {
     /// shownKey and spaceKey are the keys of isShown and spaceID in the defaults.
     public static let shownKey = "hubloo.window.tasksShown"
     public static let spaceKey = "hubloo.window.taskSpace"
+    /// graphKey is the key of the choice between the board of the sub-tasks and their graph.
+    public static let graphKey = "hubloo.tasks.showsGraph"
 
     /// TaskNavigation starts where defaults kept it, on the chats without them.
     public init(defaults: UserDefaults? = nil) {

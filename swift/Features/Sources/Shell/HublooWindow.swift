@@ -186,8 +186,9 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
         if navigation.tasks.isShown {
             TasksView()
                 .environment(\.titleBarTopInset, ShellLayout.cardHeaderInset)
-                .surface(.card)
                 .clipShape(.rect(cornerRadius: Radius.card))
+                // Behind the page: the shadow of a surface falls from each thing laid on it as well.
+                .background { Color.clear.surface(.card) }
         } else if columns.isEmpty {
             NewSessionView(secrets: secrets)
                 .surface(.card)

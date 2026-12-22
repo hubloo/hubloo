@@ -11,6 +11,8 @@ struct SpacePage: View {
     @Environment(Store.self) private var store
     @Environment(Navigation.self) private var navigation
     @State private var deleting: TaskDeletion?
+    /// height is the height the page leaves the board.
+    @State private var height: CGFloat = 0
 
     var body: some View {
         let (board, place) = (store.tasks, navigation.tasks)
@@ -36,7 +38,11 @@ struct SpacePage: View {
                 }
             } else {
                 ScrollView {
-                    TaskColumns(tasks: tree.top, stages: Stage.allCases, showsCounts: true) { task in
+                    // Down to the bottom of the page, so a card drops anywhere in a column.
+                    TaskColumns(
+                        tasks: tree.top, stages: Stage.allCases, showsCounts: true,
+                        minHeight: max(height - Spacing.l - Spacing.xl, Size.boardColumn)
+                    ) { task in
                         TimelineView(.everyMinute) { context in
                             BoardCard(
                                 title: task.title, detail: task.description_p,
@@ -47,8 +53,13 @@ struct SpacePage: View {
                         deleting = TaskDeletion($0, in: tree)
                     }
                     .padding(.horizontal, Spacing.chatSide)
-                    .padding(.vertical, Spacing.s)
+                    .padding(.top, Spacing.l)
                     .padding(.bottom, Spacing.xl)
+                }
+                .onGeometryChange(for: CGFloat.self) {
+                    $0.size.height
+                } action: {
+                    height = $0
                 }
             }
         }
@@ -65,23 +76,23 @@ struct TaskColumns<Card: View, Lead: View>: View {
     let tasks: [Hubloo_V1_Task]
     let stages: [Stage]
     let showsCounts: Bool
+    let minHeight: CGFloat
     let card: (Hubloo_V1_Task) -> Card
     let lead: Lead
     let delete: (Hubloo_V1_Task) -> Void
-    /// dragged is the task whose card the user drags, which a column hovered takes.
-    @State private var dragged: String?
     @State private var width: CGFloat = 0
 
-    /// The board of tasks in the columns of stages; card draws a task, lead stands above the cards of
-    /// the first column, and delete asks to delete a task.
+    /// The board of tasks in the columns of stages, each minHeight high at least; card draws a task,
+    /// lead stands above the cards of the first column, and delete asks to delete a task.
     init(
-        tasks: [Hubloo_V1_Task], stages: [Stage], showsCounts: Bool = false,
+        tasks: [Hubloo_V1_Task], stages: [Stage], showsCounts: Bool = false, minHeight: CGFloat = Size.boardColumn,
         @ViewBuilder card: @escaping (Hubloo_V1_Task) -> Card, @ViewBuilder lead: () -> Lead = { EmptyView() },
         delete: @escaping (Hubloo_V1_Task) -> Void
     ) {
         self.tasks = tasks
         self.stages = stages
         self.showsCounts = showsCounts
+        self.minHeight = minHeight
         self.card = card
         self.lead = lead()
         self.delete = delete
@@ -94,7 +105,7 @@ struct TaskColumns<Card: View, Lead: View>: View {
                 ForEach(stages, id: \.self) { stage in
                     TaskColumn(
                         stage: stage, tasks: tasks.filter { TaskPresentation.stage($0.status) == stage },
-                        showsCount: showsCounts, dragged: $dragged, card: card, delete: delete
+                        showsCount: showsCounts, minHeight: minHeight, card: card, delete: delete
                     ) {
                         if stage == stages.first { lead }
                     }
@@ -106,6 +117,8 @@ struct TaskColumns<Card: View, Lead: View>: View {
         }
         .scrollIndicators(.never)
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        // A board that scrolls runs to the edges of the page, and the fill of a column hovered around it.
+        .scrollClipDisabled()
         .onGeometryChange(for: CGFloat.self) {
             $0.size.width
         } action: {
@@ -119,7 +132,7 @@ private struct TaskColumn<Card: View, Lead: View>: View {
     let stage: Stage
     let tasks: [Hubloo_V1_Task]
     let showsCount: Bool
-    @Binding var dragged: String?
+    let minHeight: CGFloat
     let card: (Hubloo_V1_Task) -> Card
     let delete: (Hubloo_V1_Task) -> Void
     @ViewBuilder let lead: Lead
@@ -129,41 +142,67 @@ private struct TaskColumn<Card: View, Lead: View>: View {
     @State private var isTargeted = false
 
     var body: some View {
+        let place = navigation.tasks
         VStack(alignment: .leading, spacing: Spacing.s) {
             BoardColumnTitle(stage, count: showsCount ? tasks.count : nil)
                 .padding(.bottom, Spacing.xxs)
             lead
             ForEach(tasks, id: \.id) { task in
                 card(task)
-                    .onTapGesture { navigation.tasks.open(task.id) }
+                    .onTapGesture { place.open(task.id) }
                     .onDrag {
-                        dragged = task.id
+                        place.draggedTaskID = task.id
                         return TaskDrag.provider(for: task.id)
                     }
                     .contextMenu { DeleteButton { delete(task) } }
                     .accessibilityAddTraits(.isButton)
-                    .accessibilityAction { navigation.tasks.open(task.id) }
+                    .accessibilityAction { place.open(task.id) }
             }
         }
-        .frame(maxWidth: .infinity, minHeight: Size.boardColumn, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: minHeight, maxHeight: .infinity, alignment: .topLeading)
         .background {
             // Past the column on every side, so its cards stand inside it.
-            if isTargeted, takesDrop {
+            if isTargeted {
                 RoundedRectangle(cornerRadius: Radius.card).fill(theme.hoverFill).padding(-Spacing.xxs)
             }
         }
         .contentShape(.rect)
-        .onDrop(of: [TaskDrag.type], isTargeted: $isTargeted) { _ in
-            guard takesDrop, let id = dragged else { return false }
-            dragged = nil
-            let status = TaskPresentation.status(stage)
-            Task { try? await store.tasks.updateTask(id) { $0.status = status } }
-            return true
-        }
+        .onDrop(
+            of: [TaskDrag.type],
+            delegate: TaskDropDelegate(held: tasks.map(\.id), place: place, isTargeted: $isTargeted) { id in
+                let status = TaskPresentation.status(stage)
+                Task { try? await store.tasks.updateTask(id) { $0.status = status } }
+            })
+    }
+}
+
+/// TaskDropDelegate takes the card of a task dragged onto a column from another one.
+@MainActor
+private struct TaskDropDelegate: DropDelegate {
+    /// held are the tasks of the column.
+    let held: [String]
+    let place: TaskNavigation
+    @Binding var isTargeted: Bool
+    let take: (String) -> Void
+
+    /// taken is the task dragged, nil when the column holds it already.
+    private var taken: String? {
+        place.draggedTaskID.flatMap { held.contains($0) ? nil : $0 }
     }
 
-    /// takesDrop says the card dragged comes from another column.
-    private var takesDrop: Bool {
-        dragged.map { id in !tasks.contains { $0.id == id } } ?? false
+    func validateDrop(info: DropInfo) -> Bool { taken != nil }
+
+    func dropEntered(info: DropInfo) { isTargeted = true }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+
+    func dropExited(info: DropInfo) { isTargeted = false }
+
+    func performDrop(info: DropInfo) -> Bool {
+        isTargeted = false
+        guard let taken else { return false }
+        place.draggedTaskID = nil
+        take(taken)
+        return true
     }
 }

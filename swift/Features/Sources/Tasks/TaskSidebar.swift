@@ -52,6 +52,23 @@ private func deleteAction(tint: Color, _ perform: @escaping @MainActor () -> Voi
         isDestructive: true, perform: perform)
 }
 
+/// ListMove is what a drag in a list of the sidebar asks the service: a row to place right before
+/// another, or last.
+struct ListMove: Equatable {
+    let id: String
+    /// before is the row it comes before, nil for the last place.
+    let before: String?
+
+    /// The drag of the row at offsets to destination, both among ids as they stood; nil when it leaves
+    /// the rows as they are, or drags none of them.
+    init?(_ offsets: IndexSet, to destination: Int, in ids: [String]) {
+        guard let from = offsets.first, ids.indices.contains(from), destination != from, destination != from + 1
+        else { return nil }
+        id = ids[from]
+        before = ids.indices.contains(destination) ? ids[destination] : nil
+    }
+}
+
 /// SpaceList lists the spaces, reordered by dragging, then the line that adds one.
 private struct SpaceList: View {
     let spaces: [Hubloo_V1_Space]
@@ -84,10 +101,8 @@ private struct SpaceList: View {
     }
 
     private func move(_ offsets: IndexSet, _ destination: Int) {
-        guard let from = offsets.first, spaces.indices.contains(from) else { return }
-        let before = spaces.indices.contains(destination) ? spaces[destination].id : nil
-        let moved = spaces[from].id
-        Task { try? await store.tasks.placeSpace(moved, before: before) }
+        guard let move = ListMove(offsets, to: destination, in: spaces.map(\.id)) else { return }
+        Task { try? await store.tasks.placeSpace(move.id, before: move.before) }
     }
 
     private func swipeActions(_ id: String) -> [TableListAction] {
@@ -139,10 +154,8 @@ private struct SubtaskList: View {
     }
 
     private func move(_ offsets: IndexSet, _ destination: Int) {
-        guard let from = offsets.first, tasks.indices.contains(from) else { return }
-        let before = tasks.indices.contains(destination) ? tasks[destination].id : nil
-        let moved = tasks[from].id
-        Task { try? await store.tasks.placeTask(moved, before: before) }
+        guard let move = ListMove(offsets, to: destination, in: tasks.map(\.id)) else { return }
+        Task { try? await store.tasks.placeTask(move.id, before: move.before) }
     }
 
     private func swipeActions(_ id: String) -> [TableListAction] {
