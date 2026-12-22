@@ -10,6 +10,14 @@ public struct WaitingTasks: Sendable, Equatable {
         self.toReview = toReview
     }
 
+    /// Whether what session says at the end of a turn is for the user. An agent of the execution of a
+    /// task leaves the hand to another then, unless its task waits for the user.
+    public func call(_ session: Hubloo_V1_Session) -> Bool {
+        guard session.isOfExecution else { return true }
+        if blocked[session.taskID] != nil { return true }
+        return session.taskRole == .orchestrator && toReview[session.taskID] != nil
+    }
+
     /// The alert to send for the end of a turn of session, of the execution of a task; nil while its
     /// task does not wait. The chat that leads the execution speaks for the task, whose title it takes.
     func alert(_ alert: SessionAlert, of session: Hubloo_V1_Session) -> SessionAlert? {

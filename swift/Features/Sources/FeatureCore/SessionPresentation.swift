@@ -10,15 +10,15 @@ public enum SessionPresentation {
 
     /// status is the icon of a session: the spinner while the agent works, the orange dot while
     /// something waits to be read or answered, the check once done, the cross on a failure, and
-    /// nothing otherwise.
-    public static func status(of session: Hubloo_V1_Session) -> ActivityStatus? {
+    /// nothing otherwise. What an agent of a task says to the others, as tasks knows, waits for nobody.
+    public static func status(of session: Hubloo_V1_Session, tasks: TaskLookup = TaskLookup()) -> ActivityStatus? {
         switch session.state {
         case .starting, .working:
             return .working
         default:
             break
         }
-        if session.unread || !session.pendingPermissions.isEmpty { return .unread }
+        if session.unread && tasks.call(session) || !session.pendingPermissions.isEmpty { return .unread }
         switch session.state {
         case .done: return .done
         case .failed: return .failed
@@ -62,7 +62,7 @@ public enum SessionPresentation {
             id: session.id, folder: lookup.folderName(of: session), task: tasks.place(of: session),
             title: title(of: session),
             branch: git.flatMap { $0.branch.isEmpty ? nil : $0.branch },
-            age: Format.age(of: session.updateTime.date, now: now), status: status(of: session),
+            age: Format.age(of: session.updateTime.date, now: now), status: status(of: session, tasks: tasks),
             pullRequest: git.flatMap(pullRequest(of:)), added: Int(git?.added ?? 0), removed: Int(git?.removed ?? 0))
     }
 

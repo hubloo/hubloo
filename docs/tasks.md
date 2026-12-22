@@ -222,7 +222,8 @@ sessions hold is let go with the last.
   chat, a new session or the search goes back to the chats.
 - An agent of an execution ends its turn each time it leaves the hand to another. That end notifies once
   its task waits for the user alone (`WaitingTasks`): a sub-task in the name of its chat, the task in
-  that of the one that leads it. A permission, a question card and a failure always notify.
+  that of the one that leads it. A permission, a question card and a failure always notify. The orange
+  dot of a chat in the lists follows the same rule.
 - The sidebar lists the spaces, or the sub-tasks of one task under a line back, one level at a time.
   It follows the page (`TaskNavigation.level(in:)`): a task without sub-tasks leaves it as it is.
 - The board of a space has a column per status. A card dropped on another column takes its status.
@@ -249,7 +250,8 @@ sessions hold is let go with the last.
   of the task: never add a panel, a banner nor a header to it. "New chat", and "Add an intention…",
   open the new session of ⌘N for the task (`Navigation.newSessionTask`), in its first folder, on the
   machine that holds it alone. The navigation forgets the task once the message is sent or another
-  place opens, ⌘N included.
+  place opens, ⌘N included. A task that touches no folder yet takes the one of its first chat
+  (`TaskBoard.keepFolder`).
 - **Its line in the lists** shows the task and what it belongs to where the folder stands
   (`TaskLookup`), also in the list of a folder. The name of the task is left out when the chat has it
   as its title, which leaves the space for a task at the top. A task not read yet, or gone, leaves the

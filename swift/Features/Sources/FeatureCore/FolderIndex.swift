@@ -42,16 +42,16 @@ public struct FolderGroup: Identifiable, Sendable, Equatable {
 
     /// status is the most important state among its sessions: something to read first, then a
     /// failure, then work in progress, then a finished session.
-    public var status: ActivityStatus? {
-        let statuses = Set(sessions.compactMap(SessionPresentation.status(of:)))
+    public func status(tasks: TaskLookup = TaskLookup()) -> ActivityStatus? {
+        let statuses = Set(sessions.compactMap { SessionPresentation.status(of: $0, tasks: tasks) })
         return [ActivityStatus.unread, .failed, .working, .done].first { statuses.contains($0) }
     }
 
-    /// summary is the block of the folder in the sidebar at now.
-    public func summary(now: Date) -> FolderSummary {
+    /// summary is the block of the folder in the sidebar at now, its sessions being chats of tasks.
+    public func summary(now: Date, tasks: TaskLookup = TaskLookup()) -> FolderSummary {
         FolderSummary(
             id: id, name: name, branch: branch, remote: remote, isRepo: isRepo,
-            age: Format.age(of: lastActivity, now: now), status: status, sessionCount: sessions.count,
+            age: Format.age(of: lastActivity, now: now), status: status(tasks: tasks), sessionCount: sessions.count,
             pullRequestCount: openPullRequests)
     }
 }
