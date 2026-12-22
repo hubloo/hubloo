@@ -36,8 +36,8 @@ public struct LinkChip: View {
     }
 }
 
-/// LinkRow is a link of a page on a line of its own: its symbol, its title, underlined under the
-/// pointer, a grey detail and the arrow of what opens outside the app.
+/// LinkRow is a link of a page on a line of its own: its symbol, its title, a grey detail and the arrow
+/// of what opens outside the app, on a light fill under the pointer.
 public struct LinkRow: View {
     let title: String
     let symbol: Symbol
@@ -64,7 +64,7 @@ public struct LinkRow: View {
                     .foregroundStyle(theme.textSecondary)
                     .accessibilityHidden(true)
                 HStack(spacing: Spacing.xs) {
-                    Text(title).textStyle(.text).underline(isHovered).lineLimit(1)
+                    Text(title).textStyle(.text).lineLimit(1)
                     Text(detail).textStyle(.text, tone: .secondary).lineLimit(1).layoutPriority(1)
                     Image(.externalLink)
                         .iconSize(.small)
@@ -73,22 +73,28 @@ public struct LinkRow: View {
                         .accessibilityHidden(true)
                 }
             }
+            .padding(.horizontal, Spacing.xs)
+            .padding(.vertical, Spacing.xxxs)
+            .background(isHovered ? theme.hoverFill : .clear, in: .rect(cornerRadius: Radius.tight))
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .onHover { isHovered = $0 }
+        .tracksHover($isHovered)
+        .padding(.horizontal, -Spacing.xs)
+        .padding(.vertical, -Spacing.xxxs)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isLink)
     }
 }
 
-/// LinkText is a link to a thing of the app with what there is to say of it: its title, underlined under
-/// the pointer, over a grey line. A long text goes to the line.
+/// LinkText is a link to a thing of the app with what there is to say of it: its title over a grey line,
+/// on a light fill under the pointer. A long text goes to the line.
 public struct LinkText: View {
     let title: String
     let detail: String
     let action: () -> Void
     @State private var isHovered = false
+    @Environment(\.theme) private var theme
 
     /// The link of the given title, which action opens, over detail; an empty detail shows no line.
     public init(_ title: String, detail: String, action: @escaping () -> Void) {
@@ -100,15 +106,20 @@ public struct LinkText: View {
     public var body: some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: Spacing.xxxs) {
-                Text(title).textStyle(.text, tone: .primary, weight: .medium).underline(isHovered)
+                Text(title).textStyle(.text, tone: .primary, weight: .medium)
                 if !detail.isEmpty { Text(detail).textStyle(.text, tone: .secondary) }
             }
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, Spacing.xs)
+            .padding(.vertical, Spacing.xxxs)
+            .background(isHovered ? theme.hoverFill : .clear, in: .rect(cornerRadius: Radius.tight))
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .onHover { isHovered = $0 }
+        .tracksHover($isHovered)
+        .padding(.horizontal, -Spacing.xs)
+        .padding(.vertical, -Spacing.xxxs)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isLink)
     }

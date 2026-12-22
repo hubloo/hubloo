@@ -36,7 +36,7 @@ public struct PropertyMenu<Content: View>: View {
                     Image(symbol).iconSize(.small).foregroundStyle(theme.textSecondary).accessibilityHidden(true)
                 }
                 Text(title)
-                    .textStyle(.heading, tone: .secondary, weight: .regular)
+                    .textStyle(.heading, tone: isHovered || isPresented ? .primary : .secondary, weight: .regular)
                     .lineLimit(1)
                     .opacity(isEmpty && !isHovered ? Opacity.hint : 1)
             }
