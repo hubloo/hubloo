@@ -2,6 +2,8 @@ package taskrunservice_test
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -13,6 +15,7 @@ import (
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/sessionservice"
 	"github.com/hubloo/hubloo/internal/store"
+	"github.com/hubloo/hubloo/internal/task"
 	"github.com/hubloo/hubloo/internal/taskrun"
 	"github.com/hubloo/hubloo/internal/taskrun/runtools"
 	"github.com/hubloo/hubloo/internal/taskrunservice"
@@ -462,6 +465,32 @@ func TestTheDriverWorksInTheSiteOfEachProject(t *testing.T) {
 	_, _, err = h.sessions.folders.Place(t.Context(), h.owner,
 		&hubloov1.Session{Id: "ses_none", TaskId: "tsk_gone", TaskRole: worker}, worksite.Request{Name: "ses_none"})
 	require.Error(t, err)
+}
+
+func TestAChatIsGivenTheOtherFoldersOfItsTaskAsTheyAre(t *testing.T) {
+	h := setUp(t)
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	api, app := filepath.Join(root, "api"), filepath.Join(root, "app")
+	require.NoError(t, os.Mkdir(api, 0o700))
+	require.NoError(t, os.Mkdir(app, 0o700))
+	h.colony.mu.Lock()
+	h.colony.served = root
+	h.colony.mu.Unlock()
+	top := h.create("", "Task", api)
+	h.create(top, "The app", app)
+	h.create(top, "Gone", filepath.Join(root, "gone"))
+
+	for role, want := range map[hubloov1.TaskRole][]string{chat: {app}, panel: {app}, worker: nil, reviewer: nil} {
+		dirs, err := h.sessions.folders.Additional(t.Context(), h.owner, &hubloov1.Session{Id: "ses_1", TaskId: top, TaskRole: role, Cwd: api})
+		require.NoError(t, err)
+		assert.Equal(t, want, dirs, role)
+	}
+	h.colony.mu.Lock()
+	assert.Empty(t, h.colony.made, "no worksite is prepared for them")
+	h.colony.mu.Unlock()
+	_, err = h.sessions.folders.Additional(t.Context(), h.owner, &hubloov1.Session{Id: "ses_1", TaskId: "tsk_gone", TaskRole: chat})
+	require.ErrorIs(t, err, task.ErrNotFound)
 }
 
 func TestAProjectAddedSinceTheLaunchGetsOneSite(t *testing.T) {
