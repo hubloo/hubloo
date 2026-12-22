@@ -103,8 +103,8 @@
   until another drag or a drop), `screenshot <file.png>`, and `stop`. `dump` prints the accessibility elements of the window, and
   `dump --hits` where a click acts in the rows of the conversation in view, with the views a row
   holds, as the detail of a tool, whose controls accessibility does not reach: `click` at the centre
-  it gives presses one. A click on a view of SwiftUI needs Accessibility for the terminal, as `dump`
-  and `press` do to reach those views, and fails without it. Without it too, `open-tasks` shows the
+  it gives presses one. A click needs no permission, on a view of SwiftUI, a menu or a popover too;
+  `dump` and `press` reach the views of SwiftUI with Accessibility for the terminal alone. `open-tasks` shows the
   board of a space, the page of a task, its artefacts, its intention, a new chat for it, what
   its card opens, its sub-tasks as a graph, or a task just made,
   `drag-task` and `drop-task <id> <x> <y>` drag its card, `type <text>` types in the field with the focus and `theme light|dark|auto` changes the look of the
@@ -114,6 +114,9 @@
   PNGs. `dump`, `press`, `set-value`, `click` and `key` act on the window in front, or the sheet open
   on it: the settings once `key cmd+,` opened them, the main window otherwise; `screenshot` captures
   every window of the copy.
+- `start --on <data folder>` shows a scratch service that runs already, started by hand with a runner
+  on data of its own, to follow real agents in the app; `stop` leaves it running. Never the folder of
+  the user, which the harness refuses.
 - Every command acts on the run `HVH_RUN` names, and none falls back on another: agents in other
   worktrees run side by side, each its own display, service and copy, in a folder of its own under
   `$TMPDIR/hvh`, the user's alone.
