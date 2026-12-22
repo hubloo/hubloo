@@ -15,6 +15,9 @@ const serviceName = "Hubloo"
 // shows in the language of the user.
 const orchestratorName = "Orchestrator"
 
+// reviewerName is the title of a session that reviews a pull request, shown the same way.
+const reviewerName = "Reviewer"
+
 // quoted names a task for an agent: its title, and the identifier its tools take.
 func quoted(it *hubloov1.Task) string { return fmt.Sprintf("“%s” (%s)", it.GetTitle(), it.GetId()) }
 

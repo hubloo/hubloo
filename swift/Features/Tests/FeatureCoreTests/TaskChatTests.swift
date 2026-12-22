@@ -81,7 +81,9 @@ private let tasks = [
     @Test func anAgentThatRestsWaitsForNobody() {
         for role in [Hubloo_V1_TaskRole.orchestrator, .worker, .reviewer] {
             #expect(SessionPresentation.status(of: session(role)) == nil)
-            #expect(SessionPresentation.status(of: session(role, asks: true)) == .unread, "a permission is asked of the user")
+            #expect(
+                SessionPresentation.status(of: session(role, asks: true)) == .unread,
+                "a permission is asked of the user")
         }
         #expect(SessionPresentation.status(of: session(.chat)) == .unread)
     }

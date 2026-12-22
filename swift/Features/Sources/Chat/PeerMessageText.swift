@@ -54,13 +54,17 @@ enum PeerMessageText {
 
     private static func replyKey(_ id: String) -> String { "\(id)-reply" }
 
-    /// The header of a message sent in place of the user. The service names the agent that drives an
-    /// execution in English, as it titles its session: it reads in the language of the user here.
+    /// The header of a message sent in place of the user. The service names the agents that drive an
+    /// execution, or review it, in English, as it titles their sessions: they read in the language of
+    /// the user here.
     private static func header(_ sender: Hubloo_V1_MessageSender) -> String {
-        if sender.name == "Orchestrator", !sender.sessionID.isEmpty {
-            return String(localized: "Sent by the orchestrator", bundle: #bundle)
+        switch sender.name {
+        case "Orchestrator" where !sender.sessionID.isEmpty:
+            String(localized: "Sent by the orchestrator", bundle: #bundle)
+        case "Reviewer" where !sender.sessionID.isEmpty:
+            String(localized: "Sent by the reviewer", bundle: #bundle)
+        default: String(localized: "Sent by \(sender.name)", bundle: #bundle)
         }
-        return String(localized: "Sent by \(sender.name)", bundle: #bundle)
     }
 
     /// The frame of a message the agent sent: to whom, and the title of the reply it got or of why

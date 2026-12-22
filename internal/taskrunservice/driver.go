@@ -292,10 +292,6 @@ func (sc *scene) leftBy(taskID string) (string, error) {
 // openReviewer opens the session that reviews a pull request, with the settings of the driver, and
 // keeps its first message. One whose folder no agent can work in is still to be reviewed.
 func (s *service) openReviewer(ctx context.Context, userID string, e *taskrun.Execution, url string) error {
-	it, err := s.shown(ctx, userID, e.TaskID)
-	if err != nil {
-		return err
-	}
 	repository := e.Review(url).Repository
 	at := max(0, slices.IndexFunc(e.Sites, func(site taskrun.Site) bool { return of(site, repository) }))
 	if len(e.Sites) == 0 {
@@ -303,7 +299,7 @@ func (s *service) openReviewer(ctx context.Context, userID string, e *taskrun.Ex
 	}
 	dir := e.Sites[at].Folder
 	opened, err := s.sessions.OpenForTask(ctx, userID, sessionservice.TaskSession{
-		CommandID: e.ID + " " + url, TaskID: e.TaskID, Role: reviewer, Title: it.GetTitle(), Cwd: dir, From: e.SessionID,
+		CommandID: e.ID + " " + url, TaskID: e.TaskID, Role: reviewer, Title: reviewerName, Cwd: dir, From: e.SessionID,
 	})
 	unusable := errors.Is(err, sessionservice.ErrInvalidArgument)
 	if err != nil && !unusable {

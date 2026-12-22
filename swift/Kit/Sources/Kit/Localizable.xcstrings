@@ -144,6 +144,16 @@
         }
       }
     },
+    "Reviewer" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relecteur"
+          }
+        }
+      }
+    },
     "Session failed" : {
       "localizations" : {
         "fr" : {

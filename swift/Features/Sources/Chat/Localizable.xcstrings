@@ -591,6 +591,16 @@
         }
       }
     },
+    "Sent by the reviewer" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Envoyé par le relecteur"
+          }
+        }
+      }
+    },
     "Show less" : {
       "comment" : "The line that folds a long block of tool lines back.",
       "localizations" : {
