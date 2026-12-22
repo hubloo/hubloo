@@ -622,11 +622,10 @@ func (s *service) restart(ctx context.Context, userID, sessionID string, guard *
 	if err != nil {
 		return err //nolint:wrapcheck // the error of the repository
 	}
-	if busy(sess) || s.cardsWait(sessionID) || (guard != nil && !sess.GetEffortPending()) {
+	if guard != nil && !sess.GetEffortPending() {
 		return nil
 	}
-	queued, err := s.queued(ctx, userID, sessionID)
-	if err != nil || queued {
+	if idle, err := s.idle(ctx, userID, sess); err != nil || !idle {
 		return err
 	}
 	if err := s.stopRunLocked(ctx, sessionID); err != nil {
@@ -634,6 +633,16 @@ func (s *service) restart(ctx context.Context, userID, sessionID string, guard *
 	}
 	_, err = s.ensureRunLocked(ctx, userID, sessionID, nil)
 	return err
+}
+
+// idle tells whether the agent of a session, as it reads now, is in no turn and has no message left in its
+// queue: stopping it loses nothing.
+func (s *service) idle(ctx context.Context, userID string, sess *hubloov1.Session) (bool, error) {
+	if busy(sess) || s.cardsWait(sess.GetId()) {
+		return false, nil
+	}
+	queued, err := s.queued(ctx, userID, sess.GetId())
+	return err == nil && !queued, err
 }
 
 // queued tells whether messages of the user wait in the queue of the agent of a session.
@@ -710,6 +719,11 @@ func (s *service) deliver(
 	// stops the agent before it has the message.
 	unlock := s.starting.lock(sessionID)
 	defer unlock()
+	if !gone {
+		if err := s.renewFolders(ctx, userID, sessionID); err != nil {
+			return err
+		}
+	}
 	// An agent that cannot start fails the session, the message kept in its conversation.
 	lr, err := s.ensureRunLocked(ctx, userID, sessionID, m)
 	if errors.Is(err, errMessageKept) {

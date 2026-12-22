@@ -123,6 +123,11 @@ type liveRun struct {
 	// yet applied is about to start a turn, and a restart then would drop it.
 	sends   atomic.Int64
 	applied atomic.Int64
+	// rested is what applied counted as the agent last became idle, -1 while it is in a turn: it rests
+	// while that is every message given to it.
+	rested atomic.Int64
+	// folders are those the agent was given as it started, besides its own.
+	folders []string
 }
 
 // streamedText is the text of an item as the agent writes it: the length of the text the repository
@@ -314,10 +319,11 @@ func (s *service) start(
 	}
 	if err == nil {
 		var run executor.Run
+		folders := s.additional(ctx, userID, sess)
 		run, err = exec.Start(ctx, executor.Spec{
 			UserID: userID, SessionID: sessionID, Cwd: site.Dir, Resume: resume, AgentSessionID: agentSessionID,
 			Settings: ExecutorSettings(sess.GetSettings()), SystemPromptAppend: site.Instructions, Worksite: site,
-			TaskID: sess.GetTaskId(), TaskRole: sess.GetTaskRole(), AdditionalDirectories: s.additional(ctx, userID, sess),
+			TaskID: sess.GetTaskId(), TaskRole: sess.GetTaskRole(), AdditionalDirectories: folders,
 		})
 		if err == nil {
 			lr := &liveRun{
@@ -325,7 +331,7 @@ func (s *service) start(
 				items: map[string]string{}, streamed: map[string]*streamedText{}, queued: map[string]string{},
 				withdrawn: map[string]bool{}, givenAgain: map[string]bool{},
 				rewinding: map[string]chan rewindOutcome{}, actions: map[string]*hubloov1.CardActionRef{},
-				senders: map[string]*hubloov1.MessageSender{},
+				senders: map[string]*hubloov1.MessageSender{}, folders: folders,
 			}
 			s.mu.Lock()
 			if s.closing {
@@ -376,6 +382,29 @@ func (s *service) start(
 		return nil, fmt.Errorf("%w: %w: %w", ErrUnavailable, errMessageKept, err)
 	}
 	return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
+}
+
+// renewFolders stops the agent of a session of a task that rests when its task touches a folder the agent
+// was not given, for the message about to come to start it again: an agent takes its folders only as it
+// starts. One at work, in the background too, goes on with those it has. The caller holds the lock of the
+// session.
+func (s *service) renewFolders(ctx context.Context, userID, sessionID string) error {
+	lr := s.run(sessionID)
+	if lr == nil || lr.rested.Load() != lr.sends.Load() || s.inspector.WorksBehind(sessionID) {
+		return nil
+	}
+	sess, err := s.sessions.Get(ctx, userID, sessionID)
+	if err != nil {
+		return err //nolint:wrapcheck // the error of the repository
+	}
+	added := slices.ContainsFunc(s.additional(ctx, userID, sess), func(dir string) bool { return !slices.Contains(lr.folders, dir) })
+	if !added {
+		return nil
+	}
+	if idle, err := s.idle(ctx, userID, sess); err != nil || !idle {
+		return err
+	}
+	return s.stopRunLocked(ctx, sessionID)
 }
 
 // stopRun stops the agent of a session, when one runs, and waits until its last update has been
@@ -982,6 +1011,11 @@ func (s *service) state(ctx context.Context, lr *liveRun, state hubloov1.Session
 	if err != nil {
 		return err
 	}
+	rested := int64(-1)
+	if !busy(sess) && !s.cardsWait(lr.sessionID) {
+		rested = lr.applied.Load()
+	}
+	lr.rested.Store(rested)
 	// The run decides here, in the order of its updates, that its agent is idle with nothing left in
 	// its queue; a message given afterwards cancels the restart.
 	if s.restartDue(lr, sess) {
