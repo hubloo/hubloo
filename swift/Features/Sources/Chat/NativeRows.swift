@@ -111,6 +111,8 @@ enum NativeRows {
             return ConversationLayouts.notice(text, width: width)
         case .compaction(let id, let summary, let idle):
             return compaction(id: id, summary: summary, idle: idle, state: state, in: context)
+        case .opening(let opening):
+            return ConversationLayouts.appMessage(opening.text(), readingSize: context.readingSize, width: width)
         case .streaming:
             return streaming(state: state, in: context)
         case .queued:

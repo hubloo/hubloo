@@ -134,6 +134,23 @@ private let tasks = [
         #expect(TaskChat.small(of: "alone", in: board, home: "/Users/me")?.folder == "/Users/me")
     }
 
+    @Test func theAppOpensTheChatsOfTheUserAlone() async {
+        let board = await board()
+        func opening(_ role: Hubloo_V1_TaskRole, of taskID: String) -> TaskOpening? {
+            TaskOpening(
+                of: .with {
+                    $0.taskID = taskID
+                    $0.taskRole = role
+                }, in: board)
+        }
+        #expect(opening(.chat, of: "share") == TaskOpening(title: "Title share", folders: ["app", "api"]))
+        #expect(opening(.chat, of: "gone") == nil, "a task the app does not know")
+        #expect(opening(.unspecified, of: "") == nil)
+        for role in [Hubloo_V1_TaskRole.panel, .orchestrator, .worker, .reviewer] {
+            #expect(opening(role, of: "share") == nil, "\(role)")
+        }
+    }
+
     @Test func theNewSessionForgetsItsTaskOnceAnotherPlaceOpens() {
         let navigation = Navigation(selection: .session("ses_1"))
         navigation.tasks.isShown = true
@@ -167,6 +184,9 @@ private let tasks = [
         #expect(navigation.sideColumn == nil)
         navigation.startNewSession()
         #expect(navigation.sideColumn == nil)
+        navigation.startNewSession(for: chat)
+        #expect(navigation.sideColumn == .inspector, "the one of its session to come: nothing moves as it opens")
+        #expect(navigation.inspectedSessionID == nil)
     }
 
     @Test func theSmallChatAndTheInspectorHideApart() throws {

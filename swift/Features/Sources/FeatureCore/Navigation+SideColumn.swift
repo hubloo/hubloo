@@ -11,10 +11,11 @@ public enum SideColumn: Hashable, Sendable {
 /// keeping its own choice.
 extension Navigation {
     /// sideColumn is what the last column holds for what the window shows, hidden or not; nil where
-    /// the window has none: the new session, the board of a space, a page under a task.
+    /// the window has none: the new session, the board of a space, a page under a task. A new chat of a
+    /// task keeps the one of its session to come, so that nothing moves as it takes over.
     public var sideColumn: SideColumn? {
         if tasks.isShown { return tasks.pageTaskID.map(SideColumn.taskChat) }
-        return selectedSessionID == nil ? nil : .inspector
+        return selectedSessionID == nil && newSessionTask == nil ? nil : .inspector
     }
 
     /// isSideColumnShown says the user keeps the last column shown, the one that goes with what the

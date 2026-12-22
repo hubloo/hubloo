@@ -74,7 +74,10 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
                 ColumnsView(
                     chats: chats, side: navigation.sideColumn,
                     sidebar: { SidebarView(onOpenSettings: { openSettings() }, tasks: { TaskSidebar() }) },
-                    center: { center(columns) },
+                    center: {
+                        // Chats side by side each read their own insets over these.
+                        center(columns).cardHeader(underToggle: navigation.sideColumn != nil && !isInspectorVisible)
+                    },
                     inspector: isInspectorVisible && navigation.canToggleInspector ? { inspectorColumn } : nil
                 )
                 .environment(\.isFullScreen, isFullScreen)
@@ -191,11 +194,6 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
     @ViewBuilder private func center(_ columns: [ChatColumn]) -> some View {
         if navigation.tasks.isShown {
             TasksView(secrets: secrets)
-                .environment(\.titleBarTopInset, ShellLayout.cardHeaderInset)
-                .environment(
-                    \.titleBarTrailingInset,
-                    navigation.sideColumn != nil && !isInspectorVisible ? ShellLayout.hiddenInspectorHeaderInset : 0
-                )
                 .clipShape(.rect(cornerRadius: Radius.card))
                 // Behind the page: the shadow of a surface falls from each thing laid on it as well.
                 .background { Color.clear.surface(.card) }
@@ -214,14 +212,16 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
         }
     }
 
-    /// inspectorColumn is the inspector of the active chat, empty while the active chat is the chat
-    /// beside of ⌘D, which has no session yet: the column keeps its place, so nothing moves. Beside the
-    /// page of a task, it is its small chat.
+    /// inspectorColumn is the inspector of the active chat, empty while the active chat has no session
+    /// yet, the chat beside of ⌘D or the new chat of a task: the column keeps its place, so nothing
+    /// moves. Beside the page of a task, it is its small chat.
     @ViewBuilder private var inspectorColumn: some View {
         if case .taskChat(let taskID) = navigation.sideColumn {
             TaskChatColumn(taskID: taskID, secrets: secrets, chat: chat).id(taskID)
         } else if let id = navigation.inspectedSessionID {
             inspector(id)
+        } else if navigation.newSessionTask != nil {
+            InspectorPlaceholder()
         } else {
             theme.background
         }
@@ -383,8 +383,8 @@ public enum ViewTracking {
 #Preview("Light", traits: .fixedLayout(width: Size.windowWidth, height: Size.windowHeight)) {
     HublooWindow(secrets: InMemorySecretStore()) { id in
         ChatPlaceholder(sessionID: id)
-    } inspector: { id in
-        InspectorPlaceholder(sessionID: id)
+    } inspector: { _ in
+        InspectorPlaceholder()
     }
     .previewEnvironment(.light, navigation: Navigation(selection: .session("s1")))
 }
@@ -392,8 +392,8 @@ public enum ViewTracking {
 #Preview("Dark", traits: .fixedLayout(width: Size.windowWidth, height: Size.windowHeight)) {
     HublooWindow(secrets: InMemorySecretStore()) { id in
         ChatPlaceholder(sessionID: id)
-    } inspector: { id in
-        InspectorPlaceholder(sessionID: id)
+    } inspector: { _ in
+        InspectorPlaceholder()
     }
     .previewEnvironment(.dark)
 }

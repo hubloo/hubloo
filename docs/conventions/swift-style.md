@@ -99,6 +99,9 @@
   conversation lays out, selects and copies only what it shows; a turn of the setting builds the
   rows again whole, the reader kept on the row they read, or on the first row after it that stays
   when the setting takes theirs away.
+- What the app itself says in the conversation, as the first row of a chat of a task, is a row laid out
+  as a text of the agent (`ConversationLayouts.appMessage`), never an item nor a text of the agent: its
+  text is a label, out of the selection, of a copy and of the rewind.
 - The text of the conversation is selected across rows, as in one document: a selection names its
   ends by the id of their row, the order of a text in it and an offset, so it stays on its text as
   rows come above, leave the view or grow. Its highlight and its copy are read from the layouts of

@@ -582,6 +582,36 @@
         }
       }
     },
+    "We are on the task %@, in %@." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On est sur la tâche %1$@, dans %2$@."
+          }
+        }
+      }
+    },
+    "We are on the task %@." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On est sur la tâche %@."
+          }
+        }
+      }
+    },
+    "What do you want to do?" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qu’est-ce que tu veux faire ?"
+          }
+        }
+      }
+    },
     "Your new key can’t be kept: no keychain of this Mac takes it. Nothing changed." : {
       "comment" : "A change of key: no keychain keeps the new key.",
       "localizations" : {

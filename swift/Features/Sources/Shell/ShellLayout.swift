@@ -1,4 +1,5 @@
 import DesignSystem
+import FeatureCore
 import SwiftUI
 
 /// ShellLayout holds the measures of the window.
@@ -23,5 +24,14 @@ public enum ShellLayout {
     /// card, and a gap. The small chat of a task, a card too, leaves it while it shows.
     public static var hiddenInspectorHeaderInset: CGFloat {
         inspectorToggleInset + Size.profileBlock - gutter + Spacing.s
+    }
+}
+
+extension View {
+    /// cardHeader lays the header of the card of the centre on the header row of the window, clear of the
+    /// button of the last column when the card runs under it, that column hidden.
+    func cardHeader(underToggle: Bool) -> some View {
+        environment(\.titleBarTopInset, ShellLayout.cardHeaderInset)
+            .environment(\.titleBarTrailingInset, underToggle ? ShellLayout.hiddenInspectorHeaderInset : 0)
     }
 }

@@ -30,15 +30,11 @@ public struct ChatPlaceholder: View {
     }
 }
 
-/// InspectorPlaceholder fills the inspector slot until the inspector is built: its header, "Session",
-/// in the header row of the window.
+/// InspectorPlaceholder fills the inspector slot until the inspector is built, or its session created:
+/// its header, "Session", in the header row of the window.
 public struct InspectorPlaceholder: View {
-    let sessionID: String
-
-    /// InspectorPlaceholder stands for the inspector of sessionID.
-    public init(sessionID: String) {
-        self.sessionID = sessionID
-    }
+    /// InspectorPlaceholder stands for the inspector of any session.
+    public init() {}
 
     public var body: some View {
         HStack {

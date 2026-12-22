@@ -1,5 +1,6 @@
 import Composer
 import DesignSystem
+import FeatureCore
 import Foundation
 import Kit
 
@@ -36,6 +37,9 @@ public enum TranscriptRow: Identifiable, Equatable, Sendable {
     case queued(QueuedMessage)
     /// A card the agent shows, through a tool of the service.
     case card(CardEntry)
+    /// What the app says at the top of a chat of a task, above its first message: no message, and
+    /// nothing the agent wrote or read.
+    case opening(TaskOpening)
     /// The text streaming into items not received yet.
     case streaming
 
@@ -50,6 +54,7 @@ public enum TranscriptRow: Identifiable, Equatable, Sendable {
         case .received(let message): message.isQueued ? "queued:\(message.id)" : message.id
         case .card(let entry): entry.id
         case .queued(let message): "queued:\(message.id)"
+        case .opening: "opening"
         case .streaming: "streaming"
         }
     }
@@ -71,11 +76,11 @@ public enum TranscriptRow: Identifiable, Equatable, Sendable {
     }
 
     /// Whether the row comes from an item of the session, rather than from a message not received
-    /// yet, the text streaming or the prompt of a sub-agent, which its chat shows before its items
-    /// come.
+    /// yet, the text streaming, what the app says of a task or the prompt of a sub-agent, which its chat
+    /// shows before its items come.
     var isItem: Bool {
         switch self {
-        case .streaming, .queued, .agentPrompt: false
+        case .streaming, .queued, .agentPrompt, .opening: false
         case .user(let user): user.isConfirmed
         case .received(let message): !message.isQueued
         default: true

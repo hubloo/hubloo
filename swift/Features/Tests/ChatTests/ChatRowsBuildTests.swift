@@ -208,7 +208,7 @@ extension RowsCache {
     private static func key(_ items: [Hubloo_V1_Item], builder: TranscriptBuilder) -> RowsKey {
         RowsKey(
             revision: nil, items: items, agentID: builder.agentID, pending: [], queued: [],
-            agentPrompt: builder.agentPrompt, agentDirectory: builder.agentDirectory,
+            agentPrompt: builder.agentPrompt, opening: builder.opening, agentDirectory: builder.agentDirectory,
             showsToolsAndEdits: builder.showsToolsAndEdits)
     }
 }
