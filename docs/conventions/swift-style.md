@@ -578,8 +578,24 @@ conversation do (`RowSnapshot`), in the color scheme of its environment.
 - Nothing is shown when there is nothing to show: no "none", no zero counters. The one exception
   is a list of the sidebar left empty, which shows one discreet `EmptyListHint` saying how to fill
   it, with its shortcut. The search shows its field alone until the user types.
-- Every clickable row of the sidebar takes the same faint fill under the pointer, lighter than the
-  fill of the selected row.
+- A column has one edge: everything in the sidebar, its rows, its switchers, its fields and its
+  buttons, starts and ends at `Spacing.sm` from it, and nothing adds a margin of its own. In a page, a
+  text stands on the edge and the padding of its fill runs past it.
+- What is clicked takes one of three forms. A text button: filled (`ActionButton`, `ActionMenu`), or a
+  text on its own (`QuietButton`, `LinkRow`, `LinkText`, `LinkHeading`, `PropertyMenu`), never
+  underlined. An icon button: on a fill (`SquareIconButton`, `OverflowMenu`) or without one
+  (`PlainIconButton`). A row, which runs the width of its column (`SidebarSelection`, `SidebarAddRow`,
+  `SidebarBackButton`, `SettingsNavItem`).
+- Whatever can be clicked goes one step darker under the pointer, with `Motion.quick`
+  (`tracksHover(_:)`), always lighter than a selection: `hoverFill` under a row or a text on its own,
+  the hover shade of its fill for a filled button (`surfaceSecondaryHover`, `textPrimaryHover`,
+  `accentFillHover`, `dangerFillHover`), the main color for a grey text or icon. A button of the
+  background, whose fill is that of a selection already, turns to the raised segment instead. In dark
+  the greys go lighter. A button disabled or running does not answer, nor does a text edited where it
+  stands once it holds something.
+- A switcher writes its selection without an animation and slides its own segment from the value
+  (`segmentedTrack(selection:)`, `slidesSegments(to:)`), so it moves the same whatever changes it and
+  moves nothing else.
 - The rows of a list of the sidebar stand a little apart, each keeping `Spacing.rowMargin` above and
   below it (`TableList`), and the line and the sessions of a group stand as far apart in their
   block (`GroupBlock`): the fill of a row never touches the next.
