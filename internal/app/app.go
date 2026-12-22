@@ -81,6 +81,8 @@ import (
 	"github.com/hubloo/hubloo/internal/sessionservice"
 	storesqlite "github.com/hubloo/hubloo/internal/store/sqlite"
 	"github.com/hubloo/hubloo/internal/stream"
+	taskosfs "github.com/hubloo/hubloo/internal/task/osfs"
+	"github.com/hubloo/hubloo/internal/taskservice"
 	"github.com/hubloo/hubloo/internal/tool"
 	"github.com/hubloo/hubloo/internal/transport"
 	"github.com/hubloo/hubloo/internal/transport/unixsocket"
@@ -119,6 +121,8 @@ func Modules(cfg config.Config, log zerolog.Logger) fx.Option {
 		menusqlite.Module,
 		card.Module,
 		cardsqlite.Module,
+		taskosfs.Module,
+		taskservice.Module,
 		machine.Module,
 		agenttools.Module,
 		agenttoolsbuiltin.Module,
