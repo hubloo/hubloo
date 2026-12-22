@@ -95,6 +95,8 @@ type Change struct {
 	// Title, Description and Status are those of the task.
 	Title, Description *string
 	Status             *hubloov1.TaskStatus
+	// BlockedReason is what blocks the task, needed to set it blocked.
+	BlockedReason *string
 	// Folders are the absolute paths of all its folders, each one the user chose for a task the agent
 	// reaches, the one its session works for, or a place inside one of them.
 	Folders *[]string

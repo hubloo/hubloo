@@ -147,7 +147,7 @@ func TestReadTaskWritesEverythingInOneText(t *testing.T) {
 		Folders: []*hubloov1.TaskFolder{{Name: "api", Path: "/work/api"}}, Description: "What the app asks.\nTwo routes.",
 		Criteria: []*hubloov1.TaskCriterion{{Id: "crt_5", Done: true}, {Id: "crt_6"}},
 	}
-	rows := &hubloov1.Task{Id: "tsk_5", ParentId: "tsk_2", Title: "Rows", Status: hubloov1.TaskStatus_TASK_STATUS_BLOCKED}
+	rows := &hubloov1.Task{Id: "tsk_5", ParentId: "tsk_2", Title: "Rows", Status: hubloov1.TaskStatus_TASK_STATUS_BLOCKED, BlockedReason: "No key yet"}
 	index := &hubloov1.Task{Id: "tsk_6", ParentId: "tsk_5", Title: "Index", Status: 42}
 	agents := mocks.NewAgents(t)
 	agents.EXPECT().Read(mock.Anything, by, "tsk_2").Return(&taskservice.Reading{
@@ -220,7 +220,7 @@ How.
   Criteria: 1 of 2 met
   What the app asks.
   Two routes.
-- tsk_5 "Rows": blocked
+- tsk_5 "Rows": blocked, because: No key yet
   - tsk_6 "Index": unknown
 
 ## Artefacts
@@ -277,6 +277,7 @@ func TestReadTaskTellsAChatItsFolders(t *testing.T) {
 
 func TestTheToolsWriteWhatTheAgentGives(t *testing.T) {
 	title, description, status := "Dev", "", hubloov1.TaskStatus_TASK_STATUS_REVIEW
+	stuck, reason := hubloov1.TaskStatus_TASK_STATUS_BLOCKED, "No key yet"
 	for name, c := range map[string]struct {
 		tool, input string
 		expect      func(m *mocks.Agents_Expecter)
@@ -292,6 +293,9 @@ func TestTheToolsWriteWhatTheAgentGives(t *testing.T) {
 		"only what is given": {"update_task", `{"title":"Dev","revision":1}`, func(m *mocks.Agents_Expecter) {
 			m.Update(mock.Anything, by, taskservice.Change{Revision: 1, Title: &title, Criteria: []taskservice.Criterion{}}).Return(2, nil)
 		}, "The task is changed. It is at revision 2."},
+		"what blocks it": {"update_task", `{"status":"blocked","blocked_reason":"No key yet"}`, func(m *mocks.Agents_Expecter) {
+			m.Update(mock.Anything, by, taskservice.Change{Status: &stuck, BlockedReason: &reason, Criteria: []taskservice.Criterion{}}).Return(3, nil)
+		}, "The task is changed. It is at revision 3."},
 		"a brief": {
 			"write_brief", `{"revision":1,"document":"# Why","wants":["Live"],"not_wants":["An account"],"criteria":[{"text":"It opens"}]}`,
 			func(m *mocks.Agents_Expecter) {

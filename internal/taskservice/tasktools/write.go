@@ -17,6 +17,7 @@ type updateTask struct {
 	Title       *string     `json:"title"`
 	Description *string     `json:"description"`
 	Status      *string     `json:"status"`
+	Reason      *string     `json:"blocked_reason"`
 	Folders     *[]string   `json:"folders"`
 	WaitsFor    *[]string   `json:"waits_for"`
 	Criteria    []criterion `json:"criteria"`
@@ -34,8 +35,11 @@ func NewUpdateTask(agents taskservice.Agents) agenttools.Tool {
 			`"title":{"type":"string","minLength":1,"description":"A few words."},` +
 			`"description":{"type":"string","description":"A short text for people, not for agents."},` +
 			`"status":{"type":"string","enum":["todo","running","blocked","review","done"],"description":"Where it stands: running once ` +
-			`you start the work itself, review once it is done and its criteria are proven. Talking about it or writing its brief ` +
-			`moves nothing. Never done unless the user says it is good. The tasks above follow by themselves."},` +
+			`you start the work itself, blocked when it cannot go on without someone, review once it is done and its criteria are ` +
+			`proven. Talking about it or writing its brief moves nothing. Never done unless the user says it is good. The tasks above ` +
+			`follow by themselves."},` +
+			`"blocked_reason":{"type":"string","minLength":1,"description":"Needed with the status blocked: what is missing, and from ` +
+			`whom, in one short sentence in the language of the user. The page of the task shows it to people."},` +
 			`"folders":{"type":"array","items":{"type":"string"},"description":"Every folder it touches, by absolute paths, one at most ` +
 			`for a sub-task without sub-tasks: ` + folder + ` It replaces the ones it has."},` +
 			`"waits_for":{"type":"array","items":{"type":"string"},"description":"The ids of every task it waits for: siblings, or siblings ` +
@@ -43,7 +47,7 @@ func NewUpdateTask(agents taskservice.Agents) agenttools.Tool {
 		run: func(ctx context.Context, by taskservice.Agent, in updateTask) (string, error) {
 			change := taskservice.Change{
 				TaskID: in.TaskID, Revision: in.Revision, Title: in.Title, Description: in.Description, Folders: in.Folders,
-				WaitsFor: in.WaitsFor, Criteria: criteriaOf(in.Criteria),
+				WaitsFor: in.WaitsFor, Criteria: criteriaOf(in.Criteria), BlockedReason: in.Reason,
 			}
 			if in.Status != nil {
 				status, known := standings[*in.Status]

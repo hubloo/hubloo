@@ -220,6 +220,29 @@ func TestAnAgentChangesATask(t *testing.T) {
 	assert.Empty(t, h.read(by, h.dev).Task.GetWaitsForIds())
 }
 
+func TestAnAgentSaysWhatBlocksATask(t *testing.T) {
+	h := plant(t)
+	by := h.as(h.top, chat)
+	update := func(change taskservice.Change) error {
+		change.TaskID = h.dev
+		_, err := h.agents.Update(t.Context(), by, change)
+		return err
+	}
+
+	refuses(t, update(taskservice.Change{Status: blocked.Enum()}), "say what blocks")
+	refuses(t, update(taskservice.Change{Status: blocked.Enum(), BlockedReason: ptr(" ")}), "say what blocks")
+	refuses(t, update(taskservice.Change{BlockedReason: ptr("The schematic is missing.")}), "is not blocked")
+	assert.Equal(t, todo, h.status(h.dev))
+
+	require.NoError(t, update(taskservice.Change{Status: blocked.Enum(), BlockedReason: ptr(" The schematic\nis missing. ")}))
+	assert.Equal(t, "The schematic is missing.", h.read(by, h.dev).Task.GetBlockedReason())
+	require.NoError(t, update(taskservice.Change{BlockedReason: ptr("The supplier has it.")}))
+	assert.Equal(t, "The supplier has it.", h.read(by, h.dev).Task.GetBlockedReason())
+
+	require.NoError(t, update(taskservice.Change{Status: todo.Enum()}))
+	assert.Empty(t, h.read(by, h.dev).Task.GetBlockedReason())
+}
+
 func TestAnAgentNeverWritesOverATextItDidNotRead(t *testing.T) {
 	h := plant(t)
 	by := h.as(h.top, chat)
