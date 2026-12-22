@@ -294,7 +294,8 @@
   is held by `TaskNavigation`, apart from the session open: docs/tasks.md says how they behave.
 - A text of a page is edited where it stands (`EditableText`), and what is chosen among a few things
   is a word under the title that opens a menu (`PropertyMenu`).
-- The buttons beside the title of a page go under it rather than cut it (`PageTitleRow`), and the
+- A long title of a page goes on under itself, read or edited, its buttons at the end of its first
+  line, or under it where they would leave it less than half the page (`PageTitleRow`). The
   chips of a composer take a line of their own where they lack room, as in the small chat of a task
   (`ComposerBar`). A chat of the centre keeps its one line, its chips cut where they lack room.
 
