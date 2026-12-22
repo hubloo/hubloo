@@ -334,6 +334,40 @@ func (h *harness) asks(sessionID string, waits bool) {
 	h.sessions.changed(h.owner, sessionID)
 }
 
+func TestAnAgentAskedForChangesMayAskTheUser(t *testing.T) {
+	h := setUp(t)
+	top := h.create("", "Task", "/work/api")
+	first, second := h.create(top, "First", ""), h.create(top, "Second", "")
+	h.create(top, "Third", "")
+	driver := h.launch(top, agents)
+	sessions := h.does(driver, first, second)
+	_, err := h.agents.Finish(t.Context(), h.owner, sessions[0])
+	require.NoError(t, err)
+	_, err = h.agents.MarkMerged(t.Context(), h.owner, driver, first, true)
+	require.NoError(t, err)
+	_, err = h.agents.Message(t.Context(), h.owner, driver, first, "Close the file.")
+	require.NoError(t, err)
+	h.hears(sessions[0], "Close the file.")
+
+	_, err = h.agents.Block(t.Context(), h.owner, sessions[0])
+	require.NoError(t, err)
+
+	assert.Equal(t, blocked, h.get(first).GetStatus(), "the user sees where the question is")
+	h.hears(driver, "“First” ("+first+") is blocked")
+	h.answer(sessions[0])
+	h.becomes(first, running)
+	_, err = h.agents.Finish(t.Context(), h.owner, sessions[0])
+	require.NoError(t, err)
+	_, err = h.agents.MarkMerged(t.Context(), h.owner, driver, first, true)
+	require.NoError(t, err)
+	assert.Equal(t, done, h.get(first).GetStatus())
+
+	// One whose sub-task the user put back to do has none.
+	h.set(second, todo)
+	_, err = h.agents.Block(t.Context(), h.owner, sessions[1])
+	refuses(t, err, "nothing to block")
+}
+
 func TestTheAnswerToTheOrchestratorLeavesTheQuestionOfASubtask(t *testing.T) {
 	h := setUp(t)
 	top := h.create("", "Task", "/work/api")
@@ -458,8 +492,6 @@ func TestWhatTheOrchestratorMayNotStart(t *testing.T) {
 	refuses(t, err, "No review is asked of you")
 	_, err = h.agents.Finish(t.Context(), h.owner, one)
 	require.NoError(t, err)
-	_, err = h.agents.Block(t.Context(), h.owner, one)
-	refuses(t, err, "nothing to block")
 	_, err = h.agents.MarkMerged(t.Context(), h.owner, driver, first, true)
 	require.NoError(t, err)
 	_, err = h.agents.MarkMerged(t.Context(), h.owner, driver, first, true)
