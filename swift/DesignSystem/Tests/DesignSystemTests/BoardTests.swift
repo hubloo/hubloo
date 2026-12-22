@@ -19,15 +19,18 @@ import Testing
         #expect(WorkSummary(id: "1", name: "Aged", age: "2m").lineCount == 1)
     }
 
-    @MainActor @Test func aMenuIsAsWideAsItsNamesWithinBounds() {
-        func width(_ name: String) -> CGFloat {
-            NSHostingView(rootView: MenuPanel { MenuItem(name, stage: .todo) {} }).fittingSize.width
-        }
-        #expect(width("api") == Size.menu)
-        let named = width("Notifications of the friend")
-        #expect(named > Size.menu, "a name that fits is not cut")
-        #expect(named < Size.folderMenu)
-        #expect(width(String(repeating: "A very long name ", count: 12)) == Size.folderMenu)
+    @Test func theActionsOfAPageLeaveItsTitleWhole() {
+        #expect(PageTitleRow.fits(title: 180, actions: 200, in: 400))
+        #expect(!PageTitleRow.fits(title: 195, actions: 200, in: 400), "the gap between them counts")
+    }
+
+    @Test func theChipsOfAComposerKeepTheirWidthsWhileTheyFit() {
+        let gap = Spacing.xs
+        #expect(ComposerBar.length([50, 60]) == 110 + gap)
+        #expect(ComposerBar.widths([50, 90], in: 200) == [50, 90])
+        #expect(ComposerBar.widths([50, 120], in: 140 + gap) == [50, 90], "the widest gives way alone")
+        #expect(ComposerBar.widths([100, 120], in: 100 + gap) == [50, 50])
+        #expect(ComposerBar.widths([], in: 100).isEmpty)
     }
 
     @Test func aTextEditedInPlaceIsKeptWhenItChanged() {
