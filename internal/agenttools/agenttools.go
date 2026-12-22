@@ -15,6 +15,7 @@ import (
 	"go.uber.org/fx"
 
 	runnerv1 "github.com/hubloo/hubloo/internal/gen/hubloo/runner/v1"
+	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 )
 
 // Group is the Fx value group the tools are provided in.
@@ -47,6 +48,10 @@ type Invocation struct {
 	UserID string
 	// SessionID is the session whose agent calls the tool.
 	SessionID string
+	// TaskID is the task the session is a chat of, empty for an ordinary session.
+	TaskID string
+	// TaskRole is what the session does for its task, unspecified for an ordinary session.
+	TaskRole hubloov1.TaskRole
 	// Tool is the name the tool is called by, which the Registry gives it.
 	Tool string
 	// Input is the input the agent gave, in JSON.
@@ -80,12 +85,20 @@ type Waiting interface {
 	WaitsForUser() bool
 }
 
+// TaskTool is implemented by a Tool given only to the sessions of a task, and only to those that do
+// one of its roles for it.
+type TaskTool interface {
+	// Roles returns the roles whose sessions get the tool.
+	Roles() []hubloov1.TaskRole
+}
+
 // Registry holds the tools of the service.
 type Registry interface {
-	// Tools returns the tools, sorted by name.
-	Tools() []Tool
+	// Tools returns the tools a session of role gets, sorted by name: the ordinary ones, and those
+	// of its role. An ordinary session, of the unspecified role, gets no TaskTool.
+	Tools(role hubloov1.TaskRole) []Tool
 	// Call runs the tool named name, which it tells as the Tool of inv, or fails with
-	// ErrUnknownTool.
+	// ErrUnknownTool, as it does for a tool the role of inv does not get.
 	Call(ctx context.Context, name string, inv Invocation) (Result, error)
 }
 
@@ -129,24 +142,38 @@ type registry struct {
 	sorted []Tool
 }
 
-func (r *registry) Tools() []Tool {
-	return slices.Clone(r.sorted)
+// given tells whether a session of role gets t.
+func given(t Tool, role hubloov1.TaskRole) bool {
+	of, ok := t.(TaskTool)
+	if !ok {
+		return true
+	}
+	return role != hubloov1.TaskRole_TASK_ROLE_UNSPECIFIED && slices.Contains(of.Roles(), role)
+}
+
+func (r *registry) Tools(role hubloov1.TaskRole) []Tool {
+	tools := make([]Tool, 0, len(r.sorted))
+	for _, t := range r.sorted {
+		if given(t, role) {
+			tools = append(tools, t)
+		}
+	}
+	return tools
 }
 
 func (r *registry) Call(ctx context.Context, name string, inv Invocation) (Result, error) {
 	t, ok := r.byName[name]
-	if !ok {
+	if !ok || !given(t, inv.TaskRole) {
 		return Result{}, fmt.Errorf("%w: %s", ErrUnknownTool, name)
 	}
 	inv.Tool = name
 	return t.Call(ctx, inv)
 }
 
-// Definitions describes the tools of r for a runner, marking those whose calls wait for the user
-// (Waiting). It fails on a tool whose input schema is not the JSON schema of an object, the only
-// input the agents take.
-func Definitions(r Registry) ([]*runnerv1.ToolDefinition, error) {
-	tools := r.Tools()
+// Definitions describes tools for a runner, marking those whose calls wait for the user (Waiting).
+// It fails on a tool whose input schema is not the JSON schema of an object, the only input the
+// agents take.
+func Definitions(tools []Tool) ([]*runnerv1.ToolDefinition, error) {
 	definitions := make([]*runnerv1.ToolDefinition, 0, len(tools))
 	for _, t := range tools {
 		schema := t.InputSchema()

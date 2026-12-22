@@ -4,17 +4,21 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/hubloo/hubloo/internal/agenttools"
 	"github.com/hubloo/hubloo/internal/config"
 	"github.com/hubloo/hubloo/internal/executor"
 	"github.com/hubloo/hubloo/internal/executor/claudecode"
 	runnerv1 "github.com/hubloo/hubloo/internal/gen/hubloo/runner/v1"
+	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/tasktext"
 )
 
 // tool is a tool of hubloo the test plays: it answers its name, or fails on "fail".
@@ -56,9 +60,97 @@ func TestStartOffersTheToolsOfHubloo(t *testing.T) {
 	require.NoError(t, run.Stop(t.Context()))
 }
 
+// taskTool is a tool of the chats of a task, given to one role alone.
+type taskTool struct {
+	*tool
+	role hubloov1.TaskRole
+}
+
+func (t taskTool) Roles() []hubloov1.TaskRole { return []hubloov1.TaskRole{t.role} }
+
+// taskTools is a registry of the ordinary tool and of a tool of the chats of a task, which it also
+// returns.
+func taskTools(t *testing.T) (agenttools.Registry, *tool) {
+	t.Helper()
+	writes := &tool{name: "write_intention", calls: make(chan agenttools.Invocation, 1)}
+	registry, err := agenttools.NewRegistryOf(setTitle, taskTool{tool: writes, role: hubloov1.TaskRole_TASK_ROLE_CHAT})
+	require.NoError(t, err)
+	return registry, writes
+}
+
+func TestAnOrdinarySessionStartsWithNothingOfTheTasks(t *testing.T) {
+	registry, _ := taskTools(t)
+	starts := map[string]*runnerv1.Start{}
+	for name, tools := range map[string]agenttools.Registry{"without": newTools(t), "with": registry} {
+		l := &launcher{process: newProcess()}
+		spec := executor.Spec{UserID: "usr_1", SessionID: "ses_1", Cwd: "/tmp", SystemPromptAppend: "Answer in French."}
+
+		run, err := claudecode.NewExecutor(l, tools, found, config.Config{}, nil).Start(t.Context(), spec)
+
+		require.NoError(t, err)
+		require.NoError(t, run.Stop(t.Context()))
+		starts[name] = l.start
+	}
+
+	assert.Equal(t, claudecode.SystemPrompt()+"\nAnswer in French.\n", starts["with"].GetSystemPromptAppend())
+	assert.True(t, proto.Equal(starts["without"], starts["with"]), "the tools of the tasks change what it starts with")
+}
+
+func TestAChatOfATaskStartsWithTheTextAndTheToolsOfItsRole(t *testing.T) {
+	registry, _ := taskTools(t)
+	for role, tools := range map[hubloov1.TaskRole][]string{
+		hubloov1.TaskRole_TASK_ROLE_CHAT:  {"set_title", "write_intention"},
+		hubloov1.TaskRole_TASK_ROLE_PANEL: {"set_title"},
+	} {
+		l := &launcher{process: newProcess()}
+
+		run, err := claudecode.NewExecutor(l, registry, found, config.Config{}, nil).Start(t.Context(), executor.Spec{
+			SessionID: "ses_1", TaskID: "tsk_1", TaskRole: role, SystemPromptAppend: "Answer in French.",
+		})
+
+		require.NoError(t, err)
+		require.NoError(t, run.Stop(t.Context()))
+		var offered []string
+		for _, definition := range l.start.GetTools() {
+			offered = append(offered, definition.GetName())
+		}
+		assert.Equal(t, tools, offered, role)
+		text := strings.TrimSpace(tasktext.Text(role))
+		assert.Equal(t, claudecode.SystemPrompt()+"\n"+text+"\n\nAnswer in French.\n", l.start.GetSystemPromptAppend(), role)
+	}
+}
+
+func TestAToolOfATaskKnowsTheTaskAndTheRoleOfItsSession(t *testing.T) {
+	registry, writes := taskTools(t)
+	h := startRunWith(t, executor.Spec{
+		UserID: "usr_1", SessionID: "ses_1", TaskID: "tsk_1", TaskRole: hubloov1.TaskRole_TASK_ROLE_CHAT,
+	}, registry)
+
+	h.process.events <- invocationOf("inv_1", "write_intention", `{}`)
+
+	inv := <-writes.calls
+	assert.Equal(t, "tsk_1", inv.TaskID)
+	assert.Equal(t, hubloov1.TaskRole_TASK_ROLE_CHAT, inv.TaskRole)
+	assert.False(t, h.toolResult(t, "inv_1").GetIsError())
+}
+
+func TestAnOrdinarySessionCannotCallAToolOfATask(t *testing.T) {
+	registry, writes := taskTools(t)
+	h := startRunWith(t, executor.Spec{UserID: "usr_1", SessionID: "ses_1"}, registry)
+
+	h.process.events <- invocationOf("inv_2", "write_intention", `{}`)
+
+	assert.True(t, h.toolResult(t, "inv_2").GetIsError())
+	assert.Empty(t, writes.calls)
+}
+
 func invocation(id, input string) *runnerv1.Event {
+	return invocationOf(id, "set_title", input)
+}
+
+func invocationOf(id, name, input string) *runnerv1.Event {
 	return &runnerv1.Event{Event: &runnerv1.Event_ToolInvocation{ToolInvocation: &runnerv1.ToolInvocation{
-		InvocationId: id, Name: "set_title", InputJson: input,
+		InvocationId: id, Name: name, InputJson: input,
 	}}}
 }
 

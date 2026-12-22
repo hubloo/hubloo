@@ -50,6 +50,12 @@ type Spec struct {
 	// agent what the provider of the site asks of agents, such as the guard of Colony. The zero
 	// value is the folder of the session, which asks nothing.
 	Worksite worksite.Site
+	// TaskID is the task the session is a chat of, empty for an ordinary session.
+	TaskID string
+	// TaskRole is what the session does for its task, unspecified for an ordinary session: the
+	// executor gives its agent the tools (agenttools.TaskTool) and the text (tasktext.Text) of the
+	// role.
+	TaskRole hubloov1.TaskRole
 	// Aside tells an agent started beside the session to answer a question about it, given no
 	// message: the executor plugs into it nothing that acts on the session as it starts or stops,
 	// such as Remember, which would take it for the session starting or ending.
