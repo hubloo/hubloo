@@ -104,6 +104,7 @@ struct SectionView: View {
 
 private struct RowView: View {
     let row: ModuleRow
+    @State private var isHovered = false
     @Environment(\.theme) private var theme
     @Environment(\.openURL) private var openURL
 
@@ -112,9 +113,15 @@ private struct RowView: View {
             Button {
                 openURL(link)
             } label: {
-                content.contentShape(.rect)
+                // The rows touch: the room a row keeps above and below its text holds the fill.
+                content
+                    .padding(.horizontal, Spacing.xs)
+                    .background(isHovered ? theme.hoverFill : .clear, in: .rect(cornerRadius: Radius.tight))
+                    .contentShape(.rect)
             }
             .buttonStyle(.plain)
+            .tracksHover($isHovered)
+            .padding(.horizontal, -Spacing.xs)
         } else {
             content
         }
@@ -164,17 +171,19 @@ extension RowView {
 
 private struct ExternalLinkView: View {
     let link: ModuleExternalLink
+    @State private var isHovered = false
     @Environment(\.openURL) private var openURL
 
     var body: some View {
         HStack(spacing: Spacing.xxs) {
             Text(link.label)
-                .textStyle(.subtitle)
+                .textStyle(.subtitle, tone: isHovered ? .primary : .secondary)
                 .lineLimit(1)
                 .truncationMode(.middle)
             ExternalLinkButton(url: link.url)
         }
         .contentShape(.rect)
+        .tracksHover($isHovered)
         .help(link.url.absoluteString)
         .onTapGesture { openURL(link.url) }
     }
