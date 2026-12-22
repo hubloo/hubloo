@@ -48,6 +48,16 @@ type Version struct {
 	Archived   bool
 }
 
+// TaskSession is a session that is a chat of a task.
+type TaskSession struct {
+	// ID is the session.
+	ID string
+	// TaskID is the task.
+	TaskID string
+	// Role is what the session does for the task.
+	Role hubloov1.TaskRole
+}
+
 // SessionRepository stores the sessions. Every call is scoped to a user: a session of another
 // user does not exist.
 type SessionRepository interface {
@@ -67,10 +77,14 @@ type SessionRepository interface {
 	// the increasing order of their identifier compared byte by byte. It reads nothing else, for the
 	// fingerprint of the state the app checks now and then.
 	Versions(ctx context.Context, userID string) ([]Version, error)
+	// OfTasks returns the sessions of the user that are chats of the tasks taskIDs, the archived ones
+	// included, the latest created first.
+	OfTasks(ctx context.Context, userID string, taskIDs []string) ([]TaskSession, error)
 	// Update writes what may change in a session (its title, state, folder, settings, archived
-	// flag, pending permissions, summary, failure and pending effort) and sets its update time to
-	// now, in s too. The machine, the kind, the parent, the creation time and whether it was
-	// imported never change, and the unread flag is derived from the read cursor of the user.
+	// flag, pending permissions, summary, failure, pending effort, and its task with what it does for
+	// it) and sets its update time to now, in s too. The machine, the kind, the parent, the creation
+	// time and whether it was imported never change, and the unread flag is derived from the read
+	// cursor of the user.
 	Update(ctx context.Context, userID string, s *hubloov1.Session) error
 	// UpdateAt is Update with the update time set to at rather than now: an imported session
 	// changes when its conversation did, not when the import ran.

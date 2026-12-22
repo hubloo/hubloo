@@ -40,6 +40,8 @@ func Redact(s *hubloov1.Session) *hubloov1.Session {
 		Deleted:               s.GetDeleted(),
 		Git:                   proto.CloneOf(s.GetGit()),
 		Worksite:              proto.CloneOf(s.GetWorksite()),
+		TaskId:                s.GetTaskId(),
+		TaskRole:              s.GetTaskRole(),
 	}
 }
 
