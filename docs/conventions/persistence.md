@@ -56,6 +56,10 @@ A PostgreSQL implementation brings its own SQL and migrations, and passes the sa
   its session, never by its identifier alone. Its read is the one query that does not skip a
   session marked `deleted`: the route of the assets serves them to their owner until the purge
   removes them (docs/cards.md).
+- The files of the artefacts of the tasks are not in the database: a video may weigh gigabytes, and
+  the agents open them by their path. They lie in clear in a folder of the data directory, under
+  names that say nothing (docs/tasks.md); the rows name them, and a file no row names is deleted as
+  the service starts. `Repository.AllFiles`, which reads them for that, answers no user.
 - The events of a user are numbered 1, 2, 3… without a gap, which the clients rely on to notice a
   missed event. `MAX(seq) + 1` stays gap-free only because the appends of a user are serialised:
   on SQLite by the write lock every transaction takes when it begins (`_txlock=immediate`). An

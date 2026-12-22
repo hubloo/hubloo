@@ -288,6 +288,13 @@
   inspector has no room, widens the window as far as the screen allows; where the screen has no
   room for it either, the button and ⌥⌘I are disabled, the button saying why.
 
+## The tasks
+
+- The tasks take the place of the chats in the window (`TasksView`, `TaskSidebar`), and what they show
+  is held by `TaskNavigation`, apart from the session open: docs/tasks.md says how they behave.
+- A text of a page is edited where it stands (`EditableText`), and what is chosen among a few things
+  is a word under the title that opens a menu (`PropertyMenu`).
+
 ## Keyboard and accessibility
 
 - Every shortcut is declared once, in `AppShortcut` (`FeatureCore`): the menu bar and the
