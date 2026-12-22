@@ -62,11 +62,12 @@ where Data.Element: Identifiable {
     }
 }
 
-/// The grey footer of a folded list: a chevron and its label.
+/// The grey footer of a folded list: a chevron and its label, which darken under the pointer.
 struct FoldFooter: View {
     let title: String
     let isExpanded: Bool
     let action: () -> Void
+    @State private var isHovered = false
     @Environment(\.theme) private var theme
 
     var body: some View {
@@ -74,14 +75,15 @@ struct FoldFooter: View {
             HStack(spacing: Spacing.xxs) {
                 Image(isExpanded ? .chevronUp : .chevronDown)
                     .iconSize(.small)
-                    .foregroundStyle(theme.textSecondary)
+                    .foregroundStyle(isHovered ? theme.textPrimary : theme.textSecondary)
                     .accessibilityHidden(true)
-                Text(title).textStyle(.subtitle)
+                Text(title).textStyle(.subtitle, tone: isHovered ? .primary : .secondary)
             }
             .padding(.top, Spacing.xxs)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .tracksHover($isHovered)
     }
 }
 
