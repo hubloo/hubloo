@@ -257,6 +257,19 @@ func TestStartGivesANewSessionItsIdentifierAndResumesWithoutIt(t *testing.T) {
 	}
 }
 
+func TestStartGivesTheAgentTheFoldersItWorksInBesidesItsOwn(t *testing.T) {
+	l := &launcher{process: newProcess()}
+
+	run, err := claudecode.NewExecutor(l, newTools(t), found, config.Config{}, nil).Start(t.Context(), executor.Spec{
+		Cwd: "/work/api", AdditionalDirectories: []string{"/work/app"},
+	})
+	require.NoError(t, err)
+	require.NoError(t, run.Stop(t.Context()))
+
+	assert.Equal(t, "/work/api", l.start.GetCwd())
+	assert.Equal(t, []string{"/work/app"}, l.start.GetAdditionalDirectories())
+}
+
 func TestARunnerThatClosedItsOutputButLivesOnIsKilled(t *testing.T) {
 	p := newProcess()
 	p.alive = make(chan struct{})

@@ -1629,6 +1629,9 @@ export class AgentSession {
       // The service names the new session before it starts, so that no one claims it first.
       options.sessionId = start.sessionId;
     }
+    if (start.additionalDirectories.length > 0) {
+      options.additionalDirectories = start.additionalDirectories;
+    }
     if (start.model !== '') {
       options.model = start.model;
     }

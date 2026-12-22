@@ -36,6 +36,9 @@ type Spec struct {
 	SessionID string
 	// Cwd is the folder the agent works in.
 	Cwd string
+	// AdditionalDirectories are the absolute paths of the folders the agent works in besides Cwd,
+	// such as the worksites of the other projects of a task; none for most sessions.
+	AdditionalDirectories []string
 	// Resume is the identifier of the session of the agent to resume, empty for a new one.
 	Resume string
 	// AgentSessionID is the identifier a new session of the agent takes, from NewSessionID: the
