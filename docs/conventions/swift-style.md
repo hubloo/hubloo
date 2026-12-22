@@ -296,7 +296,7 @@
   is a word under the title that opens a menu (`PropertyMenu`).
 - The buttons beside the title of a page go under it rather than cut it (`PageTitleRow`), and the
   chips of a composer take a line of their own where they lack room, as in the small chat of a task
-  (`ComposerBar`): a chat of the centre is always wide enough for one line.
+  (`ComposerBar`). A chat of the centre keeps its one line, its chips cut where they lack room.
 
 ## Keyboard and accessibility
 
