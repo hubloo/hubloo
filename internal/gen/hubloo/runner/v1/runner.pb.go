@@ -386,8 +386,12 @@ type Start struct {
 	// The absolute paths of the folders the agent works in besides cwd, such as the worksites of the
 	// other projects of a task.
 	AdditionalDirectories []string `protobuf:"bytes,13,rep,name=additional_directories,json=additionalDirectories,proto3" json:"additional_directories,omitempty"`
-	unknownFields         protoimpl.UnknownFields
-	sizeCache             protoimpl.SizeCache
+	// The absolute paths of the folders the agent reads besides those, and changes nothing in, such as
+	// the folders of the user the other sub-tasks of a task are about. The runner gives them to the
+	// agent too, and denies the tools that edit files under each, whatever the permission mode.
+	ReadOnlyDirectories []string `protobuf:"bytes,14,rep,name=read_only_directories,json=readOnlyDirectories,proto3" json:"read_only_directories,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *Start) Reset() {
@@ -507,6 +511,13 @@ func (x *Start) GetPlug() *Plug {
 func (x *Start) GetAdditionalDirectories() []string {
 	if x != nil {
 		return x.AdditionalDirectories
+	}
+	return nil
+}
+
+func (x *Start) GetReadOnlyDirectories() []string {
+	if x != nil {
+		return x.ReadOnlyDirectories
 	}
 	return nil
 }
@@ -3015,7 +3026,7 @@ const file_hubloo_runner_v1_runner_proto_rawDesc = "" +
 	"\x04fork\x18\f \x01(\v2\x16.hubloo.runner.v1.ForkH\x00R\x04fork\x128\n" +
 	"\bwithdraw\x18\r \x01(\v2\x1a.hubloo.runner.v1.WithdrawH\x00R\bwithdraw\x126\n" +
 	"\bsend_now\x18\x0e \x01(\v2\x19.hubloo.runner.v1.SendNowH\x00R\asendNowB\t\n" +
-	"\acommand\"\xb3\x04\n" +
+	"\acommand\"\xe7\x04\n" +
 	"\x05Start\x12\x10\n" +
 	"\x03cwd\x18\x01 \x01(\tR\x03cwd\x12\x16\n" +
 	"\x06resume\x18\x02 \x01(\tR\x06resume\x12\x14\n" +
@@ -3032,7 +3043,8 @@ const file_hubloo_runner_v1_runner_proto_rawDesc = "" +
 	"\n" +
 	"session_id\x18\v \x01(\tR\tsessionId\x12*\n" +
 	"\x04plug\x18\f \x01(\v2\x16.hubloo.runner.v1.PlugR\x04plug\x125\n" +
-	"\x16additional_directories\x18\r \x03(\tR\x15additionalDirectories\x1a6\n" +
+	"\x16additional_directories\x18\r \x03(\tR\x15additionalDirectories\x122\n" +
+	"\x15read_only_directories\x18\x0e \x03(\tR\x13readOnlyDirectories\x1a6\n" +
 	"\bEnvEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"O\n" +
