@@ -11,6 +11,8 @@ import SwiftUI
 struct ColumnsView<Sidebar: View, Center: View, Inspector: View>: View {
     /// chats is how many chats share the centre.
     var chats = 1
+    /// holdsTaskChat says the last column is the small chat of a task rather than the inspector.
+    var holdsTaskChat = false
     let sidebar: () -> Sidebar
     let center: () -> Center
     let inspector: (() -> Inspector)?
@@ -47,7 +49,7 @@ struct ColumnsView<Sidebar: View, Center: View, Inspector: View>: View {
                     }
                 if let inspector, widths.inspector > 0 {
                     inspector()
-                        .column(.inspector)
+                        .column(holdsTaskChat ? .taskChat : .inspector)
                         .frame(width: widths.inspector)
                         .frame(maxHeight: .infinity, alignment: .top)
                         .overlay(alignment: .leading) {
@@ -94,6 +96,7 @@ enum ShellColumn: CaseIterable {
     case sidebar
     case center
     case inspector
+    case taskChat
 
     /// title is what VoiceOver calls the column.
     var title: String {
@@ -101,6 +104,7 @@ enum ShellColumn: CaseIterable {
         case .sidebar: String(localized: "Sidebar", bundle: #bundle)
         case .center: String(localized: "Conversation", bundle: #bundle)
         case .inspector: String(localized: "Inspector", bundle: #bundle)
+        case .taskChat: String(localized: "Chat", bundle: #bundle)
         }
     }
 }

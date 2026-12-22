@@ -61,6 +61,7 @@ public struct ComposerView: View {
     @Namespace private var glass
     @Environment(\.undoManager) private var undoManager
     @Environment(\.isActiveChat) private var isActiveChat
+    @Environment(\.takesFocus) private var takesFocus
     /// The navigation of the window, absent from a preview.
     @Environment(Navigation.self) private var navigation: Navigation?
 
@@ -155,7 +156,7 @@ public struct ComposerView: View {
         }
         .animation(Motion.standard, value: model.prompt)
         // Among chats side by side, the active one alone takes the focus as they appear.
-        .onAppear { if isActiveChat { isFocused = true } }
+        .onAppear { if isActiveChat, takesFocus { isFocused = true } }
         .onChange(of: navigation?.composerFocusRequest) { _, request in
             if request?.sessionID == model.sessionID { isFocused = true }
         }
@@ -248,7 +249,7 @@ public struct ComposerView: View {
         #if canImport(AppKit)
             ComposerInput(
                 String(localized: "Write to Claude…", bundle: #bundle), text: $model.text, isFocused: focus,
-                regainsFocus: isActiveChat && regainsFocus, onKey: key,
+                regainsFocus: isActiveChat && takesFocus && regainsFocus, onKey: key,
                 onPaste: { model.paste($0, undoManager: undoManager) },
                 images: .attaching(to: model.attachments)
             )

@@ -65,6 +65,8 @@ struct ChatContent: View {
     @Environment(\.titleBarTrailingInset) private var titleBarTrailingInset
     /// Whether the chat shows beside the other chats of its group: its title may be dragged then.
     @Environment(\.isInGroup) private var isInGroup
+    /// Whether the chat is the small one beside the page of a task: it shows no title.
+    @Environment(\.isSmallChat) private var isSmallChat
 
     public var body: some View {
         VStack(spacing: 0) {
@@ -105,8 +107,8 @@ struct ChatContent: View {
                             ComposerView(model: model.composer, dock: rewindDock, regainsFocus: model.rewind == nil)
                                 .layoutMark(.chatComposer)
                                 .frame(maxWidth: Size.composer)
-                                .padding(.horizontal, Spacing.xl)
-                                .padding(.bottom, Spacing.l)
+                                .padding(.horizontal, isSmallChat ? Spacing.m : Spacing.xl)
+                                .padding(.bottom, isSmallChat ? Spacing.m : Spacing.l)
                                 .frame(maxWidth: .infinity)
                         }
                     }
@@ -159,6 +161,8 @@ struct ChatContent: View {
             Breadcrumb(parent: model.title, current: agent.name) {
                 withAnimation(Motion.standard) { model.closeAgent() }
             }
+        } else if isSmallChat {
+            Color.clear
         } else if isInGroup {
             // Dragged onto another chat, the chat moves there; onto the sidebar, it leaves its group.
             EditableTitle(model.title) { title in Task { await model.rename(title) } }

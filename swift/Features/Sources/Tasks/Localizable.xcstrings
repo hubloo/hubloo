@@ -201,6 +201,16 @@
         }
       }
     },
+    "Add an intention…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter une intention…"
+          }
+        }
+      }
+    },
     "Add to the artefacts" : {
       "localizations" : {
         "fr" : {
@@ -351,6 +361,27 @@
         }
       }
     },
+    "In a chat" : {
+      "comment" : "How the execution of the sub-tasks runs: one chat does them all.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dans un chat"
+          }
+        }
+      }
+    },
+    "Intention" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Intention"
+          }
+        }
+      }
+    },
     "It is empty." : {
       "localizations" : {
         "fr" : {
@@ -491,6 +522,16 @@
         }
       }
     },
+    "New chat" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nouveau chat"
+          }
+        }
+      }
+    },
     "New space" : {
       "localizations" : {
         "fr" : {
@@ -521,6 +562,59 @@
         }
       }
     },
+    "Not wanted" : {
+      "comment" : "What VoiceOver says of the cross before what an intention does not want.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas voulu"
+          }
+        }
+      }
+    },
+    "Open the chat" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir le chat"
+          }
+        }
+      }
+    },
+    "Pause" : {
+      "comment" : "Pauses the execution of a task.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mettre en pause"
+          }
+        }
+      }
+    },
+    "Pull requests" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pull requests"
+          }
+        }
+      }
+    },
+    "Resume" : {
+      "comment" : "Resumes the paused execution of a task.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reprendre"
+          }
+        }
+      }
+    },
     "Search" : {
       "localizations" : {
         "fr" : {
@@ -541,12 +635,52 @@
         }
       }
     },
+    "Start the execution" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lancer l’exécution"
+          }
+        }
+      }
+    },
     "Sub-tasks" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sous-tâches"
+          }
+        }
+      }
+    },
+    "The execution could not be paused" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’exécution n’a pas pu être mise en pause"
+          }
+        }
+      }
+    },
+    "The execution could not resume" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’exécution n’a pas pu reprendre"
+          }
+        }
+      }
+    },
+    "The execution could not start" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’exécution n’a pas pu démarrer"
           }
         }
       }
@@ -581,12 +715,34 @@
         }
       }
     },
+    "Wanted" : {
+      "comment" : "What VoiceOver says of the check before what an intention wants.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voulu"
+          }
+        }
+      }
+    },
     "Where do we start?" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Par quoi on commence ?"
+          }
+        }
+      }
+    },
+    "With agents" : {
+      "comment" : "How the execution of the sub-tasks runs: an agent per sub-task, in parallel.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avec des agents"
           }
         }
       }

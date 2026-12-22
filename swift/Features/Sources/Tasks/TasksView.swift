@@ -4,15 +4,19 @@ import Kit
 import SwiftUI
 
 /// TasksView is the centre of the window while the tasks show: the board of a space, the page of a
-/// task or its artefacts. It keeps the board of the store on the page shown, and moves off what is
-/// deleted.
+/// task, its artefacts or its intention. It keeps the board of the store on the page shown, and moves
+/// off what is deleted.
 public struct TasksView: View {
     @Environment(Store.self) private var store
     @Environment(Navigation.self) private var navigation
+    @Environment(\.theme) private var theme
+    private let builder: SessionSettingsBuilder
     private let defaults: UserDefaults
 
-    /// TasksView remembers in defaults that this Mac made its first space.
-    public init(defaults: UserDefaults = .standard) {
+    /// TasksView sends the secrets of secrets with the settings of an execution, and remembers in
+    /// defaults that this Mac made its first space.
+    public init(secrets: any SecretStore, defaults: UserDefaults = .standard) {
+        builder = SessionSettingsBuilder(secrets: secrets)
         self.defaults = defaults
     }
 
@@ -48,7 +52,7 @@ public struct TasksView: View {
         .onChange(of: tree?.tasks.count) {
             if let ids = board.spaces?.map(\.id) { place.settle(spaces: ids, tree: tree) }
         }
-        .task(id: place.place) { await board.show(place.place.taskID) }
+        .task(id: place.place) { await board.show(place.place.taskID, intention: place.place.isIntention) }
         .task(id: board.spaces == nil) { await NewWork.firstSpace(in: board, defaults: defaults) }
     }
 
@@ -58,7 +62,11 @@ public struct TasksView: View {
             SpacePage(space: space, tree: tree).id(space.id)
         case .task(let id):
             if let task = tree.task(id) {
-                TaskPageView(task: task, space: space, tree: tree).id(id)
+                TaskPageView(task: task, space: space, tree: tree, builder: builder).id(id)
+            }
+        case .intention(let id):
+            if let task = tree.task(id) {
+                IntentionPage(task: task, space: space, tree: tree).id(id)
             }
         case .artefacts(let id):
             if let task = tree.task(id) {
@@ -83,18 +91,19 @@ struct StartPage: View {
     }
 }
 
-/// PageHeader is the header row of a page, on the line of the traffic lights, over what the page
-/// scrolls under it.
+/// PageHeader is the header row of a page, on the line of the traffic lights, which leaves the button
+/// of the last column its room once that column is hidden.
 struct PageHeader<Content: View>: View {
     @ViewBuilder let content: Content
     @Environment(\.titleBarTopInset) private var titleBarTopInset
-    @Environment(\.theme) private var theme
+    @Environment(\.titleBarTrailingInset) private var titleBarTrailingInset
 
     var body: some View {
         HStack(spacing: Spacing.s) { content }
             .titleBarControl()
             .frame(height: Size.profileBlock)
-            .padding(.horizontal, Spacing.chatSide)
+            .padding(.leading, Spacing.chatSide)
+            .padding(.trailing, max(Spacing.chatSide, titleBarTrailingInset))
             .padding(.vertical, titleBarTopInset)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(theme.surface)

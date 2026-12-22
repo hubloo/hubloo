@@ -11,6 +11,17 @@
         }
       }
     },
+    "Chat" : {
+      "comment" : "What VoiceOver calls the column of the small chat beside the page of a task.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chat"
+          }
+        }
+      }
+    },
     "Close" : {
       "localizations" : {
         "fr" : {
@@ -52,6 +63,17 @@
         }
       }
     },
+    "Hide Chat" : {
+      "comment" : "The item of the View menu that hides the small chat beside the page of a task.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Masquer le chat"
+          }
+        }
+      }
+    },
     "Hide Inspector" : {
       "comment" : "The item of the View menu that hides the inspector.",
       "localizations" : {
@@ -70,6 +92,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Masquer les outils et les modifications"
+          }
+        }
+      }
+    },
+    "Hide chat (%@)" : {
+      "comment" : "The help of the button that hides the small chat beside the page of a task, with its shortcut: Hide chat (⌥⌘I).",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Masquer le chat (%@)"
           }
         }
       }
@@ -137,6 +170,17 @@
         }
       }
     },
+    "Show Chat" : {
+      "comment" : "The item of the View menu that shows the small chat beside the page of a task again.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher le chat"
+          }
+        }
+      }
+    },
     "Show Inspector" : {
       "comment" : "The item of the View menu that shows the inspector again.",
       "localizations" : {
@@ -155,6 +199,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Afficher les outils et les modifications"
+          }
+        }
+      }
+    },
+    "Show chat (%@)" : {
+      "comment" : "The help of the button that shows the small chat beside the page of a task again, with its shortcut: Show chat (⌥⌘I).",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher le chat (%@)"
           }
         }
       }

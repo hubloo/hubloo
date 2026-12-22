@@ -10,6 +10,8 @@ struct TaskPageView: View {
     let task: Hubloo_V1_Task
     let space: Hubloo_V1_Space
     let tree: TaskTree
+    /// builder makes the settings the sessions of an execution start with.
+    let builder: SessionSettingsBuilder
     @Environment(Store.self) private var store
     @Environment(Navigation.self) private var navigation
     @Environment(\.theme) private var theme
@@ -18,6 +20,7 @@ struct TaskPageView: View {
 
     var body: some View {
         let (board, place) = (store.tasks, navigation.tasks)
+        let page = board.page(of: task.id)
         VStack(spacing: 0) {
             PageHeader { TaskPath(task: task, space: space, tree: tree) }
             ScrollView {
@@ -31,7 +34,9 @@ struct TaskPageView: View {
                                     guard !title.isEmpty else { return }
                                     update { $0.title = title }
                                 })
-                            actions
+                            TaskActionBar(task: task, tree: tree, builder: builder) {
+                                deleting = TaskDeletion(task, in: tree)
+                            }
                         }
                         TaskProperties(task: task, tree: tree)
                     }
@@ -40,10 +45,14 @@ struct TaskPageView: View {
                             task.description_p, placeholder: String(localized: "Add a description…", bundle: #bundle)
                         ) { text in update { $0.description_p = text } }
                     }
-                    CriteriaSection(task: task)
+                    IntentionSection(task: task)
+                    CriteriaSection(task: task, artefacts: page?.artefacts ?? [], files: files)
                     SubtasksSection(task: task, tree: tree) { deleting = TaskDeletion($0, in: tree) }
-                    if let page = board.page(of: task.id) {
+                    if let page {
                         ArtefactsSection(taskID: task.id, artefacts: page.artefacts, files: files)
+                    }
+                    PullRequestsSection(taskID: task.id, tree: tree)
+                    if let page {
                         CommentsSection(taskID: task.id, comments: page.comments)
                     }
                 }
@@ -58,22 +67,6 @@ struct TaskPageView: View {
         }
     }
 
-    private var actions: some View {
-        HStack(spacing: Spacing.s) {
-            if task.status == .review {
-                ActionButton(String(localized: "Approve", bundle: #bundle), style: .primary) {
-                    update { $0.status = .done }
-                }
-            }
-            OverflowMenu { close in
-                MenuItem(String(localized: "Delete", bundle: #bundle)) {
-                    close()
-                    deleting = TaskDeletion(task, in: tree)
-                }
-            }
-        }
-    }
-
     private func update(_ change: @escaping (inout Hubloo_V1_UpdateTaskRequest) -> Void) {
         Task { try? await store.tasks.updateTask(task.id, change) }
     }
@@ -85,6 +78,8 @@ struct PageSection<Accessory: View, Content: View>: View {
     let title: String
     let accessory: Accessory
     let content: Content
+    /// open opens the page of the section, nil for a title that opens none.
+    private var open: (() -> Void)?
 
     init(
         _ title: String, @ViewBuilder accessory: () -> Accessory = { EmptyView() },
@@ -98,13 +93,24 @@ struct PageSection<Accessory: View, Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.s) {
             HStack(spacing: Spacing.s) {
-                Text(title).textStyle(.text, tone: .primary, weight: .semibold).accessibilityAddTraits(.isHeader)
+                if let open {
+                    LinkHeading(title, action: open)
+                } else {
+                    Text(title).textStyle(.text, tone: .primary, weight: .semibold).accessibilityAddTraits(.isHeader)
+                }
                 Spacer(minLength: 0)
                 accessory
             }
             .frame(minHeight: Size.iconButton)
             content
         }
+    }
+
+    /// opening makes the title of the section open a page of its own, or nothing for nil.
+    func opening(_ open: (() -> Void)?) -> Self {
+        var section = self
+        section.open = open
+        return section
     }
 }
 
