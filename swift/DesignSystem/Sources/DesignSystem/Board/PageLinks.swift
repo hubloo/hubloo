@@ -81,6 +81,38 @@ public struct LinkRow: View {
     }
 }
 
+/// LinkText is a link to a thing of the app with what there is to say of it: its title, underlined under
+/// the pointer, over a grey line. A long text goes to the line.
+public struct LinkText: View {
+    let title: String
+    let detail: String
+    let action: () -> Void
+    @State private var isHovered = false
+
+    /// The link of the given title, which action opens, over detail; an empty detail shows no line.
+    public init(_ title: String, detail: String, action: @escaping () -> Void) {
+        self.title = title
+        self.detail = detail
+        self.action = action
+    }
+
+    public var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: Spacing.xxxs) {
+                Text(title).textStyle(.text, tone: .primary, weight: .medium).underline(isHovered)
+                if !detail.isEmpty { Text(detail).textStyle(.text, tone: .secondary) }
+            }
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isLink)
+    }
+}
+
 /// LinkHeading is the title of a section of a page that opens a page of its own: the title, then a
 /// chevron, on a light fill under the pointer.
 public struct LinkHeading: View {
@@ -128,6 +160,7 @@ private struct PageLinksPreview: View {
             LinkHeading("Brief") {}
             LinkChip("Route tests.txt", symbol: .fileText) {}
             LinkRow("Share a ride", symbol: .pullRequest, detail: "api #415") {}
+            LinkText("Rotate the keys", detail: "The new key is missing.") {}
         }
     }
 }
