@@ -6,15 +6,15 @@ for the user of the app: nothing is shared, and no other machine holds them.
 
 ## The pieces
 
-| Piece                    | Role                                                                           |
-| ------------------------ | ------------------------------------------------------------------------------ |
-| `internal/task`          | the interfaces and the rules: how a task follows its sub-tasks, what may wait  |
-| `internal/task/sqlite`   | the spaces, the tasks and what they hold, in the database of the service       |
-| `internal/task/osfs`     | the files of the artefacts, in `artefacts/` of the data directory              |
-| `internal/taskservice`   | the commands, in units of work with the event that announces them              |
-| `internal/api/tasks.go`  | the routes of `TaskService` (`proto/hubloo/v1/task.proto`)                     |
-| `swift/Kit/…/Tasks`      | `TaskBoard`, what the app holds of the tasks, and its commands                 |
-| `swift/Features/…/Tasks` | the screens; `TaskNavigation` (`FeatureCore`) says which one shows             |
+| Piece                    | Role                                                                          |
+| ------------------------ | ----------------------------------------------------------------------------- |
+| `internal/task`          | the interfaces and the rules: how a task follows its sub-tasks, what may wait |
+| `internal/task/sqlite`   | the spaces, the tasks and what they hold, in the database of the service      |
+| `internal/task/osfs`     | the files of the artefacts, in `artefacts/` of the data directory             |
+| `internal/taskservice`   | the commands, in units of work with the event that announces them             |
+| `internal/api/tasks.go`  | the routes of `TaskService` (`proto/hubloo/v1/task.proto`)                    |
+| `swift/Kit/…/Tasks`      | `TaskBoard`, what the app holds of the tasks, and its commands                |
+| `swift/Features/…/Tasks` | the screens; `TaskNavigation` (`FeatureCore`) says which one shows            |
 
 ## The rules
 
