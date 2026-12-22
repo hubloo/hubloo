@@ -265,7 +265,7 @@ func TestABlockedSubtaskWaitsForItsAnswer(t *testing.T) {
 	h.becomes(top, blocked)
 	assert.Equal(t, running, h.get(second).GetStatus(), "the others go on")
 
-	h.answer(first, sessions[0])
+	h.answer(sessions[0])
 	h.hears(driver, "“First” ("+first+") goes on")
 	h.becomes(top, running)
 
@@ -291,7 +291,7 @@ func TestABlockedSubtaskWaitsForItsAnswer(t *testing.T) {
 	_, err = h.agents.Block(t.Context(), h.owner, driver)
 	require.NoError(t, err)
 	assert.Equal(t, blocked, h.get(top).GetStatus())
-	h.answer(top, driver)
+	h.answer(driver)
 	h.becomes(top, running)
 	h.says(driver, failed)
 	h.becomes(top, blocked)
@@ -299,12 +299,13 @@ func TestABlockedSubtaskWaitsForItsAnswer(t *testing.T) {
 	h.becomes(top, running)
 }
 
-// answer has the user write in the chat of a blocked task.
-func (h *harness) answer(taskID, sessionID string) {
+// answer has the user write in a session of a task, as the service of the sessions does.
+func (h *harness) answer(sessionID string) {
 	h.t.Helper()
-	links := taskservice.NewLinks()
+	sess, err := h.repo.Get(h.t.Context(), h.owner, sessionID)
+	require.NoError(h.t, err)
 	require.NoError(h.t, h.store.WithTx(h.t.Context(), func(ctx context.Context, tx store.Tx) error {
-		_, err := links.Answered(ctx, tx, h.owner, taskID)
+		_, err := taskservice.NewLinks().Answered(ctx, tx, h.owner, sessionID, sess.GetTaskId())
 		return err
 	}))
 	h.says(sessionID, working)
@@ -331,6 +332,30 @@ func (h *harness) asks(sessionID string, waits bool) {
 	}
 	require.NoError(h.t, h.repo.Update(h.t.Context(), h.owner, s))
 	h.sessions.changed(h.owner, sessionID)
+}
+
+func TestTheAnswerToTheOrchestratorLeavesTheQuestionOfASubtask(t *testing.T) {
+	h := setUp(t)
+	top := h.create("", "Task", "/work/api")
+	first := h.create(top, "First", "")
+	driver := h.launch(top, agents)
+	one := h.does(driver, first)[0]
+	for _, sessionID := range []string{one, driver} {
+		_, err := h.agents.Block(t.Context(), h.owner, sessionID)
+		require.NoError(t, err)
+	}
+
+	h.answer(driver)
+	assert.Equal(t, blocked, h.get(top).GetStatus(), "the sub-task still waits")
+	h.answer(one)
+
+	h.becomes(first, running)
+	h.becomes(top, running)
+	_, err := h.agents.Finish(t.Context(), h.owner, one)
+	require.NoError(t, err)
+	_, err = h.agents.MarkMerged(t.Context(), h.owner, driver, first, true)
+	require.NoError(t, err)
+	assert.Equal(t, review, h.get(top).GetStatus(), "nothing keeps the execution from its end")
 }
 
 func TestASubtaskIsFinishedOnceItsCriteriaAreMet(t *testing.T) {
@@ -464,7 +489,8 @@ func TestOneChatDoesTheSubtasksOneAfterTheOther(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, blocked, h.get(first).GetStatus())
 	assert.Equal(t, blocked, h.get(top).GetStatus())
-	h.answer(first, driver)
+	h.answer(driver)
+	h.becomes(first, running)
 	h.becomes(top, running)
 
 	h.records(top, "acme/api", 1)

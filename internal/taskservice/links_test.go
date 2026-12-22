@@ -51,6 +51,11 @@ func (h *harness) told(
 	return changed, err
 }
 
+// answered tells the links that the user wrote in a chat no execution opened.
+func answered(ctx context.Context, tx store.Tx, userID, taskID string) ([]*hubloov1.Event, error) {
+	return taskservice.NewLinks().Answered(ctx, tx, userID, "ses_chat", taskID)
+}
+
 func TestATaskShowsItsLatestChat(t *testing.T) {
 	h := setUp(t)
 	top := h.create("", "Share a ride")
@@ -87,25 +92,24 @@ func TestATaskIsToldOfItsChats(t *testing.T) {
 	for name, c := range map[string]struct{ user, task string }{"gone": {h.user, "tsk_gone"}, "of another": {"usr_other", it}} {
 		_, err = h.told(links.Linked, c.user, c.task)
 		require.ErrorIs(t, err, task.ErrNotFound, name)
-		_, err = h.told(links.Answered, c.user, c.task)
+		_, err = h.told(answered, c.user, c.task)
 		require.ErrorIs(t, err, task.ErrNotFound, name)
 	}
 }
 
 func TestAnAnswerPutsABlockedTaskBackToRunning(t *testing.T) {
 	h := setUp(t)
-	links := taskservice.NewLinks()
 	top := h.create("", "Share a ride")
 	dev, design := h.create(top, "Dev"), h.create(top, "Design")
 	h.set(dev, blocked)
 	require.Equal(t, blocked, h.status(top))
 
-	changed, err := h.told(links.Answered, h.user, top)
+	changed, err := h.told(answered, h.user, top)
 	require.NoError(t, err)
 	assert.Empty(t, changed)
 	assert.Equal(t, blocked, h.status(top), "the question is in the chat of the sub-task")
 
-	changed, err = h.told(links.Answered, h.user, dev)
+	changed, err = h.told(answered, h.user, dev)
 	require.NoError(t, err)
 	assert.Equal(t, []string{dev}, changed)
 	assert.Equal(t, running, h.status(dev))
@@ -113,7 +117,7 @@ func TestAnAnswerPutsABlockedTaskBackToRunning(t *testing.T) {
 
 	for _, status := range []hubloov1.TaskStatus{todo, running, review, done} {
 		h.set(design, status)
-		changed, err = h.told(links.Answered, h.user, design)
+		changed, err = h.told(answered, h.user, design)
 		require.NoError(t, err)
 		assert.Empty(t, changed)
 		assert.Equal(t, status, h.status(design), "a message alone changes nothing else")

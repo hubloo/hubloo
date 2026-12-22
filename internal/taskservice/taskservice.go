@@ -109,10 +109,11 @@ type Links interface {
 	// Linked tells that a session became a chat of a task, or was one and is gone: the task shows
 	// another chat (Task.session_id). It fails with task.ErrNotFound.
 	Linked(ctx context.Context, tx store.Tx, userID, taskID string) ([]*hubloov1.Event, error)
-	// Answered tells that the user wrote in the chat of a task: a blocked one goes back to running,
-	// and the tasks above it follow. One blocked by a sub-task, whose question is in the chat of that
-	// one, and any other keep their status, which their agent changes.
-	Answered(ctx context.Context, tx store.Tx, userID, taskID string) ([]*hubloov1.Event, error)
+	// Answered tells that the user wrote in the session sessionID, a chat of a task: a blocked one goes
+	// back to running, and the tasks above it follow. In the one chat of an execution, it is the
+	// sub-task the chat does. One blocked by a sub-task, whose question is in the chat of that one, and
+	// any other keep their status, which their agent changes.
+	Answered(ctx context.Context, tx store.Tx, userID, sessionID, taskID string) ([]*hubloov1.Event, error)
 }
 
 // Upload is a file to add to the artefacts of a task.

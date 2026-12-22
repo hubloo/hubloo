@@ -180,7 +180,7 @@ func TestTakingASubtaskOutOfRunningHoldsIt(t *testing.T) {
 	h.hears(driver, "“First” ("+first+") is blocked")
 	h.says(sessions[0], working)
 	assert.Equal(t, blocked, h.get(first).GetStatus())
-	h.answer(first, sessions[0])
+	h.answer(sessions[0])
 	h.becomes(top, running)
 	assert.Equal(t, done, h.set(second, done).GetStatus())
 	h.hears(driver, "“Second” ("+second+") is finished on the branch colony/"+sessions[1])
