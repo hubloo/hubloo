@@ -74,10 +74,9 @@ public struct UnixSocketTransport: Transport {
             } else {
                 // A large body, a file mapped from the disk, goes piece by piece: it is never held whole.
                 try await connection.write(HTTPCodec.head(of: request))
-                for start in stride(from: 0, to: request.body.count, by: Self.piece) {
-                    let from = request.body.startIndex + start
-                    let to = min(from + Self.piece, request.body.endIndex)
-                    try await connection.write(Data(request.body[from..<to]))
+                for start in stride(from: request.body.startIndex, to: request.body.endIndex, by: Self.piece) {
+                    let end = min(start + Self.piece, request.body.endIndex)
+                    try await connection.write(Data(request.body[start..<end]))
                 }
             }
             return try HTTPCodec.decode(await connection.readToEnd())

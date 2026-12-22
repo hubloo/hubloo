@@ -237,28 +237,6 @@ public final class Store {
         publish(SessionChange(machineID: machineID, previous: previous, current: session, live: live))
     }
 
-    /// Applies an item of an event to the lists held that hold it: every agent's, and its own agent's.
-    /// A new item before the window of a list with older items left stays out of it: the page before
-    /// the window ends before the oldest item read, so the items in between would never be read. An
-    /// item after it is applied, even before the oldest item held, which the page will not bring.
-    func apply(_ item: Hubloo_V1_Item) {
-        settleLiveText(of: item)
-        reconcile(item)
-        keepContextWindow(of: item)
-        for scope in ItemScope.lists(holding: item) {
-            let list = ItemList(sessionID: item.sessionID, scope: scope)
-            guard itemLists[list] != nil else { continue }
-            if listsWithOlderItems.contains(list),
-                let oldest = olderBefore[list] ?? itemLists[list]?.first?.position, item.position < oldest
-            {
-                continue
-            }
-            loadingLatest[list]?.insert(item.id)
-            itemLists.upsert(item, in: list)
-            if list == cachedList(of: item.sessionID) { markItem(item) }
-        }
-    }
-
     func forget(_ sessionID: String) {
         if let previous = sessionsByID[sessionID], let machineID = machineOfSession[sessionID] {
             publish(SessionChange(machineID: machineID, previous: previous, current: nil, live: false))
