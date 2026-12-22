@@ -1,0 +1,59 @@
+package taskservice
+
+import (
+	"context"
+	"slices"
+
+	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/store"
+)
+
+type links struct{}
+
+// NewLinks returns the Links, which hold nothing of their own: they work in the units of work they are
+// given.
+func NewLinks() Links { return links{} }
+
+func (links) Linked(ctx context.Context, tx store.Tx, userID, taskID string) ([]*hubloov1.Event, error) {
+	w := &work{ctx: ctx, tx: tx, userID: userID}
+	err := w.changedTask(taskID)
+	return w.events, err
+}
+
+func (links) Answered(ctx context.Context, tx store.Tx, userID, taskID string) ([]*hubloov1.Event, error) {
+	w := &work{ctx: ctx, tx: tx, userID: userID}
+	tree, it, err := w.tree(taskID)
+	if err != nil || !waits(it) || slices.ContainsFunc(tree.Subtasks(taskID), waits) {
+		return nil, err
+	}
+	it.Status = hubloov1.TaskStatus_TASK_STATUS_RUNNING
+	err = w.write(tree, it, hubloov1.TaskStatus_TASK_STATUS_BLOCKED)
+	return w.events, err
+}
+
+// waits tells whether a task waits for an answer.
+func waits(it *hubloov1.Task) bool { return it.GetStatus() == hubloov1.TaskStatus_TASK_STATUS_BLOCKED }
+
+// showChats gives tasks the session "open the chat" shows of each: its latest, the small chat of its
+// page and its reviewers left out.
+func (w *work) showChats(tasks ...*hubloov1.Task) error {
+	ids := make([]string, len(tasks))
+	for i, it := range tasks {
+		ids[i] = it.GetId()
+	}
+	sessions, err := w.tx.Sessions().OfTasks(w.ctx, w.userID, ids)
+	if err != nil {
+		return err //nolint:wrapcheck // the error of the repository
+	}
+	latest := map[string]string{}
+	for _, s := range sessions {
+		aside := s.Role == hubloov1.TaskRole_TASK_ROLE_PANEL || s.Role == hubloov1.TaskRole_TASK_ROLE_REVIEWER
+		if _, known := latest[s.TaskID]; !known && !aside {
+			latest[s.TaskID] = s.ID
+		}
+	}
+	for _, it := range tasks {
+		it.SessionId = latest[it.GetId()]
+	}
+	return nil
+}

@@ -24,13 +24,15 @@ type service struct {
 	store store.Store
 	bus   bus.Bus
 	files task.Files
+	// chats are nil for the agents, which delete nothing.
+	chats Chats
 	log   zerolog.Logger
 }
 
-// New returns the TaskService kept in st, which announces its changes on b and holds its files in
-// files.
-func New(lc fx.Lifecycle, st store.Store, b bus.Bus, files task.Files, log zerolog.Logger) TaskService {
-	s := &service{store: st, bus: b, files: files, log: log}
+// New returns the TaskService kept in st, which announces its changes on b, holds its files in files
+// and leaves the chats of the tasks it deletes to chats.
+func New(lc fx.Lifecycle, st store.Store, b bus.Bus, files task.Files, chats Chats, log zerolog.Logger) TaskService {
+	s := &service{store: st, bus: b, files: files, chats: chats, log: log}
 	lc.Append(fx.StartHook(s.sweep))
 	return s
 }
@@ -265,7 +267,7 @@ func (s *service) PlaceSpace(ctx context.Context, userID string, req *hubloov1.P
 }
 
 func (s *service) DeleteSpace(ctx context.Context, userID, spaceID string) error {
-	var held []string
+	var held, left []string
 	err := s.run(ctx, userID, func(w *work) error {
 		listed, err := w.tasks().List(w.ctx, userID, spaceID)
 		if err != nil {
@@ -276,6 +278,9 @@ func (s *service) DeleteSpace(ctx context.Context, userID, spaceID string) error
 				held = append(held, it.GetId())
 			}
 		}
+		if left, err = w.unlink(s.chats, listed...); err != nil {
+			return err
+		}
 		if err := w.tasks().DeleteSpace(w.ctx, userID, spaceID); err != nil {
 			return err //nolint:wrapcheck // the error of the repository
 		}
@@ -284,8 +289,20 @@ func (s *service) DeleteSpace(ctx context.Context, userID, spaceID string) error
 	if err != nil {
 		return err
 	}
+	s.chats.StopBehind(userID, left)
 	s.removeFiles(held...)
 	return nil
+}
+
+// unlink makes the chats of tasks about to be deleted ordinary sessions, and returns them.
+func (w *work) unlink(chats Chats, tasks ...*hubloov1.Task) ([]string, error) {
+	ids := make([]string, len(tasks))
+	for i, it := range tasks {
+		ids[i] = it.GetId()
+	}
+	left, events, err := chats.Unlink(w.ctx, w.tx, w.userID, ids)
+	w.events = append(w.events, events...)
+	return left, err //nolint:wrapcheck // the error of the sessions, which says what failed
 }
 
 // removeFiles deletes the files of tasks that are gone. What fails is left for the sweep of the next
@@ -310,7 +327,7 @@ func (s *service) ListTasks(ctx context.Context, userID, spaceID string) (tasks 
 		for _, it := range tasks {
 			it.CanWaitForIds = tree.CanWaitFor(it.GetId())
 		}
-		return nil
+		return w.showChats(tasks...)
 	})
 	return tasks, err
 }
@@ -322,7 +339,9 @@ func (s *service) GetTask(ctx context.Context, userID, taskID string) (*hubloov1
 		if err != nil {
 			return err
 		}
-		page.Task = whole(tree, it)
+		if page.Task, err = w.whole(tree, it); err != nil {
+			return err
+		}
 		if page.Comments, err = w.tasks().Comments(w.ctx, userID, taskID); err != nil {
 			return err //nolint:wrapcheck // the error of the repository
 		}
@@ -338,11 +357,19 @@ func (s *service) GetTask(ctx context.Context, userID, taskID string) (*hubloov1
 	return page, nil
 }
 
-// whole returns a task of a tree with what it may wait for.
-func whole(tree *task.Tree, it *hubloov1.Task) *hubloov1.Task {
+func (s *service) GetIntention(ctx context.Context, userID, taskID string) (document string, err error) {
+	err = s.read(ctx, userID, func(w *work) error {
+		document, err = w.tasks().Document(w.ctx, userID, taskID)
+		return err //nolint:wrapcheck // the error of the repository
+	})
+	return document, err
+}
+
+// whole returns a task of a tree with what it may wait for and its chat.
+func (w *work) whole(tree *task.Tree, it *hubloov1.Task) (*hubloov1.Task, error) {
 	it = proto.CloneOf(it)
 	it.CanWaitForIds = tree.CanWaitFor(it.GetId())
-	return it
+	return it, w.showChats(it)
 }
 
 // locate gives an artefact of the repository the path of its file on this machine.
@@ -383,8 +410,8 @@ func (s *service) CreateTask(ctx context.Context, userID string, req *hubloov1.C
 		if err != nil {
 			return err
 		}
-		created = whole(tree, it)
-		return nil
+		created, err = w.whole(tree, it)
+		return err
 	})
 	return created, err
 }
@@ -399,27 +426,33 @@ func (s *service) UpdateTask(ctx context.Context, userID string, req *hubloov1.U
 		if err := amend(tree, it, req); err != nil {
 			return err
 		}
-		if _, err := w.tasks().Update(w.ctx, userID, it); err != nil {
-			return err //nolint:wrapcheck // the error of the repository
-		}
-		if it.GetStatus() != before {
-			if err := w.finish(tree, it); err != nil {
-				return err
-			}
-			if err := w.follow(it.GetParentId()); err != nil {
-				return err
-			}
-		}
-		if err := w.changed(it.GetSpaceId(), it.GetId()); err != nil {
+		if err := w.write(tree, it, before); err != nil {
 			return err
 		}
 		if tree, it, err = w.tree(it.GetId()); err != nil {
 			return err
 		}
-		updated = whole(tree, it)
-		return nil
+		updated, err = w.whole(tree, it)
+		return err
 	})
 	return updated, err
+}
+
+// write keeps a task of a tree as it was amended, and journals it. When its status is no longer
+// before, the tasks in review under one done are done too, and those above it follow.
+func (w *work) write(tree *task.Tree, it *hubloov1.Task, before hubloov1.TaskStatus) error {
+	if _, err := w.tasks().Update(w.ctx, w.userID, it); err != nil {
+		return err //nolint:wrapcheck // the error of the repository
+	}
+	if it.GetStatus() != before {
+		if err := w.finish(tree, it); err != nil {
+			return err
+		}
+		if err := w.follow(it.GetParentId()); err != nil {
+			return err
+		}
+	}
+	return w.changed(it.GetSpaceId(), it.GetId())
 }
 
 // finish makes the tasks in review under a task set done done too: the user looked at the whole.
@@ -515,13 +548,19 @@ func (w *work) changedTask(taskID string) error {
 }
 
 func (s *service) DeleteTask(ctx context.Context, userID, taskID string) error {
-	top := false
+	var (
+		top  bool
+		left []string
+	)
 	err := s.run(ctx, userID, func(w *work) error {
-		it, err := w.tasks().Get(w.ctx, userID, taskID)
+		tree, it, err := w.tree(taskID)
 		if err != nil {
-			return err //nolint:wrapcheck // the error of the repository
+			return err
 		}
 		top = it.GetParentId() == ""
+		if left, err = w.unlink(s.chats, append(tree.Under(taskID), it)...); err != nil {
+			return err
+		}
 		if err := w.tasks().Delete(w.ctx, userID, taskID); err != nil {
 			return err //nolint:wrapcheck // the error of the repository
 		}
@@ -533,6 +572,7 @@ func (s *service) DeleteTask(ctx context.Context, userID, taskID string) error {
 	if err != nil {
 		return err
 	}
+	s.chats.StopBehind(userID, left)
 	if top {
 		s.removeFiles(taskID)
 	}
@@ -590,7 +630,9 @@ func (s *service) UpdateCriterion(
 			}
 		}
 		if req.Done != nil {
-			updated.Done = req.GetDone()
+			if updated.Done = req.GetDone(); !updated.Done {
+				updated.ProofArtefactId = ""
+			}
 		}
 		if err := w.tasks().UpdateCriterion(w.ctx, userID, req.GetTaskId(), updated); err != nil {
 			return err //nolint:wrapcheck // the error of the repository
