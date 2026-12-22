@@ -40,6 +40,15 @@ private func artefact(
         return url
     }
 
+    @Test func anArtefactIsAFileOrALink() {
+        #expect(ArtefactSource.allCases.map(\.title) == ["File…", "Link…"])
+        let (file, link) = (ArtefactFiles(), ArtefactFiles())
+        file.ask(for: .file)
+        #expect(file.isImporting && !file.isLinking)
+        link.ask(for: .link)
+        #expect(link.isLinking && !link.isImporting)
+    }
+
     @Test func aFileGoesUnderItsNameAndOneThatDoesNotIsNamed() async throws {
         let store = await board()
         transport.on("POST", "/v1/tasks/tsk_1/artefacts/file", answer: Hubloo_V1_AddLinkResponse())
