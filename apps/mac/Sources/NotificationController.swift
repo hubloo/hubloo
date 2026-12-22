@@ -57,17 +57,19 @@ final class NotificationController {
         let changes = store.sessionChanges()
         let navigation = navigation
         let notifier = notifier
-        let tasks = store.tasks
-        let dispatcher = dispatcher
         async let notifying: Void = dispatcher.run(changes)
-        async let following: Void = {
-            for await _ in Observations({ tasks.waiting }) { dispatcher.tasksChanged() }
-        }()
+        async let following: Void = followTasks()
         for await sessionIDs in Observations({ navigation.seenSessionIDs }) {
             notifier.withdraw(sessions: sessionIDs)
         }
         await notifying
         await following
+    }
+
+    /// Has the ends of turns held for a task looked at again as the tasks that wait change.
+    private func followTasks() async {
+        let tasks = store.tasks
+        for await _ in Observations({ tasks.waiting }) { dispatcher.tasksChanged() }
     }
 }
 
