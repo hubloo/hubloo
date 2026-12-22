@@ -81,6 +81,96 @@ public nonisolated enum Hubloo_V1_TaskStatus: SwiftProtobuf.Enum, Swift.CaseIter
 
 }
 
+/// TaskExecutionMode is who does the sub-tasks of an execution.
+public nonisolated enum Hubloo_V1_TaskExecutionMode: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+  case unspecified // = 0
+
+  /// One session does them all, one after the other.
+  case chat // = 1
+
+  /// An agent per sub-task, in parallel, and an orchestrator that starts them and gathers their work.
+  case agents // = 2
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .chat
+    case 2: self = .agents
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .chat: return 1
+    case .agents: return 2
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Hubloo_V1_TaskExecutionMode] = [
+    .unspecified,
+    .chat,
+    .agents,
+  ]
+
+}
+
+/// TaskExecutionState is where an execution stands.
+public nonisolated enum Hubloo_V1_TaskExecutionState: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+  case unspecified // = 0
+  case running // = 1
+
+  /// Nothing new starts.
+  case paused // = 2
+
+  /// It went to its end, or the user stopped it.
+  case ended // = 3
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .running
+    case 2: self = .paused
+    case 3: self = .ended
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .running: return 1
+    case .paused: return 2
+    case .ended: return 3
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Hubloo_V1_TaskExecutionState] = [
+    .unspecified,
+    .running,
+    .paused,
+    .ended,
+  ]
+
+}
+
 /// ArtefactKind is what an artefact is, for the app to show it.
 public nonisolated enum Hubloo_V1_ArtefactKind: SwiftProtobuf.Enum, Swift.CaseIterable {
   public typealias RawValue = Int
@@ -177,66 +267,173 @@ public nonisolated struct Hubloo_V1_Space: Sendable {
 }
 
 /// Task is something to do. Every task is the same, whatever its depth.
-public nonisolated struct Hubloo_V1_Task: Sendable {
+public nonisolated struct Hubloo_V1_Task: @unchecked Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
   /// The identifier, a TypeID with the prefix tsk.
-  public var id: String = String()
+  public var id: String {
+    get {_storage._id}
+    set {_uniqueStorage()._id = newValue}
+  }
 
-  public var spaceID: String = String()
+  public var spaceID: String {
+    get {_storage._spaceID}
+    set {_uniqueStorage()._spaceID = newValue}
+  }
 
   /// The task it belongs to; empty at the top.
-  public var parentID: String = String()
+  public var parentID: String {
+    get {_storage._parentID}
+    set {_uniqueStorage()._parentID = newValue}
+  }
 
-  public var title: String = String()
+  public var title: String {
+    get {_storage._title}
+    set {_uniqueStorage()._title = newValue}
+  }
 
   /// A short text for people.
-  public var description_p: String = String()
+  public var description_p: String {
+    get {_storage._description_p}
+    set {_uniqueStorage()._description_p = newValue}
+  }
 
   /// Where it stands. When the status of one of its sub-tasks changes, or one comes or goes, a task
   /// takes the status they call for: blocked when one is, else running when one is, else in review
   /// when all are done, else no longer in review nor done. A status set by hand holds until then.
-  public var status: Hubloo_V1_TaskStatus = .unspecified
+  public var status: Hubloo_V1_TaskStatus {
+    get {_storage._status}
+    set {_uniqueStorage()._status = newValue}
+  }
 
   /// The folders of the task itself, without those of its sub-tasks: one at most for a sub-task that
   /// holds none.
-  public var folders: [Hubloo_V1_TaskFolder] = []
+  public var folders: [Hubloo_V1_TaskFolder] {
+    get {_storage._folders}
+    set {_uniqueStorage()._folders = newValue}
+  }
 
   /// The tasks it waits for, done or not.
-  public var waitsForIds: [String] = []
+  public var waitsForIds: [String] {
+    get {_storage._waitsForIds}
+    set {_uniqueStorage()._waitsForIds = newValue}
+  }
 
   /// The tasks it may wait for: its siblings and those of the tasks above it, but the ones that
   /// already wait for it, in the order of the tasks.
-  public var canWaitForIds: [String] = []
+  public var canWaitForIds: [String] {
+    get {_storage._canWaitForIds}
+    set {_uniqueStorage()._canWaitForIds = newValue}
+  }
 
-  public var criteria: [Hubloo_V1_TaskCriterion] = []
+  public var criteria: [Hubloo_V1_TaskCriterion] {
+    get {_storage._criteria}
+    set {_uniqueStorage()._criteria = newValue}
+  }
 
   public var createTime: SwiftProtobuf.Google_Protobuf_Timestamp {
-    get {_createTime ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
-    set {_createTime = newValue}
+    get {_storage._createTime ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_uniqueStorage()._createTime = newValue}
   }
   /// Returns true if `createTime` has been explicitly set.
-  public var hasCreateTime: Bool {self._createTime != nil}
+  public var hasCreateTime: Bool {_storage._createTime != nil}
   /// Clears the value of `createTime`. Subsequent reads from it will return its default value.
-  public mutating func clearCreateTime() {self._createTime = nil}
+  public mutating func clearCreateTime() {_uniqueStorage()._createTime = nil}
 
   public var updateTime: SwiftProtobuf.Google_Protobuf_Timestamp {
-    get {_updateTime ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
-    set {_updateTime = newValue}
+    get {_storage._updateTime ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_uniqueStorage()._updateTime = newValue}
   }
   /// Returns true if `updateTime` has been explicitly set.
-  public var hasUpdateTime: Bool {self._updateTime != nil}
+  public var hasUpdateTime: Bool {_storage._updateTime != nil}
   /// Clears the value of `updateTime`. Subsequent reads from it will return its default value.
-  public mutating func clearUpdateTime() {self._updateTime = nil}
+  public mutating func clearUpdateTime() {_uniqueStorage()._updateTime = nil}
+
+  /// What the intention wants, and what it does not, a line each: the page of the task shows those.
+  public var wants: [String] {
+    get {_storage._wants}
+    set {_uniqueStorage()._wants = newValue}
+  }
+
+  public var notWants: [String] {
+    get {_storage._notWants}
+    set {_uniqueStorage()._notWants = newValue}
+  }
+
+  /// Whether the task has a document of its intention (GetIntention).
+  public var hasIntention_p: Bool {
+    get {_storage._hasIntention_p}
+    set {_uniqueStorage()._hasIntention_p = newValue}
+  }
+
+  /// The pull requests of the task itself, without those of its sub-tasks.
+  public var pullRequests: [Hubloo_V1_TaskPullRequest] {
+    get {_storage._pullRequests}
+    set {_uniqueStorage()._pullRequests = newValue}
+  }
+
+  /// The execution of its sub-tasks, the latest; unset when none was started.
+  public var execution: Hubloo_V1_TaskExecution {
+    get {_storage._execution ?? Hubloo_V1_TaskExecution()}
+    set {_uniqueStorage()._execution = newValue}
+  }
+  /// Returns true if `execution` has been explicitly set.
+  public var hasExecution: Bool {_storage._execution != nil}
+  /// Clears the value of `execution`. Subsequent reads from it will return its default value.
+  public mutating func clearExecution() {_uniqueStorage()._execution = nil}
+
+  /// The session "open the chat" shows: the latest of the task, its small chat and its reviewers left
+  /// out; empty without any.
+  public var sessionID: String {
+    get {_storage._sessionID}
+    set {_uniqueStorage()._sessionID = newValue}
+  }
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
-  fileprivate var _createTime: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
-  fileprivate var _updateTime: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+  fileprivate var _storage = _StorageClass.defaultInstance
+}
+
+/// TaskPullRequest is a pull request made for a task, a link and nothing of its state.
+public nonisolated struct Hubloo_V1_TaskPullRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The repository, as owner/name.
+  public var repository: String = String()
+
+  public var number: Int32 = 0
+
+  public var title: String = String()
+
+  public var url: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// TaskExecution is an execution of the sub-tasks of a task.
+public nonisolated struct Hubloo_V1_TaskExecution: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var mode: Hubloo_V1_TaskExecutionMode = .unspecified
+
+  public var state: Hubloo_V1_TaskExecutionState = .unspecified
+
+  /// The session that drives it: the one chat, or the orchestrator.
+  public var sessionID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
 }
 
 /// TaskFolder is a folder a task is about, as the app knew it when the user chose it.
@@ -276,6 +473,9 @@ public nonisolated struct Hubloo_V1_TaskCriterion: Sendable {
 
   /// Whether it is met.
   public var done: Bool = false
+
+  /// The artefact that proves it, one the task sees; empty when a person ticked it.
+  public var proofArtefactID: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -980,12 +1180,161 @@ public nonisolated struct Hubloo_V1_AddLinkResponse: Sendable {
   fileprivate var _artefact: Hubloo_V1_Artefact? = nil
 }
 
+public nonisolated struct Hubloo_V1_GetIntentionRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var taskID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Hubloo_V1_GetIntentionResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The document, in Markdown; empty for a task without an intention.
+  public var document: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Hubloo_V1_StartExecutionRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var taskID: String = String()
+
+  public var mode: Hubloo_V1_TaskExecutionMode = .unspecified
+
+  /// The settings of the sessions of the execution, as CreateSession takes them.
+  public var settings: Hubloo_V1_SessionSettings {
+    get {_settings ?? Hubloo_V1_SessionSettings()}
+    set {_settings = newValue}
+  }
+  /// Returns true if `settings` has been explicitly set.
+  public var hasSettings: Bool {self._settings != nil}
+  /// Clears the value of `settings`. Subsequent reads from it will return its default value.
+  public mutating func clearSettings() {self._settings = nil}
+
+  /// Names the command, so that a repeat answers the execution it started.
+  public var commandID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _settings: Hubloo_V1_SessionSettings? = nil
+}
+
+public nonisolated struct Hubloo_V1_StartExecutionResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var task: Hubloo_V1_Task {
+    get {_task ?? Hubloo_V1_Task()}
+    set {_task = newValue}
+  }
+  /// Returns true if `task` has been explicitly set.
+  public var hasTask: Bool {self._task != nil}
+  /// Clears the value of `task`. Subsequent reads from it will return its default value.
+  public mutating func clearTask() {self._task = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _task: Hubloo_V1_Task? = nil
+}
+
+public nonisolated struct Hubloo_V1_PauseExecutionRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var taskID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Hubloo_V1_PauseExecutionResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var task: Hubloo_V1_Task {
+    get {_task ?? Hubloo_V1_Task()}
+    set {_task = newValue}
+  }
+  /// Returns true if `task` has been explicitly set.
+  public var hasTask: Bool {self._task != nil}
+  /// Clears the value of `task`. Subsequent reads from it will return its default value.
+  public mutating func clearTask() {self._task = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _task: Hubloo_V1_Task? = nil
+}
+
+public nonisolated struct Hubloo_V1_ResumeExecutionRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var taskID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Hubloo_V1_ResumeExecutionResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var task: Hubloo_V1_Task {
+    get {_task ?? Hubloo_V1_Task()}
+    set {_task = newValue}
+  }
+  /// Returns true if `task` has been explicitly set.
+  public var hasTask: Bool {self._task != nil}
+  /// Clears the value of `task`. Subsequent reads from it will return its default value.
+  public mutating func clearTask() {self._task = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _task: Hubloo_V1_Task? = nil
+}
+
 // MARK: - Code below here is support for the SwiftProtobuf runtime.
 
 fileprivate nonisolated let _protobuf_package = "hubloo.v1"
 
 nonisolated extension Hubloo_V1_TaskStatus: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0TASK_STATUS_UNSPECIFIED\0\u{1}TASK_STATUS_TODO\0\u{1}TASK_STATUS_RUNNING\0\u{1}TASK_STATUS_BLOCKED\0\u{1}TASK_STATUS_REVIEW\0\u{1}TASK_STATUS_DONE\0")
+}
+
+nonisolated extension Hubloo_V1_TaskExecutionMode: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0TASK_EXECUTION_MODE_UNSPECIFIED\0\u{1}TASK_EXECUTION_MODE_CHAT\0\u{1}TASK_EXECUTION_MODE_AGENTS\0")
+}
+
+nonisolated extension Hubloo_V1_TaskExecutionState: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0TASK_EXECUTION_STATE_UNSPECIFIED\0\u{1}TASK_EXECUTION_STATE_RUNNING\0\u{1}TASK_EXECUTION_STATE_PAUSED\0\u{1}TASK_EXECUTION_STATE_ENDED\0")
 }
 
 nonisolated extension Hubloo_V1_ArtefactKind: SwiftProtobuf._ProtoNameProviding {
@@ -1058,7 +1407,196 @@ nonisolated extension Hubloo_V1_Space: SwiftProtobuf.Message, SwiftProtobuf._Mes
 
 nonisolated extension Hubloo_V1_Task: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Task"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}space_id\0\u{3}parent_id\0\u{1}title\0\u{1}description\0\u{1}status\0\u{1}folders\0\u{3}waits_for_ids\0\u{3}can_wait_for_ids\0\u{1}criteria\0\u{3}create_time\0\u{3}update_time\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}space_id\0\u{3}parent_id\0\u{1}title\0\u{1}description\0\u{1}status\0\u{1}folders\0\u{3}waits_for_ids\0\u{3}can_wait_for_ids\0\u{1}criteria\0\u{3}create_time\0\u{3}update_time\0\u{1}wants\0\u{3}not_wants\0\u{3}has_intention\0\u{3}pull_requests\0\u{1}execution\0\u{3}session_id\0")
+
+  fileprivate class _StorageClass {
+    var _id: String = String()
+    var _spaceID: String = String()
+    var _parentID: String = String()
+    var _title: String = String()
+    var _description_p: String = String()
+    var _status: Hubloo_V1_TaskStatus = .unspecified
+    var _folders: [Hubloo_V1_TaskFolder] = []
+    var _waitsForIds: [String] = []
+    var _canWaitForIds: [String] = []
+    var _criteria: [Hubloo_V1_TaskCriterion] = []
+    var _createTime: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+    var _updateTime: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+    var _wants: [String] = []
+    var _notWants: [String] = []
+    var _hasIntention_p: Bool = false
+    var _pullRequests: [Hubloo_V1_TaskPullRequest] = []
+    var _execution: Hubloo_V1_TaskExecution? = nil
+    var _sessionID: String = String()
+
+      // This property is used as the initial default value for new instances of the type.
+      // The type itself is protecting the reference to its storage via CoW semantics.
+      // This will force a copy to be made of this reference when the first mutation occurs;
+      // hence, it is safe to mark this as `nonisolated(unsafe)`.
+      static nonisolated(unsafe) let defaultInstance = _StorageClass()
+
+    private init() {}
+
+    init(copying source: _StorageClass) {
+      _id = source._id
+      _spaceID = source._spaceID
+      _parentID = source._parentID
+      _title = source._title
+      _description_p = source._description_p
+      _status = source._status
+      _folders = source._folders
+      _waitsForIds = source._waitsForIds
+      _canWaitForIds = source._canWaitForIds
+      _criteria = source._criteria
+      _createTime = source._createTime
+      _updateTime = source._updateTime
+      _wants = source._wants
+      _notWants = source._notWants
+      _hasIntention_p = source._hasIntention_p
+      _pullRequests = source._pullRequests
+      _execution = source._execution
+      _sessionID = source._sessionID
+    }
+  }
+
+  fileprivate mutating func _uniqueStorage() -> _StorageClass {
+    if !isKnownUniquelyReferenced(&_storage) {
+      _storage = _StorageClass(copying: _storage)
+    }
+    return _storage
+  }
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    _ = _uniqueStorage()
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      while let fieldNumber = try decoder.nextFieldNumber() {
+        // The use of inline closures is to circumvent an issue where the compiler
+        // allocates stack space for every case branch when no optimizations are
+        // enabled. https://github.com/apple/swift-protobuf/issues/1034
+        switch fieldNumber {
+        case 1: try { try decoder.decodeSingularStringField(value: &_storage._id) }()
+        case 2: try { try decoder.decodeSingularStringField(value: &_storage._spaceID) }()
+        case 3: try { try decoder.decodeSingularStringField(value: &_storage._parentID) }()
+        case 4: try { try decoder.decodeSingularStringField(value: &_storage._title) }()
+        case 5: try { try decoder.decodeSingularStringField(value: &_storage._description_p) }()
+        case 6: try { try decoder.decodeSingularEnumField(value: &_storage._status) }()
+        case 7: try { try decoder.decodeRepeatedMessageField(value: &_storage._folders) }()
+        case 8: try { try decoder.decodeRepeatedStringField(value: &_storage._waitsForIds) }()
+        case 9: try { try decoder.decodeRepeatedStringField(value: &_storage._canWaitForIds) }()
+        case 10: try { try decoder.decodeRepeatedMessageField(value: &_storage._criteria) }()
+        case 11: try { try decoder.decodeSingularMessageField(value: &_storage._createTime) }()
+        case 12: try { try decoder.decodeSingularMessageField(value: &_storage._updateTime) }()
+        case 13: try { try decoder.decodeRepeatedStringField(value: &_storage._wants) }()
+        case 14: try { try decoder.decodeRepeatedStringField(value: &_storage._notWants) }()
+        case 15: try { try decoder.decodeSingularBoolField(value: &_storage._hasIntention_p) }()
+        case 16: try { try decoder.decodeRepeatedMessageField(value: &_storage._pullRequests) }()
+        case 17: try { try decoder.decodeSingularMessageField(value: &_storage._execution) }()
+        case 18: try { try decoder.decodeSingularStringField(value: &_storage._sessionID) }()
+        default: break
+        }
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every if/case branch local when no optimizations
+      // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+      // https://github.com/apple/swift-protobuf/issues/1182
+      if !_storage._id.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._id, fieldNumber: 1)
+      }
+      if !_storage._spaceID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._spaceID, fieldNumber: 2)
+      }
+      if !_storage._parentID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._parentID, fieldNumber: 3)
+      }
+      if !_storage._title.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._title, fieldNumber: 4)
+      }
+      if !_storage._description_p.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._description_p, fieldNumber: 5)
+      }
+      if _storage._status != .unspecified {
+        try visitor.visitSingularEnumField(value: _storage._status, fieldNumber: 6)
+      }
+      if !_storage._folders.isEmpty {
+        try visitor.visitRepeatedMessageField(value: _storage._folders, fieldNumber: 7)
+      }
+      if !_storage._waitsForIds.isEmpty {
+        try visitor.visitRepeatedStringField(value: _storage._waitsForIds, fieldNumber: 8)
+      }
+      if !_storage._canWaitForIds.isEmpty {
+        try visitor.visitRepeatedStringField(value: _storage._canWaitForIds, fieldNumber: 9)
+      }
+      if !_storage._criteria.isEmpty {
+        try visitor.visitRepeatedMessageField(value: _storage._criteria, fieldNumber: 10)
+      }
+      try { if let v = _storage._createTime {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 11)
+      } }()
+      try { if let v = _storage._updateTime {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 12)
+      } }()
+      if !_storage._wants.isEmpty {
+        try visitor.visitRepeatedStringField(value: _storage._wants, fieldNumber: 13)
+      }
+      if !_storage._notWants.isEmpty {
+        try visitor.visitRepeatedStringField(value: _storage._notWants, fieldNumber: 14)
+      }
+      if _storage._hasIntention_p != false {
+        try visitor.visitSingularBoolField(value: _storage._hasIntention_p, fieldNumber: 15)
+      }
+      if !_storage._pullRequests.isEmpty {
+        try visitor.visitRepeatedMessageField(value: _storage._pullRequests, fieldNumber: 16)
+      }
+      try { if let v = _storage._execution {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 17)
+      } }()
+      if !_storage._sessionID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._sessionID, fieldNumber: 18)
+      }
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_Task, rhs: Hubloo_V1_Task) -> Bool {
+    if lhs._storage !== rhs._storage {
+      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
+        let _storage = _args.0
+        let rhs_storage = _args.1
+        if _storage._id != rhs_storage._id {return false}
+        if _storage._spaceID != rhs_storage._spaceID {return false}
+        if _storage._parentID != rhs_storage._parentID {return false}
+        if _storage._title != rhs_storage._title {return false}
+        if _storage._description_p != rhs_storage._description_p {return false}
+        if _storage._status != rhs_storage._status {return false}
+        if _storage._folders != rhs_storage._folders {return false}
+        if _storage._waitsForIds != rhs_storage._waitsForIds {return false}
+        if _storage._canWaitForIds != rhs_storage._canWaitForIds {return false}
+        if _storage._criteria != rhs_storage._criteria {return false}
+        if _storage._createTime != rhs_storage._createTime {return false}
+        if _storage._updateTime != rhs_storage._updateTime {return false}
+        if _storage._wants != rhs_storage._wants {return false}
+        if _storage._notWants != rhs_storage._notWants {return false}
+        if _storage._hasIntention_p != rhs_storage._hasIntention_p {return false}
+        if _storage._pullRequests != rhs_storage._pullRequests {return false}
+        if _storage._execution != rhs_storage._execution {return false}
+        if _storage._sessionID != rhs_storage._sessionID {return false}
+        return true
+      }
+      if !storagesAreEqual {return false}
+    }
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_TaskPullRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".TaskPullRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}repository\0\u{1}number\0\u{1}title\0\u{1}url\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -1066,80 +1604,76 @@ nonisolated extension Hubloo_V1_Task: SwiftProtobuf.Message, SwiftProtobuf._Mess
       // allocates stack space for every case branch when no optimizations are
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
-      case 1: try { try decoder.decodeSingularStringField(value: &self.id) }()
-      case 2: try { try decoder.decodeSingularStringField(value: &self.spaceID) }()
-      case 3: try { try decoder.decodeSingularStringField(value: &self.parentID) }()
-      case 4: try { try decoder.decodeSingularStringField(value: &self.title) }()
-      case 5: try { try decoder.decodeSingularStringField(value: &self.description_p) }()
-      case 6: try { try decoder.decodeSingularEnumField(value: &self.status) }()
-      case 7: try { try decoder.decodeRepeatedMessageField(value: &self.folders) }()
-      case 8: try { try decoder.decodeRepeatedStringField(value: &self.waitsForIds) }()
-      case 9: try { try decoder.decodeRepeatedStringField(value: &self.canWaitForIds) }()
-      case 10: try { try decoder.decodeRepeatedMessageField(value: &self.criteria) }()
-      case 11: try { try decoder.decodeSingularMessageField(value: &self._createTime) }()
-      case 12: try { try decoder.decodeSingularMessageField(value: &self._updateTime) }()
+      case 1: try { try decoder.decodeSingularStringField(value: &self.repository) }()
+      case 2: try { try decoder.decodeSingularInt32Field(value: &self.number) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.title) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.url) }()
       default: break
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
-    // The use of inline closures is to circumvent an issue where the compiler
-    // allocates stack space for every if/case branch local when no optimizations
-    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
-    // https://github.com/apple/swift-protobuf/issues/1182
-    if !self.id.isEmpty {
-      try visitor.visitSingularStringField(value: self.id, fieldNumber: 1)
+    if !self.repository.isEmpty {
+      try visitor.visitSingularStringField(value: self.repository, fieldNumber: 1)
     }
-    if !self.spaceID.isEmpty {
-      try visitor.visitSingularStringField(value: self.spaceID, fieldNumber: 2)
-    }
-    if !self.parentID.isEmpty {
-      try visitor.visitSingularStringField(value: self.parentID, fieldNumber: 3)
+    if self.number != 0 {
+      try visitor.visitSingularInt32Field(value: self.number, fieldNumber: 2)
     }
     if !self.title.isEmpty {
-      try visitor.visitSingularStringField(value: self.title, fieldNumber: 4)
+      try visitor.visitSingularStringField(value: self.title, fieldNumber: 3)
     }
-    if !self.description_p.isEmpty {
-      try visitor.visitSingularStringField(value: self.description_p, fieldNumber: 5)
+    if !self.url.isEmpty {
+      try visitor.visitSingularStringField(value: self.url, fieldNumber: 4)
     }
-    if self.status != .unspecified {
-      try visitor.visitSingularEnumField(value: self.status, fieldNumber: 6)
-    }
-    if !self.folders.isEmpty {
-      try visitor.visitRepeatedMessageField(value: self.folders, fieldNumber: 7)
-    }
-    if !self.waitsForIds.isEmpty {
-      try visitor.visitRepeatedStringField(value: self.waitsForIds, fieldNumber: 8)
-    }
-    if !self.canWaitForIds.isEmpty {
-      try visitor.visitRepeatedStringField(value: self.canWaitForIds, fieldNumber: 9)
-    }
-    if !self.criteria.isEmpty {
-      try visitor.visitRepeatedMessageField(value: self.criteria, fieldNumber: 10)
-    }
-    try { if let v = self._createTime {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 11)
-    } }()
-    try { if let v = self._updateTime {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 12)
-    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
-  public static func ==(lhs: Hubloo_V1_Task, rhs: Hubloo_V1_Task) -> Bool {
-    if lhs.id != rhs.id {return false}
-    if lhs.spaceID != rhs.spaceID {return false}
-    if lhs.parentID != rhs.parentID {return false}
+  public static func ==(lhs: Hubloo_V1_TaskPullRequest, rhs: Hubloo_V1_TaskPullRequest) -> Bool {
+    if lhs.repository != rhs.repository {return false}
+    if lhs.number != rhs.number {return false}
     if lhs.title != rhs.title {return false}
-    if lhs.description_p != rhs.description_p {return false}
-    if lhs.status != rhs.status {return false}
-    if lhs.folders != rhs.folders {return false}
-    if lhs.waitsForIds != rhs.waitsForIds {return false}
-    if lhs.canWaitForIds != rhs.canWaitForIds {return false}
-    if lhs.criteria != rhs.criteria {return false}
-    if lhs._createTime != rhs._createTime {return false}
-    if lhs._updateTime != rhs._updateTime {return false}
+    if lhs.url != rhs.url {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_TaskExecution: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".TaskExecution"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}mode\0\u{1}state\0\u{3}session_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularEnumField(value: &self.mode) }()
+      case 2: try { try decoder.decodeSingularEnumField(value: &self.state) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.sessionID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.mode != .unspecified {
+      try visitor.visitSingularEnumField(value: self.mode, fieldNumber: 1)
+    }
+    if self.state != .unspecified {
+      try visitor.visitSingularEnumField(value: self.state, fieldNumber: 2)
+    }
+    if !self.sessionID.isEmpty {
+      try visitor.visitSingularStringField(value: self.sessionID, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_TaskExecution, rhs: Hubloo_V1_TaskExecution) -> Bool {
+    if lhs.mode != rhs.mode {return false}
+    if lhs.state != rhs.state {return false}
+    if lhs.sessionID != rhs.sessionID {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -1192,7 +1726,7 @@ nonisolated extension Hubloo_V1_TaskFolder: SwiftProtobuf.Message, SwiftProtobuf
 
 nonisolated extension Hubloo_V1_TaskCriterion: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".TaskCriterion"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}text\0\u{1}done\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}text\0\u{1}done\0\u{3}proof_artefact_id\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -1203,6 +1737,7 @@ nonisolated extension Hubloo_V1_TaskCriterion: SwiftProtobuf.Message, SwiftProto
       case 1: try { try decoder.decodeSingularStringField(value: &self.id) }()
       case 2: try { try decoder.decodeSingularStringField(value: &self.text) }()
       case 3: try { try decoder.decodeSingularBoolField(value: &self.done) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.proofArtefactID) }()
       default: break
       }
     }
@@ -1218,6 +1753,9 @@ nonisolated extension Hubloo_V1_TaskCriterion: SwiftProtobuf.Message, SwiftProto
     if self.done != false {
       try visitor.visitSingularBoolField(value: self.done, fieldNumber: 3)
     }
+    if !self.proofArtefactID.isEmpty {
+      try visitor.visitSingularStringField(value: self.proofArtefactID, fieldNumber: 4)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -1225,6 +1763,7 @@ nonisolated extension Hubloo_V1_TaskCriterion: SwiftProtobuf.Message, SwiftProto
     if lhs.id != rhs.id {return false}
     if lhs.text != rhs.text {return false}
     if lhs.done != rhs.done {return false}
+    if lhs.proofArtefactID != rhs.proofArtefactID {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -2506,6 +3045,277 @@ nonisolated extension Hubloo_V1_AddLinkResponse: SwiftProtobuf.Message, SwiftPro
 
   public static func ==(lhs: Hubloo_V1_AddLinkResponse, rhs: Hubloo_V1_AddLinkResponse) -> Bool {
     if lhs._artefact != rhs._artefact {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_GetIntentionRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".GetIntentionRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}task_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.taskID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.taskID.isEmpty {
+      try visitor.visitSingularStringField(value: self.taskID, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_GetIntentionRequest, rhs: Hubloo_V1_GetIntentionRequest) -> Bool {
+    if lhs.taskID != rhs.taskID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_GetIntentionResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".GetIntentionResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}document\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.document) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.document.isEmpty {
+      try visitor.visitSingularStringField(value: self.document, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_GetIntentionResponse, rhs: Hubloo_V1_GetIntentionResponse) -> Bool {
+    if lhs.document != rhs.document {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_StartExecutionRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".StartExecutionRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}task_id\0\u{1}mode\0\u{1}settings\0\u{3}command_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.taskID) }()
+      case 2: try { try decoder.decodeSingularEnumField(value: &self.mode) }()
+      case 3: try { try decoder.decodeSingularMessageField(value: &self._settings) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.commandID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if !self.taskID.isEmpty {
+      try visitor.visitSingularStringField(value: self.taskID, fieldNumber: 1)
+    }
+    if self.mode != .unspecified {
+      try visitor.visitSingularEnumField(value: self.mode, fieldNumber: 2)
+    }
+    try { if let v = self._settings {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
+    } }()
+    if !self.commandID.isEmpty {
+      try visitor.visitSingularStringField(value: self.commandID, fieldNumber: 4)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_StartExecutionRequest, rhs: Hubloo_V1_StartExecutionRequest) -> Bool {
+    if lhs.taskID != rhs.taskID {return false}
+    if lhs.mode != rhs.mode {return false}
+    if lhs._settings != rhs._settings {return false}
+    if lhs.commandID != rhs.commandID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_StartExecutionResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".StartExecutionResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}task\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularMessageField(value: &self._task) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._task {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_StartExecutionResponse, rhs: Hubloo_V1_StartExecutionResponse) -> Bool {
+    if lhs._task != rhs._task {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_PauseExecutionRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".PauseExecutionRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}task_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.taskID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.taskID.isEmpty {
+      try visitor.visitSingularStringField(value: self.taskID, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_PauseExecutionRequest, rhs: Hubloo_V1_PauseExecutionRequest) -> Bool {
+    if lhs.taskID != rhs.taskID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_PauseExecutionResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".PauseExecutionResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}task\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularMessageField(value: &self._task) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._task {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_PauseExecutionResponse, rhs: Hubloo_V1_PauseExecutionResponse) -> Bool {
+    if lhs._task != rhs._task {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_ResumeExecutionRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ResumeExecutionRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}task_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.taskID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.taskID.isEmpty {
+      try visitor.visitSingularStringField(value: self.taskID, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_ResumeExecutionRequest, rhs: Hubloo_V1_ResumeExecutionRequest) -> Bool {
+    if lhs.taskID != rhs.taskID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_ResumeExecutionResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ResumeExecutionResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}task\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularMessageField(value: &self._task) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._task {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_ResumeExecutionResponse, rhs: Hubloo_V1_ResumeExecutionResponse) -> Bool {
+    if lhs._task != rhs._task {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

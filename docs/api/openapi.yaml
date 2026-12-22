@@ -1480,6 +1480,103 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/hubloo.v1.UpdateCriterionResponse'
+  /v1/tasks/{task_id}/execution:
+    post:
+      tags:
+        - TaskService
+      description: |-
+        StartExecution has the sub-tasks to do done, by one chat or by agents in parallel. A task whose
+         execution already runs is refused with EXECUTION_RUNNING, one without a sub-task to do, or
+         whose sub-tasks hold sub-tasks, with NOTHING_TO_EXECUTE.
+      operationId: TaskService_StartExecution
+      parameters:
+        - name: task_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/hubloo.v1.StartExecutionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.StartExecutionResponse'
+  /v1/tasks/{task_id}/execution/pause:
+    post:
+      tags:
+        - TaskService
+      description: PauseExecution stops new sub-tasks from starting; those that run go to their end.
+      operationId: TaskService_PauseExecution
+      parameters:
+        - name: task_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/hubloo.v1.PauseExecutionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.PauseExecutionResponse'
+  /v1/tasks/{task_id}/execution/resume:
+    post:
+      tags:
+        - TaskService
+      description: ResumeExecution goes on with a paused execution, the sub-tasks added since included.
+      operationId: TaskService_ResumeExecution
+      parameters:
+        - name: task_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/hubloo.v1.ResumeExecutionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.ResumeExecutionResponse'
+  /v1/tasks/{task_id}/intention:
+    get:
+      tags:
+        - TaskService
+      description: GetIntention returns the document of the intention of a task, which Task leaves out.
+      operationId: TaskService_GetIntention
+      parameters:
+        - name: task_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.GetIntentionResponse'
   /v1/tasks/{task_id}/place:
     post:
       tags:
@@ -2308,6 +2405,13 @@ components:
           items:
             $ref: '#/components/schemas/hubloo.v1.ImageAttachment'
           description: The images of the first message, as SendMessageRequest.images.
+        task_id:
+          type: string
+          description: The task the session is a chat of; empty for an ordinary session.
+        task_role:
+          type: integer
+          description: CHAT or PANEL with a task_id, CHAT when unspecified; the service gives the other roles itself.
+          format: enum
     hubloo.v1.CreateSessionResponse:
       type: object
       properties:
@@ -2884,6 +2988,12 @@ components:
       properties:
         settings:
           $ref: '#/components/schemas/hubloo.v1.ImportSettings'
+    hubloo.v1.GetIntentionResponse:
+      type: object
+      properties:
+        document:
+          type: string
+          description: The document, in Markdown; empty for a task without an intention.
     hubloo.v1.GetMachineResponse:
       type: object
       properties:
@@ -3436,6 +3546,16 @@ components:
     hubloo.v1.MarkReadResponse:
       type: object
       properties: {}
+    hubloo.v1.MessageSender:
+      type: object
+      properties:
+        session_id:
+          type: string
+          description: The session whose agent wrote it; empty for the service.
+        name:
+          type: string
+          description: The name shown, such as the title of its task.
+      description: MessageSender is who wrote a message given to an agent in place of the user.
     hubloo.v1.MetricsCard:
       type: object
       properties:
@@ -3666,6 +3786,16 @@ components:
             The person the code creates or gives a key to; their id once the code is used. A code without
              a name names nobody until it is used.
       description: Pairing is a pairing code as the administrator sees it, without its secret.
+    hubloo.v1.PauseExecutionRequest:
+      type: object
+      properties:
+        task_id:
+          type: string
+    hubloo.v1.PauseExecutionResponse:
+      type: object
+      properties:
+        task:
+          $ref: '#/components/schemas/hubloo.v1.Task'
     hubloo.v1.PermissionRequest:
       type: object
       properties:
@@ -3858,6 +3988,16 @@ components:
       type: object
       properties: {}
       description: RemoveUserResponse answers a removal.
+    hubloo.v1.ResumeExecutionRequest:
+      type: object
+      properties:
+        task_id:
+          type: string
+    hubloo.v1.ResumeExecutionResponse:
+      type: object
+      properties:
+        task:
+          $ref: '#/components/schemas/hubloo.v1.Task'
     hubloo.v1.RevokeKeyResponse:
       type: object
       properties: {}
@@ -4219,6 +4359,15 @@ components:
             Where its agent works when a provider of the machine prepared a folder for it from cwd, such as
              an environment of Colony; absent when its agent works in cwd. cwd stays the folder the user
              chose, which the session is listed under.
+        task_id:
+          type: string
+          description: |-
+            The task the session is a chat of; empty for an ordinary session. It is gone once the task is
+             deleted.
+        task_role:
+          type: integer
+          description: What the session does for its task; unspecified without one.
+          format: enum
       description: Session is an agent session of the user on this machine.
     hubloo.v1.SessionFailure:
       type: object
@@ -4345,6 +4494,26 @@ components:
           items:
             $ref: '#/components/schemas/hubloo.v1.View'
       description: Stack lays its children out from top to bottom.
+    hubloo.v1.StartExecutionRequest:
+      type: object
+      properties:
+        task_id:
+          type: string
+        mode:
+          type: integer
+          format: enum
+        settings:
+          allOf:
+            - $ref: '#/components/schemas/hubloo.v1.SessionSettings'
+          description: The settings of the sessions of the execution, as CreateSession takes them.
+        command_id:
+          type: string
+          description: Names the command, so that a repeat answers the execution it started.
+    hubloo.v1.StartExecutionResponse:
+      type: object
+      properties:
+        task:
+          $ref: '#/components/schemas/hubloo.v1.Task'
     hubloo.v1.StatusIcon:
       type: object
       properties:
@@ -4582,6 +4751,32 @@ components:
         update_time:
           type: string
           format: date-time
+        wants:
+          type: array
+          items:
+            type: string
+          description: 'What the intention wants, and what it does not, a line each: the page of the task shows those.'
+        not_wants:
+          type: array
+          items:
+            type: string
+        has_intention:
+          type: boolean
+          description: Whether the task has a document of its intention (GetIntention).
+        pull_requests:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.TaskPullRequest'
+          description: The pull requests of the task itself, without those of its sub-tasks.
+        execution:
+          allOf:
+            - $ref: '#/components/schemas/hubloo.v1.TaskExecution'
+          description: The execution of its sub-tasks, the latest; unset when none was started.
+        session_id:
+          type: string
+          description: |-
+            The session "open the chat" shows: the latest of the task, its small chat and its reviewers left
+             out; empty without any.
       description: Task is something to do. Every task is the same, whatever its depth.
     hubloo.v1.TaskComment:
       type: object
@@ -4606,7 +4801,23 @@ components:
         done:
           type: boolean
           description: Whether it is met.
+        proof_artefact_id:
+          type: string
+          description: The artefact that proves it, one the task sees; empty when a person ticked it.
       description: TaskCriterion is a thing that must hold for a task to be done.
+    hubloo.v1.TaskExecution:
+      type: object
+      properties:
+        mode:
+          type: integer
+          format: enum
+        state:
+          type: integer
+          format: enum
+        session_id:
+          type: string
+          description: 'The session that drives it: the one chat, or the orchestrator.'
+      description: TaskExecution is an execution of the sub-tasks of a task.
     hubloo.v1.TaskFolder:
       type: object
       properties:
@@ -4633,6 +4844,20 @@ components:
           items:
             $ref: '#/components/schemas/hubloo.v1.TaskFolder'
       description: TaskFolders are the folders of a task, all of them.
+    hubloo.v1.TaskPullRequest:
+      type: object
+      properties:
+        repository:
+          type: string
+          description: The repository, as owner/name.
+        number:
+          type: integer
+          format: int32
+        title:
+          type: string
+        url:
+          type: string
+      description: TaskPullRequest is a pull request made for a task, a link and nothing of its state.
     hubloo.v1.TaskWaits:
       type: object
       properties:
@@ -4957,6 +5182,12 @@ components:
             The button of a card the user clicked to send the message, unset for a message the user
              typed. The text then holds the sentence the agent was given, in English; the app draws the
              message from the title of the card and the label of the button instead.
+        sender:
+          allOf:
+            - $ref: '#/components/schemas/hubloo.v1.MessageSender'
+          description: |-
+            Who wrote the message when it is not the user: the agent of another session, or the service for
+             the execution of a task; unset for a message of the user.
       description: UserMessage is a message of the user.
     hubloo.v1.View:
       type: object

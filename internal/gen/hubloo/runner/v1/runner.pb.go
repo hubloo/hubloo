@@ -382,9 +382,12 @@ type Start struct {
 	SessionId string `protobuf:"bytes,11,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
 	// What a program of the machine plugs into the agent beside the settings of the user, such as
 	// Remember (docs/remember.md); unset for none. The variables it asks for come in env.
-	Plug          *Plug `protobuf:"bytes,12,opt,name=plug,proto3" json:"plug,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Plug *Plug `protobuf:"bytes,12,opt,name=plug,proto3" json:"plug,omitempty"`
+	// The absolute paths of the folders the agent works in besides cwd, such as the worksites of the
+	// other projects of a task.
+	AdditionalDirectories []string `protobuf:"bytes,13,rep,name=additional_directories,json=additionalDirectories,proto3" json:"additional_directories,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *Start) Reset() {
@@ -497,6 +500,13 @@ func (x *Start) GetSessionId() string {
 func (x *Start) GetPlug() *Plug {
 	if x != nil {
 		return x.Plug
+	}
+	return nil
+}
+
+func (x *Start) GetAdditionalDirectories() []string {
+	if x != nil {
+		return x.AdditionalDirectories
 	}
 	return nil
 }
@@ -3005,7 +3015,7 @@ const file_hubloo_runner_v1_runner_proto_rawDesc = "" +
 	"\x04fork\x18\f \x01(\v2\x16.hubloo.runner.v1.ForkH\x00R\x04fork\x128\n" +
 	"\bwithdraw\x18\r \x01(\v2\x1a.hubloo.runner.v1.WithdrawH\x00R\bwithdraw\x126\n" +
 	"\bsend_now\x18\x0e \x01(\v2\x19.hubloo.runner.v1.SendNowH\x00R\asendNowB\t\n" +
-	"\acommand\"\xfc\x03\n" +
+	"\acommand\"\xb3\x04\n" +
 	"\x05Start\x12\x10\n" +
 	"\x03cwd\x18\x01 \x01(\tR\x03cwd\x12\x16\n" +
 	"\x06resume\x18\x02 \x01(\tR\x06resume\x12\x14\n" +
@@ -3021,7 +3031,8 @@ const file_hubloo_runner_v1_runner_proto_rawDesc = "" +
 	" \x01(\tR\x12claudeSettingsJson\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\v \x01(\tR\tsessionId\x12*\n" +
-	"\x04plug\x18\f \x01(\v2\x16.hubloo.runner.v1.PlugR\x04plug\x1a6\n" +
+	"\x04plug\x18\f \x01(\v2\x16.hubloo.runner.v1.PlugR\x04plug\x125\n" +
+	"\x16additional_directories\x18\r \x03(\tR\x15additionalDirectories\x1a6\n" +
 	"\bEnvEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"O\n" +
