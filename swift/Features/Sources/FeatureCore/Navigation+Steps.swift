@@ -2,6 +2,14 @@ import Foundation
 import Kit
 
 extension Navigation {
+    /// adjacentColumn is the chat before or after the active one, nil at an end.
+    public func adjacentColumn(_ direction: ChatGroups.Direction) -> ChatColumn? {
+        let columns = shownColumns
+        guard let active = activeColumn, let index = columns.firstIndex(of: active) else { return nil }
+        let next = direction == .previous ? index - 1 : index + 1
+        return columns.indices.contains(next) ? columns[next] : nil
+    }
+
     /// step opens the session before or after the open one in the sidebar. From the new session, or
     /// a session the sidebar does not list, it opens the first or the last one; at an end, it stays.
     public func step(_ direction: Direction) {

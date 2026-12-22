@@ -289,14 +289,6 @@ public final class Navigation: SessionFocus {
         }
     }
 
-    /// adjacentColumn is the chat before or after the active one, nil at an end.
-    public func adjacentColumn(_ direction: ChatGroups.Direction) -> ChatColumn? {
-        let columns = shownColumns
-        guard let active = activeColumn, let index = columns.firstIndex(of: active) else { return nil }
-        let next = direction == .previous ? index - 1 : index + 1
-        return columns.indices.contains(next) ? columns[next] : nil
-    }
-
     /// focusComposer gives the focus of the keyboard to the composer of the session sessionID.
     public func focusComposer(of sessionID: String) {
         composerFocusRequest = ComposerFocusRequest(
