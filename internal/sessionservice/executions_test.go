@@ -27,7 +27,7 @@ type fakeTaskFolders struct {
 	// place answers Place; the task has no site of its own when nil.
 	place func(sess *hubloov1.Session, req worksite.Request) (worksite.Placed, bool, error)
 	// additional are the other folders of every session, or err why they cannot be told.
-	additional []string
+	additional sessionservice.OtherFolders
 	err        error
 }
 
@@ -40,7 +40,7 @@ func (f *fakeTaskFolders) Place(_ context.Context, _ string, sess *hubloov1.Sess
 	return f.place(sess, req)
 }
 
-func (f *fakeTaskFolders) Additional(context.Context, string, *hubloov1.Session) ([]string, error) {
+func (f *fakeTaskFolders) Additional(context.Context, string, *hubloov1.Session) (sessionservice.OtherFolders, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.additional, f.err
@@ -75,7 +75,7 @@ func (e *env) tell(t *testing.T, sessionID, messageID, text string) *fakeRun {
 func TestASessionOpenedForATaskWaitsForItsFirstMessage(t *testing.T) {
 	sites := inColony(t)
 	e := newEnvWithSites(t, sites)
-	e.taskFolders.additional = []string{"/envs/app"}
+	e.taskFolders.additional = sessionservice.OtherFolders{Works: []string{"/envs/app"}}
 
 	s := e.open(t, opening("exe_1"))
 
@@ -92,6 +92,7 @@ func TestASessionOpenedForATaskWaitsForItsFirstMessage(t *testing.T) {
 	spec := e.exec.spec(0)
 	assert.Equal(t, "env-"+s.GetId(), spec.Worksite.Name)
 	assert.Equal(t, []string{"/envs/app"}, spec.AdditionalDirectories)
+	assert.Empty(t, spec.ReadOnlyDirectories)
 	assert.Equal(t, "sk-secret", spec.Settings.GetEnv()["ANTHROPIC_API_KEY"])
 	run.mu.Lock()
 	require.Len(t, run.sends, 1)
@@ -192,18 +193,19 @@ func TestASessionThatCannotBeOpenedForATaskIsRefused(t *testing.T) {
 	require.ErrorIs(t, e.service.Tell(t.Context(), e.owner, "ses_1", &hubloov1.UserMessage{Text: long}), sessionservice.ErrInvalidArgument)
 }
 
-// touches sets the other folders of the task of every session, or why they cannot be told.
-func (f *fakeTaskFolders) touches(err error, dirs ...string) {
+// touches sets the folders of the user every session reads besides its own.
+func (f *fakeTaskFolders) touches(dirs ...string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.additional, f.err = dirs, err
+	f.additional = sessionservice.OtherFolders{Reads: dirs}
 }
 
 func TestAChatAtRestStartsAgainWithTheFoldersItsTaskTouchesSince(t *testing.T) {
 	e := newEnv(t)
-	e.taskFolders.touches(nil, "/work/app")
+	e.taskFolders.touches("/work/app")
 	s, run, spec := e.chatOf(t, "tsk_1", chat)
-	require.Equal(t, []string{"/work/app"}, spec.AdditionalDirectories)
+	require.Equal(t, []string{"/work/app"}, spec.ReadOnlyDirectories)
+	require.Empty(t, spec.AdditionalDirectories, "it never works in them")
 	says := func(messageID string) {
 		t.Helper()
 		require.NoError(t, e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{
@@ -225,7 +227,7 @@ func TestAChatAtRestStartsAgainWithTheFoldersItsTaskTouchesSince(t *testing.T) {
 
 	run.emit(executor.ExecutorSessionKnown{ExecutorSessionID: "claude-1"}, executor.StateChanged{State: working}, took(""))
 	e.session(t, s.GetId(), inState(working))
-	e.taskFolders.touches(nil, "/work/app", "/work/site")
+	e.taskFolders.touches("/work/app", "/work/site")
 	says("msg_work")
 	assert.Equal(t, 1, e.exec.count(), "an agent at work is never interrupted for a folder")
 	rests("msg_work")
@@ -241,22 +243,38 @@ func TestAChatAtRestStartsAgainWithTheFoldersItsTaskTouchesSince(t *testing.T) {
 	e.inspector.mu.Unlock()
 
 	for messageID, dirs := range map[string][]string{"msg_none": nil, "msg_same": {"/work/app"}} {
-		e.taskFolders.touches(nil, dirs...)
+		e.taskFolders.touches(dirs...)
 		says(messageID)
 		assert.Equal(t, 1, e.exec.count(), "a folder that is gone starts nothing again")
 		rests(messageID)
 	}
 
-	e.taskFolders.touches(nil, "/work/app", "/work/site")
+	e.taskFolders.touches("/work/app", "/work/site")
 	says("msg_more")
 
 	again := e.exec.next(t)
-	assert.Equal(t, []string{"/work/app", "/work/site"}, e.exec.spec(1).AdditionalDirectories)
+	assert.Equal(t, []string{"/work/app", "/work/site"}, e.exec.spec(1).ReadOnlyDirectories)
 	assert.Equal(t, "claude-1", e.exec.spec(1).Resume)
 	require.Len(t, again.messages(), 1)
 	assert.Equal(t, "msg_more", again.messages()[0].id, "the message goes to the agent started again")
 	says("msg_quick")
 	assert.Equal(t, 2, e.exec.count())
+}
+
+func TestTheDriverAtRestStartsAgainWithTheSiteOfAnotherProject(t *testing.T) {
+	e := newEnv(t)
+	s := e.open(t, opening("exe_1"))
+	run := e.tell(t, s.GetId(), "msg_1", "Start.")
+	before := e.inspector.applied()
+	run.emit(executor.ItemUpserted{Item: helloItem()}, executor.StateChanged{State: waiting}, executor.Usage{})
+	require.Eventually(t, func() bool { return e.inspector.applied() == before+3 }, waitFor, time.Millisecond)
+	e.taskFolders.mu.Lock()
+	e.taskFolders.additional = sessionservice.OtherFolders{Works: []string{"/envs/app"}}
+	e.taskFolders.mu.Unlock()
+
+	e.tell(t, s.GetId(), "msg_2", "Go on.")
+
+	assert.Equal(t, []string{"/envs/app"}, e.exec.spec(1).AdditionalDirectories)
 }
 
 func TestTheTaskOfASessionGivesItsSite(t *testing.T) {
@@ -281,7 +299,7 @@ func TestTheTaskOfASessionGivesItsSite(t *testing.T) {
 
 func TestASiteItsTaskCannotGiveIsAskedAgain(t *testing.T) {
 	e := newEnv(t)
-	e.taskFolders.additional, e.taskFolders.err = nil, errBoom
+	e.taskFolders.err = errBoom
 	failed := false
 	e.taskFolders.place = func(_ *hubloov1.Session, req worksite.Request) (worksite.Placed, bool, error) {
 		if !failed {
@@ -392,7 +410,7 @@ func TestAWorksiteAnotherSessionHoldsStaysUntilTheLastLeaves(t *testing.T) {
 func TestTheSiteOfAnotherProjectStaysWithTheSessionThatDrives(t *testing.T) {
 	sites := inColony(t)
 	e := newEnvWithSites(t, sites)
-	e.taskFolders.additional = []string{"/envs/app"}
+	e.taskFolders.additional = sessionservice.OtherFolders{Works: []string{"/envs/app"}}
 	e.taskFolders.place = func(sess *hubloov1.Session, _ worksite.Request) (worksite.Placed, bool, error) {
 		name := "api"
 		if sess.GetTaskRole() == reviewer {

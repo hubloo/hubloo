@@ -88,9 +88,15 @@ instructions of Hubloo, and the tools it has. An ordinary session has neither.
   lists of sessions leave it out, and so does the search, archived or not.
 - The agents of the first two are given, besides the folder they work for, the others their task
   touches: its own, and those of the tasks under it (`taskservice.OtherFolders`). They are the folders of
-  the user as they are: no worksite is prepared for them. One that is gone is left out. One the task
-  touches since the agent started is given with the next message: an agent at rest starts again with it,
-  and one at work, in the background too, is never interrupted for it.
+  the user as they are: no worksite is prepared for them. One that is gone is left out, and so is one
+  that holds the folder the agent works in. One the task touches since the agent started is given with
+  the next message: an agent at rest starts again with it, and one at work, in the background too, is
+  never interrupted for it.
+- They read these folders and change nothing there: the service keeps them apart from the sites the
+  driver of an execution works in (`OtherFolders.Reads`), and the runner denies the tools that edit files
+  (Edit, Write, NotebookEdit) under each, by rules of Claude Code that hold in every permission mode
+  (`apps/runner/src/folders.ts`). A shell command can still write there: only the words of `read_task`
+  ask them not to.
 - A duplicate or a fork is a chat of the same task; that of a session of an execution is a `CHAT`.
 - `Task.session_id`, which "open the chat" shows, is the latest session created for the task, the
   small chat and the reviewers left out.
@@ -127,9 +133,9 @@ exist. Those that read and write the tasks are in `internal/taskservice/tasktool
 - A tool reaches the tree of the task at the top of its session, and nothing else. Without a
   `task_id`, it acts on the task of the session.
 - `read_task` returns everything in one text, the documents of the tasks above in full. A sub-task is
-  read whole by its own identifier. It names to a `CHAT` the folder it works for, and the others it is
-  given: those it reads and changes nothing in, since they hold the uncommitted work of the user. A
-  change in one of them is a sub-task of its own.
+  read whole by its own identifier. It names to a `CHAT` the folder it works for, and to it and a
+  `PANEL` the others they are given, which they read and change nothing in, since these hold the
+  uncommitted work of the user. A change in one of them is a sub-task of its own.
 - `add_subtasks` writes a whole cut, or nothing. The sub-tasks name each other by a key of the call. One
   that names no folder takes the only one of the task; of a task with several, the agent has to name one.
 - `add_artefact` copies a file by its absolute path. A folder is named by its absolute path too; one

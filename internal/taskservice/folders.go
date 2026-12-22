@@ -11,12 +11,18 @@ import (
 )
 
 // OtherFolders returns the folders of the user a chat of a task of tree is given besides the one it works
-// for: those of its task, then of the tasks under it, each once, through their symbolic links. What lies in
-// the folder it works for, which its agent has already, is left out, and so is a folder no longer there.
+// for, to read alone: those of its task, then of the tasks under it, each once, through their symbolic
+// links. What lies in the folder it works for, which its agent has already, is left out, and so is a folder
+// no longer there. So is one that holds the folder its agent works in: refusing its edits there would refuse
+// those of its own work.
 func OtherFolders(ctx context.Context, tree *task.Tree, chat *hubloov1.Session) []string {
 	it := tree.Task(chat.GetTaskId())
 	if it == nil {
 		return nil
+	}
+	works := chat.GetWorksite().GetDir()
+	if works == "" {
+		works = chat.GetCwd()
 	}
 	var dirs []string
 	seen := map[string]bool{}
@@ -27,7 +33,7 @@ func OtherFolders(ctx context.Context, tree *task.Tree, chat *hubloov1.Session) 
 			}
 			seen[f.GetPath()] = true
 			dir, there := session.FindFolder(ctx, f.GetPath())
-			if there && !within(chat.GetCwd(), dir) && !slices.Contains(dirs, dir) {
+			if there && !within(chat.GetCwd(), dir) && !within(dir, works) && !slices.Contains(dirs, dir) {
 				dirs = append(dirs, dir)
 			}
 		}

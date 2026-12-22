@@ -221,6 +221,7 @@ func (c *claudeCode) start(ctx context.Context, spec executor.Spec) (*runnerv1.S
 	return &runnerv1.Start{
 		Cwd:                   cwd,
 		AdditionalDirectories: spec.AdditionalDirectories,
+		ReadOnlyDirectories:   spec.ReadOnlyDirectories,
 		Resume:                resume,
 		SessionId:             newID,
 		Model:                 settings.GetModel(),
