@@ -22,7 +22,7 @@ struct IntentionSection: View {
                 }
             } else if !task.hasIntention_p {
                 AddLine(title: String(localized: "Add a brief…", bundle: #bundle)) {
-                    work { navigation.startIntention(of: task.id, in: store.tasks) }
+                    work { navigation.writeIntention(of: task.id, in: store) }
                 }
             }
         }

@@ -3,6 +3,19 @@ import Kit
 
 /// The chats opened from the tasks, and the way back to where they were opened from.
 extension Navigation {
+    /// writeIntention opens the chat that writes the intention of the task taskID: the latest one the
+    /// lists of store hold, while there is one, else a new one whose agent starts at once.
+    public func writeIntention(of taskID: String, in store: Store) {
+        let held = store.sessions().first {
+            $0.taskID == taskID && $0.taskRole == .chat && $0.taskStart == .intention
+        }
+        if let held {
+            openFromTasks(held.id)
+        } else {
+            startIntention(of: taskID, in: store.tasks)
+        }
+    }
+
     /// startIntention opens the chat of the task taskID of board whose agent starts on its intention at
     /// once. Asked for again before the service answered, it is the same chat, under the same identifier:
     /// the service makes one session.
