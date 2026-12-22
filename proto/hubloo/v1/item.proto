@@ -49,6 +49,17 @@ message UserMessage {
   // typed. The text then holds the sentence the agent was given, in English; the app draws the
   // message from the title of the card and the label of the button instead.
   CardActionRef card_action = 6;
+  // Who wrote the message when it is not the user: the agent of another session, or the service for
+  // the execution of a task; unset for a message of the user.
+  MessageSender sender = 7;
+}
+
+// MessageSender is who wrote a message given to an agent in place of the user.
+message MessageSender {
+  // The session whose agent wrote it; empty for the service.
+  string session_id = 1;
+  // The name shown, such as the title of its task.
+  string name = 2;
 }
 
 // ImagePreview is a small copy of an image a message of the user carried, for the conversation to

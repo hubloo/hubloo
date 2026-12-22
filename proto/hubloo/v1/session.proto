@@ -270,6 +270,27 @@ message Session {
   // an environment of Colony; absent when its agent works in cwd. cwd stays the folder the user
   // chose, which the session is listed under.
   Worksite worksite = 25;
+  // The task the session is a chat of; empty for an ordinary session. It is gone once the task is
+  // deleted.
+  string task_id = 26;
+  // What the session does for its task; unspecified without one.
+  TaskRole task_role = 27;
+}
+
+// TaskRole is what a session does for its task, which decides the text and the tools its agent gets.
+enum TaskRole {
+  TASK_ROLE_UNSPECIFIED = 0;
+  // A chat the user opened from the task: it discusses, writes the intention and cuts the task.
+  TASK_ROLE_CHAT = 1;
+  // The small chat beside the page of the task: it changes what the user could change by hand. The
+  // lists of sessions leave it out.
+  TASK_ROLE_PANEL = 2;
+  // The session that drives the execution of the task.
+  TASK_ROLE_ORCHESTRATOR = 3;
+  // A session that does the task, a sub-task of an execution.
+  TASK_ROLE_WORKER = 4;
+  // A session that reviews a pull request of the task.
+  TASK_ROLE_REVIEWER = 5;
 }
 
 // Worksite is a folder a provider of the machine prepared for the agent of a session from the folder
@@ -417,6 +438,10 @@ message CreateSessionRequest {
   string client_message_id = 5;
   // The images of the first message, as SendMessageRequest.images.
   repeated ImageAttachment images = 6;
+  // The task the session is a chat of; empty for an ordinary session.
+  string task_id = 7;
+  // CHAT or PANEL with a task_id, CHAT when unspecified; the service gives the other roles itself.
+  TaskRole task_role = 8;
 }
 
 // ImageAttachment is an image the user gives the agent with a message: PNG, JPEG, GIF or WebP, at
