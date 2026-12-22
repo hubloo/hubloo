@@ -89,6 +89,15 @@ private func session(_ id: String, _ role: Hubloo_V1_TaskRole = .unspecified, of
     }
 }
 
+@Suite struct TaskChatToggleTests {
+    @Test func theButtonNamesTheColumnItHides() {
+        #expect(InspectorToggle.help(isShown: true, isTaskChat: true) == "Hide chat (⌥⌘I)")
+        #expect(InspectorToggle.help(isShown: false, isTaskChat: true) == "Show chat (⌥⌘I)")
+        #expect(InspectorToggle.menuTitle(isShown: true, isTaskChat: true) == "Hide Chat")
+        #expect(InspectorToggle.menuTitle(isShown: false, isTaskChat: true) == "Show Chat")
+    }
+}
+
 /// TaskWindow is the main window on the tasks of a service, off every screen and never ordered in,
 /// which says it takes the keys as the window in front does.
 @MainActor private final class TaskWindow {
