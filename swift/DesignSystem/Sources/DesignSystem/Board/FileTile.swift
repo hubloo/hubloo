@@ -62,8 +62,9 @@ public struct FileTile: View {
         switch look {
         case .picture(let picture): picture.resizable().scaledToFill()
         case .video(let frame, let length):
-            frame.resizable().scaledToFill()
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            // The marks stand on the tile, not on the picture, which may run past it.
+            Color.clear
+                .overlay(alignment: .topLeading) { frame.resizable().scaledToFill() }
                 .overlay { PlayMark() }
                 .overlay(alignment: .bottomTrailing) {
                     if let length { VideoLength(length: length) }
