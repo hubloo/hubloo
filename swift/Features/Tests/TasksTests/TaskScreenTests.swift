@@ -216,7 +216,7 @@ import Testing
         if let spaceID { navigation.tasks.openSpace(spaceID) }
         window = KeyWindow(size: CGSize(width: 900, height: 700))
         host = NSHostingView(
-            rootView: TasksView(secrets: InMemorySecretStore(), defaults: UserDefaults())
+            rootView: TasksView(secrets: InMemorySecretStore())
                 .previewEnvironment(
                     .light, store: store, settings: PreviewFixtures.settingsModel(), navigation: navigation))
         window.contentView = host
