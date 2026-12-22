@@ -157,7 +157,7 @@ func (a *agents) Update(ctx context.Context, by Agent, change Change) (revision 
 		if err := owned(by, it); err != nil {
 			return err
 		}
-		if err := standing(by, change.Status); err != nil {
+		if err := w.standing(by, change.Status); err != nil {
 			return err
 		}
 		if says {
@@ -190,16 +190,24 @@ func (a *agents) Update(ctx context.Context, by Agent, change Change) (revision 
 	return revision, err
 }
 
-// standing refuses the statuses that are not for the agents of an execution to set.
-func standing(by Agent, status *hubloov1.TaskStatus) error {
+// standing refuses the statuses that are not for the agents of an execution to set. A sub-task set
+// running by the one that drives it would be taken for one the user does by hand, which nobody ends.
+func (w *work) standing(by Agent, status *hubloov1.TaskStatus) error {
 	switch {
 	case status == nil:
+		return nil
 	case by.Role == hubloov1.TaskRole_TASK_ROLE_WORKER:
 		return refused("you do not set where your task stands: say that it is finished, or that it is blocked, with the tool for it")
-	case by.Role == hubloov1.TaskRole_TASK_ROLE_ORCHESTRATOR && *status == hubloov1.TaskStatus_TASK_STATUS_DONE:
+	case by.Role != hubloov1.TaskRole_TASK_ROLE_ORCHESTRATOR:
+		return nil
+	case *status == hubloov1.TaskStatus_TASK_STATUS_DONE:
 		return refused("you do not set a task done: a sub-task is once its work is merged, and yours once the user says it is good")
 	}
-	return nil
+	executed, err := w.executed(by.TaskID)
+	if err == nil && executed {
+		return refused("you do not set where a task stands while the execution runs: start_subtasks, mark_merged and block_task do")
+	}
+	return err
 }
 
 // waitsOf returns the identifiers of the tasks names names, each a key of keys or an identifier, which

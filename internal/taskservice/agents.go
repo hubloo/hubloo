@@ -34,7 +34,7 @@ type Agents interface {
 	// Update changes a task and returns its revision (task.Repository.Revision). A change of its title,
 	// its description or its criteria is refused when what the task says changed since the revision the
 	// agent read. A worker changes its own task alone, never its status, and an orchestrator sets none
-	// done.
+	// while its execution is under way, nor any task done.
 	Update(ctx context.Context, by Agent, change Change) (int64, error)
 	// WriteIntention replaces the intention of a task and returns its revision, refused as Update
 	// refuses a change of the title.

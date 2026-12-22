@@ -127,7 +127,8 @@ exist. Those that read and write the tasks are in `internal/taskservice/tasktool
 - `add_artefact` copies a file by its absolute path. A folder is named by its absolute path too; one
   in the worksite of the session becomes that of the user, which outlives it.
 - A worker proves the criteria of its task, and of those above and under it. It never sets where its
-  task stands, and an orchestrator sets no task done: the tools of the execution do.
+  task stands, nor does an orchestrator while its execution is under way: the tools of the execution
+  do. An orchestrator sets no task done, even after.
 - No tool deletes, comments or starts an execution. A criterion is so added or written in other words,
   and the user alone removes one.
 - What an agent may not have is refused in words it can act on (`taskservice.Reason`). Of any other
