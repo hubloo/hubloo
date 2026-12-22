@@ -201,23 +201,13 @@ private func order(sessions: [String] = []) -> ManualOrder {
 
 @Suite struct SidebarSlideTests {
     @Test func aViewFurtherRightComesInFromTheTrailingEdge() {
-        let slide = SidebarSlide.between(.folders, .recents)
-        #expect(slide == .forward)
-        #expect(slide.insertion == .trailing)
-        #expect(slide.removal == .leading)
+        #expect(SidebarMode.slide(from: .folders, to: .recents) == .forward)
+        #expect(SidebarMode.slide(from: .inProgress, to: .search) == .forward)
     }
 
     @Test func aViewFurtherLeftComesInFromTheLeadingEdge() {
-        let slide = SidebarSlide.between(.recents, .folders)
-        #expect(slide == .backward)
-        #expect(slide.insertion == .leading)
-        #expect(slide.removal == .trailing)
-    }
-
-    @Test func theDirectionFollowsThePlacesInTheSwitcherNotTheDistance() {
-        #expect(SidebarSlide.between(.inProgress, .search) == .forward)
-        #expect(SidebarSlide.between(.search, .inProgress) == .backward)
-        #expect(SidebarSlide.between(.search, .recents) == .backward)
+        #expect(SidebarMode.slide(from: .recents, to: .folders) == .backward)
+        #expect(SidebarMode.slide(from: .search, to: .inProgress) == .backward)
     }
 }
 

@@ -5,8 +5,8 @@ import SwiftUI
 
 /// SidebarView is the left column of the window: in the header row, beside the traffic lights, the
 /// name of the app and the "+" of a new session, or of a new task, then the switch between the chats
-/// and the tasks. For the chats, the switcher of the four views and the view itself, which slides in
-/// the direction of the switch; for the tasks, their own list. The profile bar ends it.
+/// and the tasks. For the chats, the switcher of the four views and the view itself; for the tasks, their
+/// own list. Each slides in the direction of the switch that brings it. The profile bar ends it.
 public struct SidebarView<TaskList: View>: View {
     let onOpenSettings: () -> Void
     let taskList: () -> TaskList
@@ -14,7 +14,6 @@ public struct SidebarView<TaskList: View>: View {
     @Environment(SettingsModel.self) private var settings
     @Environment(Navigation.self) private var navigation
     @Environment(\.isFullScreen) private var isFullScreen
-    @State private var pager = SidebarPager()
     @State private var model = SidebarModel()
 
     /// SidebarView opens the settings with onOpenSettings, from the profile bar, and lists the tasks
@@ -66,15 +65,19 @@ public struct SidebarView<TaskList: View>: View {
             )
             .layoutMark(.viewSwitcher)
             .padding(.horizontal, Spacing.xxxs)
-            if tasks.isShown {
-                taskList()
-            } else {
-                ViewSwitcher(selection: $navigation.sidebarMode)
-                    .padding(.horizontal, Spacing.xxxs)
-                SidebarPages(mode: navigation.sidebarMode, pager: pager, animation: Motion.standard) {
-                    SidebarPage(mode: $0)
+            SlidingPages(tasks.isShown) { _, showsTasks in
+                showsTasks ? .forward : .backward
+            } content: { showsTasks in
+                if showsTasks {
+                    taskList()
+                } else {
+                    VStack(spacing: Spacing.m) {
+                        ViewSwitcher(selection: $navigation.sidebarMode)
+                            .padding(.horizontal, Spacing.xxxs)
+                        SlidingPages(navigation.sidebarMode, slide: SidebarMode.slide) { SidebarPage(mode: $0) }
+                            .modifier(LeaveGroupDrop())
+                    }
                 }
-                .modifier(LeaveGroupDrop())
             }
             ProfileBar(
                 name: settings.settings.profile.firstName, avatarColor: settings.settings.profile.avatarColor,

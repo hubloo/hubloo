@@ -7,61 +7,8 @@ import Testing
 
 @testable import Sidebar
 
-@MainActor @Suite struct SidebarPagerTests {
-    @Test func theFirstViewShowsInPlace() {
-        let pager = SidebarPager()
-        pager.show(.recents)
-        #expect(pager.shown == .recents)
-        #expect(pager.slide == .forward)
-    }
-
-    @Test func eachSwitchSlidesByThePlacesOfTheViewsItLeavesAndReaches() {
-        let pager = SidebarPager()
-        pager.show(.inProgress)
-        let switches: [(SidebarMode, SidebarSlide)] = [
-            (.folders, .forward), (.inProgress, .backward), (.folders, .forward), (.recents, .forward),
-            (.search, .forward), (.folders, .backward), (.inProgress, .backward), (.search, .forward),
-        ]
-        for (mode, slide) in switches {
-            pager.show(mode)
-            #expect(pager.shown == mode)
-            #expect(pager.slide == slide, "to \(mode)")
-        }
-    }
-
-    @Test func showingTheViewOnScreenKeepsTheLastSlide() {
-        let pager = SidebarPager()
-        pager.show(.recents)
-        pager.show(.folders)
-        pager.show(.folders)
-        #expect(pager.slide == .backward)
-    }
-
-    @Test func theViewLeavingAndTheViewComingMoveTheSameWay() {
-        // A switch to a later view: the new one comes from the trailing edge, the old one leaves by
-        // the leading edge, both moving toward the leading edge.
-        #expect(SidebarPageTransition.offset(of: .willAppear, slide: .forward) == 1)
-        #expect(SidebarPageTransition.offset(of: .didDisappear, slide: .forward) == -1)
-        #expect(SidebarPageTransition.offset(of: .willAppear, slide: .backward) == -1)
-        #expect(SidebarPageTransition.offset(of: .didDisappear, slide: .backward) == 1)
-        #expect(SidebarPageTransition.offset(of: .identity, slide: .backward) == 0)
-    }
-
-    @Test func theViewLeavingReadsTheSlideOfTheSwitchItLeavesBy() {
-        // The transition a view was drawn with outlives the switch: it reads the slide of the
-        // pager as the view goes, so a view drawn on a forward switch leaves backward when the next
-        // switch goes back.
-        let pager = SidebarPager()
-        pager.show(.inProgress)
-        pager.show(.folders)
-        let drawn = pager.transition
-        pager.show(.inProgress)
-        #expect(SidebarPageTransition.offset(of: .didDisappear, slide: drawn.pager.slide) == 1)
-    }
-}
-
 /// SidebarPagesTests switch the views of the sidebar in the very container the sidebar draws them
-/// in, hosted off screen, and look at the frame the slide draws halfway: the view that comes in must
+/// in (SlidingPages), hosted off screen, and look at the frame the slide draws halfway: the view that comes in must
 /// come from the side of its place in the switcher, whatever the switch before it. The slide is held
 /// at its middle by an animation that never moves on, so the frame looked at does not depend on the
 /// pace of the machine.
@@ -103,7 +50,7 @@ private struct Halfway: CustomAnimation {
     }
 }
 
-/// PagesHost draws SidebarPages in a borderless window laid off every screen, never ordered front:
+/// PagesHost draws SlidingPages in a borderless window laid off every screen, never ordered front:
 /// each view is a plain page, the one looked for painted, the others clear.
 @MainActor private final class PagesHost {
     private let size = CGSize(width: 200, height: 60)
@@ -162,10 +109,8 @@ private struct Halfway: CustomAnimation {
 
 private struct PagesProbe: View {
     let model: PagesModel
-    @State private var pager = SidebarPager()
-
     var body: some View {
-        SidebarPages(mode: model.mode, pager: pager, animation: model.animation) { mode in
+        SlidingPages(model.mode, animation: model.animation, slide: SidebarMode.slide) { mode in
             Rectangle().fill(mode == model.painted ? Theme.standard.textPrimary : .clear)
         }
     }
@@ -192,7 +137,7 @@ struct SidebarRealPagesTests {
         host.show(target, animation: Animation(Halfway()))
         let halfway = try host.profile()
 
-        let forward = SidebarSlide.between(from, target) == .forward
+        let forward = SidebarMode.slide(from: from, to: target) == .forward
         let width = halfway.count
         let shift = width / 2
         var expected = [Double](repeating: 0, count: width)
@@ -214,7 +159,7 @@ struct SidebarRealPagesTests {
     }
 }
 
-/// RealPagesHost draws the views of the sidebar in SidebarPages, in a borderless window laid off
+/// RealPagesHost draws the views of the sidebar in SlidingPages, in a borderless window laid off
 /// every screen and never ordered front, with the store, the settings and the navigation of the
 /// previews.
 @MainActor private final class RealPagesHost {
@@ -281,10 +226,8 @@ struct SidebarRealPagesTests {
 
 private struct RealPagesProbe: View {
     let model: PagesModel
-    @State private var pager = SidebarPager()
-
     var body: some View {
-        SidebarPages(mode: model.mode, pager: pager, animation: model.animation) { SidebarPage(mode: $0) }
+        SlidingPages(model.mode, animation: model.animation, slide: SidebarMode.slide) { SidebarPage(mode: $0) }
     }
 }
 
