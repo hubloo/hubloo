@@ -22,7 +22,8 @@ public struct TasksView: View {
     public var body: some View {
         let (board, place) = (store.tasks, navigation.tasks)
         let tree = place.spaceID.flatMap(board.tree)
-        Group {
+        // A stack, unlike a group, stands while it is empty: what moves to the first space runs in it.
+        ZStack {
             if let spaces = board.spaces {
                 if spaces.isEmpty {
                     StartPage(action: String(localized: "New space", bundle: #bundle)) {
