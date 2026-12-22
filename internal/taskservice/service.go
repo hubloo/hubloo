@@ -120,9 +120,12 @@ func (w *work) tree(taskID string) (*task.Tree, *hubloov1.Task, error) {
 }
 
 // follow gives a task the status its sub-tasks call for, then the tasks above it in turn, until one
-// keeps its own.
+// keeps its own, or is executed.
 func (w *work) follow(taskID string) error {
 	for taskID != "" {
+		if executed, err := w.executed(taskID); err != nil || executed {
+			return err
+		}
 		tree, it, err := w.tree(taskID)
 		if err != nil {
 			return err
@@ -327,6 +330,9 @@ func (s *service) ListTasks(ctx context.Context, userID, spaceID string) (tasks 
 		for _, it := range tasks {
 			it.CanWaitForIds = tree.CanWaitFor(it.GetId())
 		}
+		if err := w.showExecutions(tasks...); err != nil {
+			return err
+		}
 		return w.showChats(tasks...)
 	})
 	return tasks, err
@@ -365,10 +371,13 @@ func (s *service) GetIntention(ctx context.Context, userID, taskID string) (docu
 	return document, err
 }
 
-// whole returns a task of a tree with what it may wait for and its chat.
+// whole returns a task of a tree with what it may wait for, its chat and its execution.
 func (w *work) whole(tree *task.Tree, it *hubloov1.Task) (*hubloov1.Task, error) {
 	it = proto.CloneOf(it)
 	it.CanWaitForIds = tree.CanWaitFor(it.GetId())
+	if err := w.showExecutions(it); err != nil {
+		return nil, err
+	}
 	return it, w.showChats(it)
 }
 
