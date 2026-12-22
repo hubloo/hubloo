@@ -50,6 +50,8 @@ import (
 	sessionmocks "github.com/hubloo/hubloo/internal/sessionservice/mocks"
 	"github.com/hubloo/hubloo/internal/stream"
 	streammocks "github.com/hubloo/hubloo/internal/stream/mocks"
+	"github.com/hubloo/hubloo/internal/taskservice"
+	taskmocks "github.com/hubloo/hubloo/internal/taskservice/mocks"
 	"github.com/hubloo/hubloo/internal/tool"
 	toolmocks "github.com/hubloo/hubloo/internal/tool/mocks"
 	"github.com/hubloo/hubloo/internal/user"
@@ -103,7 +105,7 @@ func networkHandler(t *testing.T, pending bool, machines machine.MachineService)
 	pairings.EXPECT().Pending().Return(pending).Maybe()
 	routes := api.NewHandler(machines, toolmocks.NewTools(t), streammocks.NewStream(t), searchmocks.NewSearchIndex(t), identity.Resolved(),
 		projectmocks.NewProjectRepository(t), projectmocks.NewFolderInspector(t), sessionmocks.NewSessionService(t), modulemocks.NewRunner(t),
-		inspectormocks.NewInspector(t), importermocks.NewService(t), directorymocks.NewDisk(t), usermocks.NewKeyRepository(t), cardmocks.NewRepository(t), zerolog.Nop())
+		inspectormocks.NewInspector(t), importermocks.NewService(t), directorymocks.NewDisk(t), usermocks.NewKeyRepository(t), cardmocks.NewRepository(t), taskmocks.NewTaskService(t), zerolog.Nop())
 	return api.NewNetworkHandler(signedIdentity{}, pairings, generations(t), routes, zerolog.Nop())
 }
 
@@ -248,7 +250,7 @@ func TestTheSocketServesTheRoutesAndTheAdministrationMarkedLocal(t *testing.T) {
 func TestTheSocketDoesNotServeThePairing(t *testing.T) {
 	routes := api.NewHandler(mocks.NewMachineService(t), toolmocks.NewTools(t), streammocks.NewStream(t), searchmocks.NewSearchIndex(t),
 		defaultUser, projectmocks.NewProjectRepository(t), projectmocks.NewFolderInspector(t), sessionmocks.NewSessionService(t), modulemocks.NewRunner(t),
-		inspectormocks.NewInspector(t), importermocks.NewService(t), directorymocks.NewDisk(t), usermocks.NewKeyRepository(t), cardmocks.NewRepository(t), zerolog.Nop())
+		inspectormocks.NewInspector(t), importermocks.NewService(t), directorymocks.NewDisk(t), usermocks.NewKeyRepository(t), cardmocks.NewRepository(t), taskmocks.NewTaskService(t), zerolog.Nop())
 	handler := api.NewSocketHandler(routes, pairingmocks.NewPairing(t), adminmocks.NewAdmin(t), zerolog.Nop())
 	rec := httptest.NewRecorder()
 
@@ -283,7 +285,7 @@ func TestTheStreamActsForTheUserOfTheListenerFromTheGenerationTakenFirst(t *test
 	})
 	routes := api.NewHandler(mocks.NewMachineService(t), toolmocks.NewTools(t), events, searchmocks.NewSearchIndex(t), identity.Resolved(),
 		projectmocks.NewProjectRepository(t), projectmocks.NewFolderInspector(t), sessionmocks.NewSessionService(t), modulemocks.NewRunner(t),
-		inspectormocks.NewInspector(t), importermocks.NewService(t), directorymocks.NewDisk(t), usermocks.NewKeyRepository(t), cardmocks.NewRepository(t), zerolog.Nop())
+		inspectormocks.NewInspector(t), importermocks.NewService(t), directorymocks.NewDisk(t), usermocks.NewKeyRepository(t), cardmocks.NewRepository(t), taskmocks.NewTaskService(t), zerolog.Nop())
 	handler := api.NewNetworkHandler(orderedIdentity{events: events}, pairingmocks.NewPairing(t), events, routes, zerolog.Nop())
 	rec := httptest.NewRecorder()
 
@@ -317,6 +319,7 @@ func TestModuleProvidesTheHandlerOfEachListener(t *testing.T) {
 		supply(directorymocks.NewDisk(t), new(directory.Disk)),
 		supply(usermocks.NewKeyRepository(t), new(user.KeyRepository)),
 		supply(cardmocks.NewRepository(t), new(card.Repository)),
+		supply(taskmocks.NewTaskService(t), new(taskservice.TaskService)),
 		supply(pairingmocks.NewPairing(t), new(pairing.Pairing)),
 		supply(adminmocks.NewAdmin(t), new(admin.Admin)),
 		api.Module,
@@ -561,7 +564,7 @@ func TestTheNetworkKeepsAStreamOpenPastTheWaitForABody(t *testing.T) {
 	})
 	routes := api.NewHandler(mocks.NewMachineService(t), toolmocks.NewTools(t), events, searchmocks.NewSearchIndex(t), identity.Resolved(),
 		projectmocks.NewProjectRepository(t), projectmocks.NewFolderInspector(t), sessionmocks.NewSessionService(t), modulemocks.NewRunner(t),
-		inspectormocks.NewInspector(t), importermocks.NewService(t), directorymocks.NewDisk(t), usermocks.NewKeyRepository(t), cardmocks.NewRepository(t), zerolog.Nop())
+		inspectormocks.NewInspector(t), importermocks.NewService(t), directorymocks.NewDisk(t), usermocks.NewKeyRepository(t), cardmocks.NewRepository(t), taskmocks.NewTaskService(t), zerolog.Nop())
 	server := httptest.NewServer(api.NewNetworkHandler(signedIdentity{}, pairingmocks.NewPairing(t), events, routes, zerolog.Nop()))
 	t.Cleanup(server.Close)
 

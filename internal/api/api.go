@@ -22,6 +22,7 @@ import (
 	"github.com/hubloo/hubloo/internal/search"
 	"github.com/hubloo/hubloo/internal/sessionservice"
 	"github.com/hubloo/hubloo/internal/stream"
+	"github.com/hubloo/hubloo/internal/taskservice"
 	"github.com/hubloo/hubloo/internal/tool"
 	"github.com/hubloo/hubloo/internal/user"
 	"github.com/hubloo/hubloo/pkg/version"
@@ -108,6 +109,22 @@ var routes = []Route{
 	{Method: http.MethodDelete, Path: "/v1/admin/pairings/{code_id}"},
 	{Method: http.MethodGet, Path: "/v1/admin/users"},
 	{Method: http.MethodDelete, Path: "/v1/admin/users/{user_id}"},
+	{Method: http.MethodGet, Path: "/v1/spaces"},
+	{Method: http.MethodPost, Path: "/v1/spaces"},
+	{Method: http.MethodPatch, Path: "/v1/spaces/{space_id}"},
+	{Method: http.MethodPost, Path: "/v1/spaces/{space_id}/place"},
+	{Method: http.MethodDelete, Path: "/v1/spaces/{space_id}"},
+	{Method: http.MethodGet, Path: "/v1/spaces/{space_id}/tasks"},
+	{Method: http.MethodPost, Path: "/v1/tasks"},
+	{Method: http.MethodGet, Path: "/v1/tasks/{task_id}"},
+	{Method: http.MethodPatch, Path: "/v1/tasks/{task_id}"},
+	{Method: http.MethodPost, Path: "/v1/tasks/{task_id}/place"},
+	{Method: http.MethodDelete, Path: "/v1/tasks/{task_id}"},
+	{Method: http.MethodPost, Path: "/v1/tasks/{task_id}/criteria"},
+	{Method: http.MethodPatch, Path: "/v1/tasks/{task_id}/criteria/{criterion_id}"},
+	{Method: http.MethodDelete, Path: "/v1/tasks/{task_id}/criteria/{criterion_id}"},
+	{Method: http.MethodPost, Path: "/v1/tasks/{task_id}/comments"},
+	{Method: http.MethodPost, Path: "/v1/tasks/{task_id}/artefacts"},
 }
 
 // Routes returns the routes the API serves.
@@ -138,7 +155,8 @@ func NewHandler(
 	machines machine.MachineService, tools tool.Tools, events stream.Stream, index search.SearchIndex, users identity.Identity,
 	projects project.ProjectRepository, folders project.FolderInspector, sessions sessionservice.SessionService,
 	modules module.Runner,
-	insp inspector.Inspector, imports importer.Service, disk directory.Disk, keys user.KeyRepository, cards card.Repository, log zerolog.Logger,
+	insp inspector.Inspector, imports importer.Service, disk directory.Disk, keys user.KeyRepository, cards card.Repository, tasks taskservice.TaskService,
+	log zerolog.Logger,
 ) http.Handler {
 	enc := encoder{log: log}
 	mux := http.NewServeMux()
@@ -180,6 +198,13 @@ func NewHandler(
 		mux.HandleFunc(pattern, handler)
 		served[pattern] = true
 	}
+	routesOfTasks := taskRoutes{tasks: tasks, enc: enc}
+	for pattern, handler := range routesOfTasks.handlers() {
+		mux.Handle(pattern, authenticated(users, enc, handler))
+		served[pattern] = true
+	}
+	// The file of an artefact is bytes, taken outside the proto services.
+	mux.Handle("POST /v1/tasks/{task_id}/artefacts/file", authenticated(users, enc, http.HandlerFunc(routesOfTasks.addFile)))
 	for _, pattern := range (historyRoutes{imports: imports, enc: enc}).register(mux, users) {
 		served[pattern] = true
 	}

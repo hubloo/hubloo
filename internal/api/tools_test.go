@@ -31,6 +31,7 @@ import (
 	searchmocks "github.com/hubloo/hubloo/internal/search/mocks"
 	sessionmocks "github.com/hubloo/hubloo/internal/sessionservice/mocks"
 	streammocks "github.com/hubloo/hubloo/internal/stream/mocks"
+	taskmocks "github.com/hubloo/hubloo/internal/taskservice/mocks"
 	"github.com/hubloo/hubloo/internal/tool"
 	toolmocks "github.com/hubloo/hubloo/internal/tool/mocks"
 	usermocks "github.com/hubloo/hubloo/internal/user/mocks"
@@ -50,7 +51,7 @@ func serveToolRequest(t *testing.T, tools tool.Tools, users identity.Identity, r
 	handler := api.NewHandler(mocks.NewMachineService(t), tools, streammocks.NewStream(t), searchmocks.NewSearchIndex(t),
 		users, projectmocks.NewProjectRepository(t), projectmocks.NewFolderInspector(t),
 		sessionmocks.NewSessionService(t), modulemocks.NewRunner(t), inspectormocks.NewInspector(t),
-		importermocks.NewService(t), directorymocks.NewDisk(t), usermocks.NewKeyRepository(t), cardmocks.NewRepository(t), zerolog.Nop())
+		importermocks.NewService(t), directorymocks.NewDisk(t), usermocks.NewKeyRepository(t), cardmocks.NewRepository(t), taskmocks.NewTaskService(t), zerolog.Nop())
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	return rec
