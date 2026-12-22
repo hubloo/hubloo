@@ -72,9 +72,9 @@ func (v View) cause(sessionID string, was Cause, status hubloov1.TaskStatus, out
 		return CauseFailed
 	case a.Asks:
 		return CausePermission
-	case was == CauseAsked && status == blocked:
-		return CauseAsked
-	case was == CauseAsked:
+	case (was == CauseAsked || was == CauseStopped) && status == blocked:
+		return was
+	case was == CauseAsked, was == CauseStopped:
 		// Its agent is about to read the answer.
 		out.Soon = true
 		return CauseNone
@@ -308,6 +308,39 @@ func (e *Execution) follow(v View, sub *hubloov1.Task, out *Outcome) {
 	}
 }
 
+// causes are the causes the app shows. What the user blocked is no cause of an agent.
+var causes = map[Cause]hubloov1.TaskBlockCause{
+	CauseAsked:      hubloov1.TaskBlockCause_TASK_BLOCK_CAUSE_QUESTION,
+	CausePermission: hubloov1.TaskBlockCause_TASK_BLOCK_CAUSE_PERMISSION,
+	CauseFailed:     hubloov1.TaskBlockCause_TASK_BLOCK_CAUSE_FAILURE,
+	CauseIdle:       hubloov1.TaskBlockCause_TASK_BLOCK_CAUSE_SILENCE,
+	CauseUnproven:   hubloov1.TaskBlockCause_TASK_BLOCK_CAUSE_PROOF,
+}
+
+// BlockedAgents returns the agents that cannot go on without the user, by the task each blocks: that of a
+// sub-task, or the task of the execution for the one that drives it and for its reviewers.
+func (e *Execution) BlockedAgents() map[string][]*hubloov1.TaskBlockedAgent {
+	blocks := map[string][]*hubloov1.TaskBlockedAgent{}
+	add := func(taskID, sessionID string, cause Cause) {
+		if shown, ok := causes[cause]; ok && sessionID != "" {
+			blocks[taskID] = append(blocks[taskID], &hubloov1.TaskBlockedAgent{Cause: shown, SessionId: sessionID})
+		}
+	}
+	if e.State == ended {
+		return blocks
+	}
+	add(e.TaskID, e.SessionID, e.Blocked)
+	for _, p := range e.Parts {
+		if p.State == PartStarted {
+			add(p.TaskID, p.SessionID, p.Blocked)
+		}
+	}
+	for _, r := range e.Reviews {
+		add(e.TaskID, r.SessionID, r.Blocked)
+	}
+	return blocks
+}
+
 // know adds the pull requests of the task the execution does not know yet.
 func (e *Execution) know(pulls []*hubloov1.TaskPullRequest) {
 	for _, pull := range pulls {
@@ -351,7 +384,7 @@ func (p *Part) fact(ready bool) Fact {
 		}
 	case PartStarted:
 		switch p.Blocked {
-		case CauseAsked, CausePermission:
+		case CauseAsked, CausePermission, CauseStopped:
 			return FactBlocked
 		case CauseFailed:
 			return FactFailed
@@ -420,6 +453,7 @@ func (e *Execution) settle(v View, it *hubloov1.Task, subtasks []*hubloov1.Task,
 // request still has to be approved.
 func (e *Execution) reviewing(v View, out *Outcome) (stuck, works, busy bool) {
 	for _, r := range e.Reviews {
+		r.Blocked = CauseNone
 		if r.State == ReviewApproved || r.Merged {
 			continue
 		}
@@ -433,7 +467,8 @@ func (e *Execution) reviewing(v View, out *Outcome) (stuck, works, busy bool) {
 			r.State, r.SessionID = ReviewNone, ""
 			continue
 		}
-		cannot := v.cause(r.SessionID, CauseNone, running, out) != CauseNone
+		r.Blocked = v.cause(r.SessionID, CauseNone, running, out)
+		cannot := r.Blocked != CauseNone
 		stuck, works = stuck || cannot, works || !cannot
 	}
 	return stuck, works, busy

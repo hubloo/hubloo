@@ -384,6 +384,45 @@ func TestTheAgentsOfAnExecution(t *testing.T) {
 	}
 }
 
+func TestTheAgentsThatBlockATask(t *testing.T) {
+	e := started(
+		part("asks", taskrun.PartStarted, 0), part("stopped", taskrun.PartStarted, 0), part("works", taskrun.PartStarted, 0),
+		part("merged", taskrun.PartMerged, 0),
+	)
+	e.Part("asks").Blocked, e.Part("stopped").Blocked = taskrun.CauseAsked, taskrun.CauseStopped
+	e.Part("merged").Blocked = taskrun.CauseIdle
+	e.Blocked = taskrun.CauseUnproven
+	e.Reviews = []*taskrun.Review{{SessionID: "ses_r", Blocked: taskrun.CauseFailed}, {SessionID: "ses_s"}}
+
+	blocks := e.BlockedAgents()
+
+	assert.Len(t, blocks, 2, "what the user blocked asks for nothing")
+	assert.Equal(t, []*hubloov1.TaskBlockedAgent{
+		{Cause: hubloov1.TaskBlockCause_TASK_BLOCK_CAUSE_QUESTION, SessionId: "ses_asks"},
+	}, blocks["asks"])
+	assert.Equal(t, []*hubloov1.TaskBlockedAgent{
+		{Cause: hubloov1.TaskBlockCause_TASK_BLOCK_CAUSE_PROOF, SessionId: e.SessionID},
+		{Cause: hubloov1.TaskBlockCause_TASK_BLOCK_CAUSE_FAILURE, SessionId: "ses_r"},
+	}, blocks[e.TaskID])
+
+	e.State = hubloov1.TaskExecutionState_TASK_EXECUTION_STATE_ENDED
+	assert.Empty(t, e.BlockedAgents())
+}
+
+func TestAReviewerThatCannotGoOnSaysWhy(t *testing.T) {
+	e := started(part("a", taskrun.PartMerged, taskrun.FactMerged))
+	e.Reviews = []*taskrun.Review{{SessionID: "ses_r", State: taskrun.ReviewAsked}}
+	tasks := tree(sub("a", done))
+	v := view(tasks, e, map[string]taskrun.Agent{"ses_r": {State: waiting, Asks: true}})
+
+	assert.Equal(t, blocked, e.Advance(v).Status)
+	assert.Equal(t, taskrun.CausePermission, e.Reviews[0].Blocked)
+
+	v.Agents["ses_r"] = taskrun.Agent{State: working}
+	assert.Equal(t, running, e.Advance(v).Status)
+	assert.Equal(t, taskrun.CauseNone, e.Reviews[0].Blocked)
+}
+
 // asked is an execution whose one agent asked a question.
 func asked() *taskrun.Execution {
 	e := started(part("a", taskrun.PartStarted, taskrun.FactBlocked))

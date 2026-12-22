@@ -167,10 +167,10 @@ func (r *repository) fill(ctx context.Context, e *taskrun.Execution) error {
 	}); err != nil {
 		return err
 	}
-	return r.rows(ctx, "the reviews of an execution", `SELECT url, repository, session_id, state, merged
+	return r.rows(ctx, "the reviews of an execution", `SELECT url, repository, session_id, state, merged, blocked
 		FROM task_execution_reviews WHERE execution_id = ? ORDER BY position`, of, func(row func(dest ...any) error) error {
 		var one taskrun.Review
-		if err := row(&one.URL, &one.Repository, &one.SessionID, &one.State, &one.Merged); err != nil {
+		if err := row(&one.URL, &one.Repository, &one.SessionID, &one.State, &one.Merged, &one.Blocked); err != nil {
 			return err
 		}
 		e.Reviews = append(e.Reviews, &one)
@@ -234,8 +234,8 @@ func (r *repository) saveHeld(ctx context.Context, e *taskrun.Execution) error {
 	}
 	for position, one := range e.Reviews {
 		if _, err := r.conn.ExecContext(ctx, `INSERT INTO task_execution_reviews
-			(execution_id, position, url, repository, session_id, state, merged) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			e.ID, position, one.URL, one.Repository, one.SessionID, one.State, one.Merged); err != nil {
+			(execution_id, position, url, repository, session_id, state, merged, blocked) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			e.ID, position, one.URL, one.Repository, one.SessionID, one.State, one.Merged, one.Blocked); err != nil {
 			return fmt.Errorf("save the reviews of an execution: %w", err)
 		}
 	}
