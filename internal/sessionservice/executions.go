@@ -146,7 +146,17 @@ func (s *service) prepareBehind(userID, sessionID string) {
 }
 
 func (s *service) WaitPlaced(ctx context.Context, sessionID string) error {
-	return s.waitPrepared(ctx, sessionID)
+	if err := s.waitPrepared(ctx, sessionID); err != nil {
+		return err
+	}
+	// A session a restart found without its site is given it as it recovers.
+	s.mu.Lock()
+	r := s.recoveries[sessionID]
+	s.mu.Unlock()
+	if r == nil {
+		return nil
+	}
+	return s.recovered(ctx, r.userID, sessionID)
 }
 
 func (s *service) Tell(ctx context.Context, userID, sessionID string, m *hubloov1.UserMessage) error {

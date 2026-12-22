@@ -131,7 +131,8 @@ type SessionService interface {
 	// cannot be read, with ErrInvalidArgument, and a session to take the settings of that is gone with
 	// session.ErrNotFound.
 	OpenForTask(ctx context.Context, userID string, o TaskSession) (*hubloov1.Session, error)
-	// WaitPlaced waits, while ctx lets it, until the site of a session just opened is prepared.
+	// WaitPlaced waits, while ctx lets it, until the site of a session just opened is prepared, by the
+	// recovery of the session after a restart that cut it short.
 	WaitPlaced(ctx context.Context, sessionID string) error
 	// Tell gives the agent of a session a message another agent or the service wrote, as Send gives one
 	// of the user: its item names m.Sender, and it answers nothing the agent waits for the user for.
