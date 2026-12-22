@@ -83,6 +83,30 @@ private func session(_ id: String, _ role: Hubloo_V1_TaskRole = .unspecified, of
         #expect(app.navigation.isInspectorShown, "the inspector of the chats is another choice")
     }
 
+    @Test func theSmallChatAndTheInspectorEachKeepTheirWidth() async throws {
+        let app = await TaskWindow(
+            sessions: [session("small", .panel, of: "dev"), session("s1")], inspectorWidth: 300)
+        app.navigation.tasks.open("dev")
+        try await app.settle { $0.lastColumn == ColumnLayout.taskChatDefault }
+        app.navigation.open("s1")
+        try await app.settle { $0.lastColumn == 300 }
+
+        app.storage.set(520, forKey: "hubloo.window.taskChatWidth")
+        try await app.holds { $0.lastColumn == 300 }
+        app.navigation.tasks.isShown = true
+
+        try await app.settle { $0.lastColumn == 520 }
+    }
+
+    @Test func aWindowWithoutRoomForTheSmallChatLeavesItToThePage() async throws {
+        let app = await TaskWindow(sessions: [session("s1")], width: 960)
+        app.navigation.tasks.open("dev")
+        try await app.holds { $0.fields.isEmpty }
+        #expect(app.navigation.isSideColumnShown, "the user did not hide it")
+        app.navigation.open("s1")
+        try await app.settle { $0.lastColumn != nil }
+    }
+
     @Test func aNewChatOfATaskIsTheNewSessionForIt() async throws {
         let app = await TaskWindow()
         app.transport.on(
@@ -130,7 +154,16 @@ private func session(_ id: String, _ role: Hubloo_V1_TaskRole = .unspecified, of
         #expect(InspectorToggle.help(isShown: false, isTaskChat: true) == "Show chat (⌥⌘I)")
         #expect(InspectorToggle.menuTitle(isShown: true, isTaskChat: true) == "Hide Chat")
         #expect(InspectorToggle.menuTitle(isShown: false, isTaskChat: true) == "Show Chat")
+        #expect(
+            InspectorToggle.help(isShown: false, isEnabled: false, isTaskChat: true)
+                == "No room for the chat beside this page")
     }
+}
+
+/// ColumnProbe receives the widths the window lays its chats, by their session, and its inspector at.
+@MainActor private final class ColumnProbe {
+    var chats: [String: CGFloat] = [:]
+    var inspector: CGFloat?
 }
 
 /// TaskWindow is the main window on the tasks of a service, off every screen and never ordered in,
@@ -142,14 +175,20 @@ private func session(_ id: String, _ role: Hubloo_V1_TaskRole = .unspecified, of
     let navigation = Navigation()
     let settings = PreviewFixtures.settingsModel()
     let window: NSWindow
+    /// storage keeps the widths of the columns, those of this window alone.
+    let storage: UserDefaults
+    private let storageName = "hubloo.tests.task-window.\(UUID().uuidString)"
     private let host: NSView
+    private let probe = ColumnProbe()
 
     private final class KeyWindow: OffscreenWindow {
         override var isKeyWindow: Bool { true }
         override var canBecomeKey: Bool { true }
     }
 
-    init(sessions: [Hubloo_V1_Session] = []) async {
+    init(sessions: [Hubloo_V1_Session] = [], width: CGFloat = 1300, inspectorWidth: Double? = nil) async {
+        storage = UserDefaults(suiteName: storageName) ?? .standard
+        if let inspectorWidth { storage.set(inspectorWidth, forKey: "hubloo.window.inspectorWidth") }
         let machineID = PreviewFixtures.machineID
         let tasks: [Hubloo_V1_Task] = [("share", ""), ("dev", "share")].map { id, parent in
             .with {
@@ -186,15 +225,27 @@ private func session(_ id: String, _ role: Hubloo_V1_TaskRole = .unspecified, of
         }
         navigation.tasks.isShown = true
         navigation.tasks.openSpace("spc_1")
-        window = KeyWindow(size: CGSize(width: 1300, height: 800))
+        window = KeyWindow(size: CGSize(width: width, height: 800))
+        let probe = probe
         host = NSHostingView(
             rootView: HublooWindow(secrets: InMemorySecretStore()) { id in
                 ChatScreen(sessionID: id, store: store)
+                    .onGeometryChange(for: CGFloat.self, of: \.size.width) { probe.chats[id] = $0 }
             } inspector: { id in
                 InspectorScreen(sessionID: id, store: store)
+                    .onGeometryChange(for: CGFloat.self, of: \.size.width) { probe.inspector = $0 }
             }
-            .previewEnvironment(.light, store: store, settings: settings, navigation: navigation))
+            .previewEnvironment(.light, store: store, settings: settings, navigation: navigation)
+            .defaultAppStorage(storage))
         window.contentView = host
+    }
+
+    deinit { UserDefaults.standard.removePersistentDomain(forName: storageName) }
+
+    /// How wide the last column is: the small chat of the session "small", its card and the gap after
+    /// it, while the tasks show, the inspector otherwise.
+    var lastColumn: CGFloat? {
+        navigation.tasks.isShown ? probe.chats["small"].map { $0 + ShellLayout.gutter } : probe.inspector
     }
 
     /// The texts of the composers of the window.

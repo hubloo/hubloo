@@ -149,6 +149,17 @@
         }
       }
     },
+    "No room for the chat beside this page" : {
+      "comment" : "Why the button that shows the small chat beside the page of a task is disabled: the screen is too narrow.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas de place pour le chat à côté de cette page"
+          }
+        }
+      }
+    },
     "No room for the inspector beside these chats" : {
       "localizations" : {
         "fr" : {

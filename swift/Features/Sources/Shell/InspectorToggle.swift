@@ -29,7 +29,9 @@ struct InspectorToggle: View {
     static func help(isShown: Bool, isEnabled: Bool = true, isTaskChat: Bool = false) -> String {
         let shortcut = AppShortcut.toggleInspector.label
         guard isEnabled else {
-            return String(localized: "No room for the inspector beside these chats", bundle: #bundle)
+            return isTaskChat
+                ? String(localized: "No room for the chat beside this page", bundle: #bundle)
+                : String(localized: "No room for the inspector beside these chats", bundle: #bundle)
         }
         if isTaskChat {
             return isShown

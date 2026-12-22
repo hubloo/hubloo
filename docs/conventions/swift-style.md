@@ -292,6 +292,12 @@
 
 - The tasks take the place of the chats in the window (`TasksView`, `TaskSidebar`), and what they show
   is held by `TaskNavigation`, apart from the session open: docs/tasks.md says how they behave.
+- The last column holds the inspector or the small chat of a task (`SideColumn`), and each of the two
+  keeps a width of its own (`Size.inspector`, `Size.taskChat`), with its own minimum: dragging the edge
+  of one leaves the other as it was. `ColumnLayout` is told which it lays (`side`), so the small chat
+  follows the rules of the inspector: it gives way before the sidebar, never takes the minimum of the
+  centre, and hides where the window cannot hold it. Going from a chat to a task takes the other width
+  at once.
 - A text of a page is edited where it stands (`EditableText`), and what is chosen among a few things
   is a word under the title that opens a menu (`PropertyMenu`).
 - A long title of a page goes on under itself, read or edited, its buttons at the end of its first

@@ -5,19 +5,20 @@ import SwiftUI
 
 /// ColumnsView lays the sidebar, the cards of the centre and the inspector side by side. The edges
 /// of the sidebar and of the inspector are dragged to resize them; the widths are kept between
-/// launches, at the actual size, and follow the zoom. The handles are invisible: only the pointer
-/// tells them. The centre lays its own cards, as many as chats share it, each kept at its minimum
-/// width.
+/// launches, at the actual size, and follow the zoom. The small chat of a task, in place of the
+/// inspector, keeps a width of its own. The handles are invisible: only the pointer tells them. The
+/// centre lays its own cards, as many as chats share it, each kept at its minimum width.
 struct ColumnsView<Sidebar: View, Center: View, Inspector: View>: View {
     /// chats is how many chats share the centre.
     var chats = 1
-    /// holdsTaskChat says the last column is the small chat of a task rather than the inspector.
-    var holdsTaskChat = false
+    /// side is what the last column holds: the inspector, or the small chat of a task; nil without one.
+    var side: SideColumn?
     let sidebar: () -> Sidebar
     let center: () -> Center
     let inspector: (() -> Inspector)?
     @AppStorage("hubloo.window.sidebarWidth") private var sidebarWidth = Double(ColumnLayout.sidebarDefault)
     @AppStorage("hubloo.window.inspectorWidth") private var inspectorWidth = Double(ColumnLayout.inspectorDefault)
+    @AppStorage("hubloo.window.taskChatWidth") private var taskChatWidth = Double(ColumnLayout.taskChatDefault)
     @State private var dragStart: CGFloat?
     @Environment(SettingsModel.self) private var settings
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -26,7 +27,8 @@ struct ColumnsView<Sidebar: View, Center: View, Inspector: View>: View {
         GeometryReader { geometry in
             let total = geometry.size.width
             let widths = ColumnLayout.resolve(
-                total: total, sidebar: sidebarWidth, inspector: inspector == nil ? nil : inspectorWidth, chats: chats)
+                total: total, sidebar: sidebarWidth, inspector: inspector == nil ? nil : sideWidth.wrappedValue,
+                side: side, chats: chats)
             HStack(spacing: 0) {
                 sidebar()
                     .frame(width: widths.sidebar)
@@ -54,10 +56,10 @@ struct ColumnsView<Sidebar: View, Center: View, Inspector: View>: View {
                         .frame(maxHeight: .infinity, alignment: .top)
                         .overlay(alignment: .leading) {
                             handle { translation in
-                                inspectorWidth = Double(
+                                sideWidth.wrappedValue = Double(
                                     ColumnLayout.inspectorWidth(
                                         proposed: (dragStart ?? widths.inspector) - translation, total: total,
-                                        sidebar: widths.sidebar, chats: chats))
+                                        sidebar: widths.sidebar, side: side, chats: chats))
                             } start: {
                                 widths.inspector
                             }
@@ -69,6 +71,15 @@ struct ColumnsView<Sidebar: View, Center: View, Inspector: View>: View {
                 settings.settings.appearance.animates(reduceMotion: reduceMotion) ? Motion.ample : nil,
                 value: inspector == nil)
         }
+    }
+
+    private var holdsTaskChat: Bool {
+        if case .taskChat = side { true } else { false }
+    }
+
+    /// sideWidth is the width the user gave what the last column holds, which its edge changes.
+    private var sideWidth: Binding<Double> {
+        holdsTaskChat ? $taskChatWidth : $inspectorWidth
     }
 
     /// handle is the invisible strip on the edge of a column that resizes it: change receives the
