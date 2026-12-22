@@ -90,8 +90,8 @@ final class ExecutionControl {
         }
     }
 
-    /// send runs command alone, and says message when it fails, or that the keys of the machine
-    /// failed their checks.
+    /// send runs command alone, and says why the service refused it, that the keys of the machine
+    /// failed their checks, or message for any other failure.
     private func send(_ message: String, _ command: () async throws -> Void) async {
         guard !isSending else { return }
         isSending = true
@@ -100,7 +100,19 @@ final class ExecutionControl {
             try await command()
         } catch {
             let reason = SendFailure(error)
-            failure = reason == .keysUnproven ? reason.text : message
+            failure = reason == .keysUnproven ? reason.text : Self.refusal(error) ?? message
+        }
+    }
+
+    /// refusal is why the service refused a command on an execution, nil for a failure it does not
+    /// explain.
+    private static func refusal(_ error: any Error) -> String? {
+        switch (error as? APIError)?.code {
+        case "EXECUTION_RUNNING": String(localized: "The execution is already running", bundle: #bundle)
+        case "EXECUTION_NOT_RUNNING": String(localized: "The execution is over", bundle: #bundle)
+        case "NOTHING_TO_EXECUTE": String(localized: "No sub-task can start", bundle: #bundle)
+        case "TASK_WITHOUT_FOLDER": String(localized: "The task has no folder", bundle: #bundle)
+        default: nil
         }
     }
 }

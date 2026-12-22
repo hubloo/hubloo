@@ -562,6 +562,16 @@
         }
       }
     },
+    "No sub-task can start" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune sous-tâche ne peut démarrer"
+          }
+        }
+      }
+    },
     "Not wanted" : {
       "comment" : "What VoiceOver says of the cross before what an intention does not want.",
       "localizations" : {
@@ -681,6 +691,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "L’exécution n’a pas pu démarrer"
+          }
+        }
+      }
+    },
+    "The execution is already running" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’exécution est déjà en cours"
+          }
+        }
+      }
+    },
+    "The execution is over" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’exécution est terminée"
+          }
+        }
+      }
+    },
+    "The task has no folder" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La tâche n’a pas de dossier"
           }
         }
       }
