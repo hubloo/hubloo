@@ -86,7 +86,13 @@ struct SubtasksSection: View {
                 AddLine(title: String(localized: "Add a sub-task…", bundle: #bundle), action: add)
             } else if showsGraph {
                 let graph = TaskGraph(of: task.id, in: tree)
-                LinkGraph(nodes: graph.nodes, links: graph.links) { navigation.tasks.open($0) }
+                LinkGraph(nodes: graph.nodes, links: graph.links) { id in
+                    if let subtask = subtasks.first(where: { $0.id == id }) {
+                        navigation.openWork(on: subtask)
+                    } else {
+                        navigation.tasks.open(id)
+                    }
+                }
             } else {
                 TaskColumns(tasks: subtasks, stages: stages(of: subtasks)) { subtask in
                     BoardCard(
@@ -94,6 +100,8 @@ struct SubtasksSection: View {
                         lines: TaskPresentation.folders(of: subtask.id, in: tree).map { [MetaLine(.folder, $0)] } ?? [])
                 } lead: {
                     if isNaming { namingCard }
+                } open: {
+                    navigation.openWork(on: $0)
                 } delete: {
                     delete($0)
                 }

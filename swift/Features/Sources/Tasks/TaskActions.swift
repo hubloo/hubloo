@@ -144,7 +144,9 @@ struct TaskActionBar: View {
                 }
             }
             if let sessionID = actions.sessionID {
-                ActionButton(String(localized: "Open the chat", bundle: #bundle)) { navigation.open(sessionID) }
+                ActionButton(String(localized: "Open the chat", bundle: #bundle)) {
+                    navigation.openFromTasks(sessionID)
+                }
             }
             ActionButton(String(localized: "New chat", bundle: #bundle)) {
                 navigation.startNewChat(of: task.id, in: store.tasks)

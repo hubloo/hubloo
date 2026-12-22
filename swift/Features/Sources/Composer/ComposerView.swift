@@ -62,8 +62,7 @@ public struct ComposerView: View {
     @Environment(\.undoManager) private var undoManager
     @Environment(\.isActiveChat) private var isActiveChat
     @Environment(\.takesFocus) private var takesFocus
-    /// Whether the chat is the small one beside the page of a task, whose chips may take a line of
-    /// their own.
+    /// Whether the chat is the small one beside the page of a task, whose chips may wrap.
     @Environment(\.isSmallChat) private var isSmallChat
     /// The navigation of the window, absent from a preview.
     @Environment(Navigation.self) private var navigation: Navigation?
@@ -278,13 +277,15 @@ public struct ComposerView: View {
         textFocus.binding(asking: isActiveChat)
     }
 
-    /// Takes a key of the text before it does: Return sends, Escape closes or stops, ↑ and ↓ move
-    /// in an open list, ⇧Tab switches the mode.
+    /// Takes a key of the text before it does: Return sends, Escape closes, stops, or goes back to the
+    /// tasks the chat was opened from, ↑ and ↓ move in an open list, ⇧Tab switches the mode.
     private func key(_ key: ComposerKey) -> Bool {
         let model = model
+        navigation?.stayInChat()
         switch key {
         case .submit: Task { await model.submit() }
-        case .escape: Task { await model.escape() }
+        case .escape:
+            Task { if await !model.escape(), !model.canSend { navigation?.returnToTasks(from: model.sessionID) } }
         case .upArrow: return model.moveSelection(by: -1)
         case .downArrow: return model.moveSelection(by: 1)
         case .backtab: Task { await model.cycleMode() }

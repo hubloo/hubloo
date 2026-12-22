@@ -97,7 +97,13 @@ struct ChatContent: View {
                 // The composer reads Escape while it has the focus; anywhere else in the
                 // conversation, as in a selected text, Escape still stops the agent. A sheet, a
                 // popover or the title being edited keep their own.
-                .onKeyPress(.escape) { model.escapeInConversation() ? .handled : .ignored }
+                .onKeyPress(.escape) {
+                    navigation?.stayInChat()
+                    if model.escapeInConversation() { return .handled }
+                    // The rewind takes its own Escape, further up.
+                    guard model.rewind == nil, let navigation else { return .ignored }
+                    return navigation.returnToTasks(from: model.sessionID) ? .handled : .ignored
+                }
                 .focusedValue(\.chatKeyCommands, stopCommand)
                 .safeAreaInset(edge: .bottom) {
                     if model.openedAgent == nil {

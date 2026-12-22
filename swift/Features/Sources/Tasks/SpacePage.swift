@@ -51,6 +51,8 @@ struct SpacePage: View {
                                 lines: TaskPresentation.lines(of: task.id, in: tree),
                                 age: Format.age(of: task.updateTime.date, now: context.date))
                         }
+                    } open: {
+                        place.open($0.id)
                     } delete: {
                         deleting = TaskDeletion($0, in: tree)
                     }
@@ -71,8 +73,8 @@ struct SpacePage: View {
     }
 }
 
-/// TaskColumns is a board: a column per stage, each with its tasks in their order. A card opens its
-/// task; dropped on another column, it takes its status. The columns share the width, down to the
+/// TaskColumns is a board: a column per stage, each with its tasks in their order. A click on a card
+/// opens it; dropped on another column, it takes its status. The columns share the width, down to the
 /// one they need, past which the board scrolls.
 struct TaskColumns<Card: View, Lead: View>: View {
     let tasks: [Hubloo_V1_Task]
@@ -81,16 +83,19 @@ struct TaskColumns<Card: View, Lead: View>: View {
     let minHeight: CGFloat
     let card: (Hubloo_V1_Task) -> Card
     let lead: Lead
+    let open: (Hubloo_V1_Task) -> Void
     let delete: (Hubloo_V1_Task) -> Void
     @State private var width: CGFloat = 0
 
     /// The board of tasks in the columns of stages, each minHeight high at least; card draws a task,
-    /// lead stands above the cards of the first column, and delete asks to delete a task.
+    /// lead stands above the cards of the first column, open opens a card, and delete asks to delete a
+    /// task.
     init(
         tasks: [Hubloo_V1_Task], stages: [Stage], showsCounts: Bool = false, minHeight: CGFloat = Size.boardColumn,
         @ViewBuilder card: @escaping (Hubloo_V1_Task) -> Card, @ViewBuilder lead: () -> Lead = { EmptyView() },
-        delete: @escaping (Hubloo_V1_Task) -> Void
+        open: @escaping (Hubloo_V1_Task) -> Void, delete: @escaping (Hubloo_V1_Task) -> Void
     ) {
+        self.open = open
         self.tasks = tasks
         self.stages = stages
         self.showsCounts = showsCounts
@@ -107,7 +112,7 @@ struct TaskColumns<Card: View, Lead: View>: View {
                 ForEach(stages, id: \.self) { stage in
                     TaskColumn(
                         stage: stage, tasks: tasks.filter { TaskPresentation.stage($0.status) == stage },
-                        showsCount: showsCounts, minHeight: minHeight, card: card, delete: delete
+                        showsCount: showsCounts, minHeight: minHeight, card: card, open: open, delete: delete
                     ) {
                         if stage == stages.first { lead }
                     }
@@ -136,6 +141,7 @@ private struct TaskColumn<Card: View, Lead: View>: View {
     let showsCount: Bool
     let minHeight: CGFloat
     let card: (Hubloo_V1_Task) -> Card
+    let open: (Hubloo_V1_Task) -> Void
     let delete: (Hubloo_V1_Task) -> Void
     @ViewBuilder let lead: Lead
     @Environment(Store.self) private var store
@@ -151,14 +157,14 @@ private struct TaskColumn<Card: View, Lead: View>: View {
             lead
             ForEach(tasks, id: \.id) { task in
                 card(task)
-                    .onTapGesture { place.open(task.id) }
+                    .onTapGesture { open(task) }
                     .onDrag {
                         place.draggedTaskID = task.id
                         return TaskDrag.provider(for: task.id)
                     }
                     .contextMenu { DeleteButton { delete(task) } }
                     .accessibilityAddTraits(.isButton)
-                    .accessibilityAction { place.open(task.id) }
+                    .accessibilityAction { open(task) }
             }
         }
         .frame(maxWidth: .infinity, minHeight: minHeight, maxHeight: .infinity, alignment: .topLeading)
