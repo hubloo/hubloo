@@ -33,6 +33,14 @@ enum TaskPresentation {
         var total: Int
     }
 
+    /// slide is the way to go from a task to another of tree, nil being the space that holds them: back to
+    /// one above, on to any other.
+    static func slide(from old: String?, to new: String?, in tree: TaskTree?) -> PageSlide {
+        guard let new else { return .backward }
+        guard let old, let tree else { return .forward }
+        return tree.path(to: old).contains { $0.id == new } ? .backward : .forward
+    }
+
     /// subtasks counts the tasks under a task, whatever their depth, nil for none.
     static func subtasks(of id: String, in tree: TaskTree) -> Count? {
         let under = tree.under(id)

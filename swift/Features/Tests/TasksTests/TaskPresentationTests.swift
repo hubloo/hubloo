@@ -36,6 +36,42 @@ func task(
     }
 }
 
+@Suite struct TaskSlideTests {
+    private let tree = TaskTree([
+        task("share"), task("dev", under: "share"), task("model", under: "dev"), task("alone"),
+    ])
+
+    @Test func aTaskGoesOnToThoseUnderItAndBackToThoseAbove() {
+        #expect(TaskPresentation.slide(from: nil, to: "share", in: tree) == .forward)
+        #expect(TaskPresentation.slide(from: "share", to: "model", in: tree) == .forward)
+        #expect(TaskPresentation.slide(from: "model", to: "share", in: tree) == .backward)
+        #expect(TaskPresentation.slide(from: "share", to: nil, in: tree) == .backward)
+        #expect(TaskPresentation.slide(from: "dev", to: "alone", in: tree) == .forward, "elsewhere is further")
+    }
+
+    @Test func thePagesOfATaskAreUnderIt() {
+        func slide(_ from: TaskNavigation.Place, _ to: TaskNavigation.Place) -> PageSlide {
+            ShownPlace.slide(
+                from: ShownPlace(spaceID: "a", place: from), to: ShownPlace(spaceID: "a", place: to), spaces: ["a"],
+                tree: tree)
+        }
+        #expect(slide(.task("dev"), .intention("dev")) == .forward)
+        #expect(slide(.artefacts("dev"), .task("dev")) == .backward)
+        #expect(slide(.intention("dev"), .board) == .backward)
+        #expect(slide(.board, .task("dev")) == .forward)
+    }
+
+    @Test func aSpaceComesFromItsSideOfTheList() {
+        func slide(_ from: String, _ to: String) -> PageSlide {
+            ShownPlace.slide(
+                from: ShownPlace(spaceID: from, place: .task("dev")), to: ShownPlace(spaceID: to, place: .board),
+                spaces: ["a", "b"], tree: tree)
+        }
+        #expect(slide("a", "b") == .forward)
+        #expect(slide("b", "a") == .backward)
+    }
+}
+
 @Suite struct TaskPresentationTests {
     private let tree = TaskTree([
         task("share", status: .running, folders: ["api"], criteria: [true, false]),
