@@ -105,7 +105,7 @@ func (a *agents) Read(ctx context.Context, by Agent, taskID string) (*Reading, e
 			return err
 		}
 		reading.Tree, reading.Task = tree, it
-		if by.Role == hubloov1.TaskRole_TASK_ROLE_CHAT {
+		if by.Role == hubloov1.TaskRole_TASK_ROLE_CHAT || by.Role == hubloov1.TaskRole_TASK_ROLE_PANEL {
 			if sess, err = w.tx.Sessions().Get(w.ctx, w.userID, by.SessionID); err != nil {
 				return err //nolint:wrapcheck // the error of the repository
 			}
@@ -142,7 +142,10 @@ func (a *agents) Read(ctx context.Context, by Agent, taskID string) (*Reading, e
 		a.tasks.locate(artefact)
 	}
 	if sess != nil {
-		reading.Folder, reading.OtherFolders = sess.GetCwd(), OtherFolders(ctx, reading.Tree, sess)
+		reading.OtherFolders = OtherFolders(ctx, reading.Tree, sess)
+		if by.Role == hubloov1.TaskRole_TASK_ROLE_CHAT {
+			reading.Folder = sess.GetCwd()
+		}
 	}
 	return reading, nil
 }

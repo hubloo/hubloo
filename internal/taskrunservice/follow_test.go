@@ -445,7 +445,7 @@ func TestTheDriverWorksInTheSiteOfEachProject(t *testing.T) {
 
 	dirs, err := h.sessions.folders.Additional(t.Context(), h.owner, sess)
 	require.NoError(t, err)
-	assert.Equal(t, []string{"/envs/" + driver + "-2"}, dirs)
+	assert.Equal(t, sessionservice.OtherFolders{Works: []string{"/envs/" + driver + "-2"}}, dirs)
 
 	one := h.does(driver, first)[0]
 	sess, err = h.repo.Get(t.Context(), h.owner, one)
@@ -484,7 +484,7 @@ func TestAChatIsGivenTheOtherFoldersOfItsTaskAsTheyAre(t *testing.T) {
 	for role, want := range map[hubloov1.TaskRole][]string{chat: {app}, panel: {app}, worker: nil, reviewer: nil} {
 		dirs, err := h.sessions.folders.Additional(t.Context(), h.owner, &hubloov1.Session{Id: "ses_1", TaskId: top, TaskRole: role, Cwd: api})
 		require.NoError(t, err)
-		assert.Equal(t, want, dirs, role)
+		assert.Equal(t, sessionservice.OtherFolders{Reads: want}, dirs, "%s never works in them", role)
 	}
 	h.colony.mu.Lock()
 	assert.Empty(t, h.colony.made, "no worksite is prepared for them")
@@ -514,7 +514,7 @@ func TestAProjectAddedSinceTheLaunchGetsOneSite(t *testing.T) {
 	require.NoError(t, err)
 	dirs, err := h.sessions.folders.Additional(t.Context(), h.owner, sess)
 	require.NoError(t, err)
-	assert.Equal(t, []string{"/envs/" + driver + "-2"}, dirs)
+	assert.Equal(t, []string{"/envs/" + driver + "-2"}, dirs.Works)
 
 	// Both work on a branch of their own from the one site of their project.
 	sessions := h.does(driver, added, other)

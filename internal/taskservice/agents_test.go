@@ -460,7 +460,10 @@ func TestTheFoldersAnAgentNames(t *testing.T) {
 	require.NoError(t, err)
 	h.gives(h.model, &hubloov1.TaskFolder{Name: "model", Path: there})
 	assert.Equal(t, []string{there}, h.read(by, h.dev).OtherFolders, "those of the task of the chat, whatever the one read")
-	assert.Empty(t, h.read(h.as(h.top, panel), "").OtherFolders)
+	small := h.read(h.as(h.top, panel), "")
+	assert.Equal(t, []string{there}, small.OtherFolders)
+	assert.Empty(t, small.Folder)
+	assert.Empty(t, h.read(h.as(h.top, orchestrator), "").OtherFolders)
 
 	_, err = h.agents.Update(t.Context(), by, taskservice.Change{TaskID: h.design, Folders: &[]string{"/work/api", "/work/app/mac"}})
 	refuses(t, err, "one folder at most")

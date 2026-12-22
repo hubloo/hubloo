@@ -261,13 +261,14 @@ func TestStartGivesTheAgentTheFoldersItWorksInBesidesItsOwn(t *testing.T) {
 	l := &launcher{process: newProcess()}
 
 	run, err := claudecode.NewExecutor(l, newTools(t), found, config.Config{}, nil).Start(t.Context(), executor.Spec{
-		Cwd: "/work/api", AdditionalDirectories: []string{"/work/app"},
+		Cwd: "/work/api", AdditionalDirectories: []string{"/work/app"}, ReadOnlyDirectories: []string{"/work/site"},
 	})
 	require.NoError(t, err)
 	require.NoError(t, run.Stop(t.Context()))
 
 	assert.Equal(t, "/work/api", l.start.GetCwd())
 	assert.Equal(t, []string{"/work/app"}, l.start.GetAdditionalDirectories())
+	assert.Equal(t, []string{"/work/site"}, l.start.GetReadOnlyDirectories())
 }
 
 func TestARunnerThatClosedItsOutputButLivesOnIsKilled(t *testing.T) {

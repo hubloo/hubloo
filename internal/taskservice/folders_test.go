@@ -43,6 +43,10 @@ func TestTheOtherFoldersOfAChat(t *testing.T) {
 		"from a folder the task does not touch": {
 			&hubloov1.Session{TaskId: "dev", Cwd: "/work"}, []string{at("app"), at("api"), at("api-docs"), at("api/routes")},
 		},
+		"never one that holds the folder its agent works in": {&hubloov1.Session{TaskId: "rows", Cwd: at("api/routes")}, nil},
+		"one that holds it, from a worksite": {
+			&hubloov1.Session{TaskId: "rows", Cwd: at("api/routes"), Worksite: &hubloov1.Worksite{Dir: "/envs/api/routes"}}, []string{at("api")},
+		},
 		"from one that holds them all": {&hubloov1.Session{TaskId: "top", Cwd: root}, nil},
 		"none for a task with one":     {&hubloov1.Session{TaskId: "rows", Cwd: at("api")}, nil},
 		"none for a task that is gone": {&hubloov1.Session{TaskId: "tsk_gone", Cwd: at("api")}, nil},

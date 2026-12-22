@@ -244,24 +244,25 @@ func (s *service) addSite(ctx context.Context, userID string, e *taskrun.Executi
 	return err
 }
 
-// Additional gives the driver of an execution the sites of its other projects, and a chat of the user the
-// other folders its task touches, as they are.
-func (f *folders) Additional(ctx context.Context, userID string, sess *hubloov1.Session) ([]string, error) {
+// Additional gives the driver of an execution the sites of its other projects to work in, and a chat of the
+// user the other folders its task touches, as they are, to read alone.
+func (f *folders) Additional(ctx context.Context, userID string, sess *hubloov1.Session) (sessionservice.OtherFolders, error) {
 	switch sess.GetTaskRole() {
 	case orchestrator:
-		return f.gathered(ctx, userID, sess)
+		dirs, err := f.gathered(ctx, userID, sess)
+		return sessionservice.OtherFolders{Works: dirs}, err
 	case chat, panel:
 		var tree *task.Tree
 		if err := f.engine.read(ctx, userID, func(w *work) (err error) {
 			tree, _, err = w.tree(sess.GetTaskId())
 			return err
 		}); err != nil {
-			return nil, err
+			return sessionservice.OtherFolders{}, err
 		}
-		return taskservice.OtherFolders(ctx, tree, sess), nil
+		return sessionservice.OtherFolders{Reads: taskservice.OtherFolders(ctx, tree, sess)}, nil
 	case worker, reviewer, hubloov1.TaskRole_TASK_ROLE_UNSPECIFIED:
 	}
-	return nil, nil
+	return sessionservice.OtherFolders{}, nil
 }
 
 // gathered returns the sites of the execution a session drives, but the one it works in.

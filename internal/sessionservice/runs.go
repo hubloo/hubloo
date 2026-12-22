@@ -127,7 +127,7 @@ type liveRun struct {
 	// while that is every message given to it.
 	rested atomic.Int64
 	// folders are those the agent was given as it started, besides its own.
-	folders []string
+	folders OtherFolders
 }
 
 // streamedText is the text of an item as the agent writes it: the length of the text the repository
@@ -323,7 +323,8 @@ func (s *service) start(
 		run, err = exec.Start(ctx, executor.Spec{
 			UserID: userID, SessionID: sessionID, Cwd: site.Dir, Resume: resume, AgentSessionID: agentSessionID,
 			Settings: ExecutorSettings(sess.GetSettings()), SystemPromptAppend: site.Instructions, Worksite: site,
-			TaskID: sess.GetTaskId(), TaskRole: sess.GetTaskRole(), AdditionalDirectories: folders,
+			TaskID: sess.GetTaskId(), TaskRole: sess.GetTaskRole(), AdditionalDirectories: folders.Works,
+			ReadOnlyDirectories: folders.Reads,
 		})
 		if err == nil {
 			lr := &liveRun{
@@ -397,8 +398,7 @@ func (s *service) renewFolders(ctx context.Context, userID, sessionID string) er
 	if err != nil {
 		return err //nolint:wrapcheck // the error of the repository
 	}
-	added := slices.ContainsFunc(s.additional(ctx, userID, sess), func(dir string) bool { return !slices.Contains(lr.folders, dir) })
-	if !added {
+	if !s.additional(ctx, userID, sess).beyond(lr.folders) {
 		return nil
 	}
 	if idle, err := s.idle(ctx, userID, sess); err != nil || !idle {

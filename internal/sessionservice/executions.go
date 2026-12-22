@@ -19,9 +19,24 @@ type TaskFolders interface {
 	// Place returns the site of a session of a task whose agent never started, asked for by req, and
 	// whether its task has one for it: the session is given the site of any other otherwise.
 	Place(ctx context.Context, userID string, sess *hubloov1.Session, req worksite.Request) (worksite.Placed, bool, error)
-	// Additional returns the absolute paths of the folders the agent of a session of a task works in
-	// besides its own, none for most.
-	Additional(ctx context.Context, userID string, sess *hubloov1.Session) ([]string, error)
+	// Additional returns the folders the agent of a session of a task has besides its own, none for most.
+	Additional(ctx context.Context, userID string, sess *hubloov1.Session) (OtherFolders, error)
+}
+
+// OtherFolders are the absolute paths of the folders an agent has besides its own.
+type OtherFolders struct {
+	// Works are those it works in, such as the sites of the other projects of an execution.
+	Works []string
+	// Reads are those it reads and changes nothing in: the folders of the user themselves.
+	Reads []string
+}
+
+// beyond tells whether o holds a folder an agent that has had was not given.
+func (o OtherFolders) beyond(had OtherFolders) bool {
+	added := func(now, before []string) bool {
+		return slices.ContainsFunc(now, func(dir string) bool { return !slices.Contains(before, dir) })
+	}
+	return added(o.Works, had.Works) || added(o.Reads, had.Reads)
 }
 
 // TaskSession is a session the service opens for a task, rather than the user.
@@ -199,17 +214,17 @@ func (s *service) openSite(ctx context.Context, userID string, sess *hubloov1.Se
 	return s.sites.Open(ctx, req) //nolint:wrapcheck // wrapped by the caller
 }
 
-// additional returns the folders the agent of a session works in besides its own. Without them, the
-// agent asks before it touches them.
-func (s *service) additional(ctx context.Context, userID string, sess *hubloov1.Session) []string {
+// additional returns the folders the agent of a session has besides its own. Without them, the agent asks
+// before it touches them.
+func (s *service) additional(ctx context.Context, userID string, sess *hubloov1.Session) OtherFolders {
 	if sess.GetTaskId() == "" {
-		return nil
+		return OtherFolders{}
 	}
-	dirs, err := s.taskFolders.Additional(ctx, userID, sess)
+	others, err := s.taskFolders.Additional(ctx, userID, sess)
 	if err != nil {
 		s.log.Warn().Err(err).Str("session_id", sess.GetId()).Msg("find the other folders of a session of a task")
 	}
-	return dirs
+	return others
 }
 
 // shared tells whether another session of the user, not archived, holds the worksite of a session: the
@@ -232,7 +247,7 @@ func (s *service) shared(ctx context.Context, userID string, sess *hubloov1.Sess
 			return true
 		}
 		if sess.GetTaskId() != "" && other.GetTaskId() == sess.GetTaskId() && other.GetTaskRole() == hubloov1.TaskRole_TASK_ROLE_ORCHESTRATOR &&
-			slices.Contains(s.additional(ctx, userID, other), held.GetDir()) {
+			slices.Contains(s.additional(ctx, userID, other).Works, held.GetDir()) {
 			return true
 		}
 	}
