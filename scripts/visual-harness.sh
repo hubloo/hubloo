@@ -45,8 +45,9 @@ log() {
 usage() {
   cat >&2 <<'EOF'
 usage: scripts/visual-harness.sh <command> …
-  start [--app <Hubloo.app>] [--size WxH] [--lang en|fr]
-                         start a run; the app defaults to the last make mac, then dist/Hubloo.app
+  start [--app <Hubloo.app>] [--size WxH] [--lang en|fr] [--on <data folder>]
+                         start a run; the app defaults to the last make mac, then dist/Hubloo.app;
+                         --on shows the scratch service that runs on this data already, with agents
   stop                   stop the run and delete the display, the service and every copy
   cleanup                remove what runs whose supervisor died left behind, never a live run
   status                 what the run holds
@@ -141,12 +142,19 @@ is_live() {
   [[ -n "$supervisor" ]] && ps -o command= -p "$supervisor" 2>/dev/null | grep -qF "_supervise $run "
 }
 
+# outbox is where the app of the run writes what it is asked for: beside the folder of its service.
+outbox() {
+  local socket
+  socket="$(socket)" || exit 1
+  echo "$(dirname "$(dirname "$socket")")/out"
+}
+
 # socket is the socket of the scratch service of the run. A lookup that fails exits: a command
 # substitution does not stop the script by itself.
 socket() {
   local run
   run="$(run_dir)" || exit 1
-  echo "$run/data/hubloo.sock"
+  cat "$run/socket"
 }
 
 # default_app is the app under test when start names none: the last make mac, then make release-app.
@@ -295,7 +303,7 @@ watch_ended() {
 
 # supervise holds a run: it starts everything, then waits, and removes everything when it ends.
 supervise() {
-  local run="$1" app="$2" size="$3" lang="$4"
+  local run="$1" app="$2" size="$3" lang="$4" on="${5:-}"
   local pid="" display ttl="${HVH_TTL:-3600}"
   sv_run="$run"
   trap finish EXIT
@@ -316,20 +324,35 @@ supervise() {
   # The scratch service, on the copy, without a runner, so no agent ever runs, without connectors, so
   # nothing is asked of GitHub, and on an empty history of Claude Code, so nothing of the user's is
   # read or imported.
-  mkdir -m 700 "$run/data" "$run/claude-projects" "$run/out"
-  copy_data "$run/data"
+  local socket="$run/data/hubloo.sock"
+  mkdir -m 700 "$run/claude-projects"
+  if [[ -z "$on" ]]; then
+    mkdir -m 700 "$run/data" "$run/out"
+    copy_data "$run/data"
+  else
+    socket="$on/hubloo.sock"
+    mkdir -p -m 700 "$(dirname "$on")/out"
+  fi
+  # The app names its service as Foundation writes a path: /tmp, never /private/tmp.
+  socket="${socket/#\/private\/tmp\///tmp/}"
+  echo "$socket" >"$run/socket"
   local bundle_id
   bundle_id="com.hubloo.app.scratch.$(basename "$run" | tr -cd '[:alnum:]')"
   echo "$bundle_id" >"$run/bundle-id"
   mkdir "$run/app"
   prepare_app "$app" "$run/app/Hubloo.app" "$bundle_id"
-  env -u HUBLOO_DEBUG_RUNNER -u HUBLOO_PPROF -u CLAUDE_CONFIG_DIR \
+  # On the data of a scratch service that runs already, with agents of its own, nothing else starts.
+  if [[ -n "$on" ]]; then
+    echo '"listening"' >"$run/service.log"
+    sleep "$ttl" &
+  else env -u HUBLOO_DEBUG_RUNNER -u HUBLOO_PPROF -u CLAUDE_CONFIG_DIR \
     HUBLOO_DATA_DIR="$run/data" HUBLOO_RUNNER_PATH="$run/no-runner/hubloo-runner" \
     HUBLOO_CLAUDE_PROJECTS_DIR="$run/claude-projects" HUBLOO_NO_CONNECTORS=true LOG_LEVEL=info \
     "$run/app/Hubloo.app/Contents/Helpers/hubloo" serve >>"$run/service.log" 2>&1 &
+  fi
   sv_service=$!
   waited=0
-  until grep -q '"listening"' "$run/service.log" 2>/dev/null && [[ -S "$run/data/hubloo.sock" ]]; do
+  until grep -q '"listening"' "$run/service.log" 2>/dev/null && [[ -S "$socket" ]]; do
     kill -0 "$sv_service" 2>/dev/null || die "the scratch service stopped"
     ((waited++ < 600)) || die "the scratch service did not listen within a minute"
     sleep 0.1
@@ -338,7 +361,7 @@ supervise() {
   # The app, in the background: it opens its window on the display, and never comes to the front.
   local front_before
   front_before="$("$helper" frontmost)"
-  pid="$("$helper" launch "$run/app/Hubloo.app" --scratch-service "$run/data/hubloo.sock" \
+  pid="$("$helper" launch "$run/app/Hubloo.app" --scratch-service "$socket" \
     --scratch-display "$display" -ApplePersistenceIgnoreState YES -AppleLanguages "($lang)")"
   echo "$pid" >"$run/app.pid"
   # Every window the app shows while it launches stands on the display, checked every 10 ms: from the
@@ -365,8 +388,8 @@ supervise() {
   "$helper" wake "$pid" 2>/dev/null || true
   # The window of a user who answered Later to the import of the machine: the sessions show.
   sleep 1
-  "$helper" run "$run/data/hubloo.sock" 10 later >/dev/null 2>&1 ||
-    "$helper" run "$run/data/hubloo.sock" 10 press "role:AXButton Later" >/dev/null 2>&1 || true
+  "$helper" run "$socket" 10 later >/dev/null 2>&1 ||
+    "$helper" run "$socket" 10 press "role:AXButton Later" >/dev/null 2>&1 || true
   touch "$run/ready"
 
   local started=$SECONDS
@@ -377,17 +400,20 @@ supervise() {
 }
 
 cmd_start() {
-  local app="" size=1728x1117 lang=en
+  local app="" size=1728x1117 lang=en on=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --app) app="$2"; shift 2 ;;
       --size) size="$2"; shift 2 ;;
       --lang) lang="$2"; shift 2 ;;
+      --on) on="$(cd "$2" && pwd -P)"; shift 2 ;;
       *) usage ;;
     esac
   done
   [[ "$size" =~ ^[0-9]+x[0-9]+$ ]] || die "the size is WxH in points, such as 1728x1117 or 2560x1440"
   [[ "$lang" =~ ^[a-z]{2}$ ]] || die "the language is two letters, such as en or fr"
+  [[ -z "$on" || -S "$on/hubloo.sock" ]] || die "no service listens in $on"
+  [[ "$on" != "$(cd "$user_data" && pwd -P)" ]] || die "the app never runs on the service of the user"
   app="${app:-$(default_app)}"
   [[ -x "$app/Contents/Helpers/hubloo" ]] || die "$app embeds no service"
   # An app without the scratch instance would register its service with launchd in place of the one
@@ -404,7 +430,7 @@ cmd_start() {
   run="$(mktemp -d "$base/r.XXXXXX")"
   # The socket of the scratch service: a Unix socket path holds 104 bytes.
   ((${#run} + 17 < 104)) || die "the folder of the run is too deep for a socket: $run"
-  nohup "$0" _supervise "$run" "$app" "$size" "$lang" >>"$run/supervisor.log" 2>&1 &
+  nohup "$0" _supervise "$run" "$app" "$size" "$lang" "$on" >>"$run/supervisor.log" 2>&1 &
   local supervisor=$!
   echo "$supervisor" >"$run/supervisor.pid"
   local waited=0
@@ -657,9 +683,11 @@ capture() {
   [[ ! -L "$file" && ! -d "$file" ]] || die "$file is a link or a folder"
   run="$(run_dir)" || exit 1
   name="capture-$$-$RANDOM.png"
-  app 30 capture "$run/out/$name"
+  local out
+  out="$(outbox)" || exit 1
+  app 30 capture "$out/$name"
   mkdir -p "$(dirname "$file")"
-  mv -f "$run/out/$name" "$file"
+  mv -f "$out/$name" "$file"
 }
 
 # app runs a command in the app under test, waiting at most timeout seconds for its answer. A
