@@ -33,8 +33,9 @@ enum ScratchTasks {
         ]
 
     /// Shows the tasks where they were left; the board of a space or the page of a task, by its id,
-    /// then all the artefacts the task sees, or its sub-tasks as a board or a graph; or, for `new` and
-    /// `new-space`, a task or a space just made, its name open.
+    /// then all the artefacts the task sees, the document of its intention, a new chat for it, or its
+    /// sub-tasks as a board or a graph; or, for `new` and `new-space`, a task or a space just made, its
+    /// name open.
     private static func open(_ arguments: [String], of services: AppServices) async throws {
         let (board, place) = (services.store.tasks, services.navigation.tasks)
         place.isShown = true
@@ -49,14 +50,19 @@ enum ScratchTasks {
             guard let spaceID = board.spaceID(of: target) else { throw ScratchError("no space nor task \(target)") }
             if place.spaceID != spaceID { place.openSpace(spaceID) }
             place.open(target)
+            if arguments.dropFirst().first == "chat" {
+                return services.navigation.startNewSession(for: TaskChat.new(of: target, in: board))
+            }
             show(arguments.dropFirst().first, of: target, in: place)
         }
     }
 
-    /// Shows a part of the page of a task: all its artefacts, or its sub-tasks as a board or a graph.
+    /// Shows a part of the page of a task: all its artefacts, the document of its intention, or its
+    /// sub-tasks as a board or a graph.
     private static func show(_ part: String?, of taskID: String, in place: TaskNavigation) {
         switch part {
         case "artefacts": place.openArtefacts(of: taskID)
+        case "intention": place.openIntention(of: taskID)
         case "graph", "board": UserDefaults.standard.set(part == "graph", forKey: TaskNavigation.graphKey)
         default: break
         }
