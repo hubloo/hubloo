@@ -12,6 +12,7 @@ import (
 	"github.com/hubloo/hubloo/internal/history"
 	"github.com/hubloo/hubloo/internal/item"
 	"github.com/hubloo/hubloo/internal/session"
+	"github.com/hubloo/hubloo/internal/task"
 )
 
 // Tx gives the repositories of a unit of work: everything they read and write belongs to it.
@@ -30,6 +31,8 @@ type Tx interface {
 	Imports() history.ImportRepository
 	// Cards returns the cards of the unit of work.
 	Cards() card.Repository
+	// Tasks returns the spaces and the tasks of the unit of work.
+	Tasks() task.Repository
 }
 
 // ErrNested is returned when a unit of work is asked for inside another one, or when a repository

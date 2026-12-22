@@ -26,6 +26,8 @@ import (
 	"github.com/hubloo/hubloo/internal/session"
 	sessionsqlite "github.com/hubloo/hubloo/internal/session/sqlite"
 	"github.com/hubloo/hubloo/internal/store"
+	"github.com/hubloo/hubloo/internal/task"
+	tasksqlite "github.com/hubloo/hubloo/internal/task/sqlite"
 )
 
 // Module provides the Store of the database.
@@ -80,6 +82,7 @@ func (s *transactions) run(ctx context.Context, opts *sql.TxOptions, fn func(ctx
 		commands: commandsqlite.NewTx(tx),
 		imports:  historysqlite.NewTx(tx),
 		cards:    cardsqlite.NewTx(tx),
+		tasks:    tasksqlite.New(tx),
 	}
 	committed := false
 	defer func() {
@@ -148,6 +151,7 @@ type unit struct {
 	commands command.CommandLog
 	imports  history.ImportRepository
 	cards    card.Repository
+	tasks    task.Repository
 	undo     []func()
 }
 
@@ -167,6 +171,9 @@ func (u *unit) Imports() history.ImportRepository { return u.imports }
 
 // Cards returns the repository as it is: it sets nothing in the records it is given.
 func (u *unit) Cards() card.Repository { return u.cards }
+
+// Tasks returns the repository as it is: it sets nothing in the records it is given.
+func (u *unit) Tasks() task.Repository { return u.tasks }
 
 // restore undoes the changes to the records, the last one first.
 func (u *unit) restore() {
