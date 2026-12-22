@@ -389,17 +389,8 @@ func (w *work) stop(e *taskrun.Execution, tree *task.Tree) error {
 	if err := w.save(e); err != nil {
 		return err
 	}
-	undelivered, err := w.tx.Executions().Undelivered(w.ctx, w.userID)
-	if err != nil {
-		return err //nolint:wrapcheck // the error of the repository
-	}
-	for _, m := range undelivered {
-		if m.TaskID == e.TaskID {
-			m.Waits = true
-			if err := w.tx.Executions().SaveMessage(w.ctx, w.userID, m); err != nil {
-				return err //nolint:wrapcheck // the error of the repository
-			}
-		}
+	if err := w.hold(e.TaskID); err != nil {
+		return err
 	}
 	if e.SessionID == "" {
 		return nil
@@ -409,6 +400,24 @@ func (w *work) stop(e *taskrun.Execution, tree *task.Tree) error {
 		Text: "The user stopped the execution. The sub-tasks that ran are to do again, and what was not merged stays on its branch. " +
 			"Do what the user asks now, and nothing else.",
 	})
+}
+
+// hold keeps the messages of the execution of a task no agent was given yet until the user writes.
+func (w *work) hold(taskID string) error {
+	undelivered, err := w.tx.Executions().Undelivered(w.ctx, w.userID)
+	if err != nil {
+		return err //nolint:wrapcheck // the error of the repository
+	}
+	for _, m := range undelivered {
+		if m.TaskID != taskID {
+			continue
+		}
+		m.Waits = true
+		if err := w.tx.Executions().SaveMessage(w.ctx, w.userID, m); err != nil {
+			return err //nolint:wrapcheck // the error of the repository
+		}
+	}
+	return nil
 }
 
 // interrupt stops what the agents of a task the user took out of running do, and takes back the messages

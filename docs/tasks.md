@@ -162,7 +162,7 @@ it knows is in the database (`task_executions` and the tables beside it), never 
 - **Leaving in progress** by hand, or through a chat of the user, interrupts the agents of the task and
   of its sub-tasks, whatever its new status. On the task launched, it ends the execution, and the
   sub-tasks that ran are to do. No agent is woken for it: what it did not read waits for the next
-  message of the user in its chat.
+  message of the user in its chat. Deleting the chat that drives the execution does the same.
 - **Launching again** opens a new orchestrator, in the site of the one before while its pull request is
   not merged. A sub-task begun before starts again from the branch of the task, its agent told the
   branch where another left it.
