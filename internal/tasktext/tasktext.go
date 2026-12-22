@@ -1,9 +1,11 @@
 // Package tasktext holds the texts the agents of the chats of a task start with, one per role, on
-// top of the instructions of hubloo. An ordinary session has none.
+// top of the instructions of hubloo, and the messages that start one before its user said anything.
+// An ordinary session has none.
 package tasktext
 
 import (
 	_ "embed"
+	"fmt"
 
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 )
@@ -19,6 +21,8 @@ var (
 	worker string
 	//go:embed texts/reviewer.md
 	reviewer string
+	//go:embed texts/start_intention.md
+	startIntention string
 )
 
 // Text returns the text the agent of a session of role starts with, empty for an ordinary session.
@@ -37,4 +41,18 @@ func Text(role hubloov1.TaskRole) string {
 	case hubloov1.TaskRole_TASK_ROLE_UNSPECIFIED:
 	}
 	return ""
+}
+
+// Start returns the message that starts the agent of a chat on start before its user said anything,
+// empty for a start this service does not know. language is the tag of the language of their app, which
+// the agent speaks until they write in another; empty when it is not known.
+func Start(start hubloov1.TaskStart, language string) string {
+	if start != hubloov1.TaskStart_TASK_START_INTENTION {
+		return ""
+	}
+	speak := "Speak, and write the task, in the language of its title and its description"
+	if language != "" {
+		speak = fmt.Sprintf("The app of the user is in the language %q: speak it, and write the task in it", language)
+	}
+	return startIntention + "\n" + speak + ", until they write in another.\n"
 }

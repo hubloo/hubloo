@@ -36,6 +36,22 @@ func TestEachRoleHasItsOwnText(t *testing.T) {
 	assert.Empty(t, tasktext.Text(99), "a role this service does not know has no text")
 }
 
+func TestTheMessageThatStartsABriefSaysWhatToDoBeforeAWordOfTheUser(t *testing.T) {
+	const start = hubloov1.TaskStart_TASK_START_INTENTION
+	french := tasktext.Start(start, "fr")
+
+	assert.Contains(t, french, "has said nothing more yet")
+	assert.Less(t, strings.Index(french, "`read_task`"), strings.Index(french, "one question"), "it reads before it asks")
+	assert.Contains(t, french, `The app of the user is in the language "fr": speak it, and write the task in it`)
+	assert.NotContains(t, french, "\n\n\n")
+	unknown := tasktext.Start(start, "")
+	assert.NotContains(t, unknown, `""`)
+	assert.Contains(t, unknown, "in the language of its title and its description")
+	for _, none := range []hubloov1.TaskStart{hubloov1.TaskStart_TASK_START_UNSPECIFIED, 99} {
+		assert.Empty(t, tasktext.Start(none, "fr"), "nothing starts a chat its user writes in first")
+	}
+}
+
 // loaded is the query a text gives to load the tools of the tasks.
 var loaded = regexp.MustCompile("`select:([^`]+)`")
 
