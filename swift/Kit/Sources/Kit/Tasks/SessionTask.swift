@@ -19,11 +19,15 @@ extension Hubloo_V1_Session {
     /// task, which shows beside the page of its task alone.
     public var isListed: Bool { !archived && taskRole != .panel }
 
-    /// shownTitle is its title as the user reads it: the service gives the session that drives an
-    /// execution one in English, which shows in the language of the user until they rename it.
+    /// shownTitle is its title as the user reads it: the service gives the sessions that drive an
+    /// execution, or review it, one in English, which shows in the language of the user until they
+    /// rename it.
     public var shownTitle: String {
-        guard taskRole == .orchestrator, title == "Orchestrator" else { return title }
-        return String(localized: "Orchestrator", bundle: #bundle)
+        switch (taskRole, title) {
+        case (.orchestrator, "Orchestrator"): String(localized: "Orchestrator", bundle: #bundle)
+        case (.reviewer, "Reviewer"): String(localized: "Reviewer", bundle: #bundle)
+        default: title
+        }
     }
 
     /// smallChatTaskID is the task the session is the small chat of, nil for any other session.

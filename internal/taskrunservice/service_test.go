@@ -104,7 +104,7 @@ func TestAnExecutionGoesToItsEndWithAReviewedPullRequestPerProject(t *testing.T)
 	sess, err = h.repo.Get(t.Context(), h.owner, readers[app])
 	require.NoError(t, err)
 	assert.Equal(t, reviewer, sess.GetTaskRole())
-	assert.Equal(t, "Share a ride", sess.GetTitle())
+	assert.Equal(t, "Reviewer", sess.GetTitle())
 	assert.Equal(t, "colony/"+driver+"-2", sess.GetWorksite().GetBranch(), "it reads the branch of the pull request")
 
 	// One asks for changes: its worker makes them, and it reads again.
