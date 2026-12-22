@@ -62,6 +62,9 @@ public struct ComposerView: View {
     @Environment(\.undoManager) private var undoManager
     @Environment(\.isActiveChat) private var isActiveChat
     @Environment(\.takesFocus) private var takesFocus
+    /// Whether the chat is the small one beside the page of a task, whose chips may take a line of
+    /// their own.
+    @Environment(\.isSmallChat) private var isSmallChat
     /// The navigation of the window, absent from a preview.
     @Environment(Navigation.self) private var navigation: Navigation?
 
@@ -218,7 +221,8 @@ public struct ComposerView: View {
                 // The text is a view of AppKit: the scene carries its commands too, while it has the
                 // focus, in case the focus of SwiftUI does not reach into it.
                 .focusedSceneValue(\.chatKeyCommands, isFocused ? keyCommands : nil)
-            ComposerBar {
+            let bar = isSmallChat ? AnyLayout(ComposerBar()) : AnyLayout(HStackLayout(spacing: Spacing.xs))
+            bar {
                 PlainIconButton(.paperclip, help: String(localized: "Attach", bundle: #bundle)) { isImporting = true }
                 ModelPicker(
                     model.selection.content, title: String(localized: "Model", bundle: #bundle),
@@ -228,6 +232,7 @@ public struct ComposerView: View {
                     SessionSettingsMenus.modeOptions,
                     selection: selection(model.mode.rawValue) { await model.selectMode($0) },
                     title: String(localized: "Mode", bundle: #bundle))
+                if !isSmallChat { Spacer() }
                 SendButton(isRunning: model.showsStop, isEnabled: model.canSend) {
                     Task { await model.pressRoundButton() }
                 }

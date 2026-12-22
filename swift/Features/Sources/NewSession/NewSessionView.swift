@@ -262,7 +262,8 @@ public struct NewSessionView: View {
                     }
                 }
             let selection = selection
-            ComposerBar {
+            let bar = smallChat != nil ? AnyLayout(ComposerBar()) : AnyLayout(HStackLayout(spacing: Spacing.xs))
+            bar {
                 PlainIconButton(.paperclip, help: String(localized: "Attach", bundle: #bundle)) { isImporting = true }
                     .disabled(model.isSent)
                 ModelPicker(
@@ -281,6 +282,7 @@ public struct NewSessionView: View {
                     selection: Binding(
                         get: { model.permissionMode ?? settings.settings.sessions.permissionMode.rawValue },
                         set: { model.permissionMode = $0 }), title: String(localized: "Mode", bundle: #bundle))
+                if smallChat == nil { Spacer() }
                 if model.phase == .failed {
                     Image(.alert)
                         .iconSize(.medium)
