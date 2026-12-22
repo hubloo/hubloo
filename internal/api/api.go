@@ -125,6 +125,10 @@ var routes = []Route{
 	{Method: http.MethodDelete, Path: "/v1/tasks/{task_id}/criteria/{criterion_id}"},
 	{Method: http.MethodPost, Path: "/v1/tasks/{task_id}/comments"},
 	{Method: http.MethodPost, Path: "/v1/tasks/{task_id}/artefacts"},
+	{Method: http.MethodGet, Path: "/v1/tasks/{task_id}/intention"},
+	{Method: http.MethodPost, Path: "/v1/tasks/{task_id}/execution"},
+	{Method: http.MethodPost, Path: "/v1/tasks/{task_id}/execution/pause"},
+	{Method: http.MethodPost, Path: "/v1/tasks/{task_id}/execution/resume"},
 }
 
 // Routes returns the routes the API serves.

@@ -4,6 +4,7 @@ package hubloo.v1;
 
 import "google/api/annotations.proto";
 import "google/protobuf/timestamp.proto";
+import "hubloo/v1/session.proto";
 
 // TaskService keeps the tasks of the user on this machine, in spaces: what there is to do, cut into
 // sub-tasks, with the criteria that say it is done and the artefacts it produced. Every call is
@@ -103,6 +104,33 @@ service TaskService {
       body: "*"
     };
   }
+  // GetIntention returns the document of the intention of a task, which Task leaves out.
+  rpc GetIntention(GetIntentionRequest) returns (GetIntentionResponse) {
+    option (google.api.http) = {get: "/v1/tasks/{task_id}/intention"};
+  }
+  // StartExecution has the sub-tasks to do done, by one chat or by agents in parallel. A task whose
+  // execution already runs is refused with EXECUTION_RUNNING, one without a sub-task to do, or
+  // whose sub-tasks hold sub-tasks, with NOTHING_TO_EXECUTE.
+  rpc StartExecution(StartExecutionRequest) returns (StartExecutionResponse) {
+    option (google.api.http) = {
+      post: "/v1/tasks/{task_id}/execution"
+      body: "*"
+    };
+  }
+  // PauseExecution stops new sub-tasks from starting; those that run go to their end.
+  rpc PauseExecution(PauseExecutionRequest) returns (PauseExecutionResponse) {
+    option (google.api.http) = {
+      post: "/v1/tasks/{task_id}/execution/pause"
+      body: "*"
+    };
+  }
+  // ResumeExecution goes on with a paused execution, the sub-tasks added since included.
+  rpc ResumeExecution(ResumeExecutionRequest) returns (ResumeExecutionResponse) {
+    option (google.api.http) = {
+      post: "/v1/tasks/{task_id}/execution/resume"
+      body: "*"
+    };
+  }
   // AddLink adds a link to the artefacts of a task, or a version of the link of the same name.
   rpc AddLink(AddLinkRequest) returns (AddLinkResponse) {
     option (google.api.http) = {
@@ -169,6 +197,54 @@ message Task {
   repeated TaskCriterion criteria = 10;
   google.protobuf.Timestamp create_time = 11;
   google.protobuf.Timestamp update_time = 12;
+  // What the intention wants, and what it does not, a line each: the page of the task shows those.
+  repeated string wants = 13;
+  repeated string not_wants = 14;
+  // Whether the task has a document of its intention (GetIntention).
+  bool has_intention = 15;
+  // The pull requests of the task itself, without those of its sub-tasks.
+  repeated TaskPullRequest pull_requests = 16;
+  // The execution of its sub-tasks, the latest; unset when none was started.
+  TaskExecution execution = 17;
+  // The session "open the chat" shows: the latest of the task, its small chat and its reviewers left
+  // out; empty without any.
+  string session_id = 18;
+}
+
+// TaskPullRequest is a pull request made for a task, a link and nothing of its state.
+message TaskPullRequest {
+  // The repository, as owner/name.
+  string repository = 1;
+  int32 number = 2;
+  string title = 3;
+  string url = 4;
+}
+
+// TaskExecutionMode is who does the sub-tasks of an execution.
+enum TaskExecutionMode {
+  TASK_EXECUTION_MODE_UNSPECIFIED = 0;
+  // One session does them all, one after the other.
+  TASK_EXECUTION_MODE_CHAT = 1;
+  // An agent per sub-task, in parallel, and an orchestrator that starts them and gathers their work.
+  TASK_EXECUTION_MODE_AGENTS = 2;
+}
+
+// TaskExecutionState is where an execution stands.
+enum TaskExecutionState {
+  TASK_EXECUTION_STATE_UNSPECIFIED = 0;
+  TASK_EXECUTION_STATE_RUNNING = 1;
+  // Nothing new starts.
+  TASK_EXECUTION_STATE_PAUSED = 2;
+  // It went to its end, or the user stopped it.
+  TASK_EXECUTION_STATE_ENDED = 3;
+}
+
+// TaskExecution is an execution of the sub-tasks of a task.
+message TaskExecution {
+  TaskExecutionMode mode = 1;
+  TaskExecutionState state = 2;
+  // The session that drives it: the one chat, or the orchestrator.
+  string session_id = 3;
 }
 
 // TaskFolder is a folder a task is about, as the app knew it when the user chose it.
@@ -191,6 +267,8 @@ message TaskCriterion {
   string text = 2;
   // Whether it is met.
   bool done = 3;
+  // The artefact that proves it, one the task sees; empty when a person ticked it.
+  string proof_artefact_id = 4;
 }
 
 // ArtefactKind is what an artefact is, for the app to show it.
@@ -408,4 +486,42 @@ message AddLinkRequest {
 
 message AddLinkResponse {
   Artefact artefact = 1;
+}
+
+message GetIntentionRequest {
+  string task_id = 1;
+}
+
+message GetIntentionResponse {
+  // The document, in Markdown; empty for a task without an intention.
+  string document = 1;
+}
+
+message StartExecutionRequest {
+  string task_id = 1;
+  TaskExecutionMode mode = 2;
+  // The settings of the sessions of the execution, as CreateSession takes them.
+  SessionSettings settings = 3;
+  // Names the command, so that a repeat answers the execution it started.
+  string command_id = 4;
+}
+
+message StartExecutionResponse {
+  Task task = 1;
+}
+
+message PauseExecutionRequest {
+  string task_id = 1;
+}
+
+message PauseExecutionResponse {
+  Task task = 1;
+}
+
+message ResumeExecutionRequest {
+  string task_id = 1;
+}
+
+message ResumeExecutionResponse {
+  Task task = 1;
 }

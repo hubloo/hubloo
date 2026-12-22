@@ -56,6 +56,9 @@ message Start {
   // What a program of the machine plugs into the agent beside the settings of the user, such as
   // Remember (docs/remember.md); unset for none. The variables it asks for come in env.
   Plug plug = 12;
+  // The absolute paths of the folders the agent works in besides cwd, such as the worksites of the
+  // other projects of a task.
+  repeated string additional_directories = 13;
 }
 
 // Plug is what a program of the machine plugs into an agent of Claude Code, in the forms of the
