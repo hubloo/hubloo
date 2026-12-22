@@ -21,6 +21,7 @@ extension NewSessionView {
         shownMessage = text.isEmpty ? nil : text
         sentOpening = opening
         start = .sending
+        if smallChat == nil, draft == nil { navigation.newSessionHandsOver = true }
         if let first = SendChoreography.steps(isSent: true, animated: animated).first {
             withAnimation(SendChoreography.animation(into: first.stage, animated: animated)) {
                 stage = first.stage
@@ -39,6 +40,7 @@ extension NewSessionView {
             if model.phase == .failed {
                 start = .waiting
                 sentOpening = nil
+                navigation.newSessionHandsOver = false
             } else if let smallChat {
                 navigation.draftTexts[smallChat.task.id] = nil
             }
@@ -73,6 +75,7 @@ extension NewSessionView {
         guard let starting else { return }
         sentOpening = opening
         stage = .settled
+        navigation.newSessionHandsOver = true
         let (model, navigation) = (model, navigation)
         Task {
             do {
