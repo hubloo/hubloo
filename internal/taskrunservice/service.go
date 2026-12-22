@@ -64,6 +64,9 @@ func (s *service) Start(ctx context.Context, userID string, req *hubloov1.StartE
 		return nil, fmt.Errorf("%w: the mode of the execution is unknown", taskservice.ErrInvalidArgument)
 	}
 	s.watch(userID)
+	if err := s.seeMerged(ctx, userID, req.GetTaskId()); err != nil {
+		return nil, err
+	}
 	s.engine.mu.Lock()
 	defer s.engine.mu.Unlock()
 	l := &launch{mode: req.GetMode(), commandID: req.GetCommandId()}
@@ -497,12 +500,28 @@ func worksIn(e *taskrun.Execution, sess *hubloov1.Session, repository string) bo
 	return true
 }
 
+// seeMerged records the pull requests of the latest execution of a task that merged since: the inspector
+// tells it of the sessions archived on merge alone.
+func (s *service) seeMerged(ctx context.Context, userID, taskID string) error {
+	var held []*taskrun.Execution
+	err := s.engine.read(ctx, userID, func(w *work) (err error) {
+		held, err = w.tx.Executions().OfTask(w.ctx, userID, taskID)
+		return err //nolint:wrapcheck // the error of the repository
+	})
+	if err != nil || len(held) == 0 {
+		return err
+	}
+	for _, sessionID := range held[0].Sessions() {
+		if s.insp.PullRequest(sessionID).GetState() == hubloov1.PullRequestState_PULL_REQUEST_STATE_MERGED {
+			s.merged(userID, sessionID)
+		}
+	}
+	return nil
+}
+
 // merged records that the pull request of the branch of a session merged, as the inspector sees it.
 func (s *service) merged(userID, sessionID string) {
-	number := ""
-	if pull := s.insp.PullRequest(sessionID); pull.GetState() == hubloov1.PullRequestState_PULL_REQUEST_STATE_MERGED {
-		number = fmt.Sprintf("/pull/%d", pull.GetNumber())
-	}
+	pull := s.insp.PullRequest(sessionID)
 	err := s.engine.change(s.ctx, userID, func(w *work) error {
 		e, err := w.tx.Executions().OfSession(w.ctx, userID, sessionID)
 		if errors.Is(err, taskrun.ErrNotFound) {
@@ -516,11 +535,15 @@ func (s *service) merged(userID, sessionID string) {
 			return err //nolint:wrapcheck // the error of the repository
 		}
 		for _, r := range e.Reviews {
-			// A session that moved to another branch since says no number: the driver was on the branch of its
+			shows := pull != nil && strings.HasSuffix(r.URL, fmt.Sprintf("/pull/%d", pull.GetNumber())) && worksIn(e, sess, r.Repository)
+			if shows {
+				r.Merged = r.Merged || pull.GetState() == hubloov1.PullRequestState_PULL_REQUEST_STATE_MERGED
+				continue
+			}
+			// A session that moved to another branch since shows another: the driver was on the branch of its
 			// first project, a reviewer on that of its pull request.
 			first := sessionID == e.SessionID && len(e.Sites) > 0 && !e.Sites[0].Shared() && of(e.Sites[0], r.Repository)
-			told := number != "" && strings.HasSuffix(r.URL, number) && worksIn(e, sess, r.Repository)
-			r.Merged = r.Merged || told || r.SessionID == sessionID || first
+			r.Merged = r.Merged || r.SessionID == sessionID || first
 		}
 		return w.save(e)
 	})

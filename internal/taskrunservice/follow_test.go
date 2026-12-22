@@ -576,6 +576,54 @@ func TestTheSessionsOfAnExecutionStayWithoutTheSetting(t *testing.T) {
 	assert.False(t, h.executions(top)[0].Archived)
 }
 
+// pulls has the inspector show the pull request of the branch a session is on.
+func (h *harness) pulls(sessionID string, number int32, state hubloov1.PullRequestState) {
+	h.insp.mu.Lock()
+	defer h.insp.mu.Unlock()
+	h.insp.pulls[sessionID] = &hubloov1.PullRequest{Number: number, State: state}
+}
+
+func TestAPullRequestOpenedOnceAnotherMergedIsReviewed(t *testing.T) {
+	h := setUp(t)
+	top := h.create("", "Task", "/work/api")
+	h.create(top, "First", "")
+	driver := h.launch(top, agents)
+	merged, next := h.records(top, "acme/api", 1), h.records(top, "acme/api", 2)
+	h.tasksChanged(top)
+	require.Eventually(t, func() bool { return h.executions(top)[0].Review(next) != nil }, waitFor, time.Millisecond)
+
+	// The merge is told once the orchestrator rests, on the branch of the next one already.
+	h.pulls(driver, 2, hubloov1.PullRequestState_PULL_REQUEST_STATE_OPEN)
+	h.insp.merged(h.owner, driver)
+
+	assert.True(t, h.executions(top)[0].Review(merged).Merged)
+	assert.False(t, h.executions(top)[0].Review(next).Merged)
+}
+
+func TestALaunchAfterAMergeNobodyToldStartsAnotherBranch(t *testing.T) {
+	h := setUp(t)
+	top := h.create("", "Task", "/work/api")
+	first := h.create(top, "First", "")
+	driver := h.launch(top, agents)
+	one := h.does(driver, first)[0]
+	url := h.records(top, "acme/api", 1)
+	_, err := h.agents.Finish(t.Context(), h.owner, one)
+	require.NoError(t, err)
+	_, err = h.agents.MarkMerged(t.Context(), h.owner, driver, first, false)
+	require.NoError(t, err)
+	h.set(top, done)
+	// The settings of its sessions do not archive them on merge.
+	h.pulls(driver, 1, hubloov1.PullRequestState_PULL_REQUEST_STATE_MERGED)
+	h.create(top, "Added", "")
+
+	again := h.launch(top, agents)
+
+	assert.True(t, h.executions(top)[0].Review(url).Merged)
+	sess, err := h.repo.Get(t.Context(), h.owner, again)
+	require.NoError(t, err)
+	assert.Equal(t, "colony/"+again, sess.GetWorksite().GetBranch())
+}
+
 func TestAMessageThatCannotBeGivenIsGivenLater(t *testing.T) {
 	h := setUp(t)
 	top := h.create("", "Task", "/work/api")
