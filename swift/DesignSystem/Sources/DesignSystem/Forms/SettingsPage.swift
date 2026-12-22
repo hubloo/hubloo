@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// SettingsNavItem is an entry of the list of the settings sections: a grey symbol and a name, on
-/// a light fill when it is the section shown.
+/// a light fill when it is the section shown, a fainter one under the pointer.
 public struct SettingsNavItem: View {
     let title: String
     let symbol: Symbol
@@ -32,12 +32,17 @@ public struct SettingsNavItem: View {
             }
             .padding(.vertical, Spacing.xs)
             .padding(.horizontal, Spacing.sm)
-            .background(isSelected || isHovered ? theme.fill : .clear, in: .rect(cornerRadius: Radius.small))
+            .background(fill, in: .rect(cornerRadius: Radius.small))
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .onHover { isHovered = $0 }
+        .tracksHover($isHovered)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private var fill: Color {
+        if isSelected { return theme.fill }
+        return isHovered ? theme.hoverFill : .clear
     }
 }
 
