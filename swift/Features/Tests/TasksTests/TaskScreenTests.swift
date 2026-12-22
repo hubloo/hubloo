@@ -64,6 +64,18 @@ import Testing
         try await screen.settle { $0.place.place == .board }
     }
 
+    @Test func aTaskGoneAsAnotherCameLeavesItsPage() async throws {
+        let screen = await TaskScreen([task("share"), task("alone")])
+        screen.place.open("alone")
+        try await screen.settle { $0.store.tasks.page(of: "alone") != nil }
+        screen.transport.on(
+            "GET", "/v1/spaces/spc_1/tasks",
+            answer: Hubloo_V1_ListTasksResponse.with { $0.tasks = [task("share"), task("new")] })
+        screen.store.followTasks(of: "mac")
+        try await screen.settle { $0.store.tasks.tree(of: "spc_1")?.task("new") != nil }
+        try await screen.settle { $0.place.place == .board }
+    }
+
     @Test func aTextTheServiceRefusesStaysInItsField() async throws {
         let screen = await TaskScreen([task("alone")])
         screen.transport.on("PATCH", "/v1/tasks/alone", failWith: "INTERNAL", status: 500)
