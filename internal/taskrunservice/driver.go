@@ -97,10 +97,9 @@ func (s *service) advance(ctx context.Context, userID, taskID string) error {
 		if err != nil || sc == nil {
 			return err
 		}
-		if unplaced := sc.exec.Unplaced(sc.tree); sc.exec.Briefed && len(unplaced) > 0 {
+		if sc.exec.Briefed && len(sc.exec.Unplaced(sc.tree)) > 0 {
 			// One at a time, so that a project has one site however many sub-tasks are about it.
-			e := sc.exec.Clone()
-			s.do(userID, "site "+e.ID, func(ctx context.Context) error { return s.addSite(ctx, userID, e, unplaced[0]) })
+			s.do(userID, "site "+sc.exec.ID, func(ctx context.Context) error { return s.addSite(ctx, userID, taskID) })
 		}
 		var soon bool
 		if changes, soon = sc.changes(); soon {

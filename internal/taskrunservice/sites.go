@@ -191,9 +191,26 @@ func (f *folders) open(ctx context.Context, earlier *taskrun.Execution, project 
 const siteTimeout = 30 * time.Minute
 
 // addSite prepares the site of a project the execution of a task has none for, whose branch is that of the
-// task there, and tells its driver. The driver is given the folder as its agent starts: one that rests is
+// task there, and tells its driver. It looks for that project itself: the one before may have got its site
+// since the work was asked for. The driver is given the folder as its agent starts: one that rests is
 // stopped first, so that this message starts it again.
-func (s *service) addSite(ctx context.Context, userID string, e *taskrun.Execution, f *hubloov1.TaskFolder) error {
+func (s *service) addSite(ctx context.Context, userID, taskID string) error {
+	var (
+		e *taskrun.Execution
+		f *hubloov1.TaskFolder
+	)
+	if err := s.engine.read(ctx, userID, func(w *work) error {
+		sc, err := w.under(taskID)
+		if err != nil || sc == nil {
+			return err
+		}
+		if unplaced := sc.exec.Unplaced(sc.tree); len(unplaced) > 0 {
+			e, f = sc.exec.Clone(), unplaced[0]
+		}
+		return nil
+	}); err != nil || f == nil {
+		return err
+	}
 	driver, err := s.sessions.Get(ctx, userID, e.SessionID)
 	if err != nil {
 		return err //nolint:wrapcheck // the error of the sessions
