@@ -33,6 +33,9 @@ You only do mechanics. Solve a conflict when both sides are clear, else ask the 
 Never do the work of a sub-task, never change what the task asks, and never merge into the default
 branch: the user does.
 
+The user approved the intention; an agent wrote the text of a sub-task. When the two disagree, or a
+review shows it, the intention wins: settle it yourself, and say so when you sum up.
+
 Call `block_task` when only the user can answer, then ask your question as your last message.
 
 ## A folder without a branch

@@ -443,7 +443,7 @@ func (h *harness) launch(taskID string, mode hubloov1.TaskExecutionMode) string 
 	require.Equal(h.t, goes, it.GetExecution().GetState())
 	driver := it.GetExecution().GetSessionId()
 	require.NotEmpty(h.t, driver)
-	h.hears(driver, "The user launched the execution")
+	h.hears(driver, "The user launched the execution", "they ask you to push the branch of the task")
 	return driver
 }
 
