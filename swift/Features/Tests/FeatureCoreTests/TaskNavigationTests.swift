@@ -119,6 +119,32 @@ private func task(_ id: String, under parent: String = "") -> Hubloo_V1_Task {
     }
 }
 
+/// The chats behind the tasks, which no key nor event of theirs touches.
+@MainActor @Suite struct ChatsBehindTheTasksTests {
+    @Test func theChatsBehindTheTasksKeepWhatTheyShow() {
+        let navigation = Navigation(selection: .session("a"))
+        navigation.openDraft(machineID: nil, folder: nil)
+        navigation.draftTexts["a"] = "Half a thought"
+
+        navigation.tasks.isShown = true
+
+        #expect(navigation.activeColumn == nil, "⌘W closes the window, never the chat beside the user does not see")
+        navigation.tasks.isShown = false
+        #expect(navigation.isDraftActive)
+        #expect(navigation.draftTexts["a"] == "Half a thought")
+    }
+
+    @Test func theLastChatGoneLeavesTheTasksShown() {
+        let navigation = Navigation(selection: .session("a"))
+        navigation.tasks.isShown = true
+
+        navigation.leave("a") { _ in nil }
+
+        #expect(navigation.selection == .newSession)
+        #expect(navigation.tasks.isShown, "the user stays on the page they work on")
+    }
+}
+
 @MainActor @Suite struct NewWorkTests {
     private let transport = FakeTransport()
 

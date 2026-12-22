@@ -260,10 +260,13 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
     /// its group, its agent going on alone.
     private var closeChat: (@MainActor () -> Void)? {
         let navigation = navigation
-        if navigation.isDraftActive { return { navigation.closeDraft() } }
-        guard let active = navigation.selectedSessionID, navigation.shownColumns.count > 1 else { return nil }
-        if navigation.shownGroup == nil { return { navigation.closeDraft() } }
-        return { navigation.leaveGroup(active) }
+        switch navigation.activeColumn {
+        case .draft: return { navigation.closeDraft() }
+        case .session(let active) where navigation.shownColumns.count > 1:
+            if navigation.shownGroup == nil { return { navigation.closeDraft() } }
+            return { navigation.leaveGroup(active) }
+        case .session, nil: return nil
+        }
     }
 
     /// keepGroupInPlace writes the session that joined a group next to it in the manual order, when
