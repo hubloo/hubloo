@@ -2112,8 +2112,8 @@ func (_m *Links) EXPECT() *Links_Expecter {
 }
 
 // Answered provides a mock function for the type Links
-func (_mock *Links) Answered(ctx context.Context, tx store.Tx, userID string, taskID string) ([]*hubloov1.Event, error) {
-	ret := _mock.Called(ctx, tx, userID, taskID)
+func (_mock *Links) Answered(ctx context.Context, tx store.Tx, userID string, sessionID string, taskID string) ([]*hubloov1.Event, error) {
+	ret := _mock.Called(ctx, tx, userID, sessionID, taskID)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Answered")
@@ -2121,18 +2121,18 @@ func (_mock *Links) Answered(ctx context.Context, tx store.Tx, userID string, ta
 
 	var r0 []*hubloov1.Event
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, store.Tx, string, string) ([]*hubloov1.Event, error)); ok {
-		return returnFunc(ctx, tx, userID, taskID)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, store.Tx, string, string, string) ([]*hubloov1.Event, error)); ok {
+		return returnFunc(ctx, tx, userID, sessionID, taskID)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, store.Tx, string, string) []*hubloov1.Event); ok {
-		r0 = returnFunc(ctx, tx, userID, taskID)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, store.Tx, string, string, string) []*hubloov1.Event); ok {
+		r0 = returnFunc(ctx, tx, userID, sessionID, taskID)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).([]*hubloov1.Event)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, store.Tx, string, string) error); ok {
-		r1 = returnFunc(ctx, tx, userID, taskID)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, store.Tx, string, string, string) error); ok {
+		r1 = returnFunc(ctx, tx, userID, sessionID, taskID)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -2148,12 +2148,13 @@ type Links_Answered_Call struct {
 //   - ctx context.Context
 //   - tx store.Tx
 //   - userID string
+//   - sessionID string
 //   - taskID string
-func (_e *Links_Expecter) Answered(ctx any, tx any, userID any, taskID any) *Links_Answered_Call {
-	return &Links_Answered_Call{Call: _e.mock.On("Answered", ctx, tx, userID, taskID)}
+func (_e *Links_Expecter) Answered(ctx any, tx any, userID any, sessionID any, taskID any) *Links_Answered_Call {
+	return &Links_Answered_Call{Call: _e.mock.On("Answered", ctx, tx, userID, sessionID, taskID)}
 }
 
-func (_c *Links_Answered_Call) Run(run func(ctx context.Context, tx store.Tx, userID string, taskID string)) *Links_Answered_Call {
+func (_c *Links_Answered_Call) Run(run func(ctx context.Context, tx store.Tx, userID string, sessionID string, taskID string)) *Links_Answered_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -2171,11 +2172,16 @@ func (_c *Links_Answered_Call) Run(run func(ctx context.Context, tx store.Tx, us
 		if args[3] != nil {
 			arg3 = args[3].(string)
 		}
+		var arg4 string
+		if args[4] != nil {
+			arg4 = args[4].(string)
+		}
 		run(
 			arg0,
 			arg1,
 			arg2,
 			arg3,
+			arg4,
 		)
 	})
 	return _c
@@ -2186,7 +2192,7 @@ func (_c *Links_Answered_Call) Return(events []*hubloov1.Event, err error) *Link
 	return _c
 }
 
-func (_c *Links_Answered_Call) RunAndReturn(run func(ctx context.Context, tx store.Tx, userID string, taskID string) ([]*hubloov1.Event, error)) *Links_Answered_Call {
+func (_c *Links_Answered_Call) RunAndReturn(run func(ctx context.Context, tx store.Tx, userID string, sessionID string, taskID string) ([]*hubloov1.Event, error)) *Links_Answered_Call {
 	_c.Call.Return(run)
 	return _c
 }

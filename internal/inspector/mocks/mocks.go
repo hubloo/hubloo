@@ -496,6 +496,57 @@ func (_c *Inspector_View_Call) RunAndReturn(run func(sessionID string, viewed bo
 	return _c
 }
 
+// WorksBehind provides a mock function for the type Inspector
+func (_mock *Inspector) WorksBehind(sessionID string) bool {
+	ret := _mock.Called(sessionID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for WorksBehind")
+	}
+
+	var r0 bool
+	if returnFunc, ok := ret.Get(0).(func(string) bool); ok {
+		r0 = returnFunc(sessionID)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	return r0
+}
+
+// Inspector_WorksBehind_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'WorksBehind'
+type Inspector_WorksBehind_Call struct {
+	*mock.Call
+}
+
+// WorksBehind is a helper method to define mock.On call
+//   - sessionID string
+func (_e *Inspector_Expecter) WorksBehind(sessionID any) *Inspector_WorksBehind_Call {
+	return &Inspector_WorksBehind_Call{Call: _e.mock.On("WorksBehind", sessionID)}
+}
+
+func (_c *Inspector_WorksBehind_Call) Run(run func(sessionID string)) *Inspector_WorksBehind_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 string
+		if args[0] != nil {
+			arg0 = args[0].(string)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *Inspector_WorksBehind_Call) Return(b bool) *Inspector_WorksBehind_Call {
+	_c.Call.Return(b)
+	return _c
+}
+
+func (_c *Inspector_WorksBehind_Call) RunAndReturn(run func(sessionID string) bool) *Inspector_WorksBehind_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // NewLimitRepository creates a new instance of LimitRepository. It also registers a testing interface on the mock and a cleanup function to assert the mocks expectations.
 // The first argument is typically a *testing.T value.
 func NewLimitRepository(t interface {
