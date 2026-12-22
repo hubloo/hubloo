@@ -16,8 +16,8 @@ public struct TaskSidebar: View {
     public var body: some View {
         let (board, place) = (store.tasks, navigation.tasks)
         let tree = place.spaceID.flatMap(board.tree)
-        SlidingPages(tree.flatMap(place.level)) { from, to in
-            TaskPresentation.slide(from: from, to: to, in: tree)
+        SlidingPages(tree.flatMap(place.level)) { old, new in
+            TaskPresentation.slide(from: old, to: new, in: tree)
         } content: { level in
             if let level, let tree, let task = tree.task(level) {
                 VStack(spacing: Spacing.xxs) {

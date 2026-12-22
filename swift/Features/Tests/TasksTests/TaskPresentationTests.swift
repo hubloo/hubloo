@@ -50,9 +50,9 @@ func task(
     }
 
     @Test func thePagesOfATaskAreUnderIt() {
-        func slide(_ from: TaskNavigation.Place, _ to: TaskNavigation.Place) -> PageSlide {
+        func slide(_ old: TaskNavigation.Place, _ new: TaskNavigation.Place) -> PageSlide {
             ShownPlace.slide(
-                from: ShownPlace(spaceID: "a", place: from), to: ShownPlace(spaceID: "a", place: to), spaces: ["a"],
+                from: ShownPlace(spaceID: "a", place: old), to: ShownPlace(spaceID: "a", place: new), spaces: ["a"],
                 tree: tree)
         }
         #expect(slide(.task("dev"), .intention("dev")) == .forward)
@@ -62,9 +62,9 @@ func task(
     }
 
     @Test func aSpaceComesFromItsSideOfTheList() {
-        func slide(_ from: String, _ to: String) -> PageSlide {
+        func slide(_ old: String, _ new: String) -> PageSlide {
             ShownPlace.slide(
-                from: ShownPlace(spaceID: from, place: .task("dev")), to: ShownPlace(spaceID: to, place: .board),
+                from: ShownPlace(spaceID: old, place: .task("dev")), to: ShownPlace(spaceID: new, place: .board),
                 spaces: ["a", "b"], tree: tree)
         }
         #expect(slide("a", "b") == .forward)

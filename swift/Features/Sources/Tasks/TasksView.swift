@@ -28,8 +28,8 @@ public struct TasksView: View {
                         await NewWork.space(in: board, navigation: place)
                     }
                 } else if let spaceID = place.spaceID {
-                    ArrivingPages(ShownPlace(spaceID: spaceID, place: place.place), first: .forward) { from, to in
-                        ShownPlace.slide(from: from, to: to, spaces: spaces.map(\.id), tree: tree)
+                    ArrivingPages(ShownPlace(spaceID: spaceID, place: place.place), first: .forward) { old, new in
+                        ShownPlace.slide(from: old, to: new, spaces: spaces.map(\.id), tree: tree)
                     } content: { shown in
                         if let tree = board.tree(of: shown.spaceID),
                             let space = spaces.first(where: { $0.id == shown.spaceID })

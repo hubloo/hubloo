@@ -5,7 +5,7 @@ import Testing
 
 @MainActor @Suite struct PagerTests {
     /// Pages in the order of their numbers.
-    private func slide(_ from: Int, _ to: Int) -> PageSlide { to < from ? .backward : .forward }
+    private func slide(_ old: Int, _ new: Int) -> PageSlide { new < old ? .backward : .forward }
 
     @Test func theFirstPageShowsInPlace() {
         let pager = Pager<Int>()
