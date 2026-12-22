@@ -320,9 +320,12 @@ public struct ChatColumnCommands {
     }
 }
 
-/// InspectorCommand is what the window in front offers the View menu for its inspector: whether it
-/// shows, and the toggle. The window offers none while no session is open, which has no inspector.
+/// InspectorCommand is what the window in front offers the View menu for its last column, the
+/// inspector of a session or the small chat of a task: whether it shows, and the toggle. The window
+/// offers none where it has no such column, as on the new session.
 public struct InspectorCommand {
+    /// isTaskChat says the column is the small chat beside the page of a task.
+    public var isTaskChat: Bool
     /// isShown says the inspector shows, so the menu offers to hide it.
     public var isShown: Bool
     /// isEnabled says the toggle can run: an inspector hidden for want of room, which the screen
@@ -331,8 +334,12 @@ public struct InspectorCommand {
     /// toggle hides the inspector, or shows it again.
     public var toggle: @MainActor () -> Void
 
-    /// InspectorCommand offers toggle for an inspector shown or not, while isEnabled.
-    public init(isShown: Bool, isEnabled: Bool = true, toggle: @escaping @MainActor () -> Void) {
+    /// InspectorCommand offers toggle for an inspector shown or not, or the small chat of a task,
+    /// while isEnabled.
+    public init(
+        isShown: Bool, isEnabled: Bool = true, isTaskChat: Bool = false, toggle: @escaping @MainActor () -> Void
+    ) {
+        self.isTaskChat = isTaskChat
         self.isShown = isShown
         self.isEnabled = isEnabled
         self.toggle = toggle
@@ -341,8 +348,10 @@ public struct InspectorCommand {
     /// of is the command of the window navigation drives, nil on the new session.
     @MainActor
     public static func of(_ navigation: Navigation) -> InspectorCommand? {
-        guard navigation.canToggleInspector else { return nil }
-        return InspectorCommand(isShown: navigation.isInspectorShown) { navigation.toggleInspector() }
+        guard let column = navigation.sideColumn else { return nil }
+        return InspectorCommand(isShown: navigation.isSideColumnShown, isTaskChat: column != .inspector) {
+            navigation.toggleInspector()
+        }
     }
 }
 

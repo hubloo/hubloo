@@ -82,7 +82,8 @@ public struct SearchResults: Equatable, Sendable {
     /// not hold that one. A session found twice shows once.
     public static func grouping(
         _ hits: [SearchResult], query: String, sessions: [Hubloo_V1_Session], now: Date,
-        lookup: FolderLookup = FolderLookup(), machineIDs: [String] = [], home: String = NSHomeDirectory()
+        lookup: FolderLookup = FolderLookup(), tasks: TaskLookup = TaskLookup(), machineIDs: [String] = [],
+        home: String = NSHomeDirectory()
     ) -> SearchResults {
         let known = Dictionary(sessions.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var results = SearchResults()
@@ -96,7 +97,7 @@ public struct SearchResults: Equatable, Sendable {
                 else { continue }
                 let title = target == session.sessionID ? session.title : known[target]?.title ?? ""
                 let place = [
-                    known[target].flatMap { SessionPresentation.place(of: $0, lookup: lookup) },
+                    known[target].flatMap { SessionPresentation.place(of: $0, lookup: lookup, tasks: tasks) },
                     Format.age(of: hit.time.date, now: now),
                 ]
                 results.sessions.append(
@@ -257,9 +258,11 @@ public final class SearchModel {
         }
         do {
             try await Task.sleep(for: pause)
-            for try await hits in store.search(query) {
+            for try await found in store.search(query) {
                 try Task.checkCancellation()
+                let hits = found.filter { !Self.isSmallChat($0.hit, in: store) }
                 let sessions = store.sessions()
+                let tasks = TaskLookup(store.tasks)
                 let folders = settings?.settings.folders ?? FolderList()
                 let machineIDs = settings?.settings.machines.map(\.id) ?? []
                 let lookup = FolderLookup(store: store, folders: folders, sessions: sessions)
@@ -267,7 +270,8 @@ public final class SearchModel {
                 // The hits are grouped off the main thread: the places of the sessions walk them all.
                 let grouped = await Task.detached(priority: .userInitiated) {
                     SearchResults.grouping(
-                        hits, query: query, sessions: sessions, now: now, lookup: lookup, machineIDs: machineIDs)
+                        hits, query: query, sessions: sessions, now: now, lookup: lookup, tasks: tasks,
+                        machineIDs: machineIDs)
                 }.value
                 try Task.checkCancellation()
                 land(grouped, for: query, failed: false)
@@ -277,6 +281,18 @@ public final class SearchModel {
         } catch {
             land(SearchResults(), for: query, failed: true)
         }
+    }
+
+    /// isSmallChat says a hit is in the small chat of a task, which shows beside the page of its task
+    /// alone.
+    private static func isSmallChat(_ hit: Hubloo_V1_SearchHit, in store: Store) -> Bool {
+        let sessionID =
+            switch hit.target {
+            case .session(let session): session.sessionID
+            case .item(let item): item.sessionID
+            case nil: ""
+            }
+        return store.session(sessionID)?.taskRole == .panel
     }
 
     /// land shows the results of query, writing only what changed: the views reading a value

@@ -40,7 +40,8 @@ public final class GroupRowBox {
 }
 
 /// SidebarModel lays out the views of the sidebar as the sessions change. It follows the store, the
-/// folders, the manual order and the groups of chats, builds a SidebarSnapshot off the main thread, the changes of a burst together,
+/// names of the tasks among what it holds, the folders, the manual order and the groups of chats,
+/// builds a SidebarSnapshot off the main thread, the changes of a burst together,
 /// then hands each list its ids and each row its own box, so a session whose agent works redraws
 /// its row and nothing else. One timer writes the ages again every minute.
 @MainActor @Observable
@@ -148,7 +149,8 @@ public final class SidebarModel {
             }
             return SidebarInput(
                 sessions: store.sessions(), gitStates: store.gitStates(), folders: settings.settings.folders,
-                order: settings.settings.order, now: now(), groups: groups, groupSessions: groupSessions)
+                order: settings.settings.order, now: now(), groups: groups, groupSessions: groupSessions,
+                tasks: TaskLookup(store.tasks))
         } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self, self.registration == registration else { return }

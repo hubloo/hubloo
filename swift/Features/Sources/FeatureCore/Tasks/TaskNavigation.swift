@@ -3,8 +3,8 @@ import Kit
 import Observation
 
 /// TaskNavigation is what the window shows of the tasks: whether they take the place of the chats,
-/// the space shown, and in it the board of the space, a task or its artefacts. The sidebar follows
-/// the page: it lists the spaces, or the sub-tasks of one task.
+/// the space shown, and in it the board of the space, a task, its artefacts or its intention. The
+/// sidebar follows the page: it lists the spaces, or the sub-tasks of one task.
 @MainActor @Observable
 public final class TaskNavigation {
     /// Place is what the centre shows of a space.
@@ -15,20 +15,36 @@ public final class TaskNavigation {
         case task(String)
         /// The artefacts a task sees, all of them.
         case artefacts(String)
+        /// The document of the intention of a task.
+        case intention(String)
 
         /// taskID is the task the place is about, nil for the board.
         public var taskID: String? {
             switch self {
             case .board: nil
-            case .task(let id), .artefacts(let id): id
+            case .task(let id), .artefacts(let id), .intention(let id): id
             }
+        }
+
+        /// isIntention says the place is the document of an intention.
+        public var isIntention: Bool {
+            if case .intention = self { return true }
+            return false
         }
     }
 
     /// isShown says the tasks show, rather than the chats.
     public var isShown: Bool {
-        didSet { defaults?.set(isShown, forKey: Self.shownKey) }
+        didSet {
+            defaults?.set(isShown, forKey: Self.shownKey)
+            if isShown { onShow?() }
+        }
     }
+    /// isChatShown says the small chat shows beside the page of a task: the user hides it, and shows
+    /// it again, as the inspector of a session, of which it is a choice apart.
+    public private(set) var isChatShown: Bool
+    /// onShow runs as the tasks show, for the navigation to forget what the chats were about to do.
+    @ObservationIgnored var onShow: (@MainActor () -> Void)?
     /// spaceID is the space shown, nil until one is.
     public private(set) var spaceID: String? {
         didSet { defaults?.set(spaceID, forKey: Self.spaceKey) }
@@ -45,17 +61,31 @@ public final class TaskNavigation {
     @ObservationIgnored private var history: [Place] = []
     @ObservationIgnored private let defaults: UserDefaults?
 
-    /// shownKey and spaceKey are the keys of isShown and spaceID in the defaults.
+    /// shownKey, spaceKey and chatShownKey are the keys of isShown, spaceID and isChatShown in the
+    /// defaults.
     public static let shownKey = "hubloo.window.tasksShown"
     public static let spaceKey = "hubloo.window.taskSpace"
-    /// graphKey is the key of the choice between the board of the sub-tasks and their graph.
-    public static let graphKey = "hubloo.tasks.showsGraph"
+    public static let chatShownKey = "hubloo.window.taskChatShown"
 
-    /// TaskNavigation starts where defaults kept it, on the chats without them.
+    /// TaskNavigation starts where defaults kept it, on the chats without them, the small chat shown.
     public init(defaults: UserDefaults? = nil) {
         self.defaults = defaults
         isShown = defaults?.bool(forKey: Self.shownKey) ?? false
         spaceID = defaults?.string(forKey: Self.spaceKey)
+        isChatShown = defaults?.object(forKey: Self.chatShownKey) as? Bool ?? true
+    }
+
+    /// pageTaskID is the task whose page shows, which alone has a small chat beside it; nil on a board
+    /// and on a page under a task.
+    public var pageTaskID: String? {
+        guard case .task(let id) = place else { return nil }
+        return id
+    }
+
+    /// toggleChat hides the small chat beside the page of a task, or shows it again.
+    func toggleChat() {
+        isChatShown.toggle()
+        defaults?.set(isChatShown, forKey: Self.chatShownKey)
     }
 
     /// openSpace shows the board of a space.
@@ -76,6 +106,11 @@ public final class TaskNavigation {
         go(to: .artefacts(taskID), remembering: true)
     }
 
+    /// openIntention shows the document of the intention of a task.
+    public func openIntention(of taskID: String) {
+        go(to: .intention(taskID), remembering: true)
+    }
+
     private func go(to next: Place, remembering: Bool) {
         if !remembering {
             history = []
@@ -86,7 +121,8 @@ public final class TaskNavigation {
     }
 
     /// back goes to the place before, or, without one, to the place above in tree: the task of the
-    /// artefacts, the parent of a task, the board of the space. It says whether there was one.
+    /// artefacts or of the intention, the parent of a task, the board of the space. It says whether
+    /// there was one.
     @discardableResult
     public func back(in tree: TaskTree) -> Bool {
         if let last = history.popLast() {
@@ -95,7 +131,7 @@ public final class TaskNavigation {
         }
         switch place {
         case .board: return false
-        case .artefacts(let id): place = .task(id)
+        case .artefacts(let id), .intention(let id): place = .task(id)
         case .task(let id): place = Self.above(id, in: tree)
         }
         return true

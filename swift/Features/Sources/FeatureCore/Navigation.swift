@@ -30,8 +30,12 @@ public final class Navigation: SessionFocus {
         didSet {
             if case .session(let id) = selection { updateGroups { $0.activate(id) } }
             isDraftActive = false
+            newSessionTask = nil
         }
     }
+    /// newSessionTask is the task the new session of ⌘N is a chat of, until its message is sent or
+    /// another place opens; nil for an ordinary one.
+    public private(set) var newSessionTask: TaskChat?
     /// draft is the new chat ⌘D opened beside a chat, until its first message makes it a session of
     /// the group, it is closed, or ⌘D opens one beside another chat.
     public private(set) var draft: ChatDraft?
@@ -123,6 +127,7 @@ public final class Navigation: SessionFocus {
             defaults?.data(forKey: Self.chatGroupsKey).flatMap { try? JSONDecoder().decode(ChatGroups.self, from: $0) }
             ?? groups
         if case .session(let id) = selection { self.groups.activate(id) }
+        tasks.onShow = { [weak self] in self?.newSessionTask = nil }
     }
 
     /// selectedSessionID is the session open in the centre, nil on the new session.
@@ -171,22 +176,20 @@ public final class Navigation: SessionFocus {
         return shownGroup?.sessionIDs ?? selectedSessionID.map { [$0] } ?? []
     }
 
-    /// canToggleInspector says the window has an inspector to hide or show: it shows a session.
-    public var canToggleInspector: Bool {
-        selectedSessionID != nil && !tasks.isShown
-    }
-
-    /// toggleInspector hides the inspector, or shows it again, and keeps the choice for the next
-    /// launches.
+    /// toggleInspector hides the last column of the window, or shows it again, and keeps the choice
+    /// for the next launches: the inspector, or the small chat beside the page of a task.
     public func toggleInspector() {
+        guard !tasks.isShown else { return tasks.toggleChat() }
         isInspectorShown.toggle()
         defaults?.set(isInspectorShown, forKey: Self.inspectorShownKey)
     }
 
-    /// startNewSession shows the empty session of ⌘N, its field ready for the first message.
-    public func startNewSession() {
+    /// startNewSession shows the empty session of ⌘N, its field ready for the first message, which
+    /// makes it a chat of task when given.
+    public func startNewSession(for task: TaskChat? = nil) {
         tasks.isShown = false
         selection = .newSession
+        newSessionTask = task
         newSessionFocusRequest += 1
     }
 

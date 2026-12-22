@@ -84,9 +84,9 @@ public enum SidebarLists {
             listed, fromOffsets: IndexSet(integer: joined), toOffset: first + 1, order: order.sessions)
     }
 
-    /// active are the sessions the views list: neither archived nor a sub-agent, which lives in the
-    /// chat of its session.
+    /// active are the sessions the views list: neither archived, nor the small chat of a task, nor a
+    /// sub-agent, which lives in the chat of its session.
     private static func active(_ sessions: [Hubloo_V1_Session]) -> [Hubloo_V1_Session] {
-        sessions.filter { !$0.archived && $0.parentSessionID.isEmpty }
+        sessions.filter { $0.isListed && $0.parentSessionID.isEmpty }
     }
 }

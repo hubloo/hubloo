@@ -40,4 +40,11 @@ extension EnvironmentValues {
     /// isInGroup says the chat shows beside the other chats of its group: its title may be dragged
     /// onto another chat, to move it there, or onto the sidebar, to take it out of the group.
     @Entry public var isInGroup = false
+    /// isSmallChat says the chat is the small one beside the page of a task, in the last column of the
+    /// window: it shows no title and keeps narrow sides.
+    @Entry public var isSmallChat = false
+    /// takesFocus says the text of the chat takes the focus on its own, as it shows and as its window
+    /// comes forward. The small chat of a task leaves the keys to the page, but for the one whose
+    /// first message was just sent.
+    @Entry public var takesFocus = true
 }
