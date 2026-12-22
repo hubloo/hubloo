@@ -2,7 +2,7 @@ import SwiftUI
 
 /// EditableTextRole is what a text edited in place is on its page.
 public enum EditableTextRole: Sendable {
-    /// The title of the page, on one line.
+    /// The title of the page, on as many lines as it takes, or as its page gives it (lineLimit).
     case title
     /// Running text, on as many lines as it takes.
     case text
@@ -39,6 +39,7 @@ public struct EditableText: View {
     /// user being elsewhere already.
     @State private var takesFocus = true
     @FocusState private var isFocused: Bool
+    @Environment(\.lineLimit) private var lineLimit
 
     /// The given text, or placeholder while it is empty. startsEditing opens its field at once, its
     /// text selected; keepsEditing leaves the field open, and empty, after Return, for a list that
@@ -81,7 +82,7 @@ public struct EditableText: View {
             Button(action: startEditing) {
                 Text(text.isEmpty ? placeholder : text)
                     .textStyle(role.style, tone: text.isEmpty ? .secondary : .primary, weight: weight(of: text))
-                    .lineLimit(role == .text ? nil : 1)
+                    .lineLimit(wraps ? nil : 1)
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: fillsWidth ? .infinity : nil, alignment: .leading)
                     .contentShape(.rect)
@@ -90,12 +91,15 @@ public struct EditableText: View {
         }
     }
 
+    /// wraps says a text too long for its line goes on under it.
+    private var wraps: Bool { role != .name && lineLimit != 1 }
+
     private func weight(of text: String) -> Font.Weight {
         text.isEmpty && role != .title ? .regular : role.weight
     }
 
     private var field: some View {
-        TextField(text: $draft, prompt: Text(placeholder), axis: role == .text ? .vertical : .horizontal) {
+        TextField(text: $draft, prompt: Text(placeholder), axis: wraps ? .vertical : .horizontal) {
             Text(placeholder)
         }
     }
@@ -107,14 +111,14 @@ public struct EditableText: View {
     }
 
     private func submit() {
-        guard keepsEditing, let typed = Self.kept(draft, from: text) else { return leave() }
+        guard keepsEditing, let typed = Self.kept(draft, from: text, role: role) else { return leave() }
         draft = ""
         isFocused = true
         keep(typed)
     }
 
     private func leave() {
-        guard let typed = Self.kept(draft, from: text) else { return close() }
+        guard let typed = Self.kept(draft, from: text, role: role) else { return close() }
         isEditing = false
         keeping = typed
         keep(typed)
@@ -141,10 +145,12 @@ public struct EditableText: View {
         }
     }
 
-    /// The text to keep from what was typed, trimmed; nil when unchanged.
-    nonisolated static func kept(_ draft: String, from text: String) -> String? {
-        let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed == text ? nil : trimmed
+    /// The text to keep from what was typed, trimmed, a title or a name without the line breaks a
+    /// paste brings; nil when unchanged.
+    nonisolated static func kept(_ draft: String, from text: String, role: EditableTextRole = .text) -> String? {
+        var kept = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        if role != .text { kept = kept.split(whereSeparator: \.isNewline).joined(separator: " ") }
+        return kept == text ? nil : kept
     }
 }
 
@@ -153,7 +159,7 @@ public struct EditableText: View {
 private struct EditableTextPreview: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.m) {
-            EditableText("Share a ride", placeholder: "New task", role: .title) { _ in }
+            EditableText("Share a ride with a friend, live, on the web", placeholder: "New task", role: .title) { _ in }
             EditableText("A rider shares a ride live with a friend.", placeholder: "Add a description…") { _ in }
             EditableText("", placeholder: "Add a criterion…", keepsEditing: true) { _ in }
         }

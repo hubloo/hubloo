@@ -19,9 +19,43 @@ import Testing
         #expect(WorkSummary(id: "1", name: "Aged", age: "2m").lineCount == 1)
     }
 
-    @Test func theActionsOfAPageLeaveItsTitleWhole() {
-        #expect(PageTitleRow.fits(title: 180, actions: 200, in: 400))
-        #expect(!PageTitleRow.fits(title: 195, actions: 200, in: 400), "the gap between them counts")
+    @Test func theActionsOfAPageLeaveItsTitleRoom() {
+        let gap = Spacing.s
+        #expect(PageTitleRow.room(title: 180, actions: 200, in: 400) == 200 - gap)
+        #expect(PageTitleRow.room(title: 900, actions: 100, in: 400) == 300 - gap, "a long title goes on under itself")
+        #expect(PageTitleRow.room(title: 900, actions: 250, in: 400) == nil, "or over actions as wide as it")
+        #expect(PageTitleRow.room(title: 100, actions: 250, in: 400) == 150 - gap, "a short one needs none")
+        #expect(PageTitleRow.drops(line: 26, actions: 24) == (0, 1), "the first line is centred on the actions")
+    }
+
+    /// The height of a title of a page in a row 400 points wide, read or edited.
+    @MainActor private func titleHeight(_ title: String, isEdited: Bool) -> CGFloat {
+        NSHostingView(
+            rootView: PageTitleRow {
+                EditableText(title, placeholder: "", role: .title, startsEditing: isEdited) { _ in }
+                Color.clear.frame(width: 100, height: 24)
+            }
+            .frame(width: 400)
+        ).fittingSize.height
+    }
+
+    @MainActor @Test(arguments: [false, true])
+    func aLongTitleTakesTheLinesItNeeds(isEdited: Bool) {
+        let line = titleHeight("Share", isEdited: isEdited)
+        #expect(titleHeight(String(repeating: "Share a ride ", count: 9), isEdited: isEdited) > 2 * line)
+    }
+
+    @MainActor @Test(arguments: [false, true])
+    func aNameOrATitleGivenOneLineKeepsIt(isEdited: Bool) {
+        func height(_ text: String, _ role: EditableTextRole) -> CGFloat {
+            NSHostingView(
+                rootView: EditableText(text, placeholder: "", role: role, startsEditing: isEdited) { _ in }
+                    .lineLimit(1).frame(width: 200)
+            ).fittingSize.height
+        }
+        let long = String(repeating: "Share a ride ", count: 9)
+        #expect(height(long, .title) == height("Share", .title))
+        #expect(height(long, .name) == height("Share", .name))
     }
 
     @Test func theChipsOfAComposerKeepTheirWidthsWhileTheyFit() {
@@ -62,6 +96,8 @@ import Testing
     @Test func aTextEditedInPlaceIsKeptWhenItChanged() {
         #expect(EditableText.kept(" Share a ride \n", from: "Share") == "Share a ride")
         #expect(EditableText.kept(" Share ", from: "Share") == nil)
+        #expect(EditableText.kept("Share\na ride", from: "", role: .title) == "Share a ride", "a title has no lines")
+        #expect(EditableText.kept("Share\na ride", from: "") == "Share\na ride")
         #expect(EditableText.kept("  ", from: "Share")?.isEmpty == true, "an emptied text is the reader's to judge")
     }
 }
