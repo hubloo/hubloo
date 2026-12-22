@@ -96,6 +96,24 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 		assert.Nil(t, got.GetWorksite(), "a session working in its folder has none")
 	})
 
+	t.Run("keeps what the agent of a chat of a task started on", func(t *testing.T) {
+		repos, owner := setUp(t, open)
+		s := Full()
+		s.TaskId, s.TaskRole = "tsk_1", hubloov1.TaskRole_TASK_ROLE_CHAT
+		s.TaskStart = hubloov1.TaskStart_TASK_START_INTENTION
+		require.NoError(t, repos.Sessions.Create(t.Context(), owner, s))
+		got, err := repos.Sessions.Get(t.Context(), owner, s.GetId())
+		require.NoError(t, err)
+		Equal(t, s, got)
+		assert.Equal(t, hubloov1.TaskStart_TASK_START_INTENTION, got.GetTaskStart())
+
+		s.TaskStart = hubloov1.TaskStart_TASK_START_UNSPECIFIED
+		require.NoError(t, repos.Sessions.Update(t.Context(), owner, s))
+		got, err = repos.Sessions.Get(t.Context(), owner, s.GetId())
+		require.NoError(t, err)
+		Equal(t, s, got)
+	})
+
 	t.Run("refuses a session that already has an identifier", func(t *testing.T) {
 		repos, owner := setUp(t, open)
 		other, err := repos.Users.Create(t.Context(), "other")
