@@ -15,9 +15,11 @@ import UniformTypeIdentifiers
 /// As the chat beside of ⌘D, it starts on the machine and in the folder of the chat it was opened
 /// beside, and its session takes its place in the group of that chat.
 ///
-/// Asked for by a task, it is the same screen, in the folder of the task, on the machine that holds
-/// it, and its session is a chat of the task. As the small chat beside the page of a task, it fills
-/// the last column of the window, without the line of the machine and the folder.
+/// Asked for by a task, it is that chat already, in the folder of the task, on the machine that holds
+/// it: the name of the task as its title, what the app says at its top (TaskOpening) in place of the
+/// line and the welcome, and the composer at the bottom, so sending moves the message alone. As the
+/// small chat beside the page of a task, it fills the last column of the window, without the line of
+/// the machine and the folder.
 ///
 /// Files dropped on it, or anywhere on the window for the new session of ⌘N, go with the first
 /// message (NewSessionDrop).
@@ -35,6 +37,9 @@ public struct NewSessionView: View {
     /// message leaves, so the message is there from the first frame and stays while a refusal
     /// plays the movement back.
     @State var shownMessage: String?
+    /// sentOpening is what the app says at the top of a chat of a task, kept as shownMessage is while
+    /// its session takes over, the navigation having forgotten the task.
+    @State var sentOpening: TaskOpening?
     /// textFocus says the field holds the focus: it takes it as the screen shows and as the new
     /// session is asked for again, so the first message is typed at once; a chat beside, if active.
     @State private var textFocus = TextFocus()
@@ -86,25 +91,27 @@ public struct NewSessionView: View {
         let sessions = store.sessions()
         let machines = machines
         let side = smallChat == nil ? Spacing.xl : Spacing.m
+        let opening = opening
+        let showsWelcome = stage.showsWelcome && opening == nil
         VStack(spacing: 0) {
-            if stage.showsWelcome {
+            if showsWelcome {
                 Spacer(minLength: 0)
                 welcome(machines: machines, sessions: sessions)
                     .padding(.bottom, Spacing.m)
                     .padding(.horizontal, side)
                     .transition(.move(edge: .top).combined(with: .opacity))
             } else {
-                conversation
+                conversation(under: opening)
             }
             composer
-                .frame(maxWidth: stage.isDocked ? Size.composer : Size.chat)
+                .frame(maxWidth: showsWelcome ? Size.chat : Size.composer)
                 .padding(.horizontal, side)
-            if stage.showsWelcome {
+            if showsWelcome {
                 Spacer(minLength: 0)
                 Spacer(minLength: 0)
             }
         }
-        .padding(.top, stage.showsWelcome ? Spacing.l : 0)
+        .padding(.top, showsWelcome ? Spacing.l : 0)
         .padding(.bottom, Spacing.l)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .modifier(NewSessionDrop(model: model, takesWindow: isMain, take: take))
@@ -210,19 +217,15 @@ public struct NewSessionView: View {
     }
 
     /// conversation is the room the sent message rises into, laid as the chat lays its title and its
-    /// first row: the whole width, less the sides of the chat.
-    private var conversation: some View {
+    /// first row: the whole width, less the sides of the chat. A chat of a task shows it from the
+    /// start, under opening.
+    private func conversation(under opening: TaskOpening?) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            // The room of the title of the chat, with its paddings.
-            Text(verbatim: " ")
-                .textStyle(.heading)
-                .hidden()
-                .padding(.top, Spacing.l)
-                .padding(.bottom, Spacing.m)
+            if let opening { TaskChatTop(opening: opening) } else { ChatTitleRoom() }
             if stage.showsBubble, let shownMessage {
                 UserBubble(shownMessage, span: bubbleSpan)
                     .matchedGeometry(id: MessageID.sent, in: motion)
-                    .padding(.top, Spacing.xl)
+                    .padding(.top, opening == nil ? Spacing.xl : Spacing.l)
             }
             Spacer(minLength: 0)
             if stage.showsActivity, settings.settings.appearance.showActivityLine, let sentAt = model.sentAt {

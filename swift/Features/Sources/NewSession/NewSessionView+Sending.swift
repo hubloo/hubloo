@@ -19,6 +19,7 @@ extension NewSessionView {
         let text = model.text.trimmingCharacters(in: .whitespacesAndNewlines)
         // A message of images alone has no text to carry: the chat shows its images once it opens.
         shownMessage = text.isEmpty ? nil : text
+        sentOpening = opening
         start = .sending
         if let first = SendChoreography.steps(isSent: true, animated: animated).first {
             withAnimation(SendChoreography.animation(into: first.stage, animated: animated)) {
@@ -37,6 +38,7 @@ extension NewSessionView {
                 in: store, settings: settings.settings, builder: builder, pins: pins, onCreated: keepFolder)
             if model.phase == .failed {
                 start = .waiting
+                sentOpening = nil
             } else if let smallChat {
                 navigation.draftTexts[smallChat.task.id] = nil
             }
@@ -77,6 +79,14 @@ extension NewSessionView {
     /// session of ⌘N was asked for.
     var task: TaskChat? {
         smallChat ?? (draft == nil ? navigation.newSessionTask : nil)
+    }
+
+    /// opening is what the app says at the top of a new chat of a task, nil for any other new session,
+    /// which shows its welcome.
+    var opening: TaskOpening? {
+        if let sentOpening { return sentOpening }
+        guard smallChat == nil, let task else { return nil }
+        return TaskOpening(of: task.task.id, in: store.tasks)
     }
 
     /// machines are the machines the session may run on: a chat of a task runs on the one that holds

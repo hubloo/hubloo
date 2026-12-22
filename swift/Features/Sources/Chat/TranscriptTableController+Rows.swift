@@ -93,6 +93,7 @@ extension TranscriptTableController {
         case .notice(_, let text): return text
         case .compaction(_, _, let idle): return NoticeText.compactionTitle(idle: idle)
         case .queued(let message): return model.queuedLine(of: message) ?? message.text
+        case .opening(let opening): return String(opening.text().characters)
         case .streaming: return infos["streaming"]?.state.streaming.map(\.text).joined(separator: "\n\n")
         case .card(let entry): return CardRows.accessibilityText(entry, locale: .current)
         }

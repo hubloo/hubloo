@@ -1,4 +1,5 @@
 import Composer
+import FeatureCore
 import Foundation
 import Kit
 
@@ -13,6 +14,7 @@ struct RowsKey: Equatable {
     let pending: [UserRow]
     let queued: [QueuedMessage]
     let agentPrompt: String
+    let opening: TaskOpening?
     let agentDirectory: [String: String]
     let showsToolsAndEdits: Bool
 }
@@ -49,13 +51,14 @@ final class RowsBuilder {
     static let remembered = 16
 
     /// The rows of the items, built again only when the items, the agent shown, its prompt and the
-    /// agents it knows, the messages pending or queued, or whether the work of the agent shows
-    /// changed.
+    /// agents it knows, what the app says of the task, the messages pending or queued, or whether the
+    /// work of the agent shows changed.
     func rows(from source: RowsSource, builder: TranscriptBuilder) -> RowList {
         let key = RowsKey(
             revision: source.revision, items: source.revision == nil ? source.items : nil, agentID: builder.agentID,
             pending: builder.pending, queued: builder.queued, agentPrompt: builder.agentPrompt,
-            agentDirectory: builder.agentDirectory, showsToolsAndEdits: builder.showsToolsAndEdits)
+            opening: builder.opening, agentDirectory: builder.agentDirectory,
+            showsToolsAndEdits: builder.showsToolsAndEdits)
         if let cache, cache.key == key {
             return cache.rows
         }
@@ -70,7 +73,9 @@ final class RowsBuilder {
         let offset = builder.offset(of: assembled)
         let liveRow = assembled.rows.lastIndex(where: \.isText).map { $0 + offset }
         var keptRows = 0
-        if let reused, let previous, previous.offset == offset, previous.key.agentPrompt == key.agentPrompt {
+        if let reused, let previous, previous.offset == offset, previous.key.agentPrompt == key.agentPrompt,
+            previous.key.opening == key.opening
+        {
             // The rows kept stand where they stood: up to the first message of them a later agent may
             // name, and to the text that followed the live text before or follows it now.
             let unresolved = assembled.unresolved.first { $0 < reused.keptRows } ?? reused.keptRows
@@ -107,7 +112,7 @@ struct RowsCache {
     let key: RowsKey
     let rows: RowList
     private(set) var assembled: AssembledRows
-    /// Where the rows assembled stand among the rows: after the prompt of a sub-agent.
+    /// Where the rows assembled stand among the rows: after the one the chat opens on.
     let offset: Int
     /// The index of the row that follows the live text.
     let liveRow: Int?

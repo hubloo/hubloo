@@ -54,6 +54,8 @@ public final class ChatModel {
     /// failure says, in the words of the user, why the last action on a message was refused; nil
     /// once the user dismissed it.
     public private(set) var failure: String?
+    /// Whether the latest items of the session were read: none older then means the first one is held.
+    var hasLoaded: Bool
     /// Whether the last load of the conversation failed: the chat offers to try again.
     public private(set) var loadFailed = false
     /// What opens a session forked from a message.
@@ -130,6 +132,8 @@ public final class ChatModel {
         self.history = history ?? store
         self.copy = copy
         self.settings = settings
+        // Items kept from before say whether older ones remain.
+        hasLoaded = store.items(for: sessionID, scope: .main)?.isEmpty == false
         fetchAsset = { [store] sessionID, assetID in try await store.asset(sessionID, assetID: assetID) }
         fetchAssetFile = { [store] sessionID, asset in try await store.assetFile(sessionID, asset: asset) }
         composer = ComposerModel(
@@ -142,12 +146,6 @@ public final class ChatModel {
 
     // MARK: - What the chat shows
 
-    /// The title the agent gave the session, or the title of an unnamed session as the sidebar
-    /// shows it.
-    public var title: String {
-        store.session(sessionID).map(SessionPresentation.title(of:)) ?? SessionPresentation.untitled
-    }
-
     /// showsToolsAndEdits tells whether the chat shows the work of the agent, as the settings of the
     /// app say: its tools, the files it changes, its sub-agents and its messages to them.
     var showsToolsAndEdits: Bool { settings?.settings.appearance.showToolsAndEdits ?? true }
@@ -159,8 +157,8 @@ public final class ChatModel {
 
     /// The rows of the open chat: the session's, or the sub-agent's without the messages of the user
     /// waiting or pending. They are built again only when the items, the pending or queued messages,
-    /// the open agent or whether the work of the agent shows change; the live text never rebuilds
-    /// them.
+    /// the open agent, what the app says of the task or whether the work of the agent shows change; the
+    /// live text never rebuilds them.
     public var rows: RowList {
         let isMain = openedAgent == nil
         // The prompt opens the chat of a sub-agent once its first page came and holds its first
@@ -170,7 +168,7 @@ public final class ChatModel {
             pending: isMain ? store.pendingMessages(for: sessionID).map(UserRow.init(pending:)) : [],
             queued: isMain ? composer.queuedMessages : [],
             agentPrompt: openedAgent.map { $0.id == loadedAgent && !hasOlderItems ? $0.prompt : "" } ?? "",
-            agentDirectory: isMain ? [:] : agentDirectory.directory(of: items(in: .main)),
+            opening: opening, agentDirectory: isMain ? [:] : agentDirectory.directory(of: items(in: .main)),
             showsToolsAndEdits: showsToolsAndEdits)
         return rowsBuilder.rows(from: rowsSource(in: scope), builder: builder)
     }
@@ -266,6 +264,7 @@ public final class ChatModel {
                 // An archived session, opened from a search hit say, is read when it opens.
                 if store.session(sessionID) == nil { try await store.fetchSession(sessionID) }
                 try await store.loadItems(for: sessionID, scope: .main)
+                hasLoaded = true
             } catch StoreError.unknownMachine where attempt < machineRetry.tries {
                 do { try await Task.sleep(for: machineRetry.delay) } catch { return }
                 continue

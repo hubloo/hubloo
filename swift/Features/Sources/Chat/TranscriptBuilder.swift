@@ -1,5 +1,6 @@
 import Composer
 import DesignSystem
+import FeatureCore
 import Foundation
 import Kit
 
@@ -19,6 +20,9 @@ public struct TranscriptBuilder: Sendable {
     /// The prompt the agent of the session sent the sub-agent whose chat is shown, which opens it;
     /// empty for none, or while the first items of the sub-agent are still to load.
     public var agentPrompt = ""
+    /// What the app says at the top of the chat of a session about its task, nil for nothing, or while
+    /// older items are still to load.
+    public var opening: TaskOpening?
     /// What the messages to the sub-agents started out of the rows call them, by their handles:
     /// for the chat of a sub-agent, those the agent of the session started.
     public var agentDirectory: [String: String] = [:]
@@ -28,13 +32,14 @@ public struct TranscriptBuilder: Sendable {
 
     public init(
         agentID: String = "", pending: [UserRow] = [],
-        queued: [QueuedMessage] = [], agentPrompt: String = "", agentDirectory: [String: String] = [:],
-        showsToolsAndEdits: Bool = true
+        queued: [QueuedMessage] = [], agentPrompt: String = "", opening: TaskOpening? = nil,
+        agentDirectory: [String: String] = [:], showsToolsAndEdits: Bool = true
     ) {
         self.agentID = agentID
         self.pending = pending
         self.queued = queued
         self.agentPrompt = agentPrompt
+        self.opening = opening
         self.agentDirectory = agentDirectory
         self.showsToolsAndEdits = showsToolsAndEdits
     }
@@ -60,11 +65,18 @@ public struct TranscriptBuilder: Sendable {
     }
 
     /// Where the rows assembled stand among the rows finished: a row assembled at index i stands at
-    /// i + offset, after the prompt of a sub-agent, whose first message is dropped when it repeats
-    /// the prompt.
+    /// i + offset, after the row the chat opens on: a sub-agent whose first message repeats its prompt
+    /// drops that message.
     func offset(of assembled: AssembledRows) -> Int {
-        guard hasPrompt else { return 0 }
+        guard lead != nil else { return 0 }
         return dropsFirst(of: assembled) ? 0 : 1
+    }
+
+    /// The row the chat opens on, out of its items: the prompt of a sub-agent, or what the app says of
+    /// the task of the session; nil for neither.
+    private var lead: TranscriptRow? {
+        if hasPrompt { return .agentPrompt(id: "prompt:\(agentID)", text: agentPrompt) }
+        return agentID.isEmpty ? opening.map(TranscriptRow.opening) : nil
     }
 
     /// Whether the chat opens on the prompt of a sub-agent.
@@ -87,13 +99,13 @@ public struct TranscriptBuilder: Sendable {
     }
 
     /// Finishes the rows assembled into rows, which holds the first rows finished already, kept from
-    /// a build before: puts the others after them, the prompt of a sub-agent first, their messages
+    /// a build before: puts the others after them, the one the chat opens on first, their messages
     /// naming the sub-agents they go to, the last text among them following its live text, then the
     /// streaming row, the pending messages and the queued ones. The rows kept hold neither the last
     /// text nor a message still unnamed.
     func finish(_ assembled: AssembledRows, into rows: inout RowList) {
         let start = rows.count
-        if start == 0, hasPrompt { rows.append(.agentPrompt(id: "prompt:\(agentID)", text: agentPrompt)) }
+        if start == 0, let lead { rows.append(lead) }
         let first = min(max(start - offset(of: assembled), dropsFirst(of: assembled) ? 1 : 0), assembled.rows.count)
         // The rows that change on the way, the others taken by runs: a lookup per message left
         // unnamed, never one per row.

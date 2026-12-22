@@ -252,11 +252,18 @@ sessions hold is let go with the last.
   sub-task that holds none takes one folder, that of the task above it without asking when it touches
   a single one. A folder picked on the disk joins the list of the user, as that of a new chat does. A
   task that has its folders is never asked: its page changes them.
-- **A chat of a task is an ordinary session.** Its screen, its sidebar and its inspector know nothing
-  of the task: never add a panel, a banner nor a header to it. "New chat", and "Add an intention…",
-  open the new session of ⌘N for the task (`Navigation.newSessionTask`), in its first folder, on the
-  machine that holds it alone. The navigation forgets the task once the message is sent or another
-  place opens, ⌘N included.
+- **A chat of a task is an ordinary session.** Its sidebar and its inspector know nothing of the task:
+  never add a panel, a banner nor a header to it. "New chat" opens it before its session exists
+  (`Navigation.newSessionTask`), on the machine that holds the task alone and in its first folder: the
+  name of the task as its title, which it keeps until its agent names it, the composer at the bottom,
+  the inspector empty beside it, so that its first message moves nothing else. The navigation forgets
+  the task once the message is sent or another place opens, ⌘N included.
+- **What the app says at its top** (`TaskOpening`): the task, the folders it touches, then what the
+  user wants to do. It is the first row of the conversation of every `CHAT` session whose task the app
+  knows, once its first message is loaded (`TranscriptRow.opening`), and of no other session. The app
+  writes it: it goes neither to the service nor to the agent, costs nothing, and never says that the
+  agent read anything. It is no message: a selection, a copy, the search, the rewind and the
+  notifications leave it out, and VoiceOver reads it.
 - **Its line in the lists** shows the task and what it belongs to where the folder stands
   (`TaskLookup`), also in the list of a folder. The name of the task is left out when the chat has it
   as its title, which leaves the space for a task at the top. A task not read yet, or gone, leaves the

@@ -21,7 +21,7 @@ import Testing
             case .notice(_, let text): "notice:\(text)"
             case .queued(let message): "queued:\(message.text)"
             case .card(let entry): "card:\(entry.card.title)"
-            case .streaming, .compaction, .agentPrompt, .peerMessage, .received: nil
+            case .streaming, .compaction, .agentPrompt, .peerMessage, .received, .opening: nil
             }
         }
     }

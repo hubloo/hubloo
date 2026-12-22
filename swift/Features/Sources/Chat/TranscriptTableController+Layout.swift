@@ -128,7 +128,7 @@ extension TranscriptTableController {
             state.cardContext = model.cardContext(for: entry, readingSize: readingSize)
         case .received(let message):
             state.senderSessionID = model.holdsSender(of: message) ? message.sender.sessionID : nil
-        case .notice, .agentPrompt, .peerMessage:
+        case .notice, .agentPrompt, .peerMessage, .opening:
             break
         }
         addCodeStates(of: row, to: &state)

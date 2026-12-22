@@ -128,6 +128,16 @@
             return result
         }
 
+        /// What the app itself says in the conversation, laid out as a text of the agent (`AgentText`): a
+        /// label, which the reader neither selects nor copies among the messages.
+        public static func appMessage(
+            _ text: AttributedString, readingSize: ReadingSize, width: CGFloat
+        ) -> RowLayout {
+            let style = NativeText.Style(role: .text, readingSize: readingSize)
+            let block = TextBlock(NativeText.reading(text, style: style), width: width, selectable: false)
+            return RowLayout(width: width, height: block.size.height, items: [.text(block, origin: .zero, clip: nil)])
+        }
+
         /// The icon of a state: a spinner while it works, its symbol otherwise.
         static func statusItem(_ status: ActivityStatus, in frame: CGRect) -> DrawItem? {
             if status == .working {
