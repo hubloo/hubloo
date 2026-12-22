@@ -144,6 +144,17 @@ func (w *work) set(it *hubloov1.Task, status hubloov1.TaskStatus) error {
 		return nil
 	}
 	it.Status = status
+	return w.keep(it)
+}
+
+// block blocks a task of a tree for a reason, and journals it.
+func (w *work) block(it *hubloov1.Task, reason string) error {
+	it.Status, it.BlockedReason = blocked, reason
+	return w.keep(it)
+}
+
+// keep writes a task of a tree as it was changed, and journals it.
+func (w *work) keep(it *hubloov1.Task) error {
 	if _, err := w.tx.Tasks().Update(w.ctx, w.userID, it); err != nil {
 		return err //nolint:wrapcheck // the error of the repository
 	}

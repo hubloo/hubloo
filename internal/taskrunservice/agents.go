@@ -10,6 +10,7 @@ import (
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/taskrun"
 	"github.com/hubloo/hubloo/internal/taskrun/runtools"
+	"github.com/hubloo/hubloo/internal/taskservice"
 )
 
 // agents is what the tools of the agents do to their executions. It needs no session service, which
@@ -55,7 +56,14 @@ func (sc *scene) mine(sessionID string) *taskrun.Part {
 	return found
 }
 
-func (a *agents) Block(ctx context.Context, userID, sessionID string) (string, error) {
+func (a *agents) Block(ctx context.Context, userID, sessionID, reason string) (string, error) {
+	reason, err := taskservice.CheckReason(reason)
+	if why, ok := taskservice.Reason(err); ok {
+		return "", refused("Nothing is blocked: %s.", why)
+	}
+	if err != nil {
+		return "", err //nolint:wrapcheck // says what failed
+	}
 	return a.act(ctx, userID, sessionID, func(sc *scene) (string, error) {
 		it := sc.it
 		if p := sc.mine(sessionID); p != nil && (p.State == taskrun.PartStarted || sc.revises(p)) {
@@ -65,7 +73,7 @@ func (a *agents) Block(ctx context.Context, userID, sessionID string) (string, e
 		} else {
 			return "", refused("You do no sub-task now: there is nothing to block.")
 		}
-		if err := sc.set(it, blocked); err != nil {
+		if err := sc.block(it, reason); err != nil {
 			return "", err
 		}
 		if it == sc.it {

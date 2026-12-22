@@ -28,8 +28,8 @@ type Start struct {
 // told, or a taskrun.RefusedError for what it may not have now.
 type Execution interface {
 	// Block blocks the sub-task the agent does, or the task for the agent that drives the execution,
-	// until the user answers.
-	Block(ctx context.Context, userID, sessionID string) (string, error)
+	// until the user answers. reason is what the page of the task says of it.
+	Block(ctx context.Context, userID, sessionID, reason string) (string, error)
 	// Finish says the agent is done with its sub-task, whose criteria are all met.
 	Finish(ctx context.Context, userID, sessionID string) (string, error)
 	// Message sends text to another agent of the execution: that of a sub-task, of the task itself for
@@ -84,11 +84,17 @@ const noInput = `{"type":"object","properties":{},"additionalProperties":false}`
 func New(e Execution) []agenttools.Tool {
 	return []agenttools.Tool{
 		&tool{
-			name: "block_task", roles: []hubloov1.TaskRole{orchestrator, worker}, schema: noInput,
+			name: "block_task", roles: []hubloov1.TaskRole{orchestrator, worker},
 			description: "Blocks the sub-task you do, or the whole task when you drive its execution, until the user answers. " +
 				"Then ask your question as the last message of your turn.",
+			schema: `{"type":"object","properties":{"reason":{"type":"string","minLength":1,"description":"Your question, or what is ` +
+				`missing, in one short sentence in the language of the user: the page of the task shows it to people."}},` +
+				`"required":["reason"],"additionalProperties":false}`,
 			call: func(ctx context.Context, inv agenttools.Invocation) (string, error) {
-				return decoded(inv, &struct{}{}, func() (string, error) { return e.Block(ctx, inv.UserID, inv.SessionID) })
+				var in struct {
+					Reason string `json:"reason"`
+				}
+				return decoded(inv, &in, func() (string, error) { return e.Block(ctx, inv.UserID, inv.SessionID, in.Reason) })
 			},
 		},
 		&tool{

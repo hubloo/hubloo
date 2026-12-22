@@ -805,7 +805,7 @@ func TestTheDatabaseFailing(t *testing.T) {
 			_, err := h.runs.UpdateTask(ctx, h.owner, &hubloov1.UpdateTaskRequest{TaskId: top, Status: todo.Enum()})
 			return err
 		},
-		"block":   func() error { _, err := h.agents.Block(ctx, h.owner, driver); return err },
+		"block":   func() error { _, err := h.agents.Block(ctx, h.owner, driver, question); return err },
 		"restart": func() error { return h.runs.Resume(ctx) },
 		"place": func() error {
 			_, _, err := h.sessions.folders.Place(ctx, h.owner, &hubloov1.Session{TaskId: top, TaskRole: orchestrator}, worksite.Request{})

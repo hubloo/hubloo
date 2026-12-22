@@ -134,7 +134,7 @@ func (a *fakeAgent) gather(taskID, repository string) string {
 // agent.
 func (a *fakeAgent) work(send *runnerv1.Send) string {
 	if strings.HasPrefix(send.GetText(), "Do the sub-task “"+asksFirst) {
-		a.use("block_task", map[string]any{})
+		a.use("block_task", map[string]any{"reason": asked})
 		return asked
 	}
 	if send.GetSynthetic() || strings.HasPrefix(send.GetText(), "Do the sub-task “"+slowWork) {

@@ -43,8 +43,8 @@ func TestAChangeTheDatabaseRefusesChangesNothing(t *testing.T) {
 			h.stop()
 			allow := h.refuse(write[0], write[1])
 			for name, change := range map[string]func() error{
-				"block":        func() error { _, err := h.agents.Block(t.Context(), h.owner, one); return err },
-				"block all":    func() error { _, err := h.agents.Block(t.Context(), h.owner, driver); return err },
+				"block":        func() error { _, err := h.agents.Block(t.Context(), h.owner, one, question); return err },
+				"block all":    func() error { _, err := h.agents.Block(t.Context(), h.owner, driver, question); return err },
 				"finish":       func() error { _, err := h.agents.Finish(t.Context(), h.owner, one); return err },
 				"take out":     func() error { return h.update(first, blocked) },
 				"take out all": func() error { return h.update(top, todo) },
