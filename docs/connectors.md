@@ -136,7 +136,8 @@ state goes out when the pull request or the sum of its checks changes, not at ev
 A session whose settings archive it on merge is archived when its pull request is seen going from
 open to merged, once the turn of its agent ends. A branch left while its pull request was open, as
 after `gh pr merge --delete-branch`, has its pull request read one last time, since the watch of
-the next branch would never see the merge.
+the next branch would never see the merge. The sessions of an execution of a task are archived together
+instead, once every pull request of the task is merged (docs/tasks.md).
 
 ## Not yet
 
