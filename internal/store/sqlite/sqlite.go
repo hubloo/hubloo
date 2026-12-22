@@ -28,6 +28,8 @@ import (
 	"github.com/hubloo/hubloo/internal/store"
 	"github.com/hubloo/hubloo/internal/task"
 	tasksqlite "github.com/hubloo/hubloo/internal/task/sqlite"
+	"github.com/hubloo/hubloo/internal/taskrun"
+	taskrunsqlite "github.com/hubloo/hubloo/internal/taskrun/sqlite"
 )
 
 // Module provides the Store of the database.
@@ -75,14 +77,15 @@ func (s *transactions) run(ctx context.Context, opts *sql.TxOptions, fn func(ctx
 	// Deferred first, so that it runs last and counts the rollback of a unit of work undone.
 	defer func() { s.measure(opts, begun.Sub(asked), time.Since(begun), nil) }()
 	u := &unit{
-		sessions: sessionsqlite.NewTx(tx),
-		items:    itemsqlite.NewTx(tx),
-		events:   eventsqlite.NewTx(tx),
-		cursors:  sessionsqlite.NewReadCursorsTx(tx),
-		commands: commandsqlite.NewTx(tx),
-		imports:  historysqlite.NewTx(tx),
-		cards:    cardsqlite.NewTx(tx),
-		tasks:    tasksqlite.New(tx),
+		sessions:   sessionsqlite.NewTx(tx),
+		items:      itemsqlite.NewTx(tx),
+		events:     eventsqlite.NewTx(tx),
+		cursors:    sessionsqlite.NewReadCursorsTx(tx),
+		commands:   commandsqlite.NewTx(tx),
+		imports:    historysqlite.NewTx(tx),
+		cards:      cardsqlite.NewTx(tx),
+		tasks:      tasksqlite.New(tx),
+		executions: taskrunsqlite.New(tx),
 	}
 	committed := false
 	defer func() {
@@ -144,15 +147,16 @@ const (
 // unit gives the repositories of a transaction and remembers, for each write, how to put back what
 // the write set in the record of the caller.
 type unit struct {
-	sessions session.SessionRepository
-	items    item.ItemRepository
-	events   event.EventLog
-	cursors  session.ReadCursorRepository
-	commands command.CommandLog
-	imports  history.ImportRepository
-	cards    card.Repository
-	tasks    task.Repository
-	undo     []func()
+	sessions   session.SessionRepository
+	items      item.ItemRepository
+	events     event.EventLog
+	cursors    session.ReadCursorRepository
+	commands   command.CommandLog
+	imports    history.ImportRepository
+	cards      card.Repository
+	tasks      task.Repository
+	executions taskrun.Repository
+	undo       []func()
 }
 
 func (u *unit) Sessions() session.SessionRepository { return &sessions{u.sessions, u} }
@@ -174,6 +178,10 @@ func (u *unit) Cards() card.Repository { return u.cards }
 
 // Tasks returns the repository as it is: it sets nothing in the records it is given.
 func (u *unit) Tasks() task.Repository { return u.tasks }
+
+// Executions returns the repository as it is: the identifier it sets in a record of a unit of work
+// undone names nothing, and its next creation sets another.
+func (u *unit) Executions() taskrun.Repository { return u.executions }
 
 // restore undoes the changes to the records, the last one first.
 func (u *unit) restore() {
