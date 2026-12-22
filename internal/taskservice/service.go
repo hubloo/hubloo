@@ -196,6 +196,12 @@ func checkName(what, name string) (string, error) {
 	return name, nil
 }
 
+// CheckReason returns what blocks a task as one line, refusing an empty or long one.
+func CheckReason(reason string) (string, error) { return checkName("reason", oneLine(reason)) }
+
+// oneLine returns a text on one line.
+func oneLine(text string) string { return strings.Join(strings.Fields(text), " ") }
+
 // checkText refuses a text that is too long.
 func checkText(what, text string) error {
 	if utf8.RuneCountInString(text) > MaxText {
@@ -499,6 +505,14 @@ func amend(tree *task.Tree, it *hubloov1.Task, req *hubloov1.UpdateTaskRequest) 
 			return fmt.Errorf("%w: the status is unknown", ErrInvalidArgument)
 		}
 		it.Status = req.GetStatus()
+	}
+	if req.BlockedReason != nil {
+		// Nobody has to say why.
+		if it.BlockedReason = oneLine(req.GetBlockedReason()); it.GetBlockedReason() != "" {
+			if it.BlockedReason, err = CheckReason(it.GetBlockedReason()); err != nil {
+				return err
+			}
+		}
 	}
 	if req.GetFolders() != nil {
 		if it.Folders, err = checkFolders(req.GetFolders().GetFolders()); err != nil {

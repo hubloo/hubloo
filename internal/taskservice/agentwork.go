@@ -152,10 +152,12 @@ func (a *agents) Read(ctx context.Context, by Agent, taskID string) (*Reading, e
 
 func (a *agents) Update(ctx context.Context, by Agent, change Change) (revision int64, err error) {
 	says := change.Title != nil || change.Description != nil || len(change.Criteria) > 0
-	if !says && change.Status == nil && change.Folders == nil && change.WaitsFor == nil {
+	if !says && change.Status == nil && change.BlockedReason == nil && change.Folders == nil && change.WaitsFor == nil {
 		return 0, refused("nothing was given to change")
 	}
-	req := &hubloov1.UpdateTaskRequest{Title: change.Title, Description: change.Description, Status: change.Status}
+	req := &hubloov1.UpdateTaskRequest{
+		Title: change.Title, Description: change.Description, Status: change.Status, BlockedReason: change.BlockedReason,
+	}
 	if change.Folders != nil {
 		folders, err := a.place(ctx, by, *change.Folders)
 		if err != nil {
@@ -192,6 +194,9 @@ func (a *agents) Update(ctx context.Context, by Agent, change Change) (revision 
 		} else if err != nil {
 			return err
 		}
+		if err := explained(it, change); err != nil {
+			return err
+		}
 		if err := w.write(tree, it, before); err != nil {
 			return err
 		}
@@ -202,6 +207,17 @@ func (a *agents) Update(ctx context.Context, by Agent, change Change) (revision 
 		return err //nolint:wrapcheck // the error of the repository
 	})
 	return revision, err
+}
+
+// explained refuses to an agent a task it blocks without a reason, or a reason for one that is not blocked.
+func explained(it *hubloov1.Task, change Change) error {
+	switch isBlocked := it.GetStatus() == hubloov1.TaskStatus_TASK_STATUS_BLOCKED; {
+	case !isBlocked && change.BlockedReason != nil:
+		return refused("%q is not blocked: a reason goes with the status blocked alone", it.GetTitle())
+	case isBlocked && (change.Status != nil || change.BlockedReason != nil) && it.GetBlockedReason() == "":
+		return refused("say what blocks %q, in blocked_reason: the page of the task shows it", it.GetTitle())
+	}
+	return nil
 }
 
 // standing refuses the statuses that are not for the agents of an execution to set. A sub-task set
@@ -321,7 +337,7 @@ func checkIntention(in task.Intention) (task.Intention, error) {
 		{"line of what is not wanted", in.NotWants, &checked.NotWants},
 	} {
 		for _, line := range side.given {
-			line, err := checkName(side.what, strings.Join(strings.Fields(line), " "))
+			line, err := checkName(side.what, oneLine(line))
 			if err != nil {
 				return task.Intention{}, err
 			}

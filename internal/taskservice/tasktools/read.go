@@ -53,6 +53,14 @@ func standing(status hubloov1.TaskStatus) string {
 	return "unknown"
 }
 
+// whereIs tells where a task stands, with what blocks it.
+func whereIs(it *hubloov1.Task) string {
+	if it.GetBlockedReason() == "" {
+		return standing(it.GetStatus())
+	}
+	return standing(it.GetStatus()) + ", because: " + it.GetBlockedReason()
+}
+
 // page writes a task in one text. The documents, whose headings would mix with those of the page, stand
 // between tags.
 func page(r *taskservice.Reading) string {
@@ -61,7 +69,7 @@ func page(r *taskservice.Reading) string {
 	p.line("# %s", it.GetTitle())
 	p.line("")
 	p.line("- Task: %s, revision %d", it.GetId(), r.Revision)
-	p.line("- Status: %s", standing(it.GetStatus()))
+	p.line("- Status: %s", whereIs(it))
 	path := []string{r.Space}
 	for _, above := range r.Above {
 		path = append(path, fmt.Sprintf("%s (%s)", above.Task.GetTitle(), above.Task.GetId()))
@@ -170,7 +178,7 @@ func (p *pages) criteria(it *hubloov1.Task) {
 // subtasks writes the tasks under one, whatever their depth.
 func (p *pages) subtasks(taskID, indent string) {
 	for _, sub := range p.tree.Subtasks(taskID) {
-		p.line("%s- %s %q: %s", indent, sub.GetId(), sub.GetTitle(), standing(sub.GetStatus()))
+		p.line("%s- %s %q: %s", indent, sub.GetId(), sub.GetTitle(), whereIs(sub))
 		inner := indent + "  "
 		if waits := p.waits(sub); waits != "" {
 			p.line("%sWaits for: %s", inner, waits)
