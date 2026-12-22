@@ -90,7 +90,7 @@ func (r *repository) FindByName(ctx context.Context, name string) (*user.User, e
 
 // Remove marks the user deleted in a transaction that reads the first user first, so that the
 // default user never goes, and in the same transaction gives the conversations of the user to the
-// default user as deleted ones and deletes the keys of the user.
+// default user as deleted ones and deletes the keys, the spaces and the tasks of the user.
 func (r *repository) Remove(ctx context.Context, userID string) error {
 	if err := r.outside(ctx); err != nil {
 		return err
@@ -126,6 +126,10 @@ func (r *repository) Remove(ctx context.Context, userID string) error {
 	// A key added while the user was being removed goes with them.
 	if _, err := tx.ExecContext(ctx, "DELETE FROM user_keys WHERE user_id = ?", userID); err != nil {
 		return fmt.Errorf("delete the keys of the user: %w", err)
+	}
+	// The files of their artefacts, which nothing names any more, go as the service next starts.
+	if _, err := tx.ExecContext(ctx, "DELETE FROM spaces WHERE user_id = ?", userID); err != nil {
+		return fmt.Errorf("delete the spaces of the user: %w", err)
 	}
 	res, err := tx.ExecContext(ctx, "UPDATE users SET deleted = 1 WHERE id = ? AND deleted = 0", userID)
 	if err != nil {
