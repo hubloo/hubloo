@@ -250,6 +250,14 @@ func (s *service) Pause(ctx context.Context, userID, taskID string) (*hubloov1.T
 func (s *service) ResumeExecution(ctx context.Context, userID, taskID string) (*hubloov1.Task, error) {
 	return s.command(ctx, userID, taskID, func(sc *scene) error {
 		sc.exec.TakeIn(sc.tree.Subtasks(taskID))
+		for _, r := range sc.exec.Reviews {
+			if r.State != taskrun.ReviewHeld {
+				continue
+			}
+			if err := sc.review(r); err != nil {
+				return err
+			}
+		}
 		news, err := sc.advance()
 		if err != nil || news == "" {
 			return err

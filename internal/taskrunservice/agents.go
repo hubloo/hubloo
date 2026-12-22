@@ -385,23 +385,32 @@ func (a *agents) StartReview(ctx context.Context, userID, sessionID, url string)
 		if r.State == taskrun.ReviewAsked {
 			return "", refused("Its review is under way: you get a message once it ends.")
 		}
-		r.State = taskrun.ReviewAsked
-		if sc.sessions[r.SessionID] == nil {
-			r.SessionID = ""
-		} else {
-			if err := sc.send("", serviceName, r.SessionID, url+" changed since your review. Read it again, then call finish_review."); err != nil {
-				return "", err
-			}
-			agent := sc.view.Agents[r.SessionID]
-			agent.Awaits = true
-			sc.view.Agents[r.SessionID] = agent
+		said := "A reviewer reads " + url + ". You get a message once the review ends: end your turn meanwhile."
+		if sc.exec.State == paused {
+			r.State = taskrun.ReviewHeld
+			said = "The user paused the execution: a reviewer reads " + url + " once they resume it. End your turn meanwhile."
+		} else if err := sc.review(r); err != nil {
+			return "", err
 		}
 		news, err := sc.advance()
 		if err != nil {
 			return "", err
 		}
-		return joined("A reviewer reads "+url+". You get a message once the review ends: end your turn meanwhile.", news), nil
+		return joined(said, news), nil
 	})
+}
+
+// review has a pull request read by the reviewer who read it before, else by one to open.
+func (sc *scene) review(r *taskrun.Review) error {
+	r.State = taskrun.ReviewAsked
+	if sc.sessions[r.SessionID] == nil {
+		r.SessionID = ""
+		return nil
+	}
+	agent := sc.view.Agents[r.SessionID]
+	agent.Awaits = true
+	sc.view.Agents[r.SessionID] = agent
+	return sc.send("", serviceName, r.SessionID, r.URL+" changed since your review. Read it again, then call finish_review.")
 }
 
 func (a *agents) FinishReview(ctx context.Context, userID, sessionID, changes string) (string, error) {
