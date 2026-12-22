@@ -10,58 +10,93 @@
     /// run one at a time.
     @MainActor @Suite(.serialized) struct EditableTextTests {
         @Test(arguments: [EditableTextRole.title, .text, .name])
-        func opensOnItsTextSelectedAndKeepsWhatReturnEnds(role: EditableTextRole) throws {
-            let text = HostedText("New task", role: role)
+        func opensOnItsTextSelectedAndKeepsWhatReturnEnds(role: EditableTextRole) async throws {
+            let text = await HostedText("New task", role: role)
             let editor = try #require(text.editor)
             #expect(editor.string == "New task")
             #expect(editor.selectedRange() == NSRange(location: 0, length: 8), "typing replaces the name")
 
-            text.type(" Share a ride ")
-            text.press(.return)
+            await text.type(" Share a ride ")
+            await text.press(.return)
 
             #expect(text.kept == ["Share a ride"], "trimmed, and once")
             #expect(text.ended == 1)
             #expect(text.editor == nil, "the field closed")
         }
 
-        @Test func leavingTheFieldKeepsTheText() throws {
-            let text = HostedText("Share", role: .text)
+        @Test func leavingTheFieldKeepsTheText() async throws {
+            let text = await HostedText("Share", role: .text)
             try #require(text.editor != nil)
-            text.type("Share a ride")
-            text.leave()
+            await text.type("Share a ride")
+            await text.leave()
             #expect(text.kept == ["Share a ride"])
             #expect(text.ended == 1)
         }
 
-        @Test(arguments: [EditableTextRole.title, .text])
-        func escapeGivesTheTextUp(role: EditableTextRole) throws {
-            let text = HostedText("Share", role: role)
+        @Test(arguments: [EditableTextRole.title, .text, .name])
+        func aTextThatCannotBeKeptComesBackInItsField(role: EditableTextRole) async throws {
+            let text = await HostedText("Share", role: role, refuses: true)
             try #require(text.editor != nil)
-            text.type("Never kept")
-            text.press(.escape)
+            await text.type("Share a ride")
+            await text.press(.return)
+            let field = try #require(text.field)
+            #expect(field.stringValue == "Share a ride")
+            #expect(text.editor == nil, "the focus stays where the user went since")
+            #expect(text.ended == 0, "the page goes on naming it")
+
+            text.refuses = false
+            text.focus(field)
+            await text.press(.return)
+            #expect(text.kept == ["Share a ride"], "Return tries again")
+            #expect(text.ended == 1)
+        }
+
+        @Test func aLineOfAListThatCannotBeAddedComesBack() async throws {
+            let text = await HostedText("", role: .text, keepsEditing: true, refuses: true)
+            try #require(text.editor != nil)
+            await text.type("One")
+            await text.press(.return)
+            #expect(text.editor?.string == "One")
+        }
+
+        @Test(arguments: [EditableTextRole.title, .text, .name])
+        func aPageThatLeavesKeepsTheText(role: EditableTextRole) async throws {
+            let text = await HostedText("Share", role: role)
+            try #require(text.editor != nil)
+            await text.type("Share a ride")
+            await text.removeFromPage()
+            #expect(text.kept == ["Share a ride"], "once")
+        }
+
+        @Test(arguments: [EditableTextRole.title, .text])
+        func escapeGivesTheTextUp(role: EditableTextRole) async throws {
+            let text = await HostedText("Share", role: role)
+            try #require(text.editor != nil)
+            await text.type("Never kept")
+            await text.press(.escape)
             #expect(text.kept.isEmpty)
             #expect(text.ended == 1)
             #expect(text.editor == nil)
         }
 
-        @Test func aTextLeftAsItWasIsNotSent() throws {
-            let text = HostedText("Share", role: .title)
+        @Test func aTextLeftAsItWasIsNotSent() async throws {
+            let text = await HostedText("Share", role: .title)
             try #require(text.editor != nil)
-            text.press(.return)
+            await text.press(.return)
             #expect(text.kept.isEmpty)
             #expect(text.ended == 1)
         }
 
-        @Test func aListThatGrowsTakesOneTextAfterTheOther() throws {
-            let text = HostedText("", role: .text, keepsEditing: true)
+        @Test func aListThatGrowsTakesOneTextAfterTheOther() async throws {
+            let text = await HostedText("", role: .text, keepsEditing: true)
             try #require(text.editor != nil)
-            text.type("One")
-            text.press(.return)
+            await text.type("One")
+            await text.press(.return)
             #expect(text.editor?.string.isEmpty == true, "the field stays open, empty")
-            text.type("Two")
-            text.press(.return)
+            await text.type("Two")
+            await text.press(.return)
             #expect(text.kept == ["One", "Two"])
-            text.press(.return)
+            await text.press(.return)
             #expect(text.kept == ["One", "Two"], "an empty one adds nothing")
             #expect(text.ended == 1, "and closes the field")
         }
@@ -89,9 +124,12 @@
         private let window: NSWindow
         private let host: NSHostingView<AnyView>
         private(set) var kept: [String] = []
+        /// refuses says a text cannot be kept.
+        var refuses: Bool
         private(set) var ended = 0
 
-        init(_ text: String, role: EditableTextRole, keepsEditing: Bool = false) {
+        init(_ text: String, role: EditableTextRole, keepsEditing: Bool = false, refuses: Bool = false) async {
+            self.refuses = refuses
             window = KeyWindow(
                 contentRect: CGRect(x: -20_000, y: -20_000, width: 400, height: 200), styleMask: [.borderless],
                 backing: .buffered, defer: false)
@@ -100,38 +138,59 @@
             host.rootView = AnyView(
                 EditableText(
                     text, placeholder: "Name", role: role, startsEditing: true, keepsEditing: keepsEditing,
-                    onEnd: { [unowned self] in ended += 1 }, onCommit: { [unowned self] in kept.append($0) }))
+                    // A window that goes with its test still keeps the text of its field.
+                    onEnd: { [weak self] in self?.ended += 1 },
+                    onCommit: { [weak self] typed in
+                        if self?.refuses == true { throw CocoaError(.featureUnsupported) }
+                        self?.kept.append(typed)
+                    }))
             window.contentView = host
-            settle { self.editor != nil }
+            await settle { self.editor != nil }
         }
 
         /// The text being edited, while a field has the focus.
         var editor: NSTextView? { window.firstResponder as? NSTextView }
 
-        func type(_ text: String) {
-            editor.map { $0.insertText(text, replacementRange: $0.selectedRange()) }
-            settle()
+        /// The field open, with the focus or not.
+        var field: NSTextField? {
+            func find(_ view: NSView) -> NSTextField? {
+                (view as? NSTextField) ?? view.subviews.lazy.compactMap(find).first
+            }
+            return find(host)
         }
 
-        func press(_ key: Key) {
+        func focus(_ field: NSTextField) { window.makeFirstResponder(field) }
+
+        func type(_ text: String) async {
+            editor.map { $0.insertText(text, replacementRange: $0.selectedRange()) }
+            await settle()
+        }
+
+        func press(_ key: Key) async {
             let event = NSEvent.keyEvent(
                 with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                 windowNumber: window.windowNumber, context: nil, characters: key.event.characters,
                 charactersIgnoringModifiers: key.event.characters, isARepeat: false, keyCode: key.event.code)
             event.map(window.sendEvent)
-            settle()
+            await settle()
         }
 
-        func leave() {
+        func leave() async {
             window.makeFirstResponder(nil)
-            settle()
+            await settle()
+        }
+
+        /// Shows another page in place of the one of the text.
+        func removeFromPage() async {
+            host.rootView = AnyView(EmptyView())
+            await settle()
         }
 
         /// Lets the host lay out and apply what changed: a few passes, or as many as done takes.
-        private func settle(until done: (() -> Bool)? = nil) {
+        private func settle(until done: (() -> Bool)? = nil) async {
             for pass in 0..<200 {
                 host.layoutSubtreeIfNeeded()
-                RunLoop.main.run(until: .now.addingTimeInterval(0.01))
+                try? await Task.sleep(for: .milliseconds(10))
                 if pass >= 5, done?() ?? true { return }
             }
         }
