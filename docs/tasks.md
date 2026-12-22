@@ -218,7 +218,8 @@ sessions hold is let go with the last.
 - The board of a space has a column per status. A card dropped on another column takes its status.
 - The page of a task is edited where it stands (`EditableText`): Return, leaving the field or leaving
   the page keeps the text, Escape gives it up. A text the service refuses, or cannot be asked to keep,
-  comes back in its field. A menu entry is a label alone, and no text explains the page.
+  comes back in its field. A comment written and not sent waits for its page to show again, until the
+  app quits, and so does what is written in the small chat. A menu entry is a label alone, and no text explains the page.
 - Escape goes back: to where a card or the path was followed from, else to the place above.
 - The tile of an artefact shows what its file looks like (`ArtefactLook`): the start of a text, the
   first page of a document, an image, a frame of a video with its length; Quick Look shows it under

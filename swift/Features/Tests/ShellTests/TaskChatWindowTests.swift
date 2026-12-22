@@ -54,6 +54,22 @@ private func session(_ id: String, _ role: Hubloo_V1_TaskRole = .unspecified, of
         #expect(app.store.sessions().isEmpty, "no list shows it")
     }
 
+    @Test func whatIsWrittenInTheSmallChatWaitsForItsPage() async throws {
+        let app = await TaskWindow()
+        app.navigation.tasks.open("dev")
+        try await app.settle { $0.fields.count == 1 }
+        try app.write("Half a thought")
+        try await app.settle { $0.fields.first?.string == "Half a thought" }
+
+        app.navigation.tasks.openIntention(of: "dev")
+        try await app.settle { $0.fields.isEmpty }
+        app.navigation.tasks.open("share")
+        try await app.settle { $0.fields.first?.string == "" }
+        app.navigation.tasks.open("dev")
+
+        try await app.settle { $0.fields.first?.string == "Half a thought" }
+    }
+
     @Test func theSmallChatOfAnotherTaskNeverShows() async throws {
         let app = await TaskWindow(sessions: [session("small", .panel, of: "dev"), session("s1")])
         app.navigation.tasks.open("dev")
@@ -181,12 +197,18 @@ private func session(_ id: String, _ role: Hubloo_V1_TaskRole = .unspecified, of
         return find(host)
     }
 
-    /// Types text in the only composer of the window, then sends it as Return does.
-    func send(_ text: String) throws {
+    /// Types text in the only composer of the window.
+    func write(_ text: String) throws {
         let field = try #require(fields.first)
         window.makeFirstResponder(field)
         field.insertText(text, replacementRange: field.selectedRange())
         host.layoutSubtreeIfNeeded()
+    }
+
+    /// Types text in the only composer of the window, then sends it as Return does.
+    func send(_ text: String) throws {
+        try write(text)
+        let field = try #require(fields.first)
         field.doCommand(by: #selector(NSResponder.insertNewline(_:)))
     }
 

@@ -34,9 +34,18 @@ extension NewSessionView {
         Task {
             await model.send(
                 in: store, settings: settings.settings, builder: builder, pins: pins, onCreated: keepFolder)
-            if model.phase == .failed { start = .waiting }
+            if model.phase == .failed {
+                start = .waiting
+            } else if let smallChat {
+                navigation.draftTexts[smallChat.task.id] = nil
+            }
         }
     }
+
+    /// draftKey names what is written here among the texts the navigation keeps (draftTexts): the
+    /// session a chat beside was opened from, or the task of the small chat; nil for the new session of
+    /// ⌘N.
+    var draftKey: String? { draft?.anchorSessionID ?? smallChat?.task.id }
 
     /// appearedSessionID is the created session once the store holds it.
     var appearedSessionID: String? {

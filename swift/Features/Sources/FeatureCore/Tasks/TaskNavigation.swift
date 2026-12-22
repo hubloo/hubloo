@@ -54,6 +54,9 @@ public final class TaskNavigation {
     /// namedID is the space or the task just made, whose name its page opens for the user to type;
     /// nil once they did.
     public private(set) var namedID: String?
+    /// commentTexts are what is written in the field of the comments of each task and not sent, by the
+    /// id of the task, until the app quits: a page that leaves the screen finds it again.
+    public var commentTexts: [String: String] = [:]
     /// draggedTaskID is the task whose card the last drag within the window carried (TaskDrag): the
     /// column it hovers reads it to say whether it takes it. Nothing draws from it.
     @ObservationIgnored public var draggedTaskID: String?
