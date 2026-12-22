@@ -22,7 +22,8 @@ package e2e_test
 // tool returned. A message that starts with callText calls the tool of hubloo it names, offered or
 // not, with the input after the name, and says what it returned. A message of the service, which asks the agent to go on with a turn a restart cut
 // short, is answered with wentOn. Stop, or the end of stdin, ends the session as the runner does
-// once the agent has stopped.
+// once the agent has stopped. The agents of the executions of the tasks have scripts of their own
+// (fakeexecution_test.go).
 
 import (
 	"encoding/json"
@@ -119,6 +120,11 @@ type fakeAgent struct {
 	messages int
 	// delegated tells that a sub-agent runs in the background.
 	delegated bool
+	// queued are the messages that came to an agent of an execution during a turn, uses counts its calls
+	// of the tools, and alone tells that it does the sub-tasks itself (fakeexecution_test.go).
+	queued []*runnerv1.Send
+	uses   int
+	alone  bool
 }
 
 // fakeRunnerMain is the main function of the fake runner.
@@ -144,6 +150,13 @@ func fakeRunnerMain() {
 	fakeRecord(start)
 	fakeEmit(&runnerv1.Event{Event: &runnerv1.Event_Ready{Ready: &runnerv1.Ready{RunnerVersion: "e2e", ClaudeCodeVersion: "2.1.300"}}})
 	for {
+		if len(a.queued) > 0 {
+			send := a.queued[0]
+			a.queued = a.queued[1:]
+			a.lifecycle(send.GetId(), "started")
+			a.turn(send)
+			continue
+		}
 		cmd := a.next()
 		if send := cmd.GetSend(); send != nil {
 			a.turn(send)
@@ -178,6 +191,7 @@ func (a *fakeAgent) turn(send *runnerv1.Send) {
 	}
 	a.message(map[string]any{"type": "system", "subtype": "session_state_changed", "state": "running"})
 	switch {
+	case a.execute(send):
 	case send.GetSynthetic():
 		a.assistant(send.GetId(), map[string]any{"type": "text", "text": wentOn})
 	case send.GetText() == holdText:
