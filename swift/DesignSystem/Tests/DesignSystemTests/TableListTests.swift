@@ -86,10 +86,17 @@ private func items(_ ids: [String], shapes: [String: Int] = [:]) -> [TableListIt
 @Suite struct SessionLineCountTests {
     @Test func theFolderOfASessionTakesTheFirstLine() {
         let inFolder = SessionSummary(id: "1", folder: "finder-kit", title: "Map the kit", age: "2m")
-        #expect(inFolder.place() == "finder-kit")
+        #expect(inFolder.place() == MetaLine(.folder, "finder-kit"))
         #expect(inFolder.lineCount() == 2)
         #expect(inFolder.lineCount(showsFolder: false) == 1)
         #expect(SessionSummary(id: "3", title: "Check the disk", age: "5h").lineCount() == 1)
+    }
+
+    @Test func theTaskOfAChatStandsWhereTheFolderDoes() {
+        let chat = SessionSummary(id: "1", folder: "api", task: "Share a ride › Dev", title: "Routes", age: "2m")
+        #expect(chat.place() == MetaLine(.checklist, "Share a ride › Dev"))
+        #expect(chat.place(showsFolder: false) == chat.place(), "the list of a folder names no task above it")
+        #expect(chat.lineCount(showsFolder: false) == 2)
     }
 }
 

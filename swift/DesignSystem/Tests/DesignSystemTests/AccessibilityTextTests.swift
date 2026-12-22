@@ -63,6 +63,15 @@ import Testing
         #expect(AccessibilityText.session(session, showsFolder: false, locale: english) == "Map the kit, 5 hours ago")
     }
 
+    @Test func aChatOfATaskSaysItsTask() {
+        let session = SessionSummary(id: "1", folder: "api", task: "Share a ride › Dev", title: "Routes", age: "5h")
+        #expect(
+            AccessibilityText.session(session, locale: english) == "Routes, task Share a ride › Dev, 5 hours ago")
+        #expect(
+            AccessibilityText.session(session, showsFolder: false, locale: french)
+                == "Routes, tâche Share a ride › Dev, il y a 5 heures")
+    }
+
     @Test func aSessionOfAGroupSaysSoWhereItShowsApart() {
         let session = SessionSummary(id: "6", title: "Check the disk", age: "5h")
         #expect(

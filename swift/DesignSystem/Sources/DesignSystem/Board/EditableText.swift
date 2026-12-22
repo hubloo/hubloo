@@ -27,6 +27,7 @@ public struct EditableText: View {
     let placeholder: String
     let role: EditableTextRole
     let keepsEditing: Bool
+    let fillsWidth: Bool
     let onCommit: (String) -> Void
     let onEnd: () -> Void
     @State private var isEditing: Bool
@@ -35,16 +36,19 @@ public struct EditableText: View {
 
     /// The given text, or placeholder while it is empty. startsEditing opens its field at once, its
     /// text selected; keepsEditing leaves the field open, and empty, after Return, for a list that
-    /// grows. onCommit gets what the user kept, trimmed, when it changed, an empty text included;
-    /// onEnd runs as the field closes.
+    /// grows; fillsWidth false leaves the room past its text to what stands right after it. onCommit
+    /// gets what the user kept, trimmed, when it changed, an empty text included; onEnd runs as the
+    /// field closes.
     public init(
         _ text: String, placeholder: String, role: EditableTextRole = .text, startsEditing: Bool = false,
-        keepsEditing: Bool = false, onEnd: @escaping () -> Void = {}, onCommit: @escaping (String) -> Void
+        keepsEditing: Bool = false, fillsWidth: Bool = true, onEnd: @escaping () -> Void = {},
+        onCommit: @escaping (String) -> Void
     ) {
         self.text = text
         self.placeholder = placeholder
         self.role = role
         self.keepsEditing = keepsEditing
+        self.fillsWidth = fillsWidth
         self.onCommit = onCommit
         self.onEnd = onEnd
         _isEditing = State(initialValue: startsEditing)
@@ -70,7 +74,7 @@ public struct EditableText: View {
                     .textStyle(role.style, tone: text.isEmpty ? .secondary : .primary, weight: weight)
                     .lineLimit(role == .text ? nil : 1)
                     .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(maxWidth: fillsWidth ? .infinity : nil, alignment: .leading)
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)

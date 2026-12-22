@@ -149,6 +149,14 @@ struct GalleryBoards: View {
                 ) { _ in }
             }
         }
+        GalleryItem("ActionMenu, LinkHeading, LinkChip, LinkRow") {
+            VStack(alignment: .leading, spacing: Spacing.m) {
+                ActionMenu("Start the execution") { _ in MenuItem("In a chat") {} }
+                LinkHeading("Intention") {}
+                LinkChip("Route tests.txt", symbol: .fileText) {}
+                LinkRow("Share a ride", symbol: .pullRequest, detail: "api #415") {}
+            }
+        }
         GalleryItem("PromptSheet") {
             PromptSheet("Add a link", placeholder: "https://…", action: "Add") { _ in }
         }
