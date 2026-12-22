@@ -135,7 +135,7 @@ public struct AddRowButton: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .onHover { isHovered = $0 }
+        .tracksHover($isHovered)
     }
 }
 
