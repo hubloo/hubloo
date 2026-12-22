@@ -31,9 +31,7 @@ public struct SidebarBackButton: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .onHover { hovering in
-            withAnimation(Motion.quick) { isHovered = hovering }
-        }
+        .tracksHover($isHovered)
         .accessibilityLabel(LocalizedStringResource("Back", bundle: #bundle))
         .accessibilityValue(title)
     }

@@ -46,9 +46,7 @@ public struct PropertyMenu<Content: View>: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .onHover { hovering in
-            withAnimation(Motion.quick) { isHovered = hovering }
-        }
+        .tracksHover($isHovered)
         // The text, not its padding, stands on the edge of the page.
         .padding(.horizontal, -Spacing.xs)
         .popover(isPresented: $isPresented, arrowEdge: .bottom) {
@@ -111,9 +109,7 @@ public struct OverflowMenu<Content: View>: View {
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .onHover { hovering in
-            withAnimation(Motion.quick) { isHovered = hovering }
-        }
+        .tracksHover($isHovered)
         .help(LocalizedStringResource("More", bundle: #bundle))
         .accessibilityLabel(LocalizedStringResource("More", bundle: #bundle))
         .popover(isPresented: $isPresented, arrowEdge: .bottom) {

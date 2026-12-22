@@ -36,9 +36,7 @@ struct SidebarSelection: ViewModifier {
             .padding(.vertical, Spacing.xs)
             .background(background, in: .rect(cornerRadius: Radius.small))
             .contentShape(.rect)
-            .onHover { hovering in
-                withAnimation(Motion.quick) { isHovered = hovering }
-            }
+            .tracksHover($isHovered)
             // A cell of a list reused for another row leaves the hover of the row it showed.
             .onChange(of: rowIdentity) { isHovered = false }
     }
