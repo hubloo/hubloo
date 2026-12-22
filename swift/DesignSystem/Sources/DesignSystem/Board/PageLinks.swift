@@ -24,7 +24,10 @@ public struct LinkChip: View {
             }
             .padding(.horizontal, Spacing.xs)
             .padding(.vertical, Spacing.xxxs)
-            .background(isHovered ? theme.solidFill : theme.surfaceSecondary, in: .rect(cornerRadius: Radius.tight))
+            .background(
+                isHovered ? theme.surfaceSecondaryHover : theme.surfaceSecondary,
+                in: .rect(cornerRadius: Radius.tight)
+            )
             .contentShape(.rect)
         }
         .buttonStyle(.plain)

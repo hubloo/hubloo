@@ -23,6 +23,7 @@ public struct ActionButton: View {
     let isRunning: Bool
     let isDisabled: Bool
     let action: () -> Void
+    @State private var isHovered = false
     @Environment(\.theme) private var theme
 
     /// A button of the given label and emphasis, running action when clicked.
@@ -54,6 +55,7 @@ public struct ActionButton: View {
                 .contentShape(.capsule)
         }
         .buttonStyle(.plain)
+        .tracksHover($isHovered)
         .opacity(isDisabled ? Opacity.faded : 1)
         .disabled(isRunning || isDisabled)
         .accessibilityLabel(title)
@@ -68,11 +70,12 @@ public struct ActionButton: View {
     }
 
     private var fill: Color {
-        switch style {
-        case .primary: theme.textPrimary
-        case .secondary, .destructive: theme.surfaceSecondary
-        case .prominent: theme.accentFill
-        case .prominentDestructive: theme.dangerFill
+        let answers = isHovered && !isRunning && !isDisabled
+        return switch style {
+        case .primary: answers ? theme.textPrimaryHover : theme.textPrimary
+        case .secondary, .destructive: answers ? theme.surfaceSecondaryHover : theme.surfaceSecondary
+        case .prominent: answers ? theme.accentFillHover : theme.accentFill
+        case .prominentDestructive: answers ? theme.dangerFillHover : theme.dangerFill
         }
     }
 

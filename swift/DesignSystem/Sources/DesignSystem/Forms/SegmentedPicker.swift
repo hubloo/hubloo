@@ -77,6 +77,7 @@ public struct OptionMenuButton<Value: Hashable & Sendable>: View {
 struct FieldFace: View {
     let text: String
     let isGrey: Bool
+    @State private var isHovered = false
     @Environment(\.theme) private var theme
 
     var body: some View {
@@ -91,8 +92,9 @@ struct FieldFace: View {
         }
         .padding(.vertical, Spacing.xxs)
         .padding(.horizontal, Spacing.sm)
-        .background(theme.surface, in: .rect(cornerRadius: Radius.tight))
+        .background(isHovered ? theme.surfaceSecondaryHover : theme.surface, in: .rect(cornerRadius: Radius.tight))
         .contentShape(.rect)
+        .tracksHover($isHovered)
     }
 }
 

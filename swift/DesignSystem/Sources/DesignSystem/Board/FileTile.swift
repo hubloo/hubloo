@@ -33,7 +33,7 @@ public struct FileTile: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xs) {
             RoundedRectangle(cornerRadius: Radius.small)
-                .fill(isHovered ? theme.solidFill : theme.surfaceSecondary)
+                .fill(isHovered ? theme.surfaceSecondaryHover : theme.surfaceSecondary)
                 .frame(height: Size.fileTile)
                 .overlay(alignment: .topLeading) { face }
                 .clipShape(.rect(cornerRadius: Radius.small))

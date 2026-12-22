@@ -9,14 +9,20 @@ public struct Theme: Sendable {
     public var surface: Color
     /// The grey surfaces grouping rows inside a card.
     public var surfaceSecondary: Color
-    /// The main text.
+    /// A grey button or card, or a field of card color in a grey group, under the pointer.
+    public var surfaceSecondaryHover: Color
+    /// The main text, and the fill of the strongest button.
     public var textPrimary: Color
+    /// The fill of the strongest button under the pointer.
+    public var textPrimaryHover: Color
     /// The secondary, grey text.
     public var textSecondary: Color
     /// The accent of selections and primary actions.
     public var accent: Color
     /// The accent behind white text: the highlighted row of a menu or a suggestion list.
     public var accentFill: Color
+    /// The filled accent button under the pointer.
+    public var accentFillHover: Color
     /// The faint accent line around the active chat of a group of chats.
     public var activeOutline: Color
     /// The soft fill of the block of a group of chats in the sidebar.
@@ -39,6 +45,8 @@ public struct Theme: Sendable {
     public var danger: Color
     /// Danger behind white text: the filled button of an action that cannot be undone.
     public var dangerFill: Color
+    /// The filled button of an action that cannot be undone under the pointer.
+    public var dangerFillHover: Color
     /// A merged pull request.
     public var merged: Color
     /// Merged as text, darker than the icon in light and lighter in dark so it reads on every surface.
@@ -105,14 +113,19 @@ public struct Theme: Sendable {
     /// The theme of the app: light and dark values adapt to the appearance of the Mac.
     public static let standard = Theme(palette: .standard)
 
+    // A line per color, and nothing else.
+    // swiftlint:disable:next function_body_length
     init(palette: Palette) {
         background = Color(palette.background)
         surface = Color(palette.surface)
         surfaceSecondary = Color(palette.surfaceSecondary)
+        surfaceSecondaryHover = Color(palette.surfaceSecondaryHover)
         textPrimary = Color(palette.textPrimary)
+        textPrimaryHover = Color(palette.textPrimaryHover)
         textSecondary = Color(palette.textSecondary)
         accent = Color(palette.accent)
         accentFill = Color(palette.accentFill)
+        accentFillHover = Color(palette.accentFillHover)
         activeOutline = Color(palette.activeOutline)
         groupFill = Color(palette.groupFill)
         groupShownFill = Color(palette.groupShownFill)
@@ -124,6 +137,7 @@ public struct Theme: Sendable {
         attentionText = Color(palette.attentionText)
         danger = Color(palette.danger)
         dangerFill = Color(palette.dangerFill)
+        dangerFillHover = Color(palette.dangerFillHover)
         merged = Color(palette.merged)
         mergedText = Color(palette.mergedText)
         addition = Color(palette.addition)

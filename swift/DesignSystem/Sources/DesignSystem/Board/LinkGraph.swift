@@ -133,7 +133,7 @@ private struct LinkGraphNode: View {
             .padding(.horizontal, Spacing.sm)
             .frame(width: Size.graphNode, height: Size.profileBlock)
             .background(
-                isHovered ? theme.solidFill : node.isOutside ? theme.hoverFill : theme.surfaceSecondary,
+                isHovered ? theme.surfaceSecondaryHover : node.isOutside ? theme.hoverFill : theme.surfaceSecondary,
                 in: .rect(cornerRadius: Radius.small)
             )
             .contentShape(.rect)

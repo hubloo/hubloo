@@ -17,6 +17,8 @@ struct GalleryTokens: View {
             ("addition", theme.addition), ("removal", theme.removal), ("additionBackground", theme.additionBackground),
             ("removalBackground", theme.removalBackground), ("fill", theme.fill), ("hoverFill", theme.hoverFill),
             ("solidFill", theme.solidFill), ("strongFill", theme.strongFill),
+            ("surfaceSecondaryHover", theme.surfaceSecondaryHover), ("textPrimaryHover", theme.textPrimaryHover),
+            ("accentFillHover", theme.accentFillHover), ("dangerFillHover", theme.dangerFillHover),
             ("separator", theme.separator),
             ("userBubble", theme.userBubble), ("menu", theme.menu),
         ]

@@ -8,6 +8,7 @@ public struct ActionMenu<Content: View>: View {
     let isRunning: Bool
     let content: (@escaping () -> Void) -> Content
     @State private var isPresented = false
+    @State private var isHovered = false
     @Environment(\.theme) private var theme
 
     /// The button of the given title. content draws the entries of its menu, given what closes it.
@@ -38,10 +39,13 @@ public struct ActionMenu<Content: View>: View {
             }
             .padding(.vertical, Spacing.xxs)
             .padding(.horizontal, Spacing.sm)
-            .background(theme.textPrimary, in: .capsule)
+            .background(
+                (isHovered || isPresented) && !isRunning ? theme.textPrimaryHover : theme.textPrimary, in: .capsule
+            )
             .contentShape(.capsule)
         }
         .buttonStyle(.plain)
+        .tracksHover($isHovered)
         .disabled(isRunning)
         .accessibilityLabel(title)
         .popover(isPresented: $isPresented, arrowEdge: .bottom) {

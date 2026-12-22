@@ -15,10 +15,13 @@ struct Palette: Sendable {
     var background: Swatch
     var surface: Swatch
     var surfaceSecondary: Swatch
+    var surfaceSecondaryHover: Swatch
     var textPrimary: Swatch
+    var textPrimaryHover: Swatch
     var textSecondary: Swatch
     var accent: Swatch
     var accentFill: Swatch
+    var accentFillHover: Swatch
     var activeOutline: Swatch
     var groupFill: Swatch
     var groupShownFill: Swatch
@@ -30,6 +33,7 @@ struct Palette: Sendable {
     var attentionText: Swatch
     var danger: Swatch
     var dangerFill: Swatch
+    var dangerFillHover: Swatch
     var merged: Swatch
     var mergedText: Swatch
     var addition: Swatch
@@ -69,10 +73,14 @@ struct Palette: Sendable {
         background: Swatch(light: 0xF2F2F5, dark: 0x18181B),
         surface: Swatch(light: 0xFFFFFF, dark: 0x1E1E21),
         surfaceSecondary: Swatch(light: 0xF3F3F5, dark: 0x2A2A2E),
+        // The greys go toward the text under the pointer, as far as the grey text on them still reads.
+        surfaceSecondaryHover: Swatch(light: 0xE1E1E4, dark: 0x313135),
         textPrimary: Swatch(light: 0x1D1D1F, dark: 0xECECEE),
+        textPrimaryHover: Swatch(light: 0x000000, dark: 0xD2D2D6),
         textSecondary: Swatch(light: 0x636366, dark: 0x98989D),
         accent: Swatch(light: 0x0A84FF, dark: 0x5E9EFF),
         accentFill: Swatch(light: 0x0064D2, dark: 0x2563D9),
+        accentFillHover: Swatch(light: 0x0056B5, dark: 0x1F54BA),
         // The accent, faint: it tells the active chat of a group without framing it.
         activeOutline: Swatch(light: 0x0A84FF, lightOpacity: 0.45, dark: 0x5E9EFF, darkOpacity: 0.5),
         // Between the fill under the pointer and the fill of a selected row, which shows inside it.
@@ -86,6 +94,7 @@ struct Palette: Sendable {
         attentionText: Swatch(light: 0xA84E00, dark: 0xFF9F0A),
         danger: Swatch(light: 0xE5484D, dark: 0xF85149),
         dangerFill: Swatch(light: 0xD1242F, dark: 0xDA3633),
+        dangerFillHover: Swatch(light: 0xB41C26, dark: 0xBD2C2A),
         merged: Swatch(light: 0x8250DF, dark: 0xA371F7),
         mergedText: Swatch(light: 0x7038D0, dark: 0xB083F9),
         addition: Swatch(light: 0x16702F, dark: 0x3FB950),

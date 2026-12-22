@@ -66,7 +66,9 @@ public struct BoardCard: View {
         }
         .padding(Spacing.m)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(isHovered ? theme.solidFill : theme.surfaceSecondary, in: .rect(cornerRadius: Radius.well))
+        .background(
+            isHovered ? theme.surfaceSecondaryHover : theme.surfaceSecondary, in: .rect(cornerRadius: Radius.well)
+        )
         .contentShape(.rect(cornerRadius: Radius.well))
         .tracksHover($isHovered)
         .accessibilityElement(children: .combine)

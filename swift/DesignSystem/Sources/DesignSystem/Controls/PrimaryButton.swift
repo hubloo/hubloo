@@ -6,6 +6,7 @@ public struct PrimaryButton: View {
     let title: String
     let isEnabled: Bool
     let action: () -> Void
+    @State private var isHovered = false
     @Environment(\.theme) private var theme
 
     /// PrimaryButton runs action while enabled, and answers the return key.
@@ -22,11 +23,12 @@ public struct PrimaryButton: View {
                 .foregroundStyle(theme.surface)
                 .padding(.vertical, Spacing.s)
                 .padding(.horizontal, Spacing.xl)
-                .background(theme.textPrimary, in: .capsule)
+                .background(isHovered && isEnabled ? theme.textPrimaryHover : theme.textPrimary, in: .capsule)
                 .opacity(isEnabled ? 1 : Opacity.faded)
                 .contentShape(.capsule)
         }
         .buttonStyle(.plain)
+        .tracksHover($isHovered)
         .disabled(!isEnabled)
         .keyboardShortcut(.defaultAction)
     }
@@ -38,6 +40,7 @@ public struct SecondaryButton: View {
     let title: String
     let action: () -> Void
     @State private var isHovered = false
+    @Environment(\.isEnabled) private var isEnabled
     @Environment(\.theme) private var theme
 
     /// SecondaryButton runs action.
@@ -53,7 +56,8 @@ public struct SecondaryButton: View {
                 .padding(.vertical, Spacing.xxs)
                 .padding(.horizontal, Spacing.sm)
                 .background(
-                    isHovered ? theme.segmentSelected : theme.surface, in: .rect(cornerRadius: Radius.tight)
+                    isHovered && isEnabled ? theme.surfaceSecondaryHover : theme.surface,
+                    in: .rect(cornerRadius: Radius.tight)
                 )
                 .contentShape(.rect)
         }
