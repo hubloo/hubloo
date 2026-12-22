@@ -40,7 +40,8 @@ type Agents interface {
 	// refuses a change of the title.
 	WriteIntention(ctx context.Context, by Agent, change IntentionChange) (int64, error)
 	// AddSubtasks adds sub-tasks to the task parentID, all or none, the last ones in their order, and
-	// returns them.
+	// returns them. One that names no folder takes the only one of that task, and is refused when it has
+	// several.
 	AddSubtasks(ctx context.Context, by Agent, parentID string, subtasks []Subtask) ([]*hubloov1.Task, error)
 	// AddArtefact adds a copy of a file of the machine, or a link, to the artefacts of the task at the
 	// top, or their next version.
@@ -130,7 +131,7 @@ type Subtask struct {
 	Intention task.Intention
 	// Criteria are the texts of its criteria.
 	Criteria []string
-	// Folder is the absolute path of its folder; empty for none.
+	// Folder is the absolute path of its folder; empty for the only one of the task it is added to.
 	Folder string
 	// WaitsFor are the tasks it waits for: the keys of others added with it, or identifiers.
 	WaitsFor []string

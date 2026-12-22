@@ -131,7 +131,8 @@ func NewAddSubtasks(agents taskservice.Agents) agenttools.Tool {
 			`"wants":{"type":"array","items":{"type":"string"},"description":"What is wanted, a short line each. Needs a document."},` +
 			`"not_wants":{"type":"array","items":{"type":"string"},"description":"What is not wanted, a short line each. Needs a document."},` +
 			`"criteria":{"type":"array","items":{"type":"string"},"description":"What must hold for it to be done, each one thing a proof can show."},` +
-			`"folder":{"type":"string","description":"The absolute path of the one folder it is done in."},` +
+			`"folder":{"type":"string","description":"The absolute path of the one folder it is done in: needed when the ` +
+			`task has several, the one of the task when left out."},` +
 			`"waits_for":{"type":"array","items":{"type":"string"},"description":"What must be done before it starts: keys of this call, or ids of tasks."}` +
 			`},"required":["title"],"additionalProperties":false}}`,
 		required: []string{"subtasks"},

@@ -349,6 +349,42 @@ func TestAnAgentCutsATask(t *testing.T) {
 	assert.Len(t, h.read(by, rows.GetId()).Tree.Subtasks(rows.GetId()), 1)
 }
 
+func TestASubtaskWithoutAFolderTakesTheOnlyOneOfItsTask(t *testing.T) {
+	h := plant(t)
+	by := h.as(h.top, panel)
+	api := &hubloov1.TaskFolder{Name: "api", Path: "/work/api", Remote: "github.com/hubloo/api"}
+	mac := &hubloov1.TaskFolder{Name: "mac", Path: "/work/app/mac", Remote: "github.com/hubloo/app", Place: "mac"}
+	holds := func(folders ...*hubloov1.TaskFolder) {
+		t.Helper()
+		_, err := h.UpdateTask(t.Context(), h.user, &hubloov1.UpdateTaskRequest{TaskId: h.top, Folders: &hubloov1.TaskFolders{Folders: folders}})
+		require.NoError(t, err)
+	}
+	adds := func(subtasks ...taskservice.Subtask) ([]*hubloov1.Task, error) {
+		return h.agents.AddSubtasks(t.Context(), by, "", subtasks)
+	}
+
+	added, err := adds(taskservice.Subtask{Title: "Before"})
+	require.NoError(t, err)
+	assert.Empty(t, added[0].GetFolders(), "the task has none to give")
+
+	holds(api)
+	added, err = adds(taskservice.Subtask{Title: "Rows"}, taskservice.Subtask{Title: "Routes"})
+	require.NoError(t, err)
+	for _, it := range added {
+		held := h.page(it.GetId()).GetTask().GetFolders()
+		require.Len(t, held, 1)
+		assert.True(t, proto.Equal(api, held[0]))
+	}
+
+	holds(api, mac)
+	_, err = adds(taskservice.Subtask{Title: "Named", Folder: "/work/api"}, taskservice.Subtask{Title: "Page"})
+	refuses(t, err, `the sub-task "Page": "Share a ride" has several folders: name the one it is done in, among /work/api, /work/app/mac`)
+	assert.Len(t, h.read(by, "").Tree.Subtasks(h.top), 5, "nothing is added")
+	added, err = adds(taskservice.Subtask{Title: "Page", Folder: "/work/app/mac"})
+	require.NoError(t, err)
+	assert.True(t, proto.Equal(mac, added[0].GetFolders()[0]))
+}
+
 func TestACutIsWrittenWholeOrNotAtAll(t *testing.T) {
 	h := plant(t)
 	by := h.as(h.top, chat)
