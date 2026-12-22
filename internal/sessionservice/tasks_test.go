@@ -15,6 +15,7 @@ import (
 	"github.com/hubloo/hubloo/internal/database/sqlite/sqlitetest"
 	"github.com/hubloo/hubloo/internal/executor"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/session"
 	"github.com/hubloo/hubloo/internal/sessionservice"
 	"github.com/hubloo/hubloo/internal/store"
 )
@@ -261,6 +262,56 @@ func TestAMessageThatAnswersACardAnswersTheTaskToo(t *testing.T) {
 	assert.Equal(t, []string{"tsk_1"}, answered)
 }
 
+// deleteTasks has the chats of tasks leave them as the tasks are deleted, and returns those chats with the
+// events that tell it.
+func (e *env) deleteTasks(t *testing.T, taskIDs ...string) (left []string, events []*hubloov1.Event) {
+	t.Helper()
+	err := e.store.WithTx(t.Context(), func(ctx context.Context, tx store.Tx) (err error) {
+		left, events, err = e.service.Unlink(ctx, tx, e.owner, taskIDs)
+		return err
+	})
+	require.NoError(t, err)
+	e.service.StopBehind(e.owner, left)
+	sessionservice.WaitBehind(e.service)
+	return left, events
+}
+
+func TestTheSmallChatOfADeletedTaskIsDeletedForGood(t *testing.T) {
+	var logs syncBuffer
+	e := newEnvLogged(t, sqlitetest.Open(t), fakeMachine{}, zerolog.New(&logs))
+	small, run, _ := e.chatOf(t, "tsk_1", panel)
+	other, _, _ := e.chatOf(t, "tsk_1", chat)
+	idle, _, _ := e.chatOf(t, "tsk_2", panel)
+	require.NoError(t, e.service.Archive(t.Context(), e.owner, &hubloov1.ArchiveSessionRequest{SessionId: idle.GetId()}))
+	cardID, returned := e.ask(t.Context(), t, small.GetId())
+	run.stopUpdates = []executor.Update{executor.ItemUpserted{Item: agentItem("late", "too late")}}
+
+	left, events := e.deleteTasks(t, "tsk_1", "tsk_2")
+
+	assert.ElementsMatch(t, []string{small.GetId(), other.GetId(), idle.GetId()}, left)
+	deleted := map[string]bool{}
+	for _, ev := range events {
+		deleted[ev.GetSession().GetId()] = ev.GetSession().GetDeleted()
+	}
+	assert.Equal(t, map[string]bool{small.GetId(): true, other.GetId(): false, idle.GetId(): true}, deleted)
+	for _, id := range []string{small.GetId(), idle.GetId()} {
+		_, err := e.service.Get(t.Context(), e.owner, id)
+		require.ErrorIs(t, err, session.ErrNotFound)
+		require.ErrorIs(t, e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{SessionId: id, Text: "still there?"}), session.ErrNotFound)
+	}
+	listed, err := e.sessions.List(t.Context(), e.owner, true)
+	require.NoError(t, err)
+	require.Len(t, listed, 1)
+	assert.Equal(t, other.GetId(), listed[0].GetId())
+	run.mu.Lock()
+	assert.Positive(t, run.stops, "its agent stops")
+	run.mu.Unlock()
+	assert.Empty(t, e.waits.Waiting(small.GetId()), "its card %s waits no more", cardID)
+	<-returned
+	assert.NotContains(t, logs.String(), `"level":"error"`, "what its agent says as it stops is dropped")
+	assert.NotContains(t, logs.String(), "stop the agent of a session whose task was deleted")
+}
+
 func TestTheSmallChatOfATaskIsNotArchivedOnMerge(t *testing.T) {
 	e := newEnv(t)
 	create := func(role hubloov1.TaskRole) *hubloov1.Session {
@@ -283,24 +334,14 @@ func TestTheSmallChatOfATaskIsNotArchivedOnMerge(t *testing.T) {
 func TestTheChatsOfDeletedTasksStayAsOrdinarySessions(t *testing.T) {
 	e := newEnv(t)
 	first, _, _ := e.chatOf(t, "tsk_1", chat)
-	small, _, _ := e.chatOf(t, "tsk_2", panel)
+	second, _, _ := e.chatOf(t, "tsk_2", chat)
 	kept, _, _ := e.chatOf(t, "tsk_3", chat)
 	before, err := e.sessions.Get(t.Context(), e.owner, first.GetId())
 	require.NoError(t, err)
-	var (
-		left   []string
-		events []*hubloov1.Event
-	)
 
-	err = e.store.WithTx(t.Context(), func(ctx context.Context, tx store.Tx) error {
-		left, events, err = e.service.Unlink(ctx, tx, e.owner, []string{"tsk_1", "tsk_2"})
-		return err
-	})
-	require.NoError(t, err)
-	e.service.StopBehind(e.owner, left)
-	sessionservice.WaitBehind(e.service)
+	left, events := e.deleteTasks(t, "tsk_1", "tsk_2")
 
-	assert.ElementsMatch(t, []string{first.GetId(), small.GetId()}, left)
+	assert.ElementsMatch(t, []string{first.GetId(), second.GetId()}, left)
 	require.Len(t, events, 2)
 	for i, id := range left {
 		assert.Equal(t, id, events[i].GetSession().GetId())

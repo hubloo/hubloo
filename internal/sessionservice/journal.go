@@ -8,6 +8,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/hubloo/hubloo/internal/bus"
+	"github.com/hubloo/hubloo/internal/event"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/importer"
 	"github.com/hubloo/hubloo/internal/item"
@@ -93,6 +94,22 @@ func (w *work) append(e *hubloov1.Event) (int64, error) {
 	}
 	w.events = append(w.events, e)
 	return seq, nil
+}
+
+// delete deletes a session with its sub-agents, journals that they are, and returns them. Their events
+// read as deleted from then on, and are rewritten in the background: rewriting those of a long session
+// here would hold the write lock for seconds.
+func (w *work) delete(sessionID string) ([]string, error) {
+	deleted, err := w.tx.Sessions().Delete(w.ctx, w.userID, sessionID)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the error of the repository
+	}
+	for _, id := range deleted {
+		if _, err := w.append(event.Deleted(id)); err != nil {
+			return nil, err
+		}
+	}
+	return deleted, nil
 }
 
 // notice adds a notice of the service to the conversation of a session and journals it.

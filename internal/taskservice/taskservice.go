@@ -74,7 +74,7 @@ type TaskService interface {
 	PlaceTask(ctx context.Context, userID string, req *hubloov1.PlaceTaskRequest) error
 	// DeleteTask deletes a task for good, with its sub-tasks, and the files of its artefacts when it
 	// is at the top. The tasks above it follow. The chats of the tasks deleted stay, as ordinary
-	// sessions, their agents stopped (Chats).
+	// sessions, their agents stopped, but for their small chats, which go with them (Chats).
 	DeleteTask(ctx context.Context, userID, taskID string) error
 
 	// AddCriterion adds a criterion to a task.
@@ -93,13 +93,13 @@ type TaskService interface {
 	AddFile(ctx context.Context, userID string, upload Upload, r io.Reader) (*hubloov1.Artefact, error)
 }
 
-// Chats are the sessions that are chats of the tasks, which outlive them.
+// Chats are the sessions that are chats of the tasks, which outlive them but for the small ones.
 type Chats interface {
-	// Unlink makes the chats of the tasks taskIDs ordinary sessions, in the unit of work of tx, and
-	// returns them with the events that tell it, journaled there.
+	// Unlink makes the chats of the tasks taskIDs ordinary sessions, and deletes their small chats, in
+	// the unit of work of tx. It returns them all, with the events that tell it, journaled there.
 	Unlink(ctx context.Context, tx store.Tx, userID string, taskIDs []string) (sessionIDs []string, events []*hubloov1.Event, err error)
-	// StopBehind stops the agents of sessions, behind the answer: their next message starts them
-	// again, with neither the text nor the tools of a task.
+	// StopBehind stops the agents of the sessions Unlink returned, behind the answer: the next message
+	// of one that stays starts it again, with neither the text nor the tools of a task.
 	StopBehind(userID string, sessionIDs []string)
 }
 
