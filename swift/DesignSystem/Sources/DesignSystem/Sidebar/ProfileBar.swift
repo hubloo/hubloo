@@ -42,9 +42,7 @@ public struct ProfileBar: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .onHover { hovering in
-                withAnimation(Motion.quick) { isProfileHovered = hovering }
-            }
+            .tracksHover($isProfileHovered)
             .help(name)
             Spacer(minLength: 0)
             SquareIconButton(.settings, help: String(localized: "Settings", bundle: #bundle), action: onSettings)

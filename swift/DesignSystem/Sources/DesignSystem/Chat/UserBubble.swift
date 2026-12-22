@@ -93,9 +93,7 @@ public struct UserBubble: View {
                 .accessibilityHidden(true)
             }
         }
-        .onHover { hovering in
-            withAnimation(Motion.quick) { isHovered = hovering }
-        }
+        .tracksHover($isHovered)
     }
 }
 

@@ -28,9 +28,7 @@ public struct LinkChip: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .onHover { hovering in
-            withAnimation(Motion.quick) { isHovered = hovering }
-        }
+        .tracksHover($isHovered)
         .help(title)
     }
 }
@@ -143,9 +141,7 @@ public struct LinkHeading: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .onHover { hovering in
-            withAnimation(Motion.quick) { isHovered = hovering }
-        }
+        .tracksHover($isHovered)
         // The title, not its padding, stands on the edge of the page.
         .padding(.horizontal, -Spacing.xs)
         .accessibilityAddTraits(.isHeader)

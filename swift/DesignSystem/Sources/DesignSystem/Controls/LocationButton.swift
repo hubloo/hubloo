@@ -50,9 +50,7 @@ public struct LocationButton: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .onHover { hovering in
-            withAnimation(Motion.quick) { isHovered = hovering }
-        }
+        .tracksHover($isHovered)
         .help(help)
     }
 }

@@ -149,9 +149,7 @@ public struct ToolRow<Detail: View>: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .onHover { hovering in
-                withAnimation(Motion.quick) { isHovered = hovering }
-            }
+            .tracksHover($isHovered)
             .accessibilityLabel(AccessibilityText.tool(content))
             .accessibilityValue(Detail.self == EmptyView.self ? "" : AccessibilityText.expanded(isOpen))
             .accessibilityAddTraits(isOpen ? .isSelected : [])

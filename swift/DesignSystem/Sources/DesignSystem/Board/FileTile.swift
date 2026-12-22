@@ -50,9 +50,7 @@ public struct FileTile: View {
             }
         }
         .contentShape(.rect)
-        .onHover { hovering in
-            withAnimation(Motion.quick) { isHovered = hovering }
-        }
+        .tracksHover($isHovered)
         .help(name)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
