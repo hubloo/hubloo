@@ -325,7 +325,8 @@ func (s *service) giveQueuedAgain(ctx context.Context, userID, sessionID string)
 		return
 	}
 	if queued, err := s.queued(ctx, userID, sessionID); err != nil || !queued {
-		if err != nil {
+		// The service that stops interrupts the read: the next start looks again.
+		if err != nil && ctx.Err() == nil {
 			s.log.Error().Err(err).Str("session_id", sessionID).Msg("look for the messages queued behind a lost question")
 		}
 		return
