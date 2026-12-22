@@ -26,9 +26,11 @@ public final class Store {
     // What the store holds of each session is observed entry by entry (ObservedEntries): a view of
     // one session is redrawn by the events of that session alone, and by the part of it it reads.
     @ObservationIgnored let sessionsByID = ObservedEntries<String, Hubloo_V1_Session>()
-    /// The sessions not archived, the most recently changed first, kept in that order as they
-    /// change: the lists read them without sorting thousands of sessions, most of them archived.
+    /// The sessions the lists hold (isListed), the most recently changed first, kept in that order as
+    /// they change: the lists read them without sorting thousands of sessions, most of them archived.
     var activeSessionList: [Hubloo_V1_Session] = []
+    /// The small chat of the page of each task, by the id of the task.
+    @ObservationIgnored let smallChatIDs = ObservedEntries<String, String>()
     /// The session that answers for each machine, by machine id, and for any machine under "".
     @ObservationIgnored let latestSessionIDs = ObservedEntries<String, String>()
     @ObservationIgnored let machineOfSession = ObservedEntries<String, String>()

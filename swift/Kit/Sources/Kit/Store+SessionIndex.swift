@@ -44,7 +44,8 @@ extension Store {
 
     /// Builds the orders again from every session held.
     func rebuildSessionIndex() {
-        activeSessionList = sessionsByID.values.filter { !$0.archived }.sorted(by: Self.isListedBefore)
+        activeSessionList = sessionsByID.values.filter(\.isListed).sorted(by: Self.isListedBefore)
+        rebuildSmallChats()
         var latest: [String: String] = [:]
         for session in sessionsByID.values where session.parentSessionID.isEmpty {
             for key in [session.machineID, ""] {
@@ -62,12 +63,13 @@ extension Store {
     func reindex(previous: Hubloo_V1_Session?, current: Hubloo_V1_Session?) {
         reindexActive(previous: previous, current: current)
         reindexLatest(previous: previous, current: current)
+        reindexSmallChat(previous: previous, current: current)
     }
 
     private func reindexActive(previous: Hubloo_V1_Session?, current: Hubloo_V1_Session?) {
         var list = activeSessionList
         var changed = false
-        if let previous, !previous.archived {
+        if let previous, previous.isListed {
             let index = Self.insertionIndex(of: previous, in: list)
             if index < list.count, list[index].id == previous.id {
                 list.remove(at: index)
@@ -77,7 +79,7 @@ extension Store {
                 changed = true
             }
         }
-        if let current, !current.archived {
+        if let current, current.isListed {
             list.insert(current, at: Self.insertionIndex(of: current, in: list))
             changed = true
         }

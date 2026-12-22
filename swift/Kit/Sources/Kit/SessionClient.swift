@@ -4,10 +4,10 @@ import Foundation
 /// generated, a message or a command id, so sending it again after a lost answer changes nothing.
 extension ServiceClient {
     /// Starts a session in cwd with settings and its first message, identified by clientMessageID,
-    /// with the images it carries.
+    /// with the images it carries; task makes it a chat of a task.
     public func createSession(
         cwd: String, kind: String = "", settings: Hubloo_V1_SessionSettings, text: String,
-        images: [MessageImage] = [], clientMessageID: String
+        images: [MessageImage] = [], clientMessageID: String, task: SessionTask? = nil
     ) async throws -> Hubloo_V1_Session {
         var request = Hubloo_V1_CreateSessionRequest()
         request.cwd = cwd
@@ -16,6 +16,10 @@ extension ServiceClient {
         request.text = text
         request.images = images.map(\.attachment)
         request.clientMessageID = clientMessageID
+        if let task {
+            request.taskID = task.id
+            request.taskRole = task.role
+        }
         let response: Hubloo_V1_CreateSessionResponse = try await call("POST", "/v1/sessions", body: request)
         return response.session
     }

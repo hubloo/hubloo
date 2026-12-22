@@ -180,10 +180,11 @@ public struct NotificationPlanner: Sendable {
     }
 
     /// Why session calls for the user, if it does. A sub-agent never does: its session does for it.
-    /// Among the questions of parallel tool calls, the newest one decides: a question asked notifies,
-    /// a question answered while others remain does not.
+    /// Nor does the small chat of a task, which no list shows. Among the questions of parallel tool
+    /// calls, the newest one decides: a question asked notifies, a question answered while others
+    /// remain does not.
     static func call(of session: Hubloo_V1_Session?) -> Call? {
-        guard let session, !session.archived, session.parentSessionID.isEmpty else { return nil }
+        guard let session, session.isListed, session.parentSessionID.isEmpty else { return nil }
         switch session.state {
         case .waiting where !session.pendingPermissions.isEmpty:
             let request = session.pendingPermissions[session.pendingPermissions.count - 1]
