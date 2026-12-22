@@ -212,6 +212,17 @@
         }
       }
     },
+    "What do we change?" : {
+      "comment" : "The question of the small chat beside the page of a task, before its first message.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qu’est-ce qu’on change\u202f?"
+          }
+        }
+      }
+    },
     "Where the agent works" : {
       "localizations" : {
         "fr" : {
