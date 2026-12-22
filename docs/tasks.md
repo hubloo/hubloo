@@ -130,7 +130,8 @@ exist. Those that read and write the tasks are in `internal/taskservice/tasktool
   read whole by its own identifier. It names to a `CHAT` the folder it works for, and the others it is
   given: those it reads and changes nothing in, since they hold the uncommitted work of the user. A
   change in one of them is a sub-task of its own.
-- `add_subtasks` writes a whole cut, or nothing. The sub-tasks name each other by a key of the call.
+- `add_subtasks` writes a whole cut, or nothing. The sub-tasks name each other by a key of the call. One
+  that names no folder takes the only one of the task; of a task with several, the agent has to name one.
 - `add_artefact` copies a file by its absolute path. A folder is named by its absolute path too; one
   in the worksite of the session becomes that of the user, which outlives it.
 - A worker proves the criteria of its task, and of those above and under it. It never sets where its

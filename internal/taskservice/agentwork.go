@@ -357,6 +357,11 @@ func (a *agents) AddSubtasks(
 			return err
 		}
 		for i, s := range subtasks {
+			if folders[i] == nil {
+				if folders[i], err = onlyFolder(parent); err != nil {
+					return about(s, err)
+				}
+			}
 			if err := w.fill(tree, tree.Task(made[i]), s, folders[i], keys); err != nil {
 				return about(s, err)
 			}
@@ -373,6 +378,23 @@ func (a *agents) AddSubtasks(
 		return nil, err
 	}
 	return added, nil
+}
+
+// onlyFolder returns the folder of a sub-task of parent that names none: the one parent has, nil when it
+// has none. It refuses to choose among several.
+func onlyFolder(parent *hubloov1.Task) (*hubloov1.TaskFolder, error) {
+	switch held := parent.GetFolders(); len(held) {
+	case 0:
+		return nil, nil //nolint:nilnil // no folder is no error
+	case 1:
+		return held[0], nil
+	default:
+		paths := make([]string, len(held))
+		for i, f := range held {
+			paths[i] = f.GetPath()
+		}
+		return nil, refused("%q has several folders: name the one it is done in, among %s", parent.GetTitle(), strings.Join(paths, ", "))
+	}
 }
 
 // addSubtask creates a sub-task of parent with its title alone, and keeps its key in keys.
