@@ -32,7 +32,7 @@ for the user of the app: nothing is shared, and no other machine holds them.
 - **Order.** A new task comes first in its space, a new sub-task last in its parent; a drag in the
   sidebar moves it.
 - **Deleting** is for good: the rows go at once with everything under them, and no event ever held
-  their content.
+  their content. Their chats stay (below).
 
 ## Events
 
@@ -54,6 +54,78 @@ time, the changes that come meanwhile being read together by the next.
   owner accepted (AGENTS.md).
 - Deleting a task at the top deletes its folder. The service deletes, as it starts, every file no
   version names: what a crash or a failed deletion left behind.
+
+## What a task says
+
+- Its description is for people. Its **intention** is for the agents: a document in Markdown, read
+  apart (`GetIntention`), and the lines of what is wanted and not wanted, which the page shows.
+- A **criterion** is met by its proof, an artefact of the task at the top, or because the user ticked
+  it. One no longer met loses its proof, and so does one an agent writes in other words.
+- A **pull request** is a link to a task, one per repository and number, and nothing of its state.
+- The **revision** of a task counts the changes of what it says: its title, its description, its
+  intention, the texts of its criteria. The app never sees it. An agent gives the one it read to
+  change one of those, and is refused when the user, or another agent, wrote since.
+
+## The chats of a task
+
+A chat of a task is a session like any other, with a task and a role (`Session.task_id`,
+`task_role`). The role decides the text its agent starts with (`internal/tasktext`), added to the
+instructions of Hubloo, and the tools it has. An ordinary session has neither.
+
+| Role           | Opened by                 | Does                                             |
+| -------------- | ------------------------- | ------------------------------------------------ |
+| `CHAT`         | the user, from the task   | discusses, writes the intention, cuts the task   |
+| `PANEL`        | the user, beside the page | changes what the user could change there by hand |
+| `ORCHESTRATOR` | the execution             | starts the sub-tasks and gathers their work      |
+| `WORKER`       | the execution             | does one sub-task                                |
+| `REVIEWER`     | the execution             | reads one pull request                           |
+
+- The app asks for the first two alone. The small chat works in the folder itself, never in a
+  worksite: it touches no code. The lists of sessions leave it out.
+- A duplicate or a fork is a chat of the same task; that of a session of an execution is a `CHAT`.
+- `Task.session_id`, which "open the chat" shows, is the latest session created for the task, the
+  small chat and the reviewers left out.
+- A message of the user in the chat of a blocked task puts it back in progress, unless a sub-task is
+  what blocks it: the question is in the chat of that one. Neither the first message of a new chat,
+  nor the small chat, nor a reviewer answers a task. A message changes no other status: the agent
+  says with `update_task` that it works on the task, or that it is to review.
+- Deleting a task, or a space, makes its chats ordinary sessions in the same unit of work, each told
+  by its session event and left where it stands in the lists. Their agents then stop behind the
+  answer: the next message starts one with neither the text nor the tools.
+- `sessionservice` knows a task by its identifier alone. It declares what it asks of the tasks
+  (`sessionservice.Tasks`), `taskservice` what it asks of the sessions (`taskservice.Chats`), and
+  `internal/app` gives each to the other. Both work in the unit of work they are handed.
+
+## The tools of the agents
+
+A tool of the tasks implements `agenttools.TaskTool`, which names its roles: `Registry.Tools(role)`
+offers it to them alone, and `Registry.Call` refuses it to any other session as a tool that does not
+exist. Those that read and write the tasks are in `internal/taskservice/tasktools`, on
+`taskservice.Agents`, which holds the rules.
+
+| Tool                  | `CHAT` | `PANEL` | `ORCHESTRATOR` | `WORKER` | `REVIEWER` |
+| --------------------- | :----: | :-----: | :------------: | :------: | :--------: |
+| `read_task`           |   ✓    |    ✓    |       ✓        |    ✓     |     ✓      |
+| `update_task`         |   ✓    |    ✓    |       ✓        | its own  |            |
+| `write_intention`     |   ✓    |         |                | its own  |            |
+| `add_subtasks`        |   ✓    |    ✓    |                |          |            |
+| `add_artefact`        |   ✓    |    ✓    |       ✓        |    ✓     |     ✓      |
+| `prove_criterion`     |   ✓    |         |       ✓        |    ✓     |            |
+| `record_pull_request` |   ✓    |         |       ✓        |          |            |
+
+- A tool reaches the tree of the task at the top of its session, and nothing else. Without a
+  `task_id`, it acts on the task of the session.
+- `read_task` returns everything in one text, the documents of the tasks above in full. A sub-task is
+  read whole by its own identifier.
+- `add_subtasks` writes a whole cut, or nothing. The sub-tasks name each other by a key of the call.
+- `add_artefact` copies a file by its absolute path. A folder is named by its absolute path too; one
+  in the worksite of the session becomes that of the user, which outlives it.
+- A worker proves the criteria of its task, and of those above and under it. It never sets where its
+  task stands, and an orchestrator sets no task done: the tools of the execution do.
+- No tool deletes, comments or starts an execution. A criterion is so added or written in other words,
+  and the user alone removes one.
+- What an agent may not have is refused in words it can act on (`taskservice.Reason`). Of any other
+  failure, it reads that the tool failed and nothing more.
 
 ## The screens
 
