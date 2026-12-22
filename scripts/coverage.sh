@@ -25,6 +25,7 @@ suites=(
   command/commandtest
   menu/menutest
   card/cardtest
+  task/tasktest
   connector/connectortest
   history/historytest
   importer/importertest
