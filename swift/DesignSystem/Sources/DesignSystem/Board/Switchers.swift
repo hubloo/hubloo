@@ -1,16 +1,20 @@
 import SwiftUI
 
-/// TextSwitcher switches between a few views named in words, each segment as wide as the others:
-/// "Chats / Tasks" at the top of the sidebar.
+/// TextSwitcher switches between a few views named in words: "Chats / Tasks" at the top of the
+/// sidebar, whose segments share its width, or the kinds of the files of a page, each segment as wide
+/// as its word.
 public struct TextSwitcher<Value: Hashable & Sendable>: View {
     let options: [MenuOption<Value>]
     @Binding var selection: Value
+    let fillsWidth: Bool
     @Namespace private var namespace
 
-    /// A switcher among options, bound to the one shown.
-    public init(_ options: [MenuOption<Value>], selection: Binding<Value>) {
+    /// A switcher among options, bound to the one shown; fillsWidth gives its segments an equal share
+    /// of the width it is offered.
+    public init(_ options: [MenuOption<Value>], selection: Binding<Value>, fillsWidth: Bool = true) {
         self.options = options
         _selection = selection
+        self.fillsWidth = fillsWidth
     }
 
     public var body: some View {
@@ -23,7 +27,8 @@ public struct TextSwitcher<Value: Hashable & Sendable>: View {
                     Text(option.title)
                         .textStyle(.heading, tone: isSelected ? .primary : .secondary)
                         .lineLimit(1)
-                        .frame(maxWidth: .infinity)
+                        .padding(.horizontal, fillsWidth ? 0 : Spacing.sm)
+                        .frame(maxWidth: fillsWidth ? .infinity : nil)
                         .padding(.vertical, Spacing.xs)
                         .background { SwitcherSelection(isSelected: isSelected, namespace: namespace) }
                         .contentShape(.rect)

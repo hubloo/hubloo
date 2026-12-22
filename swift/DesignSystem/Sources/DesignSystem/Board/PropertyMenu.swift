@@ -52,19 +52,33 @@ public struct PropertyMenu<Content: View>: View {
         // The text, not its padding, stands on the edge of the page.
         .padding(.horizontal, -Spacing.xs)
         .popover(isPresented: $isPresented, arrowEdge: .bottom) {
-            VStack(alignment: .leading, spacing: 0) {
-                content { isPresented = false }
-            }
-            .padding(Spacing.xxs)
-            .frame(minWidth: Size.menu, alignment: .leading)
+            MenuPanel { content { isPresented = false } }
         }
     }
 }
 
-/// OverflowMenu is the "…" of a page: a button that opens a menu of what is done rarely.
+/// MenuPanel is the content of the popover of a menu: its entries, one under the other.
+public struct MenuPanel<Content: View>: View {
+    let content: Content
+
+    /// The panel of the entries content draws.
+    public init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 0) { content }
+            .padding(Spacing.xxs)
+            .frame(minWidth: Size.menu, alignment: .leading)
+    }
+}
+
+/// OverflowMenu is the "…" of a page: a grey button that opens a menu of what is done rarely.
 public struct OverflowMenu<Content: View>: View {
     let content: (@escaping () -> Void) -> Content
     @State private var isPresented = false
+    @State private var isHovered = false
+    @Environment(\.theme) private var theme
 
     /// The menu whose entries content draws, given what closes it.
     public init(@ViewBuilder content: @escaping (_ close: @escaping () -> Void) -> Content) {
@@ -72,14 +86,28 @@ public struct OverflowMenu<Content: View>: View {
     }
 
     public var body: some View {
-        PlainIconButton(.ellipsis, help: String(localized: "More", bundle: #bundle)) { isPresented.toggle() }
-            .popover(isPresented: $isPresented, arrowEdge: .bottom) {
-                VStack(alignment: .leading, spacing: 0) {
-                    content { isPresented = false }
-                }
-                .padding(Spacing.xxs)
-                .frame(minWidth: Size.menu, alignment: .leading)
-            }
+        Button {
+            isPresented.toggle()
+        } label: {
+            Image(.ellipsis)
+                .iconSize(.medium)
+                .foregroundStyle(isHovered || isPresented ? theme.textPrimary : theme.textSecondary)
+                .frame(width: Size.iconButton, height: Size.iconButton)
+                .background(
+                    isHovered || isPresented ? theme.solidFill : theme.surfaceSecondary,
+                    in: .rect(cornerRadius: Radius.small)
+                )
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            withAnimation(Motion.quick) { isHovered = hovering }
+        }
+        .help(LocalizedStringResource("More", bundle: #bundle))
+        .accessibilityLabel(LocalizedStringResource("More", bundle: #bundle))
+        .popover(isPresented: $isPresented, arrowEdge: .bottom) {
+            MenuPanel { content { isPresented = false } }
+        }
     }
 }
 

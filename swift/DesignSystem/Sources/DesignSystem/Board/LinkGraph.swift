@@ -76,6 +76,9 @@ public struct LinkGraph: View {
             .frame(width: extent.width, height: extent.height, alignment: .topLeading)
         }
         .scrollIndicators(.never)
+        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        // A graph that scrolls runs to the edges of its page.
+        .scrollClipDisabled()
     }
 
     private func origin(of id: String) -> CGPoint? {
@@ -130,7 +133,7 @@ private struct LinkGraphNode: View {
             .padding(.horizontal, Spacing.sm)
             .frame(width: Size.graphNode, height: Size.profileBlock)
             .background(
-                isHovered ? theme.solidFill : node.isOutside ? theme.surface : theme.surfaceSecondary,
+                isHovered ? theme.solidFill : node.isOutside ? theme.hoverFill : theme.surfaceSecondary,
                 in: .rect(cornerRadius: Radius.small)
             )
             .contentShape(.rect)
