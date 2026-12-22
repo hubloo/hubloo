@@ -45,11 +45,7 @@ public struct ActionMenu<Content: View>: View {
         .disabled(isRunning)
         .accessibilityLabel(title)
         .popover(isPresented: $isPresented, arrowEdge: .bottom) {
-            VStack(alignment: .leading, spacing: 0) {
-                content { isPresented = false }
-            }
-            .padding(Spacing.xxs)
-            .frame(minWidth: Size.menu, alignment: .leading)
+            MenuPanel { content { isPresented = false } }
         }
     }
 }
