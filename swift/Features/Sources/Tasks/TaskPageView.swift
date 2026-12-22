@@ -62,6 +62,7 @@ struct TaskPageView: View {
                 .padding(.horizontal, Spacing.chatSide)
                 .padding(.top, Spacing.xxs)
                 .padding(.bottom, Spacing.xl)
+                .animation(Motion.standard, value: PageLayout(task: task, tree: tree, page: page))
             }
         }
         .modifier(ArtefactDrop(taskID: task.id, files: files))
@@ -82,6 +83,26 @@ struct TaskPageView: View {
 
     private func update(_ change: (inout Hubloo_V1_UpdateTaskRequest) -> Void) async throws {
         try await store.tasks.updateTask(task.id, change)
+    }
+}
+
+/// PageLayout is what the page of a task lays out, without its texts: as one comes, goes or moves, what is
+/// around it makes room.
+private struct PageLayout: Equatable {
+    let blockers: [String]
+    let criteria: [String]
+    let subtasks: [String: Hubloo_V1_TaskStatus]
+    let artefacts: [String]
+    let comments: [String]
+    let status: Hubloo_V1_TaskStatus
+
+    init(task: Hubloo_V1_Task, tree: TaskTree, page: TaskPage?) {
+        blockers = Blocker.blockers(of: task.id, in: tree).map(\.id)
+        criteria = task.criteria.map(\.id)
+        subtasks = Dictionary(tree.subtasks(of: task.id).map { ($0.id, $0.status) }) { $1 }
+        artefacts = page?.artefacts.map(\.id) ?? []
+        comments = page?.comments.map(\.id) ?? []
+        status = task.status
     }
 }
 
