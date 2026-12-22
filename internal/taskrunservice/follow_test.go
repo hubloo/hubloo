@@ -464,6 +464,66 @@ func TestTheDriverWorksInTheSiteOfEachProject(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestAProjectAddedSinceTheLaunchGetsOneSite(t *testing.T) {
+	h := setUp(t)
+	top := h.create("", "Task", "/work/api")
+	first := h.create(top, "First", "")
+	driver := h.launch(top, agents)
+	h.does(driver, first)
+	h.says(driver, waiting)
+	added, other := h.create(top, "Added", "/work/app"), h.create(top, "Other", "/work/app")
+
+	_, err := h.runs.ResumeExecution(t.Context(), h.owner, top)
+	require.NoError(t, err)
+
+	h.hears(driver, "- github.com/acme/app: /envs/"+driver+"-2, on colony/"+driver+"-2, the branch of the task.",
+		"Ready to start: “Added” ("+added+"), “Other” ("+other+").")
+	h.sessions.mu.Lock()
+	assert.Equal(t, []string{driver}, h.sessions.stopped, "its agent starts again with the folder")
+	h.sessions.mu.Unlock()
+	sess, err := h.repo.Get(t.Context(), h.owner, driver)
+	require.NoError(t, err)
+	dirs, err := h.sessions.folders.Additional(t.Context(), h.owner, sess)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"/envs/" + driver + "-2"}, dirs)
+
+	// Both work on a branch of their own from the one site of their project.
+	sessions := h.does(driver, added, other)
+	for _, sessionID := range sessions {
+		h.hears(sessionID, "started from colony/"+driver+"-2, the branch of the task")
+		sess, err := h.repo.Get(t.Context(), h.owner, sessionID)
+		require.NoError(t, err)
+		assert.Equal(t, "acme/app", sess.GetWorksite().GetRepository())
+		assert.Equal(t, "colony/"+sessionID, sess.GetWorksite().GetBranch())
+	}
+	assert.Len(t, h.executions(top)[0].Sites, 2)
+	h.colony.mu.Lock()
+	assert.Len(t, h.colony.made, 5, "two for the task, and one for each sub-task")
+	h.colony.mu.Unlock()
+	_, err = h.agents.Finish(t.Context(), h.owner, sessions[0])
+	require.NoError(t, err)
+	_, err = h.agents.MarkMerged(t.Context(), h.owner, driver, added, false)
+	refuses(t, err, "no open pull request in acme/app yet: push colony/"+driver+"-2")
+}
+
+func TestTheOneChatIsToldOfAProjectAddedSinceTheLaunch(t *testing.T) {
+	h := setUp(t)
+	top := h.create("", "Task", "/work/api")
+	first := h.create(top, "First", "")
+	driver := h.launch(top, inChat)
+	_, err := h.agents.StartSubtasks(t.Context(), h.owner, driver, []runtools.Start{{TaskID: first}})
+	require.NoError(t, err)
+	added := h.create(top, "Added", "/work/app")
+
+	_, err = h.runs.ResumeExecution(t.Context(), h.owner, top)
+	require.NoError(t, err)
+
+	h.hears(driver, "- github.com/acme/app: /envs/"+driver+"-2, on colony/"+driver+"-2", "Ready to start: “Added” ("+added+").")
+	h.sessions.mu.Lock()
+	assert.Empty(t, h.sessions.stopped, "an agent at work goes on")
+	h.sessions.mu.Unlock()
+}
+
 func TestASubtaskNoAgentCanWorkInGoesBackToDo(t *testing.T) {
 	h := setUp(t)
 	top := h.create("", "Task", "/work/api")

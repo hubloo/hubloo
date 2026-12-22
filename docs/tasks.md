@@ -177,6 +177,11 @@ sites of its agents are branched from them (`Sites.Branch`), and so is the chat 
 sub-task: once that one is done, the orchestrator gathers its branch too. A reviewer works in the site
 of its pull request itself. A project is the repository of a folder, by its remote, else its path.
 
+A sub-task about a project the launch did not know, taken in by a resume, starts once the site of that
+project is prepared, one for all the sub-tasks about it. The orchestrator is told where, as in its first
+message, and is given the folder as its agent starts: one at rest is stopped for it, one at work has it
+the next time.
+
 `mark_merged` asks for an open pull request of the repository first, unless the sub-task changed
 nothing. Work merged after a review asks for another.
 

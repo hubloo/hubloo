@@ -80,6 +80,21 @@ func joined(texts ...string) string {
 // others is what an agent cannot guess in a folder without a branch of its own.
 const others = "Other agents work in this folder at the same time as you, and so may the user: nothing keeps your changes apart."
 
+// where tells the driver where the work of the sub-tasks of a project is gathered, on a line.
+func (sc *scene) where(s taskrun.Site) string {
+	line := fmt.Sprintf("- %s: %s", s.Project, s.Worksite.Dir)
+	if !s.Shared() {
+		return line + fmt.Sprintf(", on %s, the branch of the task.", s.Worksite.Branch)
+	}
+	line += ", the folder of the user, without a branch for the task. They may work there too: leave the branch it is on, and " +
+		"what they did not commit, as they are."
+	if sc.exec.Mode != inChat {
+		line += " Its agents start there at the same time: how each keeps its changes apart, and where you gather them, is yours to " +
+			"settle with them."
+	}
+	return line
+}
+
 // opening is the first message of the driver of an execution, news being what is ready.
 func (sc *scene) opening(news string) string {
 	how := "Each sub-task is done by an agent of its own: start those that are ready, several at once, and gather their work."
@@ -88,18 +103,7 @@ func (sc *scene) opening(news string) string {
 	}
 	where := []string{"The projects, and where the work of the sub-tasks is gathered:"}
 	for _, s := range sc.exec.Sites {
-		line := fmt.Sprintf("- %s: %s", s.Project, s.Worksite.Dir)
-		if s.Shared() {
-			line += ", the folder of the user, without a branch for the task. They may work there too: leave the branch it is on, and " +
-				"what they did not commit, as they are."
-			if sc.exec.Mode != inChat {
-				line += " Its agents start there at the same time: how each keeps its changes apart, and where you gather them, is yours to " +
-					"settle with them."
-			}
-		} else {
-			line += fmt.Sprintf(", on %s, the branch of the task.", s.Worksite.Branch)
-		}
-		where = append(where, line)
+		where = append(where, sc.where(s))
 	}
 	if len(where) == 1 {
 		where = nil

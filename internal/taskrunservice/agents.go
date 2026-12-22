@@ -251,6 +251,9 @@ func (sc *scene) unready(taskID string) string {
 			left = append(left, quoted(other))
 		}
 	}
+	if len(left) == 0 {
+		return name + " starts once the place its project is worked in is prepared: you get a message then."
+	}
 	return name + " still waits for " + strings.Join(left, ", ") + "."
 }
 
@@ -344,20 +347,9 @@ func feeds(e *taskrun.Execution, site taskrun.Site, repository string) bool {
 	return of(site, repository) || !slices.ContainsFunc(e.Sites, func(s taskrun.Site) bool { return of(s, repository) })
 }
 
-// folder returns the folder a sub-task is about: its own, else the first of its parent; nil for none.
-func folder(it, sub *hubloov1.Task) *hubloov1.TaskFolder {
-	if len(sub.GetFolders()) > 0 {
-		return sub.GetFolders()[0]
-	}
-	if len(it.GetFolders()) > 0 {
-		return it.GetFolders()[0]
-	}
-	return nil
-}
-
 // project returns the project a sub-task is about: that of its folder, else the first of the execution.
 func project(it, sub *hubloov1.Task, e *taskrun.Execution) string {
-	if f := folder(it, sub); f != nil {
+	if f := taskrun.FolderOf(it, sub); f != nil {
 		return taskrun.Project(f)
 	}
 	if len(e.Sites) > 0 {

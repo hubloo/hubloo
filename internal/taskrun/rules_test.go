@@ -133,6 +133,36 @@ func TestTheDriverRestsWhileAnAgentMakesTheChangesAskedOfIt(t *testing.T) {
 	}
 }
 
+func TestASubtaskOfANewProjectWaitsForItsSite(t *testing.T) {
+	about := func(id, path string) *hubloov1.Task {
+		it := sub(id, todo)
+		it.Folders = []*hubloov1.TaskFolder{{Name: id, Path: path, Remote: "github.com/acme" + path}}
+		return it
+	}
+	it := tree(about("a", "/api"), about("b", "/app"), about("c", "/app"), sub("d", todo))
+	e := started(part("a", taskrun.PartWaiting, 0), part("b", taskrun.PartWaiting, 0), part("c", taskrun.PartWaiting, 0), part("d", taskrun.PartWaiting, 0))
+	assert.Empty(t, e.Unplaced(it), "the sites of the launch are prepared together")
+
+	e.Sites = []taskrun.Site{{Project: "github.com/acme/api"}}
+
+	unplaced := e.Unplaced(it)
+	if assert.Len(t, unplaced, 1, "one for the two sub-tasks") {
+		assert.Equal(t, "/app", unplaced[0].GetPath())
+	}
+	assert.Equal(t, []string{"a", "d"}, e.Ready(it))
+	for _, id := range []string{"a", "d"} {
+		e.Part(id).State, it.Task(id).Status = taskrun.PartMerged, done
+	}
+	assert.Equal(t, running, e.Clone().Advance(view(it, e, nil)).Status, "nobody waits for the user meanwhile")
+	paused := e.Clone()
+	paused.State = hubloov1.TaskExecutionState_TASK_EXECUTION_STATE_PAUSED
+	assert.Empty(t, paused.Unplaced(it))
+
+	e.Sites = append(e.Sites, taskrun.Site{Project: "github.com/acme/app"})
+	assert.Empty(t, e.Unplaced(it))
+	assert.Equal(t, []string{"b", "c"}, e.Ready(it))
+}
+
 func TestAnAgentWhoseWorkGoesOnInTheBackgroundWaitsForNobody(t *testing.T) {
 	quiet := func(since time.Duration) taskrun.Agent {
 		return taskrun.Agent{State: waiting, WorksBehind: true, Since: now.Add(-since)}
