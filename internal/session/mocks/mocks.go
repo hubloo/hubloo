@@ -779,6 +779,80 @@ func (_c *SessionRepository_ListPage_Call) RunAndReturn(run func(ctx context.Con
 	return _c
 }
 
+// OfTasks provides a mock function for the type SessionRepository
+func (_mock *SessionRepository) OfTasks(ctx context.Context, userID string, taskIDs []string) ([]session.TaskSession, error) {
+	ret := _mock.Called(ctx, userID, taskIDs)
+
+	if len(ret) == 0 {
+		panic("no return value specified for OfTasks")
+	}
+
+	var r0 []session.TaskSession
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, []string) ([]session.TaskSession, error)); ok {
+		return returnFunc(ctx, userID, taskIDs)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, []string) []session.TaskSession); ok {
+		r0 = returnFunc(ctx, userID, taskIDs)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]session.TaskSession)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, []string) error); ok {
+		r1 = returnFunc(ctx, userID, taskIDs)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// SessionRepository_OfTasks_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'OfTasks'
+type SessionRepository_OfTasks_Call struct {
+	*mock.Call
+}
+
+// OfTasks is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID string
+//   - taskIDs []string
+func (_e *SessionRepository_Expecter) OfTasks(ctx any, userID any, taskIDs any) *SessionRepository_OfTasks_Call {
+	return &SessionRepository_OfTasks_Call{Call: _e.mock.On("OfTasks", ctx, userID, taskIDs)}
+}
+
+func (_c *SessionRepository_OfTasks_Call) Run(run func(ctx context.Context, userID string, taskIDs []string)) *SessionRepository_OfTasks_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 []string
+		if args[2] != nil {
+			arg2 = args[2].([]string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *SessionRepository_OfTasks_Call) Return(taskSessions []session.TaskSession, err error) *SessionRepository_OfTasks_Call {
+	_c.Call.Return(taskSessions, err)
+	return _c
+}
+
+func (_c *SessionRepository_OfTasks_Call) RunAndReturn(run func(ctx context.Context, userID string, taskIDs []string) ([]session.TaskSession, error)) *SessionRepository_OfTasks_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // SetExecutorSessionID provides a mock function for the type SessionRepository
 func (_mock *SessionRepository) SetExecutorSessionID(ctx context.Context, userID string, sessionID string, executorSessionID string) error {
 	ret := _mock.Called(ctx, userID, sessionID, executorSessionID)

@@ -49,6 +49,68 @@ func (_m *Files) EXPECT() *Files_Expecter {
 	return &Files_Expecter{mock: &_m.Mock}
 }
 
+// Open provides a mock function for the type Files
+func (_mock *Files) Open(path string) (io.ReadCloser, error) {
+	ret := _mock.Called(path)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Open")
+	}
+
+	var r0 io.ReadCloser
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(string) (io.ReadCloser, error)); ok {
+		return returnFunc(path)
+	}
+	if returnFunc, ok := ret.Get(0).(func(string) io.ReadCloser); ok {
+		r0 = returnFunc(path)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(io.ReadCloser)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(string) error); ok {
+		r1 = returnFunc(path)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// Files_Open_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Open'
+type Files_Open_Call struct {
+	*mock.Call
+}
+
+// Open is a helper method to define mock.On call
+//   - path string
+func (_e *Files_Expecter) Open(path any) *Files_Open_Call {
+	return &Files_Open_Call{Call: _e.mock.On("Open", path)}
+}
+
+func (_c *Files_Open_Call) Run(run func(path string)) *Files_Open_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 string
+		if args[0] != nil {
+			arg0 = args[0].(string)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *Files_Open_Call) Return(readCloser io.ReadCloser, err error) *Files_Open_Call {
+	_c.Call.Return(readCloser, err)
+	return _c
+}
+
+func (_c *Files_Open_Call) RunAndReturn(run func(path string) (io.ReadCloser, error)) *Files_Open_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Path provides a mock function for the type Files
 func (_mock *Files) Path(name string) string {
 	ret := _mock.Called(name)
@@ -1169,6 +1231,78 @@ func (_c *Repository_DeleteSpace_Call) RunAndReturn(run func(ctx context.Context
 	return _c
 }
 
+// Document provides a mock function for the type Repository
+func (_mock *Repository) Document(ctx context.Context, userID string, taskID string) (string, error) {
+	ret := _mock.Called(ctx, userID, taskID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Document")
+	}
+
+	var r0 string
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) (string, error)); ok {
+		return returnFunc(ctx, userID, taskID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) string); ok {
+		r0 = returnFunc(ctx, userID, taskID)
+	} else {
+		r0 = ret.Get(0).(string)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = returnFunc(ctx, userID, taskID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// Repository_Document_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Document'
+type Repository_Document_Call struct {
+	*mock.Call
+}
+
+// Document is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID string
+//   - taskID string
+func (_e *Repository_Expecter) Document(ctx any, userID any, taskID any) *Repository_Document_Call {
+	return &Repository_Document_Call{Call: _e.mock.On("Document", ctx, userID, taskID)}
+}
+
+func (_c *Repository_Document_Call) Run(run func(ctx context.Context, userID string, taskID string)) *Repository_Document_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *Repository_Document_Call) Return(s string, err error) *Repository_Document_Call {
+	_c.Call.Return(s, err)
+	return _c
+}
+
+func (_c *Repository_Document_Call) RunAndReturn(run func(ctx context.Context, userID string, taskID string) (string, error)) *Repository_Document_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Get provides a mock function for the type Repository
 func (_mock *Repository) Get(ctx context.Context, userID string, taskID string) (*hubloov1.Task, error) {
 	ret := _mock.Called(ctx, userID, taskID)
@@ -1455,6 +1589,75 @@ func (_c *Repository_PlaceSpace_Call) RunAndReturn(run func(ctx context.Context,
 	return _c
 }
 
+// PutPullRequest provides a mock function for the type Repository
+func (_mock *Repository) PutPullRequest(ctx context.Context, userID string, taskID string, pr *hubloov1.TaskPullRequest) error {
+	ret := _mock.Called(ctx, userID, taskID, pr)
+
+	if len(ret) == 0 {
+		panic("no return value specified for PutPullRequest")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, *hubloov1.TaskPullRequest) error); ok {
+		r0 = returnFunc(ctx, userID, taskID, pr)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// Repository_PutPullRequest_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'PutPullRequest'
+type Repository_PutPullRequest_Call struct {
+	*mock.Call
+}
+
+// PutPullRequest is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID string
+//   - taskID string
+//   - pr *hubloov1.TaskPullRequest
+func (_e *Repository_Expecter) PutPullRequest(ctx any, userID any, taskID any, pr any) *Repository_PutPullRequest_Call {
+	return &Repository_PutPullRequest_Call{Call: _e.mock.On("PutPullRequest", ctx, userID, taskID, pr)}
+}
+
+func (_c *Repository_PutPullRequest_Call) Run(run func(ctx context.Context, userID string, taskID string, pr *hubloov1.TaskPullRequest)) *Repository_PutPullRequest_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 *hubloov1.TaskPullRequest
+		if args[3] != nil {
+			arg3 = args[3].(*hubloov1.TaskPullRequest)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *Repository_PutPullRequest_Call) Return(err error) *Repository_PutPullRequest_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *Repository_PutPullRequest_Call) RunAndReturn(run func(ctx context.Context, userID string, taskID string, pr *hubloov1.TaskPullRequest) error) *Repository_PutPullRequest_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // RenameSpace provides a mock function for the type Repository
 func (_mock *Repository) RenameSpace(ctx context.Context, userID string, spaceID string, name string) error {
 	ret := _mock.Called(ctx, userID, spaceID, name)
@@ -1520,6 +1723,78 @@ func (_c *Repository_RenameSpace_Call) Return(err error) *Repository_RenameSpace
 }
 
 func (_c *Repository_RenameSpace_Call) RunAndReturn(run func(ctx context.Context, userID string, spaceID string, name string) error) *Repository_RenameSpace_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Revision provides a mock function for the type Repository
+func (_mock *Repository) Revision(ctx context.Context, userID string, taskID string) (int64, error) {
+	ret := _mock.Called(ctx, userID, taskID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Revision")
+	}
+
+	var r0 int64
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) (int64, error)); ok {
+		return returnFunc(ctx, userID, taskID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) int64); ok {
+		r0 = returnFunc(ctx, userID, taskID)
+	} else {
+		r0 = ret.Get(0).(int64)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = returnFunc(ctx, userID, taskID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// Repository_Revision_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Revision'
+type Repository_Revision_Call struct {
+	*mock.Call
+}
+
+// Revision is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID string
+//   - taskID string
+func (_e *Repository_Expecter) Revision(ctx any, userID any, taskID any) *Repository_Revision_Call {
+	return &Repository_Revision_Call{Call: _e.mock.On("Revision", ctx, userID, taskID)}
+}
+
+func (_c *Repository_Revision_Call) Run(run func(ctx context.Context, userID string, taskID string)) *Repository_Revision_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *Repository_Revision_Call) Return(n int64, err error) *Repository_Revision_Call {
+	_c.Call.Return(n, err)
+	return _c
+}
+
+func (_c *Repository_Revision_Call) RunAndReturn(run func(ctx context.Context, userID string, taskID string) (int64, error)) *Repository_Revision_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -1805,6 +2080,75 @@ func (_c *Repository_UpdateCriterion_Call) Return(err error) *Repository_UpdateC
 }
 
 func (_c *Repository_UpdateCriterion_Call) RunAndReturn(run func(ctx context.Context, userID string, taskID string, c *hubloov1.TaskCriterion) error) *Repository_UpdateCriterion_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// WriteIntention provides a mock function for the type Repository
+func (_mock *Repository) WriteIntention(ctx context.Context, userID string, taskID string, in task.Intention) error {
+	ret := _mock.Called(ctx, userID, taskID, in)
+
+	if len(ret) == 0 {
+		panic("no return value specified for WriteIntention")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, task.Intention) error); ok {
+		r0 = returnFunc(ctx, userID, taskID, in)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// Repository_WriteIntention_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'WriteIntention'
+type Repository_WriteIntention_Call struct {
+	*mock.Call
+}
+
+// WriteIntention is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID string
+//   - taskID string
+//   - in task.Intention
+func (_e *Repository_Expecter) WriteIntention(ctx any, userID any, taskID any, in any) *Repository_WriteIntention_Call {
+	return &Repository_WriteIntention_Call{Call: _e.mock.On("WriteIntention", ctx, userID, taskID, in)}
+}
+
+func (_c *Repository_WriteIntention_Call) Run(run func(ctx context.Context, userID string, taskID string, in task.Intention)) *Repository_WriteIntention_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 task.Intention
+		if args[3] != nil {
+			arg3 = args[3].(task.Intention)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *Repository_WriteIntention_Call) Return(err error) *Repository_WriteIntention_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *Repository_WriteIntention_Call) RunAndReturn(run func(ctx context.Context, userID string, taskID string, in task.Intention) error) *Repository_WriteIntention_Call {
 	_c.Call.Return(run)
 	return _c
 }
