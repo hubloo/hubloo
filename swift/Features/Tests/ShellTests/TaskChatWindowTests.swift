@@ -145,6 +145,22 @@ private func session(_ id: String, _ role: Hubloo_V1_TaskRole = .unspecified, of
         try await app.settle { $0.lastColumn != nil }
     }
 
+    @Test func addingABriefAgainOpensTheChatThatWritesIt() async throws {
+        var brief = session("brief", .chat, of: "dev")
+        brief.taskStart = .intention
+        let app = await TaskWindow(sessions: [session("other", .chat, of: "dev"), brief])
+        app.navigation.tasks.open("dev")
+
+        app.navigation.writeIntention(of: "dev", in: app.store)
+
+        try await app.settle { $0.conversations == 1 }
+        #expect(app.navigation.selection == .session("brief"))
+        #expect(app.created.isEmpty, "no second chat for the same brief")
+
+        app.navigation.writeIntention(of: "share", in: app.store)
+        #expect(app.navigation.newSessionTask?.task.id == "share", "another task has none yet")
+    }
+
     @Test func aNewChatOfATaskCreatesItsSession() async throws {
         let app = await TaskWindow()
         app.transport.on(
