@@ -393,6 +393,19 @@
   accessibility actions.
 - The windows animate only while the Animations setting is on and the Mac does not ask to reduce
   the motion (`Appearance.animates(reduceMotion:)`).
+- What a change moves depends on what changes, never on what asked for it: a click, a link, a shortcut
+  and Escape move the window alike. So a view never wraps a change of the `Navigation` or of the settings
+  in `withAnimation`, which would animate everything that reads them; what shows the change animates
+  itself, from its value.
+  - The lists of the sidebar push each other out (`SlidingPages`): the chats and the tasks, the views of
+    the chats, the levels of the folders and of the tasks. Going on slides toward the leading edge, going
+    back toward the trailing one.
+  - A page of the centre comes in from a short way on the same side (`ArrivingPages`, `arriving`), the
+    one it replaces gone at once: two texts never lie over each other. Its card stays.
+  - The last column slides in and out, the centre making room (`ColumnsView`). What it holds changes at
+    once.
+  - A chat shows, scrolls and unfolds at once. The first message of a session alone flies to its place.
+  - Within a page, what comes, goes or changes place moves what is around it (`Motion.standard`).
 
 ## Strings and languages
 
