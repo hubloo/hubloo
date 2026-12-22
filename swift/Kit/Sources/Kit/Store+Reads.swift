@@ -3,8 +3,8 @@ import Foundation
 /// What the UI reads of the sessions. A read of one session observes that session alone, and only
 /// the part of it read.
 extension Store {
-    /// The sessions of every machine, the most recently changed first; the archived ones only when
-    /// asked.
+    /// The sessions of every machine the lists hold (isListed), the most recently changed first; with
+    /// includeArchived, every session held, the archived ones and the small chats of the tasks too.
     public func sessions(includeArchived: Bool = false) -> [Hubloo_V1_Session] {
         guard includeArchived else { return activeSessionList }
         return sessionsByID.observedAll().values

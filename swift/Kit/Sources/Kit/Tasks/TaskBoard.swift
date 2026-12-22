@@ -26,11 +26,16 @@ public final class TaskBoard {
     /// spaces are the spaces in the order of the user, nil until the service told them.
     public private(set) var spaces: [Hubloo_V1_Space]?
     /// trees are the tasks of each space, by its id.
-    private var trees: [String: TaskTree] = [:]
+    public private(set) var trees: [String: TaskTree] = [:]
     /// pages are the pages read, by the id of their task.
     private var pages: [String: TaskPage] = [:]
+    /// intentions are the documents of the intentions read, by the id of their task.
+    private var intentions: [String: String] = [:]
     /// shownTaskID is the task whose page the window shows, which the board keeps up to date.
     @ObservationIgnored private var shownTaskID: String?
+    /// showsIntention says the window shows the document of its intention, which the board reads with
+    /// the page.
+    @ObservationIgnored private var showsIntention = false
     @ObservationIgnored private var client: ServiceClient?
     /// The spaces that changed since the last read began, and whether all are to read.
     @ObservationIgnored private var changedSpaces: Set<String> = []
@@ -50,6 +55,9 @@ public final class TaskBoard {
     /// page is what the page of a task shows, nil until it is read.
     public func page(of taskID: String) -> TaskPage? { pages[taskID] }
 
+    /// intention is the document of the intention of a task, in Markdown, nil until it is read.
+    public func intention(of taskID: String) -> String? { intentions[taskID] }
+
     /// spaceID is the space that holds a task, nil when none read does.
     public func spaceID(of taskID: String) -> String? {
         trees.first { $0.value.task(taskID) != nil }?.key
@@ -68,7 +76,7 @@ public final class TaskBoard {
         reading?.cancel()
         reading = nil
         (machineID, client, spaces) = (nil, nil, nil)
-        (trees, pages, changedSpaces, readsAll) = ([:], [:], [], false)
+        (trees, pages, intentions, changedSpaces, readsAll) = ([:], [:], [:], [], false)
     }
 
     /// reload reads everything again.
@@ -109,33 +117,40 @@ public final class TaskBoard {
         for id in trees.keys where !ids.contains(id) { trees[id] = nil }
         if spaces != listed { spaces = listed }
         pages = pages.filter { $0.key == shownTaskID }
+        intentions = intentions.filter { $0.key == shownTaskID }
         await readPage(client)
     }
 
-    /// readPage reads the page shown.
+    /// readPage reads the page shown, the document of its intention with it while the window shows it.
     private func readPage(_ client: ServiceClient) async {
         guard let taskID = shownTaskID else { return }
+        if showsIntention, let document = try? await client.intention(of: taskID), !Task.isCancelled,
+            intentions[taskID] != document
+        {
+            intentions[taskID] = document
+        }
         let answer = try? await client.task(taskID)
         guard !Task.isCancelled, let answer else { return }
         let page = TaskPage(artefacts: answer.artefacts, comments: answer.comments)
         if pages[taskID] != page { pages[taskID] = page }
     }
 
-    /// show reads the page of a task and keeps it up to date until another is shown, or none.
-    public func show(_ taskID: String?) async {
-        shownTaskID = taskID
+    /// show reads the page of a task, and the document of its intention when the window shows it, and
+    /// keeps them up to date until another is shown, or none.
+    public func show(_ taskID: String?, intention: Bool = false) async {
+        (shownTaskID, showsIntention) = (taskID, intention)
         if let client { await readPage(client) }
     }
 
     /// hold shows a task as the service answered it, before its change is read.
-    private func hold(_ task: Hubloo_V1_Task) {
+    func hold(_ task: Hubloo_V1_Task) {
         guard let tree = trees[task.spaceID] else { return }
         trees[task.spaceID] =
             tree.task(task.id) == nil ? TaskTree(tree.tasks + [task]) : tree.replacing(task)
     }
 
     /// command sends a command under an identifier of its own, again when its answer is lost.
-    private func command<Answer>(
+    func command<Answer>(
         _ send: (ServiceClient, String) async throws -> Answer
     ) async throws -> Answer {
         guard let client else { throw StoreError.unknownMachine(machineID ?? "") }

@@ -14,31 +14,31 @@ extension Store {
     /// Starts a session on the machine machineID with settings as they go on the wire and returns its
     /// id; the session appears once its event arrives. A retry after a lost answer passes the
     /// clientMessageID of the first attempt, so the service starts the session once; nil gives the
-    /// message a new one.
+    /// message a new one. task makes the session a chat of a task of that machine.
     func createSession(
         on machineID: String, cwd: String, kind: String = "", settings: Hubloo_V1_SessionSettings, text: String,
-        images: [MessageImage] = [], clientMessageID: String? = nil
+        images: [MessageImage] = [], clientMessageID: String? = nil, task: SessionTask? = nil
     ) async throws -> String {
         guard let machine = machines[machineID] else { throw StoreError.unknownMachine(machineID) }
         let session = try await retrying(clientMessageID ?? makeID()) { id in
             try await machine.client.createSession(
-                cwd: cwd, kind: kind, settings: settings, text: text, images: images, clientMessageID: id)
+                cwd: cwd, kind: kind, settings: settings, text: text, images: images, clientMessageID: id, task: task)
         }
         return session.id
     }
 
     /// Starts a session on the machine machineID with the settings of the user prepared for it
     /// (prepare), the one form of the settings the interface sends, and returns its id;
-    /// clientMessageID is as above. A snapshot prepared for another machine throws
+    /// clientMessageID and task are as above. A snapshot prepared for another machine throws
     /// StoreError.preparedForAnotherMachine, and nothing goes.
     public func createSession(
         on machineID: String, cwd: String, kind: String = "", snapshot: PreparedSnapshot, text: String,
-        images: [MessageImage] = [], clientMessageID: String? = nil
+        images: [MessageImage] = [], clientMessageID: String? = nil, task: SessionTask? = nil
     ) async throws -> String {
         guard snapshot.machineID == machineID else { throw StoreError.preparedForAnotherMachine(machineID) }
         return try await createSession(
             on: machineID, cwd: cwd, kind: kind, settings: snapshot.message, text: text, images: images,
-            clientMessageID: clientMessageID)
+            clientMessageID: clientMessageID, task: task)
     }
 
     /// Changes what is given of the title, the model, the effort and the permission mode of a session.
