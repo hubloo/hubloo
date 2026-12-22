@@ -96,6 +96,7 @@ func (w *work) unchanged(it *hubloov1.Task, revision int64) error {
 
 func (a *agents) Read(ctx context.Context, by Agent, taskID string) (*Reading, error) {
 	reading := &Reading{}
+	var sess *hubloov1.Session
 	err := a.tasks.read(ctx, by.UserID, func(w *work) error {
 		tree, it, err := w.reach(by, taskID)
 		if err != nil {
@@ -103,11 +104,9 @@ func (a *agents) Read(ctx context.Context, by Agent, taskID string) (*Reading, e
 		}
 		reading.Tree, reading.Task = tree, it
 		if by.Role == hubloov1.TaskRole_TASK_ROLE_CHAT {
-			sess, err := w.tx.Sessions().Get(w.ctx, w.userID, by.SessionID)
-			if err != nil {
+			if sess, err = w.tx.Sessions().Get(w.ctx, w.userID, by.SessionID); err != nil {
 				return err //nolint:wrapcheck // the error of the repository
 			}
-			reading.Folder = sess.GetCwd()
 		}
 		space, err := w.tasks().Space(w.ctx, w.userID, it.GetSpaceId())
 		if err != nil {
@@ -139,6 +138,9 @@ func (a *agents) Read(ctx context.Context, by Agent, taskID string) (*Reading, e
 	}
 	for _, artefact := range reading.Artefacts {
 		a.tasks.locate(artefact)
+	}
+	if sess != nil {
+		reading.Folder, reading.OtherFolders = sess.GetCwd(), OtherFolders(ctx, reading.Tree, sess)
 	}
 	return reading, nil
 }

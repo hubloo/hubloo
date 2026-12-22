@@ -125,7 +125,9 @@ exist. Those that read and write the tasks are in `internal/taskservice/tasktool
 - A tool reaches the tree of the task at the top of its session, and nothing else. Without a
   `task_id`, it acts on the task of the session.
 - `read_task` returns everything in one text, the documents of the tasks above in full. A sub-task is
-  read whole by its own identifier.
+  read whole by its own identifier. It names to a `CHAT` the folder it works for, and the others it is
+  given: those it reads and changes nothing in, since they hold the uncommitted work of the user. A
+  change in one of them is a sub-task of its own.
 - `add_subtasks` writes a whole cut, or nothing. The sub-tasks name each other by a key of the call.
 - `add_artefact` copies a file by its absolute path. A folder is named by its absolute path too; one
   in the worksite of the session becomes that of the user, which outlives it.

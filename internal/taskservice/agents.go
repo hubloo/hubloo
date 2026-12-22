@@ -69,6 +69,8 @@ type Reading struct {
 	// Folder is the folder of the user a chat of the task works in, whatever the worksite prepared for
 	// it; empty for the sessions of an execution and the small chat.
 	Folder string
+	// OtherFolders are those its agent is given besides (OtherFolders), empty when Folder is.
+	OtherFolders []string
 	// Artefacts are those of the task at the top, the latest changed first.
 	Artefacts []*hubloov1.Artefact
 	// Comments are those of the task, the oldest first.

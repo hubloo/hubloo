@@ -71,6 +71,10 @@ func page(r *taskservice.Reading) string {
 	if r.Folder != "" {
 		p.line("- This chat works for the folder %s: name it so, never the worksite you are in", r.Folder)
 	}
+	if len(r.OtherFolders) > 0 {
+		p.line("- You can also read %s, but change nothing there: they hold the uncommitted work of the user, and a change in one of them is "+
+			"a sub-task of its own", strings.Join(r.OtherFolders, ", "))
+	}
 	p.line("- Waits for: %s", orNone(p.waits(it)))
 
 	p.section("Description", it.GetDescription() == "")
