@@ -57,12 +57,15 @@ private struct PagePathStep: View {
     }
 }
 
-#Preview("Light") {
-    PagePath([PageStep(id: "1", title: "Home") {}, PageStep(id: "2", title: "Share a ride") {}], current: "Dev")
-        .previewSurface(.light, width: Size.chatMinimum)
+// The previews show their samples as they are.
+// swiftlint:disable design_system_text
+private struct PagePathPreview: View {
+    var body: some View {
+        PagePath([PageStep(id: "1", title: "Home") {}, PageStep(id: "2", title: "Share a ride") {}], current: "Dev")
+    }
 }
 
-#Preview("Dark") {
-    PagePath([PageStep(id: "1", title: "Home") {}, PageStep(id: "2", title: "Share a ride") {}], current: "Dev")
-        .previewSurface(.dark, width: Size.chatMinimum)
-}
+#Preview("Light") { PagePathPreview().previewSurface(.light, width: Size.chatMinimum) }
+
+#Preview("Dark") { PagePathPreview().previewSurface(.dark, width: Size.chatMinimum) }
+// swiftlint:enable design_system_text

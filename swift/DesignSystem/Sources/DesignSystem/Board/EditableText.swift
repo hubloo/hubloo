@@ -118,6 +118,8 @@ public struct EditableText: View {
     }
 }
 
+// The previews show their samples as they are.
+// swiftlint:disable design_system_text
 private struct EditableTextPreview: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.m) {
@@ -128,8 +130,6 @@ private struct EditableTextPreview: View {
     }
 }
 
-// The previews show their samples as they are.
-// swiftlint:disable design_system_text
 #Preview("Light") { EditableTextPreview().previewSurface(.light, width: Size.chatMinimum) }
 
 #Preview("Dark") { EditableTextPreview().previewSurface(.dark, width: Size.chatMinimum) }

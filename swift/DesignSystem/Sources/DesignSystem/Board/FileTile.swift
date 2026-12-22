@@ -50,8 +50,6 @@ public struct FileTile: View {
     }
 }
 
-// The previews show their samples as they are.
-// swiftlint:disable design_system_text
 private struct FileTilePreview: View {
     var body: some View {
         HStack(spacing: Spacing.m) {
@@ -65,4 +63,3 @@ private struct FileTilePreview: View {
 #Preview("Light") { FileTilePreview().previewSurface(.light, width: Size.gallery) }
 
 #Preview("Dark") { FileTilePreview().previewSurface(.dark, width: Size.gallery) }
-// swiftlint:enable design_system_text
