@@ -130,8 +130,8 @@ exist. Those that read and write the tasks are in `internal/taskservice/tasktool
 ## The screens
 
 - The switch under the name of the app goes between the chats and the tasks. While the tasks show, no
-  session does: each may notify, and the inspector hides. Opening a chat, a new session or the search
-  goes back to the chats.
+  session does but the small chat of the page: each may notify, and the inspector hides. Opening a
+  chat, a new session or the search goes back to the chats.
 - The sidebar lists the spaces, or the sub-tasks of one task under a line back, one level at a time.
   It follows the page (`TaskNavigation.level(in:)`): a task without sub-tasks leaves it as it is.
 - The board of a space has a column per status. A card dropped on another column takes its status.
@@ -142,3 +142,27 @@ exist. Those that read and write the tasks are in `internal/taskservice/tasktool
   first page of a document, an image, a frame of a video with its length; Quick Look shows it under
   the name it was added with.
 - The first space, "Personal", is made once per Mac (`NewWork.firstSpace`).
+
+## The chats and the execution, in the app
+
+- **A chat of a task is an ordinary session.** Its screen, its sidebar and its inspector know nothing
+  of the task: never add a panel, a banner nor a header to it. "New chat", and "Add an intention…",
+  open the new session of ⌘N for the task (`Navigation.newSessionTask`), in its first folder, on the
+  machine that holds it alone. The navigation forgets the task once the message is sent or another
+  place opens, ⌘N included.
+- **Its line in the lists** shows the task and what it belongs to where the folder stands
+  (`TaskLookup`), also in the list of a folder. The name of the task is left out when the chat has it
+  as its title, which leaves the space for a task at the top. A task not read yet, or gone, leaves the
+  folder.
+- **The small chat** (`PANEL`) is the last column of the window, beside the page of a task and nowhere
+  else (`Navigation.sideColumn`). The button of the inspector and ⌥⌘I hide it, a choice of its own. Its
+  first message creates its session, in the first folder of the task, else the home folder, never in a
+  worksite. `Store.smallChatID(of:)` finds it; `Store.sessions()` leaves it out, and with it every
+  list, the steps of ⌘↑ and ⌘↓ and the groups; the search and the notifications leave it out too. It
+  leaves the keys to the page until the user writes in it, so that Escape goes back.
+- **The buttons of a task** are decided by `TaskActions`: an execution starts while a direct sub-task
+  is to do, none of them holds sub-tasks and none runs. Its settings go through `Store.prepare`, as
+  those of a new session.
+- **The intention** opens on a page of its own, read only while it shows (`TaskBoard.show`). A proof is
+  an artefact the page knows; one it does not shows no chip. The pull requests are those of the task
+  and of the tasks under it, each address once.
