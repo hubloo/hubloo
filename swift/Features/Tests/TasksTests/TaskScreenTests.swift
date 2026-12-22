@@ -35,6 +35,11 @@ import Testing
         #expect(screen.place.place == .task("new"))
     }
 
+    @Test func theTasksOpenOnTheFirstSpace() async throws {
+        let screen = await TaskScreen([task("alone")], in: nil)
+        try await screen.settle { $0.place.spaceID == "spc_1" }
+    }
+
     @Test func escapeGivesUpTheTitleThenGoesBack() async throws {
         let screen = await TaskScreen([task("share"), task("dev", under: "share")])
         screen.place.open("share")
@@ -176,7 +181,8 @@ import Testing
         override var canBecomeKey: Bool { true }
     }
 
-    init(_ tasks: [Hubloo_V1_Task]) async {
+    /// Shows tasks, those of spc_1, from spaceID; from no space when it is nil, as the app opens.
+    init(_ tasks: [Hubloo_V1_Task], in spaceID: String? = "spc_1") async {
         let space = Hubloo_V1_Space.with {
             $0.id = "spc_1"
             $0.name = "Home"
@@ -192,7 +198,7 @@ import Testing
         store.followTasks(of: "mac")
         await eventually("the tasks") { store.tasks.tree(of: "spc_1") != nil }
         navigation.tasks.isShown = true
-        navigation.tasks.openSpace("spc_1")
+        if let spaceID { navigation.tasks.openSpace(spaceID) }
         window = KeyWindow(size: CGSize(width: 900, height: 700))
         host = NSHostingView(
             rootView: TasksView(secrets: InMemorySecretStore(), defaults: UserDefaults())
