@@ -17,6 +17,7 @@ import (
 	"github.com/hubloo/hubloo/internal/executor"
 	runnerv1 "github.com/hubloo/hubloo/internal/gen/hubloo/runner/v1"
 	"github.com/hubloo/hubloo/internal/remember"
+	"github.com/hubloo/hubloo/internal/tasktext"
 	"github.com/hubloo/hubloo/internal/worksite/colony"
 	"github.com/hubloo/hubloo/pkg/kit/id"
 )
@@ -157,7 +158,9 @@ func (c *claudeCode) Start(ctx context.Context, spec executor.Spec) (executor.Ru
 	hidden, waiting := agentToolNames(c.tools)
 	t := newTranslator(spec.SessionID, c.options.Now, c.options.NewID, c.options.StallAfter, hidden, waiting)
 	ticks, stopTicks := c.options.Every(c.options.StallAfter / 4)
-	caller := toolCaller{registry: c.tools, userID: spec.UserID, sessionID: spec.SessionID}
+	caller := toolCaller{
+		registry: c.tools, userID: spec.UserID, sessionID: spec.SessionID, taskID: spec.TaskID, taskRole: spec.TaskRole,
+	}
 	provider := providerOf(spec.Settings.GetEnv())
 	r := startRun(context.WithoutCancel(ctx), process, t, caller, provider, ticks, stopTicks, c.options.ExitWait)
 	r.namedModel.Store(spec.Settings.GetModel() != "")
@@ -195,16 +198,21 @@ func (c *claudeCode) claude(ctx context.Context) (string, string, error) {
 	return report.ClaudePath, report.ClaudeVersion, nil
 }
 
+// appended is text as it follows other instructions: a paragraph of its own, nothing when empty.
+func appended(text string) string {
+	if text = strings.TrimSpace(text); text == "" {
+		return ""
+	}
+	return "\n" + text + "\n"
+}
+
 // start is the command that starts the runner of spec.
 func (c *claudeCode) start(ctx context.Context, spec executor.Spec) (*runnerv1.Start, error) {
-	tools, err := agenttools.Definitions(c.tools)
+	tools, err := agenttools.Definitions(c.tools.Tools(spec.TaskRole))
 	if err != nil {
 		return nil, fmt.Errorf("describe the tools of hubloo: %w", err)
 	}
-	prompt := SystemPrompt()
-	if extra := strings.TrimSpace(spec.SystemPromptAppend); extra != "" {
-		prompt += "\n" + extra + "\n"
-	}
+	prompt := SystemPrompt() + appended(tasktext.Text(spec.TaskRole)) + appended(spec.SystemPromptAppend)
 	settings := spec.Settings
 	resume, newID, cwd, err := c.where(ctx, spec)
 	if err != nil {

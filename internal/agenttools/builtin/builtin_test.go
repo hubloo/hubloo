@@ -38,7 +38,7 @@ func TestModuleProvidesTheBuiltinTools(t *testing.T) {
 	)
 	app.RequireStart().RequireStop()
 
-	definitions, err := agenttools.Definitions(registry)
+	definitions, err := agenttools.Definitions(registry.Tools(hubloov1.TaskRole_TASK_ROLE_UNSPECIFIED))
 	require.NoError(t, err)
 	require.Len(t, definitions, 2)
 	assert.Equal(t, "complete_session", definitions[0].GetName())

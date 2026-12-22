@@ -3,6 +3,7 @@ package agenttools_test
 import (
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/hubloo/hubloo/internal/agenttools"
 	"github.com/hubloo/hubloo/internal/agenttools/mocks"
 	runnerv1 "github.com/hubloo/hubloo/internal/gen/hubloo/runner/v1"
+	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 )
 
 func named(t *testing.T, name string) *mocks.Tool {
@@ -30,7 +32,68 @@ func TestRegistryListsTheToolsByName(t *testing.T) {
 	registry, err := agenttools.NewRegistryOf(zeta, alpha)
 	require.NoError(t, err)
 
-	assert.Equal(t, []agenttools.Tool{alpha, zeta}, registry.Tools())
+	assert.Equal(t, []agenttools.Tool{alpha, zeta}, registry.Tools(ordinary))
+}
+
+// ordinary is the role of a session of no task.
+const ordinary = hubloov1.TaskRole_TASK_ROLE_UNSPECIFIED
+
+// taskTool is a tool given only to the sessions of a task that have one of its roles.
+type taskTool struct {
+	agenttools.Tool
+	roles []hubloov1.TaskRole
+}
+
+func (t taskTool) Roles() []hubloov1.TaskRole { return t.roles }
+
+func TestRegistryGivesTheToolsOfATaskToItsRolesAlone(t *testing.T) {
+	const (
+		chat     = hubloov1.TaskRole_TASK_ROLE_CHAT
+		panel    = hubloov1.TaskRole_TASK_ROLE_PANEL
+		reviewer = hubloov1.TaskRole_TASK_ROLE_REVIEWER
+	)
+	called := agenttools.Result{Output: "done"}
+	tools := []agenttools.Tool{
+		named(t, "set_title"),
+		taskTool{Tool: named(t, "read_task"), roles: []hubloov1.TaskRole{chat, panel}},
+		taskTool{Tool: named(t, "write_intention"), roles: []hubloov1.TaskRole{chat}},
+		// A role left unspecified names no session.
+		taskTool{Tool: named(t, "stray"), roles: []hubloov1.TaskRole{ordinary}},
+	}
+	registry, err := agenttools.NewRegistryOf(tools...)
+	require.NoError(t, err)
+
+	for role, want := range map[hubloov1.TaskRole][]string{
+		ordinary: {"set_title"},
+		chat:     {"read_task", "set_title", "write_intention"},
+		panel:    {"read_task", "set_title"},
+		reviewer: {"set_title"},
+	} {
+		got := []string{}
+		for _, tool := range registry.Tools(role) {
+			got = append(got, tool.Name())
+		}
+		assert.Equal(t, want, got, role)
+
+		for _, tool := range tools {
+			inv := agenttools.Invocation{SessionID: "ses_1", TaskID: "tsk_1", TaskRole: role}
+			if !slices.Contains(want, tool.Name()) {
+				_, err := registry.Call(t.Context(), tool.Name(), inv)
+				require.ErrorIs(t, err, agenttools.ErrUnknownTool, "%s to %s", tool.Name(), role)
+				continue
+			}
+			played := tool
+			if of, ok := tool.(taskTool); ok {
+				played = of.Tool
+			}
+			reached := inv
+			reached.Tool = tool.Name()
+			played.(*mocks.Tool).EXPECT().Call(mock.Anything, reached).Return(called, nil).Once()
+			res, err := registry.Call(t.Context(), tool.Name(), inv)
+			require.NoError(t, err)
+			assert.Equal(t, called, res)
+		}
+	}
 }
 
 func TestRegistryRefusesTwoToolsOfTheSameName(t *testing.T) {
@@ -82,8 +145,8 @@ func TestModuleCollectsTheToolsOfTheGroup(t *testing.T) {
 	)
 	app.RequireStart().RequireStop()
 
-	require.Len(t, registry.Tools(), 1)
-	assert.Equal(t, "set_title", registry.Tools()[0].Name())
+	require.Len(t, registry.Tools(ordinary), 1)
+	assert.Equal(t, "set_title", registry.Tools(ordinary)[0].Name())
 }
 
 func TestDefinitionsDescribeTheTools(t *testing.T) {
@@ -93,7 +156,7 @@ func TestDefinitionsDescribeTheTools(t *testing.T) {
 	registry, err := agenttools.NewRegistryOf(tool)
 	require.NoError(t, err)
 
-	definitions, err := agenttools.Definitions(registry)
+	definitions, err := agenttools.Definitions(registry.Tools(ordinary))
 
 	require.NoError(t, err)
 	require.Len(t, definitions, 1)
@@ -124,7 +187,7 @@ func TestDefinitionsSayWhichToolsWaitForTheUser(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	definitions, err := agenttools.Definitions(registry)
+	definitions, err := agenttools.Definitions(registry.Tools(ordinary))
 
 	require.NoError(t, err)
 	waits := map[string]bool{}
@@ -153,7 +216,7 @@ func TestDefinitionsRefuseASchemaThatIsNotAnObject(t *testing.T) {
 		registry, err := agenttools.NewRegistryOf(tool)
 		require.NoError(t, err)
 
-		_, err = agenttools.Definitions(registry)
+		_, err = agenttools.Definitions(registry.Tools(ordinary))
 
 		require.ErrorIs(t, err, agenttools.ErrInvalidInputSchema, schema)
 	}

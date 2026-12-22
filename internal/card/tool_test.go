@@ -370,7 +370,7 @@ func TestAskToolWaitsForTheUser(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	definitions, err := agenttools.Definitions(registry)
+	definitions, err := agenttools.Definitions(registry.Tools(hubloov1.TaskRole_TASK_ROLE_UNSPECIFIED))
 
 	require.NoError(t, err)
 	waits := map[string]bool{}

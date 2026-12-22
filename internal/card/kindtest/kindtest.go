@@ -125,7 +125,7 @@ func check[In any](tb testing.TB, k card.Kind[In], c Case[In], answer *hubloov1.
 	}
 	if registry, err := agenttools.NewRegistryOf(tool); err != nil {
 		tb.Errorf("the registry refuses the tool: %v", err)
-	} else if _, err := agenttools.Definitions(registry); err != nil {
+	} else if _, err := agenttools.Definitions(registry.Tools(hubloov1.TaskRole_TASK_ROLE_UNSPECIFIED)); err != nil {
 		tb.Errorf("the input schema is not the schema of an object: %v", err)
 	}
 
