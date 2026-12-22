@@ -95,7 +95,14 @@ import Testing
             $0.title = "Title \(id)"
             $0.spaceID = "spc_1"
             $0.parentID = parent
-            if id == "dev" { $0.folders = [.with { $0.path = "/dev/app" }] }
+            if id == "dev" {
+                $0.folders = [
+                    .with {
+                        $0.name = "app"
+                        $0.path = "/dev/app"
+                    }
+                ]
+            }
         }
     }
 
@@ -128,6 +135,16 @@ import Testing
     /// it, while the tasks show, the inspector otherwise.
     var lastColumn: CGFloat? {
         navigation.tasks.isShown ? probe.chats["small"].map { $0 + ShellLayout.gutter } : probe.inspector
+    }
+
+    /// Where the text of the only composer of the window stands.
+    var fieldFrame: CGRect? { fields.first.map { $0.convert($0.bounds, to: nil) } }
+
+    /// What the rows of the conversation in view say, those that say something.
+    var rows: [String] {
+        views { $0 as? RowCanvas }.filter { !$0.isHidden }
+            .sorted { $0.frame.minY < $1.frame.minY }
+            .compactMap { $0.rowLayout.texts.first?.block.text.string }
     }
 
     /// Where the window lays the views marked, from its top.
