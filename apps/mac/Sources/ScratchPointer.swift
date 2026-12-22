@@ -17,13 +17,22 @@ enum ScratchPointer {
     /// that does not gets it after, so no loop waits for a release that never comes.
     ///
     /// SwiftUI builds the elements of its views only once a client of accessibility asked the app
-    /// something, which the harness does with the permission alone: without them, a click on a view
-    /// of SwiftUI fails rather than send events SwiftUI ignores.
-    static func click(at point: CGPoint, in window: NSWindow) throws {
-        let location = ScratchInstance.eventLocation(of: point, inWindowOfHeight: window.frame.height)
+    /// something, which the harness does with the permission alone: without them, its window says it
+    /// is key for the time of the click, and takes the events as the window in front does.
+    ///
+    /// A menu open over the point takes the click.
+    static func click(at point: CGPoint, in front: NSWindow) throws {
+        let place = ScratchInstance.eventLocation(of: point, inWindowOfHeight: front.frame.height)
+        let window = menu(over: front, at: front.convertPoint(toScreen: place)) ?? front
+        let location = window.convertPoint(fromScreen: front.convertPoint(toScreen: place))
         guard let content = window.contentView else { throw ScratchError("the window has no content") }
         let hit = content.superview.map { $0.convert(location, from: nil) } ?? location
         guard let view = content.hitTest(hit) else { throw ScratchError("nothing of the window is at \(point)") }
+        // Without the permission, everything but a row of the conversation takes the events the window
+        // gives, as from the user.
+        if !isInRow(view), !ScratchElement.hasElements(under: content) || hostingView(around: view) == nil {
+            return try clickAsKey(at: location, in: window)
+        }
         if let hosting = hostingView(around: view) {
             let screen = window.convertPoint(toScreen: location)
             let controls = ScratchElement.controls(under: hosting).filter { $0.frame.contains(screen) }
@@ -33,10 +42,8 @@ enum ScratchPointer {
             }
             // A view of AppKit inside SwiftUI, as the field of the composer, takes the events itself.
             let isSwiftUI = view === hosting || String(reflecting: type(of: view)).hasPrefix("SwiftUI.")
-            guard !isSwiftUI || ScratchElement.hasElements(under: hosting) else {
-                throw ScratchError(
-                    "the views of SwiftUI at \(point) have no accessibility elements: allow Accessibility for "
-                        + "the terminal (System Settings, Privacy & Security), then start the run again")
+            if isSwiftUI, !ScratchElement.hasElements(under: hosting) {
+                return try clickAsKey(at: location, in: window)
             }
         }
         guard let press = mouse(.leftMouseDown, at: location, in: window),
@@ -47,6 +54,34 @@ enum ScratchPointer {
         // A view that did not follow the press left the release in the queue.
         if let left = NSApp.nextEvent(matching: .leftMouseUp, until: .distantPast, inMode: .default, dequeue: true) {
             view.mouseUp(with: left)
+        }
+    }
+
+    /// Whether view stands in a row of the conversation, which takes its clicks itself.
+    private static func isInRow(_ view: NSView) -> Bool {
+        sequence(first: view, next: \.superview).contains { $0 is RowCanvas }
+    }
+
+    /// The menu or the popover of front, or of one of its own, over point of the screen.
+    private static func menu(over front: NSWindow, at point: CGPoint) -> NSWindow? {
+        for child in (front.childWindows ?? []).reversed() where child.isVisible {
+            if let over = menu(over: child, at: point) { return over }
+            if child.frame.contains(point), !child.ignoresMouseEvents { return child }
+        }
+        return nil
+    }
+
+    /// Sends a press and its release through window, which says it is key meanwhile.
+    private static func clickAsKey(at location: CGPoint, in window: NSWindow) throws {
+        guard let press = mouse(.leftMouseDown, at: location, in: window),
+            let release = mouse(.leftMouseUp, at: location, in: window)
+        else { throw ScratchError("could not make the events of a click") }
+        ScratchWindow.keyWindow = window
+        defer { ScratchWindow.keyWindow = nil }
+        NSApp.postEvent(release, atStart: true)
+        window.sendEvent(press)
+        if let left = NSApp.nextEvent(matching: .leftMouseUp, until: .distantPast, inMode: .default, dequeue: true) {
+            window.sendEvent(left)
         }
     }
 

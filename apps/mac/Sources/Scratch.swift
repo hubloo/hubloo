@@ -18,6 +18,8 @@ final class ScratchWindow {
     /// Whether the ordering methods of NSWindow gave way to those of a scratch instance: exchanged
     /// twice, they would be AppKit's again.
     private static var isGuarding = false
+    /// The window that says it is key, for the time of a click ScratchPointer sends it.
+    static weak var keyWindow: NSWindow?
 
     private let displayID: CGDirectDisplayID
     private var watching: Task<Void, Never>?
@@ -80,6 +82,7 @@ final class ScratchWindow {
             (#selector(NSWindow.orderFront(_:)), #selector(NSWindow.scratchOrderFront(_:))),
             (#selector(NSWindow.orderFrontRegardless), #selector(NSWindow.scratchOrderFrontRegardless)),
             (#selector(NSWindow.makeKeyAndOrderFront(_:)), #selector(NSWindow.scratchMakeKeyAndOrderFront(_:))),
+            (#selector(getter: NSWindow.isKeyWindow), #selector(getter: NSWindow.scratchIsKeyWindow)),
         ]
         for (original, guarded) in pairs {
             guard let original = class_getInstanceMethod(NSWindow.self, original),
@@ -112,6 +115,10 @@ extension NSWindow {
     @objc fileprivate func scratchMakeKeyAndOrderFront(_ sender: Any?) {
         guard mayShow else { return }
         scratchMakeKeyAndOrderFront(sender)
+    }
+
+    @objc fileprivate var scratchIsKeyWindow: Bool {
+        ScratchWindow.keyWindow === self || scratchIsKeyWindow
     }
 
     /// Whether the window may show, once placed on the display of the harness.
