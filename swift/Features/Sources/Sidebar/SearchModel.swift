@@ -75,6 +75,13 @@ public struct SearchResults: Equatable, Sendable {
         }
     }
 
+    /// title is the title of the conversation a hit leads to: the one the hit gives the session it is
+    /// in, or that of the session held, where the hit is in a sub-agent or the title one to translate.
+    private static func title(of held: Hubloo_V1_Session?, hit sessionID: String, titled title: String) -> String {
+        guard let held, held.id != sessionID || held.taskRole == .orchestrator else { return title }
+        return held.shownTitle
+    }
+
     /// grouping sorts the hits of the services into their groups, the best first, and adds the
     /// folders of the list of lookup whose name, or a path relative to home, holds every word of
     /// query, each shown at its path on the first of machineIDs that has one. A hit leads to the conversation of a session, never to a sub-agent: the hit of a
@@ -95,7 +102,7 @@ public struct SearchResults: Equatable, Sendable {
                 guard let target = conversation(of: session.sessionID, known: known),
                     seenSessions.insert(target).inserted
                 else { continue }
-                let title = target == session.sessionID ? session.title : known[target]?.title ?? ""
+                let title = title(of: known[target], hit: session.sessionID, titled: session.title)
                 let place = [
                     known[target].flatMap { SessionPresentation.place(of: $0, lookup: lookup, tasks: tasks) },
                     Format.age(of: hit.time.date, now: now),
@@ -107,7 +114,7 @@ public struct SearchResults: Equatable, Sendable {
                         detail: [HighlightedSpan(place.compactMap(\.self).joined(separator: " · "))]))
             case .item(let item):
                 guard let target = conversation(of: item.sessionID, known: known) else { continue }
-                let title = target == item.sessionID ? item.sessionTitle : known[target]?.title ?? ""
+                let title = title(of: known[target], hit: item.sessionID, titled: item.sessionTitle)
                 results.conversations.append(
                     SearchHitRow(
                         id: "item/\(item.itemID)", target: .session(target),

@@ -245,7 +245,9 @@ sessions hold is let go with the last.
   leaves the keys to the page until the user writes in it, so that Escape goes back.
 - **The buttons of a task** are decided by `TaskActions`: an execution starts while a direct sub-task
   is to do, none of them holds sub-tasks and none runs. Its settings go through `Store.prepare`, as
-  those of a new session.
+  those of a new session. The page says in words why the service refused one. The service titles the
+  chat that drives an execution in English, shown in the language of the user until they rename it
+  (`shownTitle`).
 - **The intention** opens on a page of its own, read only while it shows (`TaskBoard.show`). A proof is
   an artefact the page knows; one it does not shows no chip. The pull requests are those of the task
   and of the tasks under it, each address once.
