@@ -121,6 +121,16 @@
         }
       }
     },
+    "A criterion has no proof" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un critère n’a pas de preuve"
+          }
+        }
+      }
+    },
     "Acceptance criteria" : {
       "localizations" : {
         "fr" : {
@@ -237,6 +247,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Un autre dossier…"
+          }
+        }
+      }
+    },
+    "Answer" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Répondre"
           }
         }
       }
@@ -645,6 +665,16 @@
         }
       }
     },
+    "Say what blocks it…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Écris ce qui bloque…"
+          }
+        }
+      }
+    },
     "Search" : {
       "localizations" : {
         "fr" : {
@@ -681,6 +711,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sous-tâches"
+          }
+        }
+      }
+    },
+    "The agent stopped on an error" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’agent s’est arrêté sur une erreur"
+          }
+        }
+      }
+    },
+    "The agent stopped without saying where it stands" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’agent s’est arrêté sans dire où il en est"
+          }
+        }
+      }
+    },
+    "The agent waits for an answer in its chat" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’agent attend une réponse dans son chat"
           }
         }
       }
@@ -822,6 +882,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Voulu"
+          }
+        }
+      }
+    },
+    "What blocks it" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce qui bloque"
           }
         }
       }

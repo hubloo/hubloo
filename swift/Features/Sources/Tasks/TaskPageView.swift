@@ -42,6 +42,7 @@ struct TaskPageView: View {
                         }
                         TaskProperties(task: task, tree: tree)
                     }
+                    BlockersSection(task: task, tree: tree)
                     PageSection(String(localized: "Description", bundle: #bundle)) {
                         EditableText(
                             task.description_p, placeholder: String(localized: "Add a description…", bundle: #bundle)
