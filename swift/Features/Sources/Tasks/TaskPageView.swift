@@ -26,11 +26,11 @@ struct TaskPageView: View {
                         HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
                             EditableText(
                                 task.title, placeholder: task.title, role: .title,
-                                startsEditing: place.namedID == task.id, onEnd: { place.endNaming() }
-                            ) { title in
-                                guard !title.isEmpty else { return }
-                                update { $0.title = title }
-                            }
+                                startsEditing: place.namedID == task.id, onEnd: { place.endNaming() },
+                                onCommit: { title in
+                                    guard !title.isEmpty else { return }
+                                    update { $0.title = title }
+                                })
                             actions
                         }
                         TaskProperties(task: task, tree: tree)

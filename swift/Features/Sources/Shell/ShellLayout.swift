@@ -1,0 +1,27 @@
+import DesignSystem
+import SwiftUI
+
+/// ShellLayout holds the measures of the window.
+public enum ShellLayout {
+    /// minimumHeight is the shortest window.
+    public static let minimumHeight = Size.windowMinimumHeight
+    /// gutter is the gap around the card of the chat, part of the frame of the window: it keeps its
+    /// size at every zoom.
+    public static let gutter = Zoom.with(.actualSize) { Spacing.s }
+    /// titleBarStrip is the height of the top of the window where a double click fills the screen,
+    /// as on a title bar: the header row.
+    public static let titleBarStrip = Size.titleBar
+    /// cardHeaderInset is the gap from the top of the card of the chat to the line of the controls of
+    /// the header row, which its header is centred on. The controls of a large zoom fill the header
+    /// row: the header of the card then starts at the top of the card, never above it.
+    public static var cardHeaderInset: CGFloat { max(Size.titleBarInset - gutter, 0) }
+    /// inspectorToggleInset is the gap from the trailing edge of the window to the button of the
+    /// inspector: the margin of the blocks of the inspector under it.
+    public static var inspectorToggleInset: CGFloat { Spacing.m }
+    /// hiddenInspectorHeaderInset is the room the header of the card of the chat leaves free at its
+    /// trailing end while the inspector is hidden: the button of the inspector, from the edge of the
+    /// card, and a gap.
+    public static var hiddenInspectorHeaderInset: CGFloat {
+        inspectorToggleInset + Size.profileBlock - gutter + Spacing.s
+    }
+}

@@ -18,11 +18,11 @@ struct SpacePage: View {
             PageHeader {
                 EditableText(
                     space.name, placeholder: space.name, role: .title, startsEditing: place.namedID == space.id,
-                    onEnd: { place.endNaming() }
-                ) { name in
-                    guard !name.isEmpty else { return }
-                    Task { try? await board.renameSpace(space.id, name: name) }
-                }
+                    onEnd: { place.endNaming() },
+                    onCommit: { name in
+                        guard !name.isEmpty else { return }
+                        Task { try? await board.renameSpace(space.id, name: name) }
+                    })
                 OverflowMenu { close in
                     MenuItem(String(localized: "Delete", bundle: #bundle)) {
                         close()

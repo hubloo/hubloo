@@ -35,10 +35,14 @@ public struct TasksView: View {
         .background(theme.surface, ignoresSafeAreaEdges: [])
         .background {
             // Escape goes back, unless a text being edited, a menu or a sheet takes it first.
-            Button("") { if let tree { place.back(in: tree) } }
-                .keyboardShortcut(.cancelAction)
-                .opacity(0)
-                .accessibilityHidden(true)
+            Button {
+                if let tree { place.back(in: tree) }
+            } label: {
+                Text(verbatim: "")
+            }
+            .keyboardShortcut(.cancelAction)
+            .opacity(0)
+            .accessibilityHidden(true)
         }
         .onChange(of: board.spaces?.map(\.id), initial: true) { _, ids in
             if let ids { place.settle(spaces: ids, tree: tree) }

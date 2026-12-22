@@ -245,7 +245,10 @@ struct ArtefactDrop: ViewModifier {
         }
             .sheet(isPresented: $files.isLinking) {
                 PromptSheet(
-                    String(localized: "Add a link", bundle: #bundle), placeholder: "https://…",
+                    String(localized: "Add a link", bundle: #bundle),
+                    // The shape of an address reads the same in every language.
+                    // swiftlint:disable:next design_system_text
+                    placeholder: "https://…",
                     action: String(localized: "Add", bundle: #bundle)
                 ) { typed in Task { await files.link(typed, to: taskID, in: store.tasks) } }
             }
