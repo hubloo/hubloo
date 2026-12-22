@@ -64,7 +64,9 @@ type service struct {
 	sites worksite.Sites
 	// tasks are told of the sessions that are their chats.
 	tasks Tasks
-	log   zerolog.Logger
+	// taskFolders give the sessions of the tasks theirs.
+	taskFolders TaskFolders
+	log         zerolog.Logger
 
 	// mu guards runs, resumes and closing; a run is added and removed under it.
 	mu      sync.Mutex
@@ -128,20 +130,20 @@ type service struct {
 // claims is told of the conversations the sessions record, once kept. sites give each session the
 // folder its agent works in: its own, or a worksite a provider prepares from it. A session stays
 // waiting while one of its cards waits in waits, which the tools of the cards share. tasks are told of
-// the sessions that are their chats.
+// the sessions that are their chats, whose folders taskFolders gives.
 func NewSessionService(
 	s store.Store, b bus.Bus, sessions session.SessionRepository, items item.ItemRepository,
 	users user.UserRepository, executors executor.Registry, machines machine.MachineService, opener serverkey.Opener,
 	watcher history.Watcher, insp inspector.Inspector, tracker project.Tracker, completions *Completions,
 	waits *card.Waits, menus menu.MenuRepository, claims importer.Claims, sites worksite.Sites, tasks Tasks,
-	log zerolog.Logger,
+	taskFolders TaskFolders, log zerolog.Logger,
 ) SessionService {
 	backgroundCtx, stopBackground := context.WithCancel(context.Background())
 	svc := &service{
 		journal: journal{store: s, bus: b, claims: claims}, sessions: sessions, items: items, users: users, completions: completions,
 		waits:     waits,
 		executors: executors, machines: machines, opener: opener, watcher: watcher, inspector: insp, tracker: tracker,
-		sites: sites, placed: map[string]bool{}, preparing: map[string]*preparation{}, tasks: tasks, log: log,
+		sites: sites, placed: map[string]bool{}, preparing: map[string]*preparation{}, tasks: tasks, taskFolders: taskFolders, log: log,
 		runs: map[string]*liveRun{}, resumes: map[string]int{}, stopped: map[string]bool{}, exiting: map[string]bool{}, now: time.Now, every: every,
 		recoveries: map[string]*recovery{}, backgroundCtx: backgroundCtx, stopBackground: stopBackground,
 		followTimeout: FollowTimeout, recoverTimeout: RecoverTimeout, menus: newMenuCache(menus, log),
@@ -153,8 +155,12 @@ func NewSessionService(
 }
 
 // archiveMerged archives a session whose pull request merged, as an archive of the service rather
-// than of the user: the apps leave it open where it shows.
+// than of the user: the apps leave it open where it shows. The sessions of an execution stay, for it to
+// archive them together.
 func (s *service) archiveMerged(userID, sessionID string) {
+	if sess, err := s.sessions.Get(context.Background(), userID, sessionID); err == nil && executes(sess) {
+		return
+	}
 	err := s.archive(context.Background(), userID, &hubloov1.ArchiveSessionRequest{SessionId: sessionID}, true)
 	if err != nil {
 		s.log.Error().Err(err).Str("session_id", sessionID).Msg("archive a session whose pull request merged")
@@ -720,7 +726,9 @@ func (s *service) deliver(
 	if ref := m.GetCardAction(); ref != nil {
 		lr.act(m.GetClientMessageId(), ref)
 	}
-	if m.GetSender() == nil {
+	if from := m.GetSender(); from != nil {
+		lr.sentBy(m.GetClientMessageId(), from)
+	} else {
 		// Before the agent has the message, so that a task it blocks again in answer stays blocked.
 		s.answered(ctx, userID, sessionID)
 	}
@@ -1317,7 +1325,7 @@ func (s *service) Delete(ctx context.Context, userID string, req *hubloov1.Delet
 	}
 	unlock()
 	released := worksite.Site{}
-	if err == nil {
+	if err == nil && !s.shared(ctx, userID, sess) {
 		released = siteOf(sess)
 	}
 	s.stopBehind(lr, sessionID, released)

@@ -714,11 +714,13 @@ type env struct {
 	users    user.UserRepository
 	watcher  *fakeWatcher
 	// keys are the keys of the service, which the secrets are sealed for.
-	keys    serverkey.ServerKey
-	claims  *fakeClaims
-	tasks   *fakeTasks
-	owner   string
-	created int
+	keys   serverkey.ServerKey
+	claims *fakeClaims
+	tasks  *fakeTasks
+	// taskFolders answers for the folders of the sessions of the tasks.
+	taskFolders *fakeTaskFolders
+	owner       string
+	created     int
 }
 
 // fakeClaims records the conversations the service says it recorded, as user/conversation.
@@ -777,10 +779,10 @@ func newEnvOn(t *testing.T, db *sql.DB, m fakeMachine, log zerolog.Logger, sites
 	waits := card.NewWaits()
 	git := workspacemocks.NewGitRepository(t)
 	keys := serverkeyfile.New(filepath.Join(t.TempDir(), "signing-key.pem"), filepath.Join(t.TempDir(), "sealing-key.pem"))
-	claims, tasks := &fakeClaims{}, &fakeTasks{}
+	claims, tasks, taskFolders := &fakeClaims{}, &fakeTasks{}, &fakeTaskFolders{}
 	svc := sessionservice.NewSessionService(s, b, sessionsqlite.New(db), itemsqlite.New(db, zerolog.Nop()), users,
 		executor.NewRegistry([]executor.Executor{exec}), m, keys, watcher, insp, tracker, completions, waits, menusqlite.New(db),
-		claims, sites, tasks, log)
+		claims, sites, tasks, taskFolders, log)
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), waitFor)
 		defer cancel()
@@ -790,7 +792,7 @@ func newEnvOn(t *testing.T, db *sql.DB, m fakeMachine, log zerolog.Logger, sites
 		db: db, service: svc, updater: sessionservice.NewSessionUpdater(s, b, completions), exec: exec, inspector: insp, tracker: tracker,
 		cards: sessionservice.NewCards(s, b, waits, git, log), waits: waits, git: git, store: s, bus: b, sub: sub,
 		sessions: sessionsqlite.New(db), users: users, owner: owner.ID, watcher: watcher, keys: keys, claims: claims,
-		tasks: tasks,
+		tasks: tasks, taskFolders: taskFolders,
 	}
 }
 
