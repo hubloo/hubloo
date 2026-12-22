@@ -19,7 +19,8 @@ package e2e_test
 // one, the messages sent meanwhile coming next in a turn of their own, together, as Claude Code
 // takes its queue. It writes each Interrupt and SendNow to controls in the folder of the session.
 // "Choose" asks the user chosenQuestion with ask_choice, waits for the answer and says what the
-// tool returned. A message of the service, which asks the agent to go on with a turn a restart cut
+// tool returned. A message that starts with callText calls the tool of hubloo it names, offered or
+// not, with the input after the name, and says what it returned. A message of the service, which asks the agent to go on with a turn a restart cut
 // short, is answered with wentOn. Stop, or the end of stdin, ends the session as the runner does
 // once the agent has stopped.
 
@@ -58,6 +59,7 @@ const (
 	holdText     = "Hold"
 	busyText     = "Busy"
 	chooseText   = "Choose"
+	callText     = "Call "
 	summary      = "Completed by the fake agent."
 )
 
@@ -192,6 +194,9 @@ func (a *fakeAgent) turn(send *runnerv1.Send) {
 		a.askTurn()
 	case send.GetText() == chooseText:
 		a.chooseTurn(send)
+	case strings.HasPrefix(send.GetText(), callText):
+		name, input, _ := strings.Cut(strings.TrimPrefix(send.GetText(), callText), " ")
+		a.callTurn(send, name, input)
 	case send.GetText() == streamText:
 		a.streamTurn(send)
 	case send.GetText() == moveText:
@@ -359,16 +364,20 @@ func (a *fakeAgent) chooseTurn(send *runnerv1.Send) {
 	for _, label := range chosenOptions {
 		options = append(options, map[string]any{"label": label})
 	}
-	asked := map[string]any{"question": chosenQuestion, "options": options}
-	a.assistant("", map[string]any{"type": "tool_use", "id": "toolu_choose", "name": "mcp__hubloo__ask_choice", "input": asked})
-	input, _ := json.Marshal(asked)
-	invocation := fmt.Sprintf("inv_choose_%d", a.turns)
+	input, _ := json.Marshal(map[string]any{"question": chosenQuestion, "options": options})
+	a.callTurn(send, "ask_choice", string(input))
+}
+
+// callTurn calls a tool of hubloo and says what it returned.
+func (a *fakeAgent) callTurn(send *runnerv1.Send, name, input string) {
+	call, invocation := fmt.Sprintf("toolu_call_%d", a.turns), fmt.Sprintf("inv_call_%d", a.turns)
+	a.assistant("", map[string]any{"type": "tool_use", "id": call, "name": "mcp__hubloo__" + name, "input": json.RawMessage(input)})
 	fakeEmit(&runnerv1.Event{Event: &runnerv1.Event_ToolInvocation{ToolInvocation: &runnerv1.ToolInvocation{
-		InvocationId: invocation, Name: "ask_choice", InputJson: string(input),
+		InvocationId: invocation, Name: name, InputJson: input,
 	}}})
-	result := a.await(func(cmd *runnerv1.Command) bool { return cmd.GetToolResult().GetInvocationId() == invocation })
-	a.toolResult("toolu_choose", result.GetToolResult().GetOutputText(), result.GetToolResult().GetIsError())
-	a.assistant(send.GetId(), map[string]any{"type": "text", "text": chosenSaid + result.GetToolResult().GetOutputText()})
+	result := a.await(func(cmd *runnerv1.Command) bool { return cmd.GetToolResult().GetInvocationId() == invocation }).GetToolResult()
+	a.toolResult(call, result.GetOutputText(), result.GetIsError())
+	a.assistant(send.GetId(), map[string]any{"type": "text", "text": chosenSaid + result.GetOutputText()})
 }
 
 // busyTurn works until an Interrupt, or a SendNow for a message waiting in its queue, ends its turn
