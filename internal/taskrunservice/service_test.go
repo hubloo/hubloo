@@ -482,4 +482,17 @@ func TestOneChatDoesTheSubtasksOneAfterTheOther(t *testing.T) {
 	assert.Contains(t, merged, "call start_review")
 	assert.Len(t, h.sessions.opened, 1, "no other session was opened")
 	assert.Equal(t, 1, h.heard(driver, ""), "it is told nothing it did itself")
+
+	url := pullOf("acme/api", 1)
+	_, err = h.agents.StartReview(t.Context(), h.owner, driver, url)
+	require.NoError(t, err)
+	var reader string
+	require.Eventually(t, func() bool {
+		reader = h.executions(top)[0].Review(url).SessionID
+		return reader != ""
+	}, waitFor, 1e6)
+	_, err = h.agents.FinishReview(t.Context(), h.owner, reader, "main.go:3 leaks")
+	require.NoError(t, err)
+	asks := h.hears(driver, "asks for changes. Make them here and push them, then call start_review.", "main.go:3 leaks")
+	assert.NotContains(t, asks.text, "message_agent", "there is no other agent to give them to")
 }
