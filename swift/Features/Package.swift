@@ -3,7 +3,7 @@ import PackageDescription
 
 /// The screens of the apps, one target per feature. Each reads the Kit store, sends its commands
 /// through it, and draws with the components of the design system only.
-let features = ["Sidebar", "NewSession", "Onboarding", "SettingsScreen"]
+let features = ["Sidebar", "Tasks", "NewSession", "Onboarding", "SettingsScreen"]
 
 let protobuf = Target.Dependency.product(name: "SwiftProtobuf", package: "swift-protobuf")
 let common: [Target.Dependency] = ["DesignSystem", "Kit", protobuf]

@@ -84,8 +84,8 @@ public struct ShellCommands: Commands {
         switch shortcut {
         case .newSession: { navigation.startNewSession() }
         case .search: { navigation.focusSearch() }
-        case .previousSession: stepSession(.previous)
-        case .nextSession: stepSession(.next)
+        case .previousSession, .nextSession:
+            navigation.tasks.isShown ? nil : stepSession(shortcut == .previousSession ? .previous : .next)
         case .newChatBeside, .previousChat, .nextChat, .closeChat: columnAction(for: shortcut)
         case .toggleInspector: inspector.flatMap { $0.isEnabled ? $0.toggle : nil }
         case .toggleToolsAndEdits: { [settings] in ToolsAndEditsCommand.toggle(settings) }

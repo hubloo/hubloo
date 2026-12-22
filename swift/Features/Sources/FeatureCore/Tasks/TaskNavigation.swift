@@ -1,0 +1,147 @@
+import Foundation
+import Kit
+import Observation
+
+/// TaskNavigation is what the window shows of the tasks: whether they take the place of the chats,
+/// the space shown, and in it the board of the space, a task or its artefacts. The sidebar follows
+/// the page: it lists the spaces, or the sub-tasks of one task.
+@MainActor @Observable
+public final class TaskNavigation {
+    /// Place is what the centre shows of a space.
+    public enum Place: Hashable, Sendable {
+        /// The board of the space.
+        case board
+        /// The page of a task.
+        case task(String)
+        /// The artefacts a task sees, all of them.
+        case artefacts(String)
+
+        /// taskID is the task the place is about, nil for the board.
+        public var taskID: String? {
+            switch self {
+            case .board: nil
+            case .task(let id), .artefacts(let id): id
+            }
+        }
+    }
+
+    /// isShown says the tasks show, rather than the chats.
+    public var isShown: Bool {
+        didSet { defaults?.set(isShown, forKey: Self.shownKey) }
+    }
+    /// spaceID is the space shown, nil until one is.
+    public private(set) var spaceID: String? {
+        didSet { defaults?.set(spaceID, forKey: Self.spaceKey) }
+    }
+    /// place is what the centre shows of it.
+    public private(set) var place = Place.board
+    /// namedID is the space or the task just made, whose name its page opens for the user to type;
+    /// nil once they did.
+    public private(set) var namedID: String?
+    /// history are the places a link or a card led away from, the last one last.
+    @ObservationIgnored private var history: [Place] = []
+    @ObservationIgnored private let defaults: UserDefaults?
+
+    /// shownKey and spaceKey are the keys of isShown and spaceID in the defaults.
+    public static let shownKey = "hubloo.window.tasksShown"
+    public static let spaceKey = "hubloo.window.taskSpace"
+
+    /// TaskNavigation starts where defaults kept it, on the chats without them.
+    public init(defaults: UserDefaults? = nil) {
+        self.defaults = defaults
+        isShown = defaults?.bool(forKey: Self.shownKey) ?? false
+        spaceID = defaults?.string(forKey: Self.spaceKey)
+    }
+
+    /// openSpace shows the board of a space.
+    public func openSpace(_ id: String) {
+        spaceID = id
+        place = .board
+        history = []
+    }
+
+    /// open shows a task of the space shown. remembering keeps the place it leaves for back, as a
+    /// link or a card does; the sidebar starts afresh.
+    public func open(_ taskID: String, remembering: Bool = true) {
+        go(to: .task(taskID), remembering: remembering)
+    }
+
+    /// openArtefacts shows all the artefacts a task sees.
+    public func openArtefacts(of taskID: String) {
+        go(to: .artefacts(taskID), remembering: true)
+    }
+
+    private func go(to next: Place, remembering: Bool) {
+        if !remembering {
+            history = []
+        } else if next != place {
+            history.append(place)
+        }
+        place = next
+    }
+
+    /// back goes to the place before, or, without one, to the place above in tree: the task of the
+    /// artefacts, the parent of a task, the board of the space. It says whether there was one.
+    @discardableResult
+    public func back(in tree: TaskTree) -> Bool {
+        if let last = history.popLast() {
+            place = last
+            return true
+        }
+        switch place {
+        case .board: return false
+        case .artefacts(let id): place = .task(id)
+        case .task(let id): place = Self.above(id, in: tree)
+        }
+        return true
+    }
+
+    /// up shows the place above a task in tree, as the line back of the sidebar does.
+    public func up(from taskID: String, in tree: TaskTree) {
+        history = []
+        place = Self.above(taskID, in: tree)
+    }
+
+    private static func above(_ taskID: String, in tree: TaskTree) -> Place {
+        guard let parent = tree.task(taskID)?.parentID, !parent.isEmpty else { return .board }
+        return .task(parent)
+    }
+
+    /// level is the task whose sub-tasks the sidebar lists, nil for the list of the spaces: the task
+    /// shown when it holds some, else its parent, so a task without any leaves the sidebar as it is.
+    public func level(in tree: TaskTree) -> String? {
+        guard let id = place.taskID, let task = tree.task(id) else { return nil }
+        if !tree.subtasks(of: id).isEmpty { return id }
+        return task.parentID.isEmpty ? nil : task.parentID
+    }
+
+    /// leave moves off a task about to be deleted, and those under it, to the place above it.
+    public func leave(_ taskID: String, in tree: TaskTree) {
+        let gone = Set([taskID] + tree.under(taskID).map(\.id))
+        history.removeAll { $0.taskID.map(gone.contains) ?? false }
+        if let id = place.taskID, gone.contains(id) { place = Self.above(taskID, in: tree) }
+    }
+
+    /// settle moves off what is gone: a space spaces no longer names gives its place to the first of
+    /// them, and a task tree no longer holds to the board of its space; a nil tree is not read yet.
+    public func settle(spaces: [String], tree: TaskTree?) {
+        guard let spaceID, spaces.contains(spaceID) else {
+            self.spaceID = spaces.first
+            (place, history) = (.board, [])
+            return
+        }
+        guard let tree else { return }
+        history.removeAll { $0.taskID.map { tree.task($0) == nil } ?? false }
+        if let id = place.taskID, tree.task(id) == nil { (place, history) = (.board, []) }
+    }
+
+    /// startNaming opens the name of a space or a task just made, on its page.
+    public func startNaming(_ id: String) {
+        namedID = id
+    }
+
+    /// endNaming closes it.
+    public func endNaming() {
+        namedID = nil
+    }
+}

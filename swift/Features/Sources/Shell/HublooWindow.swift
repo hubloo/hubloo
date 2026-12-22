@@ -5,6 +5,7 @@ import NewSession
 import Onboarding
 import Sidebar
 import SwiftUI
+import Tasks
 
 #if os(macOS)
     import AppKit
@@ -20,6 +21,9 @@ import SwiftUI
 /// again. Chats side by side keep their minimum width: when the window cannot hold them, the
 /// inspector hides for that view, then the window widens as far as its screen allows. On the first
 /// launch, the onboarding comes first, then the import options of each machine added, once.
+///
+/// While the user looks at their tasks, the board of a space or the page of a task takes the centre,
+/// without an inspector.
 ///
 /// It reads the Store, the SettingsModel and the Navigation from the environment.
 public struct HublooWindow<Chat: View, Inspector: View>: View {
@@ -69,12 +73,12 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
             } else {
                 ColumnsView(
                     chats: chats,
-                    sidebar: { SidebarView(onOpenSettings: { openSettings() }) },
+                    sidebar: { SidebarView(onOpenSettings: { openSettings() }) { TaskSidebar() } },
                     center: { center(columns) },
                     inspector: isInspectorVisible && navigation.canToggleInspector ? { inspectorColumn } : nil
                 )
                 .environment(\.isFullScreen, isFullScreen)
-                .modifier(NewSessionWindowDrop(isEnabled: columns.isEmpty))
+                .modifier(NewSessionWindowDrop(isEnabled: columns.isEmpty && !navigation.tasks.isShown))
                 .onGeometryChange(for: Bool.self) { proxy in
                     ColumnLayout.fitsInspector(total: proxy.size.width, chats: chats)
                 } action: { fits in
@@ -179,7 +183,12 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
     }
 
     @ViewBuilder private func center(_ columns: [ChatColumn]) -> some View {
-        if columns.isEmpty {
+        if navigation.tasks.isShown {
+            TasksView()
+                .environment(\.titleBarTopInset, ShellLayout.cardHeaderInset)
+                .surface(.card)
+                .clipShape(.rect(cornerRadius: Radius.card))
+        } else if columns.isEmpty {
             NewSessionView(secrets: secrets)
                 .surface(.card)
                 .zIndex(1)
@@ -216,7 +225,7 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
     /// newChatBeside opens a new chat beside the active one, on its machine and in its folder, or
     /// refuses where the screen holds no chat more; nil without a session open.
     private var newChatBeside: (@MainActor () -> Void)? {
-        guard let anchor = navigation.selectedSessionID else { return nil }
+        guard !navigation.tasks.isShown, let anchor = navigation.selectedSessionID else { return nil }
         let navigation = navigation
         let store = store
         return {

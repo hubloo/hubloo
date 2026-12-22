@@ -20,6 +20,11 @@ public struct DroppedFiles: Sendable, Equatable {
         self.init(images: split.images.map(PastedImage.file), others: split.others)
     }
 
+    /// The files themselves, images or not, those of the images first.
+    public var fileURLs: [URL] {
+        images.compactMap { if case .file(let url) = $0 { url } else { nil } } + others
+    }
+
     /// The types of a drop that may bring a file or an image, a file first.
     public static let types: [UTType] = [.fileURL, .png, .jpeg, .heic, .gif, .webP, .tiff]
 

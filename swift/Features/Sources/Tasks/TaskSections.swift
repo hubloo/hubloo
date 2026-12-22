@@ -1,0 +1,172 @@
+import DesignSystem
+import FeatureCore
+import Kit
+import SwiftUI
+
+/// CriteriaSection lists the criteria of a task, each ticked and rewritten where it stands, removed
+/// once emptied, then the line that adds one after the other.
+struct CriteriaSection: View {
+    let task: Hubloo_V1_Task
+    @Environment(Store.self) private var store
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        PageSection(String(localized: "Acceptance criteria", bundle: #bundle)) {
+            ForEach(task.criteria, id: \.id) { criterion in
+                HStack(alignment: .firstTextBaseline, spacing: Spacing.xs) {
+                    Button {
+                        change { try await $0.updateCriterion(criterion.id, of: task.id, done: !criterion.done) }
+                    } label: {
+                        Image(criterion.done ? .taskDone : .taskPending)
+                            .iconSlot(.medium)
+                            .foregroundStyle(criterion.done ? theme.success : theme.textSecondary)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(LocalizedStringResource("Met", bundle: #bundle))
+                    .accessibilityAddTraits(criterion.done ? .isSelected : [])
+                    EditableText(criterion.text, placeholder: criterion.text) { text in
+                        change { board in
+                            if text.isEmpty {
+                                try await board.deleteCriterion(criterion.id, of: task.id)
+                            } else {
+                                try await board.updateCriterion(criterion.id, of: task.id, text: text)
+                            }
+                        }
+                    }
+                }
+            }
+            EditableText(
+                "", placeholder: String(localized: "Add a criterion…", bundle: #bundle), keepsEditing: true
+            ) { text in change { try await $0.addCriterion(text, to: task.id) } }
+            // Under the text of the criteria, past their boxes.
+            .padding(.leading, task.criteria.isEmpty ? 0 : IconSize.medium.slot + Spacing.xs)
+        }
+    }
+
+    private func change(_ send: @escaping (TaskBoard) async throws -> Void) {
+        Task { try? await send(store.tasks) }
+    }
+}
+
+/// SubtasksSection shows the sub-tasks of a task as a board, or as the graph of what waits for what,
+/// and names a new one in its card.
+struct SubtasksSection: View {
+    let task: Hubloo_V1_Task
+    let tree: TaskTree
+    let delete: (Hubloo_V1_Task) -> Void
+    @Environment(Store.self) private var store
+    @Environment(Navigation.self) private var navigation
+    @Environment(\.theme) private var theme
+    @AppStorage("hubloo.tasks.showsGraph") private var showsGraph = false
+    @State private var isNaming = false
+
+    var body: some View {
+        let subtasks = tree.subtasks(of: task.id)
+        PageSection(String(localized: "Sub-tasks", bundle: #bundle)) {
+            if !subtasks.isEmpty {
+                SymbolSwitcher(
+                    [
+                        SymbolOption(false, symbol: .columns, help: String(localized: "Board", bundle: #bundle)),
+                        SymbolOption(true, symbol: .branch, help: String(localized: "Graph", bundle: #bundle)),
+                    ], selection: $showsGraph)
+            }
+            PlainIconButton(.plus, help: String(localized: "New sub-task", bundle: #bundle), action: add)
+        } content: {
+            if subtasks.isEmpty, !isNaming {
+                AddLine(title: String(localized: "Add a sub-task…", bundle: #bundle), action: add)
+            } else if showsGraph {
+                let graph = TaskGraph(of: task.id, in: tree)
+                LinkGraph(nodes: graph.nodes, links: graph.links) { navigation.tasks.open($0) }
+            } else {
+                TaskColumns(tasks: subtasks, stages: stages(of: subtasks)) { subtask in
+                    BoardCard(
+                        title: subtask.title, detail: subtask.description_p,
+                        lines: TaskPresentation.folders(of: subtask.id, in: tree).map { [MetaLine(.folder, $0)] } ?? [])
+                } lead: {
+                    if isNaming { namingCard }
+                } delete: {
+                    delete($0)
+                }
+            }
+        }
+    }
+
+    /// stages are the columns: the one of what waits to be reviewed shows once a sub-task does.
+    private func stages(of subtasks: [Hubloo_V1_Task]) -> [Stage] {
+        Stage.allCases.filter { stage in stage != .review || subtasks.contains { $0.status == .review } }
+    }
+
+    private var namingCard: some View {
+        EditableText(
+            "", placeholder: String(localized: "New sub-task", bundle: #bundle), role: .name, startsEditing: true,
+            onEnd: { isNaming = false }
+        ) { title in
+            Task {
+                _ = try? await store.tasks.createTask(title: title, in: task.spaceID, parentID: task.id)
+            }
+        }
+        .padding(Spacing.m)
+        .background(theme.surfaceSecondary, in: .rect(cornerRadius: Radius.well))
+    }
+
+    private func add() {
+        showsGraph = false
+        isNaming = true
+    }
+}
+
+/// CommentsSection lists the comments of a task, the oldest first, then the field that adds one.
+struct CommentsSection: View {
+    let taskID: String
+    let comments: [Hubloo_V1_TaskComment]
+    @Environment(Store.self) private var store
+    @Environment(SettingsModel.self) private var settings
+    @State private var draft = ""
+
+    var body: some View {
+        PageSection(String(localized: "Comments", bundle: #bundle)) {
+            VStack(alignment: .leading, spacing: Spacing.m) {
+                ForEach(comments, id: \.id) { comment in
+                    if comment.id != comments.first?.id { Divider() }
+                    row(comment)
+                }
+                InputField(String(localized: "Comment…", bundle: #bundle), text: $draft, style: .onCard)
+                    .onSubmit(send)
+            }
+        }
+    }
+
+    private func row(_ comment: Hubloo_V1_TaskComment) -> some View {
+        HStack(alignment: .top, spacing: Spacing.s) {
+            let profile = settings.settings.profile
+            Avatar(name: profile.firstName, color: profile.avatarColor)
+            VStack(alignment: .leading, spacing: Spacing.xxxs) {
+                HStack(spacing: Spacing.xs) {
+                    Text(profile.firstName).textStyle(.heading)
+                    TimelineView(.everyMinute) { context in
+                        Text(Format.age(of: comment.createTime.date, now: context.date)).textStyle(.subtitle)
+                    }
+                }
+                Text(comment.text)
+                    .textStyle(.text)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    /// send adds the comment typed, which comes back in the field when the service refuses it.
+    private func send() {
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        draft = ""
+        Task {
+            do {
+                try await store.tasks.addComment(text, to: taskID)
+            } catch {
+                if draft.isEmpty { draft = text }
+            }
+        }
+    }
+}
