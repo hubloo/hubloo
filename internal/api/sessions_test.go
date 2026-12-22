@@ -40,6 +40,7 @@ import (
 	"github.com/hubloo/hubloo/internal/sessionservice"
 	sessionmocks "github.com/hubloo/hubloo/internal/sessionservice/mocks"
 	streammocks "github.com/hubloo/hubloo/internal/stream/mocks"
+	"github.com/hubloo/hubloo/internal/task"
 	taskmocks "github.com/hubloo/hubloo/internal/taskservice/mocks"
 	toolmocks "github.com/hubloo/hubloo/internal/tool/mocks"
 	"github.com/hubloo/hubloo/internal/user"
@@ -410,6 +411,7 @@ func TestTheErrorsOfTheServiceAreEnvelopes(t *testing.T) {
 		code   string
 	}{
 		{session.ErrNotFound, http.StatusNotFound, "SESSION_NOT_FOUND"},
+		{fmt.Errorf("create the session: %w", task.ErrNotFound), http.StatusNotFound, "TASK_NOT_FOUND"},
 		{user.ErrNotFound, http.StatusNotFound, "USER_NOT_FOUND"},
 		{fmt.Errorf("%w: x", sessionservice.ErrPermissionNotFound), http.StatusNotFound, "PERMISSION_NOT_FOUND"},
 		{fmt.Errorf("%w: the folder must be an absolute path", sessionservice.ErrInvalidArgument), http.StatusBadRequest, "INVALID_ARGUMENT"},

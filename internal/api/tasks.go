@@ -101,6 +101,10 @@ func (t taskRoutes) handlers() map[string]http.HandlerFunc {
 		"DELETE /v1/tasks/{task_id}": t.serve(func(r *http.Request, userID string) (proto.Message, error) {
 			return &hubloov1.DeleteTaskResponse{}, t.tasks.DeleteTask(r.Context(), userID, r.PathValue("task_id"))
 		}),
+		"GET /v1/tasks/{task_id}/intention": t.serve(func(r *http.Request, userID string) (proto.Message, error) {
+			document, err := t.tasks.GetIntention(r.Context(), userID, r.PathValue("task_id"))
+			return &hubloov1.GetIntentionResponse{Document: document}, err
+		}),
 		"POST /v1/tasks/{task_id}/criteria": t.serve(func(r *http.Request, userID string) (proto.Message, error) {
 			req := &hubloov1.AddCriterionRequest{}
 			if err := t.decode(r, req); err != nil {
