@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/session"
@@ -182,6 +183,63 @@ func (f *folders) open(ctx context.Context, earlier *taskrun.Execution, project 
 		}
 	}
 	return f.sites.Open(ctx, req) //nolint:wrapcheck // wrapped by the caller
+}
+
+// siteTimeout bounds the preparation of a site, the first clone of its repository included.
+const siteTimeout = 30 * time.Minute
+
+// addSite prepares the site of a project the execution of a task has none for, whose branch is that of the
+// task there, and tells its driver. The driver is given the folder as its agent starts: one that rests is
+// stopped first, so that this message starts it again.
+func (s *service) addSite(ctx context.Context, userID string, e *taskrun.Execution, f *hubloov1.TaskFolder) error {
+	driver, err := s.sessions.Get(ctx, userID, e.SessionID)
+	if err != nil {
+		return err //nolint:wrapcheck // the error of the sessions
+	}
+	preparing, cancel := context.WithTimeout(ctx, siteTimeout)
+	defer cancel()
+	placed, err := s.sites.Open(preparing, worksite.Request{
+		Name: fmt.Sprintf("%s-%d", e.SessionID, len(e.Sites)+1), Folder: session.ResolveFolder(f.GetPath()), Choice: driver.GetSettings().Worksite,
+	})
+	if err != nil {
+		return wrapped(err)
+	}
+	site := taskrun.Site{Project: taskrun.Project(f), Folder: f.GetPath(), Worksite: placed.Site}
+	rests := false
+	if err := s.engine.read(ctx, userID, func(w *work) error {
+		sc, err := w.under(e.TaskID)
+		if err == nil && sc != nil {
+			rests = sc.view.Agents[e.SessionID].Rests()
+		}
+		return err
+	}); err != nil {
+		return err
+	}
+	if rests {
+		if err := s.sessions.Stop(ctx, userID, &hubloov1.StopSessionRequest{SessionId: e.SessionID}); err != nil {
+			s.log.Warn().Err(err).Str("session_id", e.SessionID).Msg("stop the agent of an execution to give it another folder")
+		}
+	}
+	kept := false
+	err = s.engine.change(ctx, userID, func(w *work) error {
+		sc, err := w.under(e.TaskID)
+		if err != nil || sc == nil || sc.exec.ID != e.ID {
+			return err
+		}
+		sc.exec.Sites, kept = append(sc.exec.Sites, site), true
+		news, err := sc.advance()
+		if err != nil {
+			return err
+		}
+		return sc.tell(joined("The execution has one more project, and the work of its sub-tasks is gathered there:\n"+sc.where(site), news))
+	})
+	if err == nil && !kept && !site.Shared() {
+		// The execution ended meanwhile: nobody works there.
+		if _, err := s.sites.Release(ctx, site.Worksite, false); err != nil {
+			s.log.Info().Str("worksite", site.Worksite.Name).Msg("the site of an execution that ended stays")
+		}
+	}
+	return err
 }
 
 // Additional returns the folders the driver of an execution works in besides its own: the sites of the

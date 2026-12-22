@@ -36,6 +36,12 @@ type Agent struct {
 	Since time.Time
 }
 
+// Rests tells whether the agent does nothing and waits for nothing but a message, so that stopping it
+// loses nothing.
+func (a Agent) Rests() bool {
+	return a.State == hubloov1.SessionState_SESSION_STATE_WAITING && !a.Asks && !a.Awaits && !a.WorksBehind
+}
+
 // Rest is how long an agent stays quiet before it is taken for one that waits for the user: between
 // two turns, it rests for a moment.
 const Rest = 5 * time.Second
@@ -138,8 +144,39 @@ func (e *Execution) TakeIn(subtasks []*hubloov1.Task) {
 	e.State = goes
 }
 
+// Unplaced returns a folder of each project a sub-task left to start is about and the execution has no
+// site for, as one the user added since the launch. The sites of the launch are prepared together, before
+// anything starts. None is while the execution is paused.
+func (e *Execution) Unplaced(tree *task.Tree) []*hubloov1.TaskFolder {
+	var folders []*hubloov1.TaskFolder
+	for _, p := range e.Parts {
+		f := e.unplaced(tree, p)
+		if f != nil && !slices.ContainsFunc(folders, func(one *hubloov1.TaskFolder) bool { return Project(one) == Project(f) }) {
+			folders = append(folders, f)
+		}
+	}
+	return folders
+}
+
+// unplaced returns the folder of a sub-task left to start when the execution has no site for its project,
+// else nil.
+func (e *Execution) unplaced(tree *task.Tree, p *Part) *hubloov1.TaskFolder {
+	sub := tree.Task(p.TaskID)
+	if e.State != goes || len(e.Sites) == 0 || p.State != PartWaiting || sub.GetStatus() != todo {
+		return nil
+	}
+	f := FolderOf(tree.Task(e.TaskID), sub)
+	if f == nil {
+		return nil
+	}
+	if _, known := e.Site(Project(f)); known {
+		return nil
+	}
+	return f
+}
+
 // Ready returns the sub-tasks that can start now: taken in, to do, not cut further, with nothing left
-// of what they wait for. None is while the execution is paused.
+// of what they wait for, and a site for their project. None is while the execution is paused.
 func (e *Execution) Ready(tree *task.Tree) []string {
 	if e.State != goes {
 		return nil
@@ -147,7 +184,7 @@ func (e *Execution) Ready(tree *task.Tree) []string {
 	var ready []string
 	for _, p := range e.Parts {
 		it := tree.Task(p.TaskID)
-		if p.State != PartWaiting || it.GetStatus() != todo || len(tree.Subtasks(p.TaskID)) > 0 {
+		if p.State != PartWaiting || it.GetStatus() != todo || len(tree.Subtasks(p.TaskID)) > 0 || e.unplaced(tree, p) != nil {
 			continue
 		}
 		if !slices.ContainsFunc(it.GetWaitsForIds(), func(id string) bool { return tree.Task(id).GetStatus() != done }) {
@@ -353,6 +390,8 @@ func (e *Execution) settle(v View, it *hubloov1.Task, subtasks []*hubloov1.Task,
 			busy, works = true, true
 		}
 	}
+	// The driver has nothing to do while the site of another project is prepared.
+	works = works || len(e.Unplaced(v.Tree)) > 0
 	for _, p := range e.Parts {
 		// One asked for changes works on a sub-task that is finished, or merged, already.
 		works = works || p.SessionID != "" && p.SessionID != e.SessionID && v.cause(p.SessionID, CauseNone, running, out) == CauseNone

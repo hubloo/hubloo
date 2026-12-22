@@ -97,6 +97,11 @@ func (s *service) advance(ctx context.Context, userID, taskID string) error {
 		if err != nil || sc == nil {
 			return err
 		}
+		if unplaced := sc.exec.Unplaced(sc.tree); sc.exec.Briefed && len(unplaced) > 0 {
+			// One at a time, so that a project has one site however many sub-tasks are about it.
+			e := sc.exec.Clone()
+			s.do(userID, "site "+e.ID, func(ctx context.Context) error { return s.addSite(ctx, userID, e, unplaced[0]) })
+		}
 		var soon bool
 		if changes, soon = sc.changes(); soon {
 			s.later(userID, taskrun.Rest)
@@ -197,7 +202,7 @@ func (s *service) openWorker(ctx context.Context, userID string, e *taskrun.Exec
 			return err
 		}
 		sub := tree.Task(taskID)
-		title, dir = sub.GetTitle(), folder(it, sub).GetPath()
+		title, dir = sub.GetTitle(), taskrun.FolderOf(it, sub).GetPath()
 		return nil
 	}); err != nil {
 		return err

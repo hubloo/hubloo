@@ -314,6 +314,17 @@ func Project(f *hubloov1.TaskFolder) string {
 	return f.GetPath()
 }
 
+// FolderOf returns the folder a sub-task is about: its own, else the first of its parent; nil for none.
+func FolderOf(it, sub *hubloov1.Task) *hubloov1.TaskFolder {
+	if len(sub.GetFolders()) > 0 {
+		return sub.GetFolders()[0]
+	}
+	if len(it.GetFolders()) > 0 {
+		return it.GetFolders()[0]
+	}
+	return nil
+}
+
 // Folders returns the first folder of each project of a task, its own before those of its sub-tasks.
 func Folders(it *hubloov1.Task, subtasks []*hubloov1.Task) []*hubloov1.TaskFolder {
 	var folders []*hubloov1.TaskFolder
