@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// SidebarBackButton is the "‹ api" line above what a place of the sidebar holds, the sessions of a
-/// project or the sub-tasks of a task, back to the list the place is in.
+/// project or the sub-tasks of a task, back to the list the place is in. It has the height, the columns
+/// and the hover of the line that ends a list (`SidebarAddRow`).
 public struct SidebarBackButton: View {
     let title: String
     let action: () -> Void
@@ -16,18 +17,19 @@ public struct SidebarBackButton: View {
 
     public var body: some View {
         Button(action: action) {
-            HStack(spacing: Spacing.xs) {
+            HStack(spacing: Spacing.xxs) {
                 Image(.chevronLeft)
-                    .iconSize(.small)
+                    .iconSlot(.small)
                     .foregroundStyle(theme.textSecondary)
                 Text(title)
                     .textStyle(.heading)
                     .lineLimit(1)
                 Spacer(minLength: 0)
             }
-            .padding(.vertical, Spacing.xs)
+            .frame(height: Size.sidebarLine)
             .padding(.horizontal, Spacing.sm)
-            .background(isHovered ? theme.fill : .clear, in: .rect(cornerRadius: Radius.small))
+            .padding(.vertical, Spacing.xs)
+            .background(isHovered ? theme.hoverFill : .clear, in: .rect(cornerRadius: Radius.small))
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
