@@ -154,6 +154,44 @@ public nonisolated enum Hubloo_V1_TaskRole: SwiftProtobuf.Enum, Swift.CaseIterab
 
 }
 
+/// TaskStart is what the agent of a chat of a task starts on before its user said anything: the
+/// service writes its first message, which no app shows (UserMessage.hidden).
+public nonisolated enum Hubloo_V1_TaskStart: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+  case unspecified // = 0
+
+  /// The intention of the task, which it writes with the user.
+  case intention // = 1
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .intention
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .intention: return 1
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Hubloo_V1_TaskStart] = [
+    .unspecified,
+    .intention,
+  ]
+
+}
+
 /// PermissionKind is what a PermissionRequest asks for.
 public nonisolated enum Hubloo_V1_PermissionKind: SwiftProtobuf.Enum, Swift.CaseIterable {
   public typealias RawValue = Int
@@ -441,6 +479,13 @@ public nonisolated struct Hubloo_V1_Session: @unchecked Sendable {
     set {_uniqueStorage()._taskRole = newValue}
   }
 
+  /// What the service started the agent on when the user opened the chat without a word; unspecified
+  /// for a session that waits for its user to write first.
+  public var taskStart: Hubloo_V1_TaskStart {
+    get {_storage._taskStart}
+    set {_uniqueStorage()._taskStart = newValue}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -669,48 +714,86 @@ public nonisolated struct Hubloo_V1_QuestionAnswer: Sendable {
   public init() {}
 }
 
-public nonisolated struct Hubloo_V1_CreateSessionRequest: Sendable {
+public nonisolated struct Hubloo_V1_CreateSessionRequest: @unchecked Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
   /// The folder the agent works in.
-  public var cwd: String = String()
+  public var cwd: String {
+    get {_storage._cwd}
+    set {_uniqueStorage()._cwd = newValue}
+  }
 
   /// The kind of agent; claude_code when empty.
-  public var kind: String = String()
+  public var kind: String {
+    get {_storage._kind}
+    set {_uniqueStorage()._kind = newValue}
+  }
 
   /// The settings of the session.
   public var settings: Hubloo_V1_SessionSettings {
-    get {_settings ?? Hubloo_V1_SessionSettings()}
-    set {_settings = newValue}
+    get {_storage._settings ?? Hubloo_V1_SessionSettings()}
+    set {_uniqueStorage()._settings = newValue}
   }
   /// Returns true if `settings` has been explicitly set.
-  public var hasSettings: Bool {self._settings != nil}
+  public var hasSettings: Bool {_storage._settings != nil}
   /// Clears the value of `settings`. Subsequent reads from it will return its default value.
-  public mutating func clearSettings() {self._settings = nil}
+  public mutating func clearSettings() {_uniqueStorage()._settings = nil}
 
   /// The first message of the user: at most 4 MiB, or INVALID_ARGUMENT.
-  public var text: String = String()
+  public var text: String {
+    get {_storage._text}
+    set {_uniqueStorage()._text = newValue}
+  }
 
   /// The identifier the app gave the first message, which also identifies the command: creating
   /// again with the same one answers the session created the first time.
-  public var clientMessageID: String = String()
+  public var clientMessageID: String {
+    get {_storage._clientMessageID}
+    set {_uniqueStorage()._clientMessageID = newValue}
+  }
 
   /// The images of the first message, as SendMessageRequest.images.
-  public var images: [Hubloo_V1_ImageAttachment] = []
+  public var images: [Hubloo_V1_ImageAttachment] {
+    get {_storage._images}
+    set {_uniqueStorage()._images = newValue}
+  }
 
   /// The task the session is a chat of; empty for an ordinary session.
-  public var taskID: String = String()
+  public var taskID: String {
+    get {_storage._taskID}
+    set {_uniqueStorage()._taskID = newValue}
+  }
 
   /// CHAT or PANEL with a task_id, CHAT when unspecified; the service gives the other roles itself.
-  public var taskRole: Hubloo_V1_TaskRole = .unspecified
+  public var taskRole: Hubloo_V1_TaskRole {
+    get {_storage._taskRole}
+    set {_uniqueStorage()._taskRole = newValue}
+  }
+
+  /// What the agent of a CHAT starts on without a word of the user: the service then writes the first
+  /// message itself, so a text or images are refused with INVALID_ARGUMENT, and so are a start this
+  /// service does not know and one of any other session. An older service leaves the session waiting
+  /// for its first message.
+  public var taskStart: Hubloo_V1_TaskStart {
+    get {_storage._taskStart}
+    set {_uniqueStorage()._taskStart = newValue}
+  }
+
+  /// The language of the app of the user as a BCP 47 tag, such as fr, which the agent speaks after a
+  /// task_start, since no message of the user tells it; empty leaves it that of the task.
+  /// INVALID_ARGUMENT for anything else.
+  public var language: String {
+    get {_storage._language}
+    set {_uniqueStorage()._language = newValue}
+  }
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
-  fileprivate var _settings: Hubloo_V1_SessionSettings? = nil
+  fileprivate var _storage = _StorageClass.defaultInstance
 }
 
 /// ImageAttachment is an image the user gives the agent with a message: PNG, JPEG, GIF or WebP, at
@@ -1636,6 +1719,10 @@ nonisolated extension Hubloo_V1_TaskRole: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0TASK_ROLE_UNSPECIFIED\0\u{1}TASK_ROLE_CHAT\0\u{1}TASK_ROLE_PANEL\0\u{1}TASK_ROLE_ORCHESTRATOR\0\u{1}TASK_ROLE_WORKER\0\u{1}TASK_ROLE_REVIEWER\0")
 }
 
+nonisolated extension Hubloo_V1_TaskStart: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0TASK_START_UNSPECIFIED\0\u{1}TASK_START_INTENTION\0")
+}
+
 nonisolated extension Hubloo_V1_PermissionKind: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0PERMISSION_KIND_UNSPECIFIED\0\u{1}PERMISSION_KIND_TOOL\0\u{1}PERMISSION_KIND_QUESTION\0\u{1}PERMISSION_KIND_PLAN\0")
 }
@@ -1646,7 +1733,7 @@ nonisolated extension Hubloo_V1_AgentScope: SwiftProtobuf._ProtoNameProviding {
 
 nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Session"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}machine_id\0\u{1}kind\0\u{1}title\0\u{1}state\0\u{1}cwd\0\u{1}settings\0\u{1}unread\0\u{1}archived\0\u{3}parent_session_id\0\u{3}create_time\0\u{3}update_time\0\u{4}\u{2}pending_permissions\0\u{1}summary\0\u{1}failure\0\u{3}effort_pending\0\u{1}git\0\u{2}\u{2}imported\0\u{3}is_live\0\u{1}deleted\0\u{3}forked_from_session_id\0\u{3}archived_automatically\0\u{1}worksite\0\u{3}task_id\0\u{3}task_role\0\u{b}pending_permission\0\u{c}\u{d}\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}machine_id\0\u{1}kind\0\u{1}title\0\u{1}state\0\u{1}cwd\0\u{1}settings\0\u{1}unread\0\u{1}archived\0\u{3}parent_session_id\0\u{3}create_time\0\u{3}update_time\0\u{4}\u{2}pending_permissions\0\u{1}summary\0\u{1}failure\0\u{3}effort_pending\0\u{1}git\0\u{2}\u{2}imported\0\u{3}is_live\0\u{1}deleted\0\u{3}forked_from_session_id\0\u{3}archived_automatically\0\u{1}worksite\0\u{3}task_id\0\u{3}task_role\0\u{3}task_start\0\u{b}pending_permission\0\u{c}\u{d}\u{1}")
 
   fileprivate class _StorageClass {
     var _id: String = String()
@@ -1674,6 +1761,7 @@ nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._M
     var _worksite: Hubloo_V1_Worksite? = nil
     var _taskID: String = String()
     var _taskRole: Hubloo_V1_TaskRole = .unspecified
+    var _taskStart: Hubloo_V1_TaskStart = .unspecified
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -1709,6 +1797,7 @@ nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._M
       _worksite = source._worksite
       _taskID = source._taskID
       _taskRole = source._taskRole
+      _taskStart = source._taskStart
     }
   }
 
@@ -1752,6 +1841,7 @@ nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._M
         case 25: try { try decoder.decodeSingularMessageField(value: &_storage._worksite) }()
         case 26: try { try decoder.decodeSingularStringField(value: &_storage._taskID) }()
         case 27: try { try decoder.decodeSingularEnumField(value: &_storage._taskRole) }()
+        case 28: try { try decoder.decodeSingularEnumField(value: &_storage._taskStart) }()
         default: break
         }
       }
@@ -1839,6 +1929,9 @@ nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._M
       if _storage._taskRole != .unspecified {
         try visitor.visitSingularEnumField(value: _storage._taskRole, fieldNumber: 27)
       }
+      if _storage._taskStart != .unspecified {
+        try visitor.visitSingularEnumField(value: _storage._taskStart, fieldNumber: 28)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -1873,6 +1966,7 @@ nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._M
         if _storage._worksite != rhs_storage._worksite {return false}
         if _storage._taskID != rhs_storage._taskID {return false}
         if _storage._taskRole != rhs_storage._taskRole {return false}
+        if _storage._taskStart != rhs_storage._taskStart {return false}
         return true
       }
       if !storagesAreEqual {return false}
@@ -2268,68 +2362,132 @@ nonisolated extension Hubloo_V1_QuestionAnswer: SwiftProtobuf.Message, SwiftProt
 
 nonisolated extension Hubloo_V1_CreateSessionRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".CreateSessionRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}cwd\0\u{1}kind\0\u{1}settings\0\u{1}text\0\u{3}client_message_id\0\u{1}images\0\u{3}task_id\0\u{3}task_role\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}cwd\0\u{1}kind\0\u{1}settings\0\u{1}text\0\u{3}client_message_id\0\u{1}images\0\u{3}task_id\0\u{3}task_role\0\u{3}task_start\0\u{1}language\0")
+
+  fileprivate class _StorageClass {
+    var _cwd: String = String()
+    var _kind: String = String()
+    var _settings: Hubloo_V1_SessionSettings? = nil
+    var _text: String = String()
+    var _clientMessageID: String = String()
+    var _images: [Hubloo_V1_ImageAttachment] = []
+    var _taskID: String = String()
+    var _taskRole: Hubloo_V1_TaskRole = .unspecified
+    var _taskStart: Hubloo_V1_TaskStart = .unspecified
+    var _language: String = String()
+
+      // This property is used as the initial default value for new instances of the type.
+      // The type itself is protecting the reference to its storage via CoW semantics.
+      // This will force a copy to be made of this reference when the first mutation occurs;
+      // hence, it is safe to mark this as `nonisolated(unsafe)`.
+      static nonisolated(unsafe) let defaultInstance = _StorageClass()
+
+    private init() {}
+
+    init(copying source: _StorageClass) {
+      _cwd = source._cwd
+      _kind = source._kind
+      _settings = source._settings
+      _text = source._text
+      _clientMessageID = source._clientMessageID
+      _images = source._images
+      _taskID = source._taskID
+      _taskRole = source._taskRole
+      _taskStart = source._taskStart
+      _language = source._language
+    }
+  }
+
+  fileprivate mutating func _uniqueStorage() -> _StorageClass {
+    if !isKnownUniquelyReferenced(&_storage) {
+      _storage = _StorageClass(copying: _storage)
+    }
+    return _storage
+  }
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
-    while let fieldNumber = try decoder.nextFieldNumber() {
-      // The use of inline closures is to circumvent an issue where the compiler
-      // allocates stack space for every case branch when no optimizations are
-      // enabled. https://github.com/apple/swift-protobuf/issues/1034
-      switch fieldNumber {
-      case 1: try { try decoder.decodeSingularStringField(value: &self.cwd) }()
-      case 2: try { try decoder.decodeSingularStringField(value: &self.kind) }()
-      case 3: try { try decoder.decodeSingularMessageField(value: &self._settings) }()
-      case 4: try { try decoder.decodeSingularStringField(value: &self.text) }()
-      case 5: try { try decoder.decodeSingularStringField(value: &self.clientMessageID) }()
-      case 6: try { try decoder.decodeRepeatedMessageField(value: &self.images) }()
-      case 7: try { try decoder.decodeSingularStringField(value: &self.taskID) }()
-      case 8: try { try decoder.decodeSingularEnumField(value: &self.taskRole) }()
-      default: break
+    _ = _uniqueStorage()
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      while let fieldNumber = try decoder.nextFieldNumber() {
+        // The use of inline closures is to circumvent an issue where the compiler
+        // allocates stack space for every case branch when no optimizations are
+        // enabled. https://github.com/apple/swift-protobuf/issues/1034
+        switch fieldNumber {
+        case 1: try { try decoder.decodeSingularStringField(value: &_storage._cwd) }()
+        case 2: try { try decoder.decodeSingularStringField(value: &_storage._kind) }()
+        case 3: try { try decoder.decodeSingularMessageField(value: &_storage._settings) }()
+        case 4: try { try decoder.decodeSingularStringField(value: &_storage._text) }()
+        case 5: try { try decoder.decodeSingularStringField(value: &_storage._clientMessageID) }()
+        case 6: try { try decoder.decodeRepeatedMessageField(value: &_storage._images) }()
+        case 7: try { try decoder.decodeSingularStringField(value: &_storage._taskID) }()
+        case 8: try { try decoder.decodeSingularEnumField(value: &_storage._taskRole) }()
+        case 9: try { try decoder.decodeSingularEnumField(value: &_storage._taskStart) }()
+        case 10: try { try decoder.decodeSingularStringField(value: &_storage._language) }()
+        default: break
+        }
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
-    // The use of inline closures is to circumvent an issue where the compiler
-    // allocates stack space for every if/case branch local when no optimizations
-    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
-    // https://github.com/apple/swift-protobuf/issues/1182
-    if !self.cwd.isEmpty {
-      try visitor.visitSingularStringField(value: self.cwd, fieldNumber: 1)
-    }
-    if !self.kind.isEmpty {
-      try visitor.visitSingularStringField(value: self.kind, fieldNumber: 2)
-    }
-    try { if let v = self._settings {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
-    } }()
-    if !self.text.isEmpty {
-      try visitor.visitSingularStringField(value: self.text, fieldNumber: 4)
-    }
-    if !self.clientMessageID.isEmpty {
-      try visitor.visitSingularStringField(value: self.clientMessageID, fieldNumber: 5)
-    }
-    if !self.images.isEmpty {
-      try visitor.visitRepeatedMessageField(value: self.images, fieldNumber: 6)
-    }
-    if !self.taskID.isEmpty {
-      try visitor.visitSingularStringField(value: self.taskID, fieldNumber: 7)
-    }
-    if self.taskRole != .unspecified {
-      try visitor.visitSingularEnumField(value: self.taskRole, fieldNumber: 8)
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every if/case branch local when no optimizations
+      // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+      // https://github.com/apple/swift-protobuf/issues/1182
+      if !_storage._cwd.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._cwd, fieldNumber: 1)
+      }
+      if !_storage._kind.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._kind, fieldNumber: 2)
+      }
+      try { if let v = _storage._settings {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
+      } }()
+      if !_storage._text.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._text, fieldNumber: 4)
+      }
+      if !_storage._clientMessageID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._clientMessageID, fieldNumber: 5)
+      }
+      if !_storage._images.isEmpty {
+        try visitor.visitRepeatedMessageField(value: _storage._images, fieldNumber: 6)
+      }
+      if !_storage._taskID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._taskID, fieldNumber: 7)
+      }
+      if _storage._taskRole != .unspecified {
+        try visitor.visitSingularEnumField(value: _storage._taskRole, fieldNumber: 8)
+      }
+      if _storage._taskStart != .unspecified {
+        try visitor.visitSingularEnumField(value: _storage._taskStart, fieldNumber: 9)
+      }
+      if !_storage._language.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._language, fieldNumber: 10)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Hubloo_V1_CreateSessionRequest, rhs: Hubloo_V1_CreateSessionRequest) -> Bool {
-    if lhs.cwd != rhs.cwd {return false}
-    if lhs.kind != rhs.kind {return false}
-    if lhs._settings != rhs._settings {return false}
-    if lhs.text != rhs.text {return false}
-    if lhs.clientMessageID != rhs.clientMessageID {return false}
-    if lhs.images != rhs.images {return false}
-    if lhs.taskID != rhs.taskID {return false}
-    if lhs.taskRole != rhs.taskRole {return false}
+    if lhs._storage !== rhs._storage {
+      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
+        let _storage = _args.0
+        let rhs_storage = _args.1
+        if _storage._cwd != rhs_storage._cwd {return false}
+        if _storage._kind != rhs_storage._kind {return false}
+        if _storage._settings != rhs_storage._settings {return false}
+        if _storage._text != rhs_storage._text {return false}
+        if _storage._clientMessageID != rhs_storage._clientMessageID {return false}
+        if _storage._images != rhs_storage._images {return false}
+        if _storage._taskID != rhs_storage._taskID {return false}
+        if _storage._taskRole != rhs_storage._taskRole {return false}
+        if _storage._taskStart != rhs_storage._taskStart {return false}
+        if _storage._language != rhs_storage._language {return false}
+        return true
+      }
+      if !storagesAreEqual {return false}
+    }
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
