@@ -135,6 +135,17 @@
         }
       }
     },
+    "Edit the task" : {
+      "comment" : "The title of the small chat beside the page of a task, which changes the task.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modifier la tâche"
+          }
+        }
+      }
+    },
     "Effort" : {
       "localizations" : {
         "fr" : {

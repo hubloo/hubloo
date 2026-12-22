@@ -22,6 +22,8 @@ public enum LayoutMark: Hashable, Sendable {
     case newSession
     /// inspectorTitle is "Session", at the top of the inspector.
     case inspectorTitle
+    /// taskChatTitle is "Edit the task", at the top of the small chat of a task.
+    case taskChatTitle
     /// inspectorToggle is the button that hides and shows the inspector, at the end of the header
     /// row.
     case inspectorToggle

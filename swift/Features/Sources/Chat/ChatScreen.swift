@@ -63,27 +63,17 @@ struct ChatContent: View {
     @Environment(\.theme) private var theme
     /// The navigation of the window, absent from a preview.
     @Environment(Navigation.self) private var navigation: Navigation?
-    /// Where the header row of the window crosses the card: the line the header is centred on, and
-    /// the room a control of the window takes over its end.
-    @Environment(\.titleBarTopInset) private var titleBarTopInset
-    @Environment(\.titleBarTrailingInset) private var titleBarTrailingInset
     /// Whether the chat shows beside the other chats of its group: its title may be dragged then.
     @Environment(\.isInGroup) private var isInGroup
-    /// Whether the chat is the small one beside the page of a task: it shows no title.
+    /// Whether the chat is the small one beside the page of a task: it shows what it is for in place of
+    /// its title.
     @Environment(\.isSmallChat) private var isSmallChat
 
     public var body: some View {
         VStack(spacing: 0) {
             header
-                .titleBarControl()
                 .layoutMark(.chatTitle)
-                .padding(.leading, Spacing.chatSide)
-                .padding(.trailing, max(Spacing.chatSide, titleBarTrailingInset))
-                // On the line of the traffic lights, with "Hubloo" and "Session", and as far above
-                // the conversation as under the top of the card: it stands centred between them.
-                .frame(height: Size.profileBlock)
-                .padding(.vertical, titleBarTopInset)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .chatHeaderRow()
             if model.loadFailed {
                 // Above the conversation rather than over it: the first row stays in sight.
                 FailureLine(
@@ -171,11 +161,13 @@ struct ChatContent: View {
             Breadcrumb(parent: model.title, current: agent.name) {
                 withAnimation(Motion.standard) { model.closeAgent() }
             }
+            .titleBarControl()
         } else if isSmallChat {
-            Color.clear
+            TaskChatTitle()
         } else if isInGroup {
             // Dragged onto another chat, the chat moves there; onto the sidebar, it leaves its group.
             EditableTitle(model.title) { title in Task { await model.rename(title) } }
+                .titleBarControl()
                 .onDrag {
                     navigation?.draggedSessionID = model.sessionID
                     navigation?.isDraggingTitle = true
@@ -183,6 +175,7 @@ struct ChatContent: View {
                 }
         } else {
             EditableTitle(model.title) { title in Task { await model.rename(title) } }
+                .titleBarControl()
         }
     }
 

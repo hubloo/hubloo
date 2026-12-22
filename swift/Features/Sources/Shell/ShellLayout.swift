@@ -20,7 +20,7 @@ public enum ShellLayout {
     public static var inspectorToggleInset: CGFloat { Spacing.m }
     /// hiddenInspectorHeaderInset is the room the header of the card of the chat leaves free at its
     /// trailing end while the inspector is hidden: the button of the inspector, from the edge of the
-    /// card, and a gap.
+    /// card, and a gap. The small chat of a task, a card too, leaves it while it shows.
     public static var hiddenInspectorHeaderInset: CGFloat {
         inspectorToggleInset + Size.profileBlock - gutter + Spacing.s
     }
