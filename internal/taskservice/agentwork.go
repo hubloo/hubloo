@@ -102,6 +102,13 @@ func (a *agents) Read(ctx context.Context, by Agent, taskID string) (*Reading, e
 			return err
 		}
 		reading.Tree, reading.Task = tree, it
+		if by.Role == hubloov1.TaskRole_TASK_ROLE_CHAT {
+			sess, err := w.tx.Sessions().Get(w.ctx, w.userID, by.SessionID)
+			if err != nil {
+				return err //nolint:wrapcheck // the error of the repository
+			}
+			reading.Folder = sess.GetCwd()
+		}
 		space, err := w.tasks().Space(w.ctx, w.userID, it.GetSpaceId())
 		if err != nil {
 			return err //nolint:wrapcheck // the error of the repository
@@ -478,8 +485,8 @@ func (a *agents) place(ctx context.Context, by Agent, paths []string) ([]*hubloo
 	return folders, nil
 }
 
-// ofUser returns the path of the user's own folder for a path in the worksite of a session, and any
-// other path as it is.
+// ofUser returns the path of the user's own folder for a path in the worksite of a session, or for a
+// folder that holds the worksite, which is no work of the user, and any other path as it is.
 func ofUser(sess *hubloov1.Session, path string) string {
 	site, folder := sess.GetWorksite().GetDir(), sess.GetCwd()
 	if site == "" {
@@ -488,6 +495,9 @@ func ofUser(sess *hubloov1.Session, path string) string {
 	// The worksite holds the whole repository, under its name; the session may work deeper in both.
 	for site != filepath.Dir(site) && filepath.Base(site) != sess.GetWorksite().GetName() && filepath.Base(site) == filepath.Base(folder) {
 		site, folder = filepath.Dir(site), filepath.Dir(folder)
+	}
+	if in, err := filepath.Rel(filepath.Clean(path), site); err == nil && in != "." && filepath.IsLocal(in) {
+		return sess.GetCwd()
 	}
 	rel, err := filepath.Rel(site, path)
 	if err != nil || !filepath.IsLocal(rel) {

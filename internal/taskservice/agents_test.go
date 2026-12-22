@@ -57,6 +57,7 @@ func plant(t *testing.T) *tree {
 			"/work/app/mac": {
 				Path: "/work/app/mac", Exists: true, Remote: "github.com/hubloo/app", Place: "mac",
 			},
+			"/work/app/web": {Path: "/work/app/web", Exists: true, Remote: "github.com/hubloo/app", Place: "web"},
 		}, zerolog.New(h.logs)),
 	}
 }
@@ -413,6 +414,9 @@ func TestTheFoldersAnAgentNames(t *testing.T) {
 	require.NoError(t, sessions.Update(t.Context(), h.user, stored))
 	assert.Equal(t, "/work/app/mac", named("/colony/env-1/mac")[0].GetPath())
 	assert.Equal(t, "/work/api", named("/work/api")[0].GetPath())
+	assert.Equal(t, "/work/app/web", named("/colony")[0].GetPath(), "a folder that holds the worksite is not one of the user")
+	assert.Equal(t, "/work/app/web", h.read(by, "").Folder)
+	assert.Empty(t, h.read(h.as(h.top, worker), "").Folder)
 
 	_, err = h.agents.Update(t.Context(), by, taskservice.Change{TaskID: h.design, Folders: &[]string{"/work/api", "/work/app/mac"}})
 	refuses(t, err, "one folder at most")

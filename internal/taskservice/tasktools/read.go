@@ -68,6 +68,9 @@ func page(r *taskservice.Reading) string {
 	}
 	p.line("- Path: %s", strings.Join(append(path, it.GetTitle()), " > "))
 	p.line("- Folders: %s", orNone(folders(it)))
+	if r.Folder != "" {
+		p.line("- This chat works for the folder %s: name it so, never the worksite you are in", r.Folder)
+	}
 	p.line("- Waits for: %s", orNone(p.waits(it)))
 
 	p.section("Description", it.GetDescription() == "")
