@@ -112,6 +112,27 @@ func TestWhatIsReady(t *testing.T) {
 	}
 }
 
+func TestTheDriverRestsWhileAnAgentMakesTheChangesAskedOfIt(t *testing.T) {
+	for name, state := range map[string]taskrun.PartState{"finished": taskrun.PartFinished, "merged": taskrun.PartMerged} {
+		t.Run(name, func(t *testing.T) {
+			status := running
+			if state == taskrun.PartMerged {
+				status = done
+			}
+			e := started(part("a", state, taskrun.FactFinished))
+			if state == taskrun.PartMerged {
+				e.Part("a").Told = taskrun.FactMerged
+			}
+			e.Reviews = []*taskrun.Review{{URL: pull, SessionID: "ses_r", State: taskrun.ReviewChanges}}
+			it := tree(sub("a", status))
+
+			assert.Equal(t, running, e.Clone().Advance(view(it, e, map[string]taskrun.Agent{"ses_a": {State: working}})).Status)
+			assert.Equal(t, running, e.Clone().Advance(view(it, e, map[string]taskrun.Agent{"ses_a": {State: waiting, Awaits: true}})).Status)
+			assert.Equal(t, blocked, e.Advance(view(it, e, nil)).Status, "once it rests, nobody goes on")
+		})
+	}
+}
+
 func TestALaunchTakesInWhatIsToDoAndAResumeWhatWasHeld(t *testing.T) {
 	e := &taskrun.Execution{TaskID: "tsk", State: paused, Parts: []*taskrun.Part{
 		part("held", taskrun.PartHeld, taskrun.FactHeld), part("ready", taskrun.PartWaiting, taskrun.FactReady),

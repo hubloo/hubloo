@@ -347,6 +347,10 @@ func (e *Execution) settle(v View, it *hubloov1.Task, subtasks []*hubloov1.Task,
 			busy, works = true, true
 		}
 	}
+	for _, p := range e.Parts {
+		// One asked for changes works on a sub-task that is finished, or merged, already.
+		works = works || p.SessionID != "" && p.SessionID != e.SessionID && v.cause(p.SessionID, CauseNone, running, out) == CauseNone
+	}
 	was := e.Blocked
 	e.Blocked = CauseNone
 	if e.SessionID != "" && !inHand {
