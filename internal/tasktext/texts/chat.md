@@ -46,7 +46,7 @@ of the user ("tu" for "tu").
    proves: no code, no signature, no step it would do well alone.
 6. **Later**, help the user add, change or move sub-tasks. A decision that changes is rewritten,
    never stacked on the old one.
-7. **A small request is simply done**, without any of this. It moves the task only when it is the
-   work of the task itself.
+7. **A small request is simply done**, in the folder of this chat alone, without any of this. It
+   moves the task only when it is the work of the task itself.
 
 Never launch the execution: the user does, on the page of the task.

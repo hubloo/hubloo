@@ -257,6 +257,24 @@ func TestReadTaskSaysWhatATaskLacks(t *testing.T) {
 	}
 }
 
+func TestReadTaskTellsAChatItsFolders(t *testing.T) {
+	it := &hubloov1.Task{Id: "tsk_1", Title: "Share a ride"}
+	reading := &taskservice.Reading{Task: it, Space: "Home", Tree: task.NewTree([]*hubloov1.Task{it}), Folder: "/work/api"}
+	agents := mocks.NewAgents(t)
+	agents.EXPECT().Read(mock.Anything, by, "").Return(reading, nil)
+
+	res, err := call(t, agents, "read_task", `{}`)
+
+	require.NoError(t, err)
+	assert.Contains(t, res.Output, "- This chat works for the folder /work/api: name it so, never the worksite you are in\n- Waits for: none\n")
+
+	reading.OtherFolders = []string{"/work/app", "/work/site"}
+	res, err = call(t, agents, "read_task", `{}`)
+	require.NoError(t, err)
+	assert.Contains(t, res.Output, "never the worksite you are in\n- You can also read /work/app, /work/site, but change nothing there: "+
+		"they hold the uncommitted work of the user, and a change in one of them is a sub-task of its own\n- Waits for: none\n")
+}
+
 func TestTheToolsWriteWhatTheAgentGives(t *testing.T) {
 	title, description, status := "Dev", "", hubloov1.TaskStatus_TASK_STATUS_REVIEW
 	for name, c := range map[string]struct {

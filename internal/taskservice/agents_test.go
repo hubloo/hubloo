@@ -417,6 +417,15 @@ func TestTheFoldersAnAgentNames(t *testing.T) {
 	assert.Equal(t, "/work/app/web", named("/colony")[0].GetPath(), "a folder that holds the worksite is not one of the user")
 	assert.Equal(t, "/work/app/web", h.read(by, "").Folder)
 	assert.Empty(t, h.read(h.as(h.top, worker), "").Folder)
+	assert.Empty(t, h.read(by, "").OtherFolders, "none of them is there")
+	there, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	_, err = h.UpdateTask(t.Context(), h.user, &hubloov1.UpdateTaskRequest{
+		TaskId: h.design, Folders: &hubloov1.TaskFolders{Folders: []*hubloov1.TaskFolder{{Name: "design", Path: there}}},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, []string{there}, h.read(by, h.dev).OtherFolders, "those of the task of the chat, whatever the one read")
+	assert.Empty(t, h.read(h.as(h.top, panel), "").OtherFolders)
 
 	_, err = h.agents.Update(t.Context(), by, taskservice.Change{TaskID: h.design, Folders: &[]string{"/work/api", "/work/app/mac"}})
 	refuses(t, err, "one folder at most")
