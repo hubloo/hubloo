@@ -23,7 +23,7 @@ struct TaskPageView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Spacing.xl) {
                     VStack(alignment: .leading, spacing: Spacing.s) {
-                        HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
+                        HStack(spacing: Spacing.s) {
                             EditableText(
                                 task.title, placeholder: task.title, role: .title,
                                 startsEditing: place.namedID == task.id, onEnd: { place.endNaming() },
@@ -102,7 +102,7 @@ struct PageSection<Accessory: View, Content: View>: View {
                 Spacer(minLength: 0)
                 accessory
             }
-            .frame(minHeight: Size.smallControl)
+            .frame(minHeight: Size.iconButton)
             content
         }
     }

@@ -9,7 +9,6 @@ import SwiftUI
 public struct TasksView: View {
     @Environment(Store.self) private var store
     @Environment(Navigation.self) private var navigation
-    @Environment(\.theme) private var theme
     private let defaults: UserDefaults
 
     /// TasksView remembers in defaults that this Mac made its first space.
@@ -32,7 +31,6 @@ public struct TasksView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(theme.surface, ignoresSafeAreaEdges: [])
         .background {
             // Escape goes back, unless a text being edited, a menu or a sheet takes it first.
             Button {
@@ -85,10 +83,12 @@ struct StartPage: View {
     }
 }
 
-/// PageHeader is the header row of a page, on the line of the traffic lights.
+/// PageHeader is the header row of a page, on the line of the traffic lights, over what the page
+/// scrolls under it.
 struct PageHeader<Content: View>: View {
     @ViewBuilder let content: Content
     @Environment(\.titleBarTopInset) private var titleBarTopInset
+    @Environment(\.theme) private var theme
 
     var body: some View {
         HStack(spacing: Spacing.s) { content }
@@ -97,6 +97,8 @@ struct PageHeader<Content: View>: View {
             .padding(.horizontal, Spacing.chatSide)
             .padding(.vertical, titleBarTopInset)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .background(theme.surface)
+            .zIndex(1)
     }
 }
 

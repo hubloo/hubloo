@@ -1,24 +1,6 @@
 import AppKit
-import QuickLookThumbnailing
 import QuickLookUI
 import SwiftUI
-
-/// ArtefactPicture makes the picture of a file, as the Finder shows it.
-enum ArtefactPicture {
-    /// size is the box the picture is made for, in points.
-    private static let size = CGSize(width: 320, height: 240)
-
-    /// make is the picture of the file at path, nil when the Mac makes none but its icon.
-    static func make(of path: String, scale: CGFloat) async -> Image? {
-        guard !path.isEmpty else { return nil }
-        let request = QLThumbnailGenerator.Request(
-            fileAt: URL(filePath: path), size: size, scale: scale, representationTypes: .thumbnail)
-        guard let made = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request) else {
-            return nil
-        }
-        return Image(decorative: made.cgImage, scale: scale)
-    }
-}
 
 /// ArtefactPreview is what Quick Look shows of the artefacts: files under the names they were added
 /// with, and the one it shows first. It never changes, so the panel reads it from any thread.
