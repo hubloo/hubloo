@@ -30,6 +30,8 @@ type Agent struct {
 	Asks bool
 	// Awaits tells that a message is on its way to it.
 	Awaits bool
+	// WorksBehind tells that work of its own goes on in the background, whose end wakes it.
+	WorksBehind bool
 	// Since is when its session last changed.
 	Since time.Time
 }
@@ -37,6 +39,10 @@ type Agent struct {
 // Rest is how long an agent stays quiet before it is taken for one that waits for the user: between
 // two turns, it rests for a moment.
 const Rest = 5 * time.Second
+
+// Background is how long an agent may stay quiet for its work in the background before it is taken for
+// one that waits for the user all the same: a server it left running never ends.
+const Background = 30 * time.Minute
 
 // View is what the rules read around an execution, as it stands now.
 type View struct {
@@ -69,7 +75,7 @@ func (v View) cause(sessionID string, was Cause, status hubloov1.TaskStatus, out
 	case a.Awaits, a.State == hubloov1.SessionState_SESSION_STATE_WORKING,
 		a.State == hubloov1.SessionState_SESSION_STATE_STARTING, a.State == hubloov1.SessionState_SESSION_STATE_INTERRUPTED:
 		return CauseNone
-	case v.Now.Sub(a.Since) < Rest:
+	case v.Now.Sub(a.Since) < Rest, a.WorksBehind && v.Now.Sub(a.Since) < Background:
 		out.Soon = true
 		return CauseNone
 	default:

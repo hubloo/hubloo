@@ -36,11 +36,22 @@ type follower struct {
 	wakes map[string]chan struct{}
 	// under holds what is under way (do), by key.
 	under map[string]bool
+	// looks holds the kicks to come (later), by user and delay: one is enough, since what it finds asks
+	// for the next.
+	looks map[look]bool
+}
+
+// look is a kick of a user after a delay.
+type look struct {
+	userID string
+	after  time.Duration
 }
 
 func newFollower(b bus.Bus, log zerolog.Logger) *follower {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &follower{bus: b, log: log, ctx: ctx, cancel: cancel, wakes: map[string]chan struct{}{}, under: map[string]bool{}}
+	return &follower{
+		bus: b, log: log, ctx: ctx, cancel: cancel, wakes: map[string]chan struct{}{}, under: map[string]bool{}, looks: map[look]bool{},
+	}
 }
 
 // watch follows the executions of a user from now on, once.
@@ -104,18 +115,23 @@ func (f *follower) kick(userID string) {
 	}
 }
 
-// later kicks a user after d.
+// later kicks a user after d, or sooner when such a kick is to come already.
 func (f *follower) later(userID string, d time.Duration) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.stopped {
+	next := look{userID: userID, after: d}
+	if f.stopped || f.looks[next] {
 		return
 	}
+	f.looks[next] = true
 	f.works.Go(func() {
 		timer := time.NewTimer(d)
 		defer timer.Stop()
 		select {
 		case <-timer.C:
+			f.mu.Lock()
+			delete(f.looks, next)
+			f.mu.Unlock()
 			f.kick(userID)
 		case <-f.ctx.Done():
 		}

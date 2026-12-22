@@ -63,6 +63,9 @@ type Inspector interface {
 	// PullRequest returns the pull request of the branch of a followed session as its git state
 	// carries it; nil without one, or for a session not followed.
 	PullRequest(sessionID string) *hubloov1.PullRequest
+	// WorksBehind tells whether the agent of a followed session has work of its own under way in the
+	// background, which goes on once its turn ends: a command, a monitor, a sub-agent.
+	WorksBehind(sessionID string) bool
 	// View tells whether the app shows a session, which quickens the refresh of its pull request
 	// while its checks run. Shown, its modules are brought up to date in the background: the
 	// context its last turn left read back from its conversation once, and the limits of the

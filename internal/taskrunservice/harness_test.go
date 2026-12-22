@@ -259,6 +259,14 @@ type fakeInspector struct {
 	mu     sync.Mutex
 	merged func(userID, sessionID string)
 	pulls  map[string]*hubloov1.PullRequest
+	// behind are the sessions whose agent has work under way in the background.
+	behind map[string]bool
+}
+
+func (f *fakeInspector) WorksBehind(sessionID string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.behind[sessionID]
 }
 
 func (f *fakeInspector) OnMerged(fn func(userID, sessionID string)) { f.merged = fn }
@@ -370,7 +378,7 @@ func (h *harness) start() {
 	h.store = storesqlite.New(h.db, zerolog.Nop())
 	engine := taskrunservice.NewEngine(h.store, h.bus)
 	sites := worksite.NewSites(worksitefolder.New(), []worksite.Provider{h.colony})
-	h.insp = &fakeInspector{pulls: map[string]*hubloov1.PullRequest{}}
+	h.insp = &fakeInspector{pulls: map[string]*hubloov1.PullRequest{}, behind: map[string]bool{}}
 	before := h.sessions
 	h.sessions = &fakeSessions{
 		t: h.t, repo: h.repo, bus: h.bus, folders: taskrunservice.NewFolders(engine, sites), byCommand: map[string]string{}, queued: map[string]bool{},

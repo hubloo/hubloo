@@ -44,7 +44,7 @@ func New(
 	}
 	s.follower = newFollower(engine.bus, s.log)
 	s.catchUp, s.wrote = s.bringUp, s.release
-	engine.ring = s.kick
+	engine.ring, engine.behind = s.kick, insp.WorksBehind
 	engine.halt = func(userID string, left *departure) {
 		s.watch(userID)
 		s.do(userID, "halt "+left.it.GetId(), func(ctx context.Context) error {

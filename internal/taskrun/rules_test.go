@@ -133,6 +133,43 @@ func TestTheDriverRestsWhileAnAgentMakesTheChangesAskedOfIt(t *testing.T) {
 	}
 }
 
+func TestAnAgentWhoseWorkGoesOnInTheBackgroundWaitsForNobody(t *testing.T) {
+	quiet := func(since time.Duration) taskrun.Agent {
+		return taskrun.Agent{State: waiting, WorksBehind: true, Since: now.Add(-since)}
+	}
+	for name, c := range map[string]struct {
+		agent  taskrun.Agent
+		status hubloov1.TaskStatus
+		was    taskrun.Cause
+		want   hubloov1.TaskStatus
+	}{
+		"its tests run":                {quiet(time.Minute), running, taskrun.CauseNone, running},
+		"a server it left runs":        {quiet(taskrun.Background), running, taskrun.CauseNone, blocked},
+		"it asked a question":          {quiet(time.Minute), blocked, taskrun.CauseAsked, blocked},
+		"it waits for a permission":    {taskrun.Agent{State: waiting, WorksBehind: true, Asks: true, Since: now}, running, taskrun.CauseNone, blocked},
+		"nothing runs for it any more": {taskrun.Agent{State: waiting, Since: now.Add(-time.Minute)}, running, taskrun.CauseNone, blocked},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := part("a", taskrun.PartStarted, taskrun.FactStarted)
+			a.Blocked = c.was
+			e := started(a)
+
+			out := e.Advance(view(tree(sub("a", c.status)), e, map[string]taskrun.Agent{"ses_a": c.agent}))
+
+			assert.Equal(t, c.want, out.Status)
+			if c.want != c.status {
+				assert.Equal(t, c.want, out.Subtasks["a"])
+			} else {
+				assert.Empty(t, out.Subtasks)
+			}
+			assert.True(t, out.Soon || c.want == blocked, "its end is looked for")
+		})
+	}
+	e := started(part("a", taskrun.PartFinished, taskrun.FactFinished))
+	out := e.Advance(view(tree(sub("a", running)), e, map[string]taskrun.Agent{"ses_o": quiet(time.Minute)}))
+	assert.Equal(t, running, out.Status, "the driver waits for its own work too")
+}
+
 func TestALaunchTakesInWhatIsToDoAndAResumeWhatWasHeld(t *testing.T) {
 	e := &taskrun.Execution{TaskID: "tsk", State: paused, Parts: []*taskrun.Part{
 		part("held", taskrun.PartHeld, taskrun.FactHeld), part("ready", taskrun.PartWaiting, taskrun.FactReady),
