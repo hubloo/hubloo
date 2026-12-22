@@ -60,7 +60,8 @@ public struct ComposerBar: Layout {
         var start = start
         for (child, width) in zip(children, widths) {
             subviews[child].place(
-                at: CGPoint(x: start, y: middle), anchor: .leading, proposal: ProposedViewSize(width: width, height: nil))
+                at: CGPoint(x: start, y: middle), anchor: .leading,
+                proposal: ProposedViewSize(width: width, height: nil))
             start += width + Spacing.xs
         }
     }

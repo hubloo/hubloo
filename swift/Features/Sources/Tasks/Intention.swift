@@ -49,10 +49,11 @@ private struct IntentionLine: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Spacing.xs) {
+        HStack(alignment: .firstTextBaseline, spacing: Spacing.xxs) {
+            // On the edge of the page, its text under the one of the criteria.
             Image(point.isWanted ? .checkmark : .close)
                 .iconSize(.small)
-                .frame(width: IconSize.medium.slot)
+                .frame(width: IconSize.medium.slot, alignment: .leading)
                 .foregroundStyle(point.isWanted ? theme.success : theme.textSecondary)
                 .accessibilityLabel(
                     point.isWanted

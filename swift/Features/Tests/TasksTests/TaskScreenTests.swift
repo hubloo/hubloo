@@ -137,7 +137,7 @@ import Testing
         navigation.tasks.openSpace("spc_1")
         window = KeyWindow(size: CGSize(width: 900, height: 700))
         host = NSHostingView(
-            rootView: TasksView(defaults: UserDefaults())
+            rootView: TasksView(secrets: InMemorySecretStore(), defaults: UserDefaults())
                 .previewEnvironment(
                     .light, store: store, settings: PreviewFixtures.settingsModel(), navigation: navigation))
         window.contentView = host

@@ -33,6 +33,17 @@ import Testing
         #expect(ComposerBar.widths([], in: 100).isEmpty)
     }
 
+    @MainActor @Test func aMenuIsAsWideAsItsNamesWithinBounds() {
+        func width(_ name: String) -> CGFloat {
+            NSHostingView(rootView: MenuPanel { MenuItem(name, stage: .todo) {} }).fittingSize.width
+        }
+        #expect(width("api") == Size.menu)
+        let named = width("Notifications of the friend")
+        #expect(named > Size.menu, "a name that fits is not cut")
+        #expect(named < Size.folderMenu)
+        #expect(width(String(repeating: "A very long name ", count: 12)) == Size.folderMenu)
+    }
+
     @Test func aTextEditedInPlaceIsKeptWhenItChanged() {
         #expect(EditableText.kept(" Share a ride \n", from: "Share") == "Share a ride")
         #expect(EditableText.kept(" Share ", from: "Share") == nil)
