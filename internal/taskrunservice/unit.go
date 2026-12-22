@@ -65,6 +65,8 @@ type work struct {
 	userID string
 	now    time.Time
 	events []*hubloov1.Event
+	// left is what the unit of work took out of running, whose agents are interrupted once it is kept.
+	left *departure
 }
 
 // change runs fn in a unit of work of userID, then publishes the events it journaled.
@@ -77,12 +79,13 @@ func (g *Engine) change(ctx context.Context, userID string, fn func(w *work) err
 // changeLocked is change for a caller that holds mu.
 func (g *Engine) changeLocked(ctx context.Context, userID string, fn func(w *work) error) error {
 	var events []*hubloov1.Event
+	var left *departure
 	err := g.store.WithTx(ctx, func(ctx context.Context, tx store.Tx) error {
 		w := &work{ctx: ctx, tx: tx, userID: userID, now: g.now()}
 		if err := fn(w); err != nil {
 			return err
 		}
-		events = w.events
+		events, left = w.events, w.left
 		return nil
 	})
 	if err != nil {
@@ -90,6 +93,9 @@ func (g *Engine) changeLocked(ctx context.Context, userID string, fn func(w *wor
 	}
 	for _, e := range events {
 		g.bus.Publish(userID, &hubloov1.ServerFrame{Frame: &hubloov1.ServerFrame_Event{Event: e}})
+	}
+	if left != nil {
+		g.halt(userID, left)
 	}
 	g.ring(userID)
 	return nil
@@ -258,6 +264,13 @@ func (sc *scene) byHand() (map[string]string, error) {
 // advance applies what follows from the execution as it stands, keeps it, and returns what its driver
 // has to be told, empty when that is nothing.
 func (sc *scene) advance() (string, error) {
+	if sc.exec.State != ended && sc.exec.SessionID != "" && sc.sessions[sc.exec.SessionID] == nil {
+		// The user deleted the chat that drives it, which ends it: nobody gathers what the others do.
+		sc.left = &departure{it: sc.it, at: sc.now, sessions: sc.exec.Sessions()}
+		if err := sc.hold(sc.it.GetId()); err != nil {
+			return "", err
+		}
+	}
 	out := sc.exec.Advance(sc.view)
 	for _, taskID := range slices.Sorted(maps.Keys(out.Subtasks)) {
 		if err := sc.set(sc.tree.Task(taskID), out.Subtasks[taskID]); err != nil {

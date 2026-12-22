@@ -2,6 +2,7 @@ package taskrunservice_test
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -592,11 +593,28 @@ func TestAMessageOfASessionThatIsGoneIsDropped(t *testing.T) {
 	h.sessions.changed(h.owner, driver)
 	h.hears(driver, "“First” ("+first+") was put back to do")
 	assert.Equal(t, todo, h.get(first).GetStatus())
-	_, err = h.repo.Delete(t.Context(), h.owner, driver)
+}
+
+func TestDeletingTheChatThatDrivesAnExecutionStopsItsAgents(t *testing.T) {
+	h := setUp(t)
+	top := h.create("", "Task", "/work/api")
+	first := h.create(top, "First", "")
+	driver := h.launch(top, agents)
+	one := h.does(driver, first)[0]
+
+	_, err := h.repo.Delete(t.Context(), h.owner, driver)
 	require.NoError(t, err)
 	h.tasksChanged(top)
+
 	h.becomes(top, todo)
+	h.becomes(first, todo)
 	assert.Equal(t, ended, h.get(top).GetExecution().GetState())
+	require.Eventually(t, func() bool {
+		h.sessions.mu.Lock()
+		defer h.sessions.mu.Unlock()
+		return slices.Equal(h.sessions.interrupted, []string{one})
+	}, waitFor, time.Millisecond, "nobody gathers what it does")
+	h.does(h.launch(top, agents), first)
 }
 
 // tasksChanged tells the service that a task changed.
