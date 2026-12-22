@@ -193,11 +193,44 @@ public final class NewSessionModel {
             if error as? NewSessionError == .timedOut { unanswered = sent }
             text = message
             attachments.restore(attached)
-            sentText = nil
-            sentAt = nil
-            failure = SendFailure(error)
-            phase = .failed
+            fail(error)
         }
+    }
+
+    /// start creates the session of chat, whose agent starts without a word of the user, at once: on its
+    /// machine, in its folder and under its identifier, with the snapshot of the settings as send takes
+    /// it. It counts as sent before start returns; the task returned throws what kept the session from
+    /// starting. Nil for a chat the user writes in first, or once a session is on its way.
+    public func start(
+        _ chat: TaskChat, in store: Store, settings: AppSettings, builder: SessionSettingsBuilder,
+        pins: any PinnedKeys
+    ) -> Task<Void, any Error>? {
+        guard let startID = chat.startID, !isSent else { return nil }
+        sentAt = now()
+        failure = nil
+        phase = .sending
+        let attempt = Attempt(
+            machineID: chat.machineID, folder: chat.folder ?? "", text: "", images: [], task: chat.task,
+            clientMessageID: startID)
+        return Task {
+            do {
+                let id = try await create(
+                    attempt, images: [], in: store, snapshot: builder.build(from: settings),
+                    pinnedKeyID: pins.pinnedKeyID(of: chat.machineID))
+                phase = .created(id)
+            } catch {
+                fail(error)
+                throw error
+            }
+        }
+    }
+
+    /// fail tells that error kept the session from starting.
+    private func fail(_ error: any Error) {
+        sentText = nil
+        sentAt = nil
+        failure = SendFailure(error)
+        phase = .failed
     }
 
     /// create prepares snapshot for the machine of attempt, whose signing key must have the key id

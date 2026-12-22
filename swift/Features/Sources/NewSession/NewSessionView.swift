@@ -17,9 +17,10 @@ import UniformTypeIdentifiers
 ///
 /// Asked for by a task, it is that chat already, in the folder of the task, on the machine that holds
 /// it: the name of the task as its title, what the app says at its top (TaskOpening) in place of the
-/// line and the welcome, and the composer at the bottom, so sending moves the message alone. As the
-/// small chat beside the page of a task, it fills the last column of the window, without the line of
-/// the machine and the folder.
+/// line and the welcome, and the composer at the bottom, so sending moves the message alone. One whose
+/// agent starts without a word of the user is sent as it shows, on the last stage of the movement:
+/// nothing moves until its session takes over. As the small chat beside the page of a task, it fills the
+/// last column of the window, without the line of the machine and the folder.
 ///
 /// Files dropped on it, or anywhere on the window for the new session of ⌘N, go with the first
 /// message (NewSessionDrop).
@@ -129,7 +130,10 @@ public struct NewSessionView: View {
         .onChange(of: navigation.composerFocusRequest) { _, request in
             if let draft, request?.sessionID == draft.focusKey { textFocus.isFocused = true }
         }
-        .onChange(of: task, initial: true) { _, task in model.task = task }
+        .onChange(of: task, initial: true) { _, task in
+            model.task = task
+            if let task { begin(task) }
+        }
         .onChange(of: machines, initial: true) { _, machines in
             model.follow(machines, sessions: sessions, beside: draft?.machineID)
         }
@@ -159,8 +163,14 @@ public struct NewSessionView: View {
         .task(id: model.isSent) { await play(isSent: model.isSent) }
         .onChange(of: SendChoreography.sessionToOpen(at: stage, appeared: appearedSessionID)) { _, id in
             // The columns animate the arrival of the inspector and the swap of the centre.
-            guard let id else { return }
+            guard let id, !startsAlone else { return }
             open(id)
+        }
+        .task(id: startsAlone ? appearedSessionID : nil) {
+            // Its conversation is read first: the chat then opens on its first line, which stands still.
+            guard startsAlone, let id = appearedSessionID else { return }
+            try? await store.loadItems(for: id, scope: .main)
+            if !Task.isCancelled { open(id) }
         }
         .task(id: model.createdSessionID) {
             // The event of a created session may be slow, or lost with the stream: the window opens
@@ -177,21 +187,6 @@ public struct NewSessionView: View {
     /// animated says the settings and the Mac let the screen move.
     var animated: Bool {
         settings.settings.appearance.animates(reduceMotion: reduceMotion)
-    }
-
-    /// play walks the stages of the movement, each in its own animation; a new sending or a refusal
-    /// cancels the walk where it stands. send already took the first stage, which play finds
-    /// reached.
-    private func play(isSent: Bool) async {
-        for step in SendChoreography.steps(isSent: isSent, animated: animated) {
-            if step.delay > .zero {
-                try? await Task.sleep(for: step.delay)
-                if Task.isCancelled { return }
-            }
-            withAnimation(SendChoreography.animation(into: step.stage, animated: animated)) {
-                stage = step.stage
-            }
-        }
     }
 
     @ViewBuilder private func welcome(machines: [MachineChoice], sessions: [Hubloo_V1_Session]) -> some View {
@@ -230,10 +225,10 @@ public struct NewSessionView: View {
             Spacer(minLength: 0)
             if stage.showsActivity, settings.settings.appearance.showActivityLine, let sentAt = model.sentAt {
                 SendingLine(sentAt: sentAt)
-                    // Over the start of the composer, as the chat shows it.
+                    // Over the start of the composer, as far from it as the chat shows it.
                     .frame(maxWidth: Size.composer, alignment: .leading)
                     .frame(maxWidth: .infinity)
-                    .padding(.bottom, Spacing.m)
+                    .padding(.bottom, Spacing.s)
                     .transition(.opacity)
             }
         }

@@ -1,7 +1,33 @@
+import Foundation
 import Kit
 
 /// The chats opened from the tasks, and the way back to where they were opened from.
 extension Navigation {
+    /// startIntention opens the chat of the task taskID of board whose agent starts on its intention at
+    /// once. Asked for again before the service answered, it is the same chat, under the same identifier:
+    /// the service makes one session.
+    public func startIntention(of taskID: String, in board: TaskBoard) {
+        let startID = tasks.startIDs[taskID] ?? UUID().uuidString.lowercased()
+        guard let chat = TaskChat.intention(of: taskID, in: board, startID: startID), chat != newSessionTask else {
+            return
+        }
+        tasks.startIDs[taskID] = startID
+        startNewSession(for: chat)
+    }
+
+    /// endStart tells that the service answered for chat, whose agent starts on its own: asked for
+    /// again, it is another one.
+    public func endStart(of chat: TaskChat) {
+        if tasks.startIDs[chat.task.id] == chat.startID { tasks.startIDs[chat.task.id] = nil }
+    }
+
+    /// refuseStart says message, why chat has no session, on the page it was asked from, which shows
+    /// again unless the user left the chat meanwhile.
+    public func refuseStart(of chat: TaskChat, saying message: String) {
+        tasks.failure = message
+        if newSessionTask == chat { tasks.isShown = true }
+    }
+
     /// openFromTasks shows the session sessionID, a chat of a task, which Escape then leaves for the
     /// place the tasks showed (returnToTasks).
     public func openFromTasks(_ sessionID: String) {

@@ -52,6 +52,16 @@ public struct ActivityReading: Sendable, Equatable {
         retry = nil
     }
 
+    /// The reading of an agent on its way since a date, which said nothing yet: the line of a new
+    /// session as its first message goes.
+    init(startingSince since: Date) {
+        self.since = since
+        phase = .sending
+        detail = nil
+        isStalled = false
+        retry = nil
+    }
+
     /// The detail at the date now: while a retry of the API waits, it counts down the seconds left
     /// before it, as "API unreachable · retry 3/10 in 8 s".
     public func detail(at now: Date) -> ActivityDetail? {
