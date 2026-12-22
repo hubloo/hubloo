@@ -610,10 +610,11 @@ conversation do (`RowSnapshot`), in the color scheme of its environment.
   which centres the traffic lights: the window gives itself an empty toolbar (`WindowToolbar`)
   rather than move the buttons of AppKit, and lays its content under it. Everything in the row
   shares the centre of the traffic lights: the name of the app beside them and the "+" at the end
-  of the sidebar, the title of each conversation in its card (`titleBarTopInset`), "Session" and
+  of the sidebar, the title of each conversation in its card (`chatHeaderRow`), "Session" and
   the button that hides the inspector at the ends of the inspector. That button never moves and
   looks the same either way: once the inspector is hidden, the card of the last chat runs under it,
-  and its header leaves it room (`titleBarTrailingInset`). A double click on the row out of its controls
+  and its header leaves it room (`titleBarTrailingInset`), as the one of the small chat of a task, whose
+  card runs under the button while it shows. A double click on the row out of its controls
   fills the screen. The window puts its toolbar back whenever something removes, replaces, hides
   or restyles it. In full screen, where the traffic lights hide, it hides the toolbar, whose band
   would take the clicks of the row, and the row starts from the edge (`isFullScreen`).

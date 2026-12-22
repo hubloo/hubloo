@@ -18,6 +18,29 @@ extension View {
     public func titleBarControl() -> some View {
         anchorPreference(key: TitleBarControls.self, value: .bounds) { [$0] }
     }
+
+    /// chatHeaderRow lays the view as the header of the card of a chat: on the line of the traffic
+    /// lights, with "Hubloo" and "Session", and as far above the conversation as under the top of the
+    /// card, so it stands centred between them; from the edge of the conversation to the controls of
+    /// the window that lie over its end.
+    public func chatHeaderRow() -> some View {
+        modifier(ChatHeaderRow())
+    }
+}
+
+/// ChatHeaderRow lays the header of the card of a chat where the header row of the window crosses it.
+private struct ChatHeaderRow: ViewModifier {
+    @Environment(\.titleBarTopInset) private var titleBarTopInset
+    @Environment(\.titleBarTrailingInset) private var titleBarTrailingInset
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.leading, Spacing.chatSide)
+            .padding(.trailing, max(Spacing.chatSide, titleBarTrailingInset))
+            .frame(height: Size.profileBlock)
+            .padding(.vertical, titleBarTopInset)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
 }
 
 extension EnvironmentValues {
@@ -26,7 +49,7 @@ extension EnvironmentValues {
     /// centred on the traffic lights. By default, the card lies a gutter s under the top of the
     /// window, as the window lays it.
     @Entry public var titleBarTopInset: CGFloat = Size.titleBarInset - Spacing.s
-    /// titleBarTrailingInset is the room, from the trailing edge of the card of the centre, that a
+    /// titleBarTrailingInset is the room, from the trailing edge of the card of a chat or a page, that a
     /// control of the window lies over in the header row, such as the button of the inspector while
     /// the inspector is hidden: the header of the card leaves it free.
     @Entry public var titleBarTrailingInset: CGFloat = 0
@@ -41,7 +64,7 @@ extension EnvironmentValues {
     /// onto another chat, to move it there, or onto the sidebar, to take it out of the group.
     @Entry public var isInGroup = false
     /// isSmallChat says the chat is the small one beside the page of a task, in the last column of the
-    /// window: it shows no title and keeps narrow sides.
+    /// window: it shows what it is for (TaskChatTitle) in place of its title, and keeps narrow sides.
     @Entry public var isSmallChat = false
     /// bubbleSpan is how far across the chat the messages of the user may run: the whole width of the
     /// small chat, too narrow to keep a gap on their left.
