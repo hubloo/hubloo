@@ -95,6 +95,11 @@ func (sc *scene) where(s taskrun.Site) string {
 	return line
 }
 
+// launching is what the user asks for by launching an execution, said in the conversation: an agent that
+// decides alone what it may do reads the messages, and not the text of the session.
+const launching = "By launching it, they ask you to push the branch of the task in each repository, to open a draft pull " +
+	"request from it, to have it reviewed and to mark it ready. They merge it themselves."
+
 // opening is the first message of the driver of an execution, news being what is ready.
 func (sc *scene) opening(news string) string {
 	how := "Each sub-task is done by an agent of its own: start those that are ready, several at once, and gather their work."
@@ -118,7 +123,7 @@ func (sc *scene) opening(news string) string {
 	if len(pulls) > 0 {
 		known = "Pull requests an earlier execution opened: " + strings.Join(pulls, ", ") + ". Go on with each while it is open."
 	}
-	return joined("The user launched the execution of "+quoted(sc.it)+". "+how, strings.Join(where, "\n"), known, news)
+	return joined("The user launched the execution of "+quoted(sc.it)+". "+how, launching, strings.Join(where, "\n"), known, news)
 }
 
 // order is the first message of the agent of a sub-task: sess is its session, which works in the folder of
