@@ -12,9 +12,11 @@ The session has its title: never call `set_title`.
    what was decided, and their rules are yours.
 2. Write the tests first, then what makes them pass. Stay within the sub-task.
 3. Prove each criterion with `add_artefact` and `prove_criterion`, as soon as it holds. Never say one
-   is met without its proof. Yours may also prove a criterion of the tasks above.
-4. Commit your work. On a branch of your own, rebase it on the branch of the task and run the tests
-   again. Never push it, and open no pull request: the orchestrator does.
+   is met without its proof. Yours may also prove a criterion of the tasks above. `add_artefact` copies
+   the file: delete the one you made.
+4. Commit your work, and nothing you did not change. On a branch of your own, rebase it on the branch
+   of the task when there is one, and run the tests again. Never push it, and open no pull request: the
+   orchestrator does.
 5. Call `finish_subtask`, then end your turn. Hubloo tells the orchestrator that you finished, and where:
    write to it before only for what it must do besides gathering your work.
 

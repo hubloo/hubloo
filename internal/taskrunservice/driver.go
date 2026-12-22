@@ -325,7 +325,11 @@ func (s *service) openReviewer(ctx context.Context, userID string, e *taskrun.Ex
 		if err := sc.save(sc.exec); err != nil {
 			return err
 		}
-		return sc.send("", serviceName, r.SessionID, fmt.Sprintf("Review the pull request %s, made for %s.", url, quoted(sc.it)))
+		where := ""
+		if e.Sites[at].Shared() {
+			where = "You are in the folder of the user, which may be on another branch than the pull request: leave it as it is."
+		}
+		return sc.send("", serviceName, r.SessionID, joined(fmt.Sprintf("Review the pull request %s, made for %s.", url, quoted(sc.it)), where))
 	})
 }
 

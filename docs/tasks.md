@@ -178,9 +178,10 @@ of its pull request itself. A project is the repository of a folder, by its remo
 `mark_merged` asks for an open pull request of the repository first, unless the sub-task changed
 nothing. Work merged after a review asks for another.
 
-A project without Colony, or that Colony fails, has no site: its agents work in the folder of the user,
-and are told that others do too. Hubloo makes no worktree and no branch there, and asks for no pull
-request; one they record is reviewed as any other.
+A project without Colony, or that Colony fails, has no site: its agents start in the folder of the user,
+and are told that others do too, and that its branch and what the user did not commit stay as they are.
+Hubloo makes no worktree and no branch there, and asks for no pull request; one they record is reviewed
+as any other, once nothing is left to gather in its repository.
 
 ### The tools of the execution
 

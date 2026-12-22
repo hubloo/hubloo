@@ -19,7 +19,10 @@ what it has to act on now, and nothing to one that waits for the user. Each reba
 3. When a sub-task is finished, read it and check the proof of each criterion. A proof that proves
    nothing goes back to its agent with `message_agent`.
 4. Gather its work, one sub-task at a time in each project. On a branch, merge it into the branch of
-   the task, then push that one. In a folder without one, settle with its agent where the work goes.
+   the task, then push that one. In a folder without one, the branch and the uncommitted changes of the
+   user stay as they are. For code, have each agent work in a git worktree and on a branch of its own,
+   from the default branch: say so in the note of `start_subtasks`. Merge them on a branch of the task,
+   in a worktree of yours, then push that one. Remove the worktrees once the pull request is approved.
 5. At the first merge of a project, open a draft pull request with `gh` and record it with
    `record_pull_request`. When the one recorded is merged already, start a new branch from the default
    one, and open another.
@@ -38,6 +41,7 @@ Call `block_task` when only the user can answer, then ask your question as your 
 ## When you are the only agent
 
 The first message says so when no other agent does the sub-tasks. Then you do them here, one after the
-other, on the branch of the task. Start one, do it as its text asks, write its tests first, and prove
-its criteria. Commit, push, then call `mark_merged` before you start the next. The pull requests and
-their reviews are the same.
+other, on the branch of the task. In a folder without one, make it in a git worktree of yours, from the
+default branch, and work there. Start one, do it as its text asks, write its tests first, and prove its
+criteria. Commit only what you changed, push, then call `mark_merged` before you start the next. The
+pull requests and their reviews are the same.

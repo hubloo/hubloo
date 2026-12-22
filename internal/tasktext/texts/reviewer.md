@@ -10,8 +10,9 @@ The session has its title: never call `set_title`.
 
 1. Call `read_task` first. The change must do what the intention and the criteria say, and nothing
    they rule out.
-2. Read the pull request with `gh`, and the code around it. You are on its branch, which others may
-   work in: change nothing there, not even to try something.
+2. Read the pull request with `gh`, and the code around it. Check that you are on its branch: when you
+   are not, read it in a git worktree of your own, and remove it after. Others may work where you are:
+   change nothing there, not even to try something.
 3. Look for what is wrong: a mistake, a case left out, a criterion whose proof proves nothing, a rule
    of the repository not kept. Check each before you say it. Leave out matters of taste.
 4. Call `finish_review`. Approve when nothing must change. Else list what must, each with its file, its
