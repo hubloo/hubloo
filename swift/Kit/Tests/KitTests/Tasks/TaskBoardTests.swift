@@ -173,6 +173,42 @@ private func changed(_ seq: Int64, _ spaceID: String) -> SyncUpdate {
         #expect(!updated.hasStatus)
     }
 
+    @Test func aReadBegunBeforeACommandNeverTakesBackWhatItMade() async throws {
+        lists([space("spc_1", "Home")], tasks: ["spc_1": [task("tsk_1", "Task")]])
+        await follow()
+        let (asked, answered) = (DispatchSemaphore(value: 0), DispatchSemaphore(value: 0))
+        let old = try Hubloo_V1_ListTasksResponse.with { $0.tasks = [task("tsk_1", "Task")] }.serializedData()
+        http.on("GET", "/v1/spaces/spc_1/tasks") { _ in
+            asked.signal()
+            answered.wait()
+            return HTTPResponse(status: 200, headers: [:], body: old)
+        }
+        http.on("POST", "/v1/tasks", answer: Hubloo_V1_CreateTaskResponse.with { $0.task = task("tsk_2", "New") })
+        http.on("POST", "/v1/spaces", answer: Hubloo_V1_CreateSpaceResponse.with { $0.space = space("spc_2", "Work") })
+        http.on("GET", "/v1/spaces/spc_2/tasks", answer: Hubloo_V1_ListTasksResponse())
+
+        store.apply(changed(2, "spc_1"), from: "m1")
+        await Task.detached { Self.wait(for: asked) }.value
+        #expect(try await store.tasks.createTask(title: "New", in: "spc_1") == "tsk_2")
+        #expect(try await store.tasks.createSpace(name: "Work") == "spc_2")
+        let before = reads(of: "/v1/spaces")
+        lists(
+            [space("spc_1", "Home"), space("spc_2", "Work")],
+            tasks: ["spc_1": [task("tsk_2", "New"), task("tsk_1", "Task")]])
+        answered.signal()
+
+        var kept = true
+        await eventually("the board read again") {
+            kept = kept && store.tasks.tree(of: "spc_1")?.task("tsk_2") != nil && store.tasks.spaces?.count == 2
+            let isReadAgain =
+                reads(of: "/v1/spaces") > before && store.tasks.tree(of: "spc_1")?.top.first?.id == "tsk_2"
+            return !kept || isReadAgain
+        }
+        #expect(kept, "the page of a task just made never leaves under its title being typed")
+    }
+
+    private nonisolated static func wait(for semaphore: DispatchSemaphore) { semaphore.wait() }
+
     @Test func showsAPlaceAndADeletionAtOnce() async throws {
         lists(
             [space("spc_1", "Home"), space("spc_2", "Work")],

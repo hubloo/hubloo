@@ -18,7 +18,8 @@ public struct TaskPage: Sendable, Equatable {
 /// TaskBoard holds the spaces and the tasks of one machine as its service last told them, and sends
 /// the commands on them. The service says what changed and never what it holds, so the board reads
 /// again the space that changed, and the page shown; the changes that come during a read are read
-/// together once it ends. A command that answers what it made shows it at once.
+/// together once it ends. A command that answers what it made shows it at once, and a read asked
+/// before it never takes it back.
 @MainActor @Observable
 public final class TaskBoard {
     /// machineID is the machine whose tasks the board holds, nil until it follows one.
@@ -40,6 +41,9 @@ public final class TaskBoard {
     /// The spaces that changed since the last read began, and whether all are to read.
     @ObservationIgnored private var changedSpaces: Set<String> = []
     @ObservationIgnored private var readsAll = false
+    /// The spaces a command changed on the board since the last read began, which it may have read as
+    /// they stood before.
+    @ObservationIgnored private var commandedSpaces: Set<String> = []
     @ObservationIgnored private var reading: Task<Void, Never>?
     @ObservationIgnored private let sleep: MachineConnection.Sleep
     @ObservationIgnored private let makeID: @Sendable () -> String
@@ -76,7 +80,7 @@ public final class TaskBoard {
         reading?.cancel()
         reading = nil
         (machineID, client, spaces) = (nil, nil, nil)
-        (trees, pages, intentions, changedSpaces, readsAll) = ([:], [:], [:], [], false)
+        (trees, pages, intentions, changedSpaces, commandedSpaces, readsAll) = ([:], [:], [:], [], [], false)
     }
 
     /// reload reads everything again.
@@ -106,16 +110,19 @@ public final class TaskBoard {
     /// left as it was: the stream of the machine says when it is back, and everything is read again.
     private func readOnce(_ client: ServiceClient) async {
         let (all, changed) = (readsAll, changedSpaces)
-        (readsAll, changedSpaces) = (false, [])
+        (readsAll, changedSpaces, commandedSpaces) = (false, [], [])
         guard let listed = try? await client.spaces(), !Task.isCancelled else { return }
         let ids = listed.map(\.id)
         for id in ids where all || changed.contains(id) || trees[id] == nil {
             guard let tasks = try? await client.tasks(of: id), !Task.isCancelled else { continue }
             let tree = TaskTree(tasks)
-            if trees[id] != tree { trees[id] = tree }
+            if trees[id] != tree, !commandedSpaces.contains(id) { trees[id] = tree }
         }
-        for id in trees.keys where !ids.contains(id) { trees[id] = nil }
-        if spaces != listed { spaces = listed }
+        if commandedSpaces.isEmpty {
+            for id in trees.keys where !ids.contains(id) { trees[id] = nil }
+            if spaces != listed { spaces = listed }
+        }
+        changedSpaces.formUnion(commandedSpaces)
         pages = pages.filter { $0.key == shownTaskID }
         intentions = intentions.filter { $0.key == shownTaskID }
         await readPage(client)
@@ -145,8 +152,13 @@ public final class TaskBoard {
     /// hold shows a task as the service answered it, before its change is read.
     func hold(_ task: Hubloo_V1_Task) {
         guard let tree = trees[task.spaceID] else { return }
-        trees[task.spaceID] =
-            tree.task(task.id) == nil ? TaskTree(tree.tasks + [task]) : tree.replacing(task)
+        show(tree.task(task.id) == nil ? TaskTree(tree.tasks + [task]) : tree.replacing(task), in: task.spaceID)
+    }
+
+    /// show puts tree in place of the tasks of a space, as a command changed them.
+    private func show(_ tree: TaskTree, in spaceID: String) {
+        commandedSpaces.insert(spaceID)
+        trees[spaceID] = tree
     }
 
     /// command sends a command under an identifier of its own, again when its answer is lost.
@@ -163,6 +175,7 @@ extension TaskBoard {
     /// createSpace creates a space, the last of the user, and returns its id once the board holds it.
     public func createSpace(name: String) async throws -> String {
         let space = try await command { try await $0.createSpace(name: name, commandID: $1) }
+        commandedSpaces.insert(space.id)
         if spaces?.contains(where: { $0.id == space.id }) == false {
             spaces?.append(space)
             trees[space.id] = trees[space.id] ?? TaskTree()
@@ -173,11 +186,13 @@ extension TaskBoard {
     /// renameSpace renames a space.
     public func renameSpace(_ spaceID: String, name: String) async throws {
         let space = try await command { client, _ in try await client.renameSpace(spaceID, name: name) }
+        commandedSpaces.insert(spaceID)
         if let index = spaces?.firstIndex(where: { $0.id == spaceID }) { spaces?[index] = space }
     }
 
     /// placeSpace moves a space right before another, or last.
     public func placeSpace(_ spaceID: String, before otherID: String?) async throws {
+        commandedSpaces.insert(spaceID)
         if let spaces { self.spaces = Self.placing(spaces, spaceID, before: otherID) { $0.id } }
         try await command { client, _ in try await client.placeSpace(spaceID, before: otherID) }
     }
@@ -185,6 +200,7 @@ extension TaskBoard {
     /// deleteSpace deletes a space with its tasks.
     public func deleteSpace(_ spaceID: String) async throws {
         try await command { client, _ in try await client.deleteSpace(spaceID) }
+        commandedSpaces.insert(spaceID)
         spaces?.removeAll { $0.id == spaceID }
         trees[spaceID] = nil
     }
@@ -234,7 +250,7 @@ extension TaskBoard {
             var siblings = Self.placing(
                 tree.tasks.filter { $0.parentID == parentID }, taskID, before: otherID
             ) { $0.id }
-            trees[spaceID] = TaskTree(tree.tasks.map { $0.parentID == parentID ? siblings.removeFirst() : $0 })
+            show(TaskTree(tree.tasks.map { $0.parentID == parentID ? siblings.removeFirst() : $0 }), in: spaceID)
         }
         try await command { client, _ in try await client.placeTask(taskID, before: otherID) }
     }
@@ -244,7 +260,7 @@ extension TaskBoard {
         try await command { client, _ in try await client.deleteTask(taskID) }
         guard let spaceID = spaceID(of: taskID), let tree = trees[spaceID] else { return }
         let gone = Set([taskID] + tree.under(taskID).map(\.id))
-        trees[spaceID] = TaskTree(tree.tasks.filter { !gone.contains($0.id) })
+        show(TaskTree(tree.tasks.filter { !gone.contains($0.id) }), in: spaceID)
     }
 
     /// addCriterion adds a criterion, the last of a task.
