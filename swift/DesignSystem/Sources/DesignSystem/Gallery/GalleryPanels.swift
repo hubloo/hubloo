@@ -163,5 +163,6 @@ struct GalleryBoards: View {
         GalleryItem("PromptSheet") {
             PromptSheet("Add a link", placeholder: "https://…", action: "Add") { _ in }
         }
+        GalleryItem("CheckSheet") { CheckSheet.sample }
     }
 }
