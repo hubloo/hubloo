@@ -308,7 +308,7 @@ func TestABlockedSubtaskWaitsForItsAnswer(t *testing.T) {
 	driver := h.launch(top, agents)
 	sessions := h.does(driver, first, second)
 
-	said, err := h.agents.Block(t.Context(), h.owner, sessions[0])
+	said, err := h.agents.Block(t.Context(), h.owner, sessions[0], question)
 	require.NoError(t, err)
 	assert.Contains(t, said, "Ask your question as the last message")
 	h.says(sessions[0], waiting)
@@ -317,10 +317,15 @@ func TestABlockedSubtaskWaitsForItsAnswer(t *testing.T) {
 	h.becomes(first, blocked)
 	h.becomes(top, blocked)
 	assert.Equal(t, running, h.get(second).GetStatus(), "the others go on")
+	assert.Equal(t, question, h.get(first).GetBlockedReason())
+	assert.Empty(t, h.get(top).GetBlockedReason(), "what blocks a sub-task is its own")
+	_, err = h.agents.Block(t.Context(), h.owner, sessions[1], " ")
+	refuses(t, err, "the reason is empty")
 
 	h.answer(sessions[0])
 	h.hears(driver, "“First” ("+first+") goes on")
 	h.becomes(top, running)
+	assert.Empty(t, h.get(first).GetBlockedReason(), "it is answered")
 
 	// An agent that waits for a permission, or fails, blocks too, until it works again.
 	h.asks(sessions[1], true)
@@ -341,7 +346,7 @@ func TestABlockedSubtaskWaitsForItsAnswer(t *testing.T) {
 	// The orchestrator blocks the task itself.
 	h.says(sessions[1], working)
 	h.becomes(top, running)
-	_, err = h.agents.Block(t.Context(), h.owner, driver)
+	_, err = h.agents.Block(t.Context(), h.owner, driver, question)
 	require.NoError(t, err)
 	assert.Equal(t, blocked, h.get(top).GetStatus())
 	h.answer(driver)
@@ -411,7 +416,7 @@ func TestAnAgentWhoseTestsRunInTheBackgroundIsNotBlocked(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 	assert.Equal(t, running, h.get(first).GetStatus())
 	assert.Equal(t, running, h.get(top).GetStatus())
-	_, err := h.agents.Block(t.Context(), h.owner, one)
+	_, err := h.agents.Block(t.Context(), h.owner, one, question)
 	require.NoError(t, err)
 	assert.Equal(t, blocked, h.get(first).GetStatus(), "its question waits for the user all the same")
 	h.answer(one)
@@ -436,7 +441,7 @@ func TestAnAgentAskedForChangesMayAskTheUser(t *testing.T) {
 	require.NoError(t, err)
 	h.hears(sessions[0], "Close the file.")
 
-	_, err = h.agents.Block(t.Context(), h.owner, sessions[0])
+	_, err = h.agents.Block(t.Context(), h.owner, sessions[0], question)
 	require.NoError(t, err)
 
 	assert.Equal(t, blocked, h.get(first).GetStatus(), "the user sees where the question is")
@@ -451,7 +456,7 @@ func TestAnAgentAskedForChangesMayAskTheUser(t *testing.T) {
 
 	// One whose sub-task the user put back to do has none.
 	h.set(second, todo)
-	_, err = h.agents.Block(t.Context(), h.owner, sessions[1])
+	_, err = h.agents.Block(t.Context(), h.owner, sessions[1], question)
 	refuses(t, err, "nothing to block")
 }
 
@@ -462,7 +467,7 @@ func TestTheAnswerToTheOrchestratorLeavesTheQuestionOfASubtask(t *testing.T) {
 	driver := h.launch(top, agents)
 	one := h.does(driver, first)[0]
 	for _, sessionID := range []string{one, driver} {
-		_, err := h.agents.Block(t.Context(), h.owner, sessionID)
+		_, err := h.agents.Block(t.Context(), h.owner, sessionID, question)
 		require.NoError(t, err)
 	}
 
@@ -604,7 +609,7 @@ func TestOneChatDoesTheSubtasksOneAfterTheOther(t *testing.T) {
 	refuses(t, err, "one after the other")
 
 	// Its question blocks the sub-task it does.
-	_, err = h.agents.Block(t.Context(), h.owner, driver)
+	_, err = h.agents.Block(t.Context(), h.owner, driver, question)
 	require.NoError(t, err)
 	assert.Equal(t, blocked, h.get(first).GetStatus())
 	assert.Equal(t, blocked, h.get(top).GetStatus())

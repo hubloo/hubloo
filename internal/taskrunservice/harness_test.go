@@ -58,6 +58,9 @@ const (
 	worker       = hubloov1.TaskRole_TASK_ROLE_WORKER
 	reviewer     = hubloov1.TaskRole_TASK_ROLE_REVIEWER
 
+	// question is what an agent asks as it blocks its task.
+	question = "Which name does the route take?"
+
 	starting = hubloov1.SessionState_SESSION_STATE_STARTING
 	working  = hubloov1.SessionState_SESSION_STATE_WORKING
 	waiting  = hubloov1.SessionState_SESSION_STATE_WAITING

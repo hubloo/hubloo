@@ -61,8 +61,8 @@ func TestAToolReachesTheExecutionOfItsSession(t *testing.T) {
 		role        hubloov1.TaskRole
 		expect      func(e *mocks.Execution_Expecter) *mock.Call
 	}{
-		"block": {"block_task", `{}`, worker, func(e *mocks.Execution_Expecter) *mock.Call {
-			return e.Block(mock.Anything, "usr_1", "ses_1").Call
+		"block": {"block_task", `{"reason":"Which route?"}`, worker, func(e *mocks.Execution_Expecter) *mock.Call {
+			return e.Block(mock.Anything, "usr_1", "ses_1", "Which route?").Call
 		}},
 		"finish": {"finish_subtask", `{}`, worker, func(e *mocks.Execution_Expecter) *mock.Call {
 			return e.Finish(mock.Anything, "usr_1", "ses_1").Call
