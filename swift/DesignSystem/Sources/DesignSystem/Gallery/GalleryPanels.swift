@@ -90,3 +90,62 @@ struct GallerySidebar: View {
         }
     }
 }
+
+/// The boards of work: the blocks of the sidebar, the cards, the graph, and the texts and files of a
+/// page.
+struct GalleryBoards: View {
+    @State private var tab = 1
+    @State private var mode = 0
+
+    var body: some View {
+        GalleryItem("TextSwitcher, WorkBlock, SidebarAddRow", on: .background) {
+            VStack(spacing: Spacing.s) {
+                TextSwitcher([MenuOption(0, title: "Chats"), MenuOption(1, title: "Tasks")], selection: $tab)
+                WorkBlock(
+                    WorkSummary(
+                        id: "1", name: "Home", meta: [MetaLine(.checklist, "1/4")], age: "2m", stage: .running),
+                    isSelected: true)
+                WorkBlock(
+                    WorkSummary(id: "2", name: "Routes", meta: [MetaLine(.folder, "api")], age: "1h", stage: .blocked))
+                SidebarAddRow("New space") {}
+            }
+            .frame(width: Size.sidebar)
+        }
+        GalleryItem("BoardColumnTitle, BoardCard") {
+            HStack(alignment: .top, spacing: Spacing.m) {
+                ForEach(Stage.allCases, id: \.self) { stage in
+                    VStack(alignment: .leading, spacing: Spacing.s) {
+                        BoardColumnTitle(stage, count: 1)
+                        BoardCard(title: "Share a ride", lines: [MetaLine(.folder, "api")], age: "2m")
+                    }
+                }
+            }
+        }
+        GalleryItem("PagePath, EditableText, SymbolSwitcher, FileTile, LinkGraph") {
+            VStack(alignment: .leading, spacing: Spacing.m) {
+                PagePath([PageStep(id: "1", title: "Home") {}], current: "Share a ride")
+                EditableText("Share a ride", placeholder: "New task", role: .title) { _ in }
+                EditableText("", placeholder: "Add a description…") { _ in }
+                SymbolSwitcher(
+                    [
+                        SymbolOption(0, symbol: .columns, help: "Board"),
+                        SymbolOption(1, symbol: .branch, help: "Graph"),
+                    ],
+                    selection: $mode)
+                HStack(spacing: Spacing.m) {
+                    FileTile("Share API.md", symbol: .fileText, version: 3)
+                    FileTile("figma.com", symbol: .link)
+                }
+                LinkGraph(
+                    nodes: [
+                        .init(id: "1", title: "Model", stage: .done, column: 0, row: 0),
+                        .init(id: "2", title: "Routes", stage: .running, column: 1, row: 0),
+                    ], links: [.init(from: "1", to: "2")]
+                ) { _ in }
+            }
+        }
+        GalleryItem("PromptSheet") {
+            PromptSheet("Add a link", placeholder: "https://…", action: "Add") { _ in }
+        }
+    }
+}

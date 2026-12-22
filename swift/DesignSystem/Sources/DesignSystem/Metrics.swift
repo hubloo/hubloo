@@ -80,6 +80,15 @@ public enum Size {
     public static var valueColumn: CGFloat { Zoom.current.points(34) }
     /// The gutter of the line numbers of a diff.
     public static var gutter: CGFloat { Zoom.current.points(24) }
+    /// The height of the picture of a file on a page, and the narrowest its tile gets.
+    public static var fileTile: CGFloat { Zoom.current.points(112) }
+    public static var fileTileMinimum: CGFloat { Zoom.current.points(150) }
+    /// The width of a piece of work of a graph of what waits for what.
+    public static var graphNode: CGFloat { Zoom.current.points(190) }
+    /// The least height of a column of a board, which a card is dropped on.
+    public static var boardColumn: CGFloat { Zoom.current.points(140) }
+    /// The narrowest column of a board before the board scrolls.
+    public static var boardColumnMinimum: CGFloat { Zoom.current.points(150) }
     /// The least room left on the left of a bubble.
     public static var bubbleIndent: CGFloat { Zoom.current.points(72) }
     /// The widest share of the width of the conversation a bubble takes, at every zoom.
