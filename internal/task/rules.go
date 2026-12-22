@@ -32,9 +32,9 @@ func Follow(status hubloov1.TaskStatus, subtasks []hubloov1.TaskStatus) hubloov1
 		return running
 	case !slices.ContainsFunc(subtasks, func(s hubloov1.TaskStatus) bool { return s != done }):
 		return review
-	case status != review && status != done:
+	case status == todo || status == running:
 		return status
-	case has(review):
+	case has(review), status == blocked && has(done):
 		return running
 	default:
 		return todo

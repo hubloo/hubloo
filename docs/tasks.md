@@ -22,9 +22,9 @@ for the user of the app: nothing is shared, and no other machine holds them.
 
 - **Status.** To do, in progress, blocked, to review, done. The user sets it at any time. As a direct
   sub-task changes status, comes or goes, its parent takes the first that applies: blocked when one
-  is, in progress when one is, to review when all are done; one that was to review or done goes back
-  to in progress when a sub-task is to review, else to do; any other keeps its status
-  (`task.Follow`). The parents follow in turn. A status set by hand holds until then. A task being
+  is, in progress when one is, to review when all are done; one that was blocked, to review or done
+  goes back to in progress when a sub-task is to review, or when it was blocked and a sub-task is
+  done, else to do; any other keeps its status (`task.Follow`). The parents follow in turn. A status set by hand holds until then. A task being
   executed takes its status from its execution instead (below).
 - **Approving** a task to review sets it done, and with it the tasks under it that are to review.
 - **Waiting.** A task may wait for its siblings and for those of the tasks above it, never for one
