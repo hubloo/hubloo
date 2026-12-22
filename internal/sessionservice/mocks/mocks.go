@@ -8,6 +8,7 @@ import (
 	"context"
 
 	"github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/store"
 	mock "github.com/stretchr/testify/mock"
 )
 
@@ -1528,6 +1529,52 @@ func (_c *SessionService_Stop_Call) RunAndReturn(run func(ctx context.Context, u
 	return _c
 }
 
+// StopBehind provides a mock function for the type SessionService
+func (_mock *SessionService) StopBehind(userID string, sessionIDs []string) {
+	_mock.Called(userID, sessionIDs)
+	return
+}
+
+// SessionService_StopBehind_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'StopBehind'
+type SessionService_StopBehind_Call struct {
+	*mock.Call
+}
+
+// StopBehind is a helper method to define mock.On call
+//   - userID string
+//   - sessionIDs []string
+func (_e *SessionService_Expecter) StopBehind(userID any, sessionIDs any) *SessionService_StopBehind_Call {
+	return &SessionService_StopBehind_Call{Call: _e.mock.On("StopBehind", userID, sessionIDs)}
+}
+
+func (_c *SessionService_StopBehind_Call) Run(run func(userID string, sessionIDs []string)) *SessionService_StopBehind_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 string
+		if args[0] != nil {
+			arg0 = args[0].(string)
+		}
+		var arg1 []string
+		if args[1] != nil {
+			arg1 = args[1].([]string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *SessionService_StopBehind_Call) Return() *SessionService_StopBehind_Call {
+	_c.Call.Return()
+	return _c
+}
+
+func (_c *SessionService_StopBehind_Call) RunAndReturn(run func(userID string, sessionIDs []string)) *SessionService_StopBehind_Call {
+	_c.Run(run)
+	return _c
+}
+
 // SuggestFiles provides a mock function for the type SessionService
 func (_mock *SessionService) SuggestFiles(ctx context.Context, userID string, req *hubloov1.SuggestFilesRequest) (*hubloov1.SuggestFilesResponse, error) {
 	ret := _mock.Called(ctx, userID, req)
@@ -1661,6 +1708,94 @@ func (_c *SessionService_Unarchive_Call) Return(err error) *SessionService_Unarc
 }
 
 func (_c *SessionService_Unarchive_Call) RunAndReturn(run func(ctx context.Context, userID string, req *hubloov1.UnarchiveSessionRequest) error) *SessionService_Unarchive_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Unlink provides a mock function for the type SessionService
+func (_mock *SessionService) Unlink(ctx context.Context, tx store.Tx, userID string, taskIDs []string) ([]string, []*hubloov1.Event, error) {
+	ret := _mock.Called(ctx, tx, userID, taskIDs)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Unlink")
+	}
+
+	var r0 []string
+	var r1 []*hubloov1.Event
+	var r2 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, store.Tx, string, []string) ([]string, []*hubloov1.Event, error)); ok {
+		return returnFunc(ctx, tx, userID, taskIDs)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, store.Tx, string, []string) []string); ok {
+		r0 = returnFunc(ctx, tx, userID, taskIDs)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]string)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, store.Tx, string, []string) []*hubloov1.Event); ok {
+		r1 = returnFunc(ctx, tx, userID, taskIDs)
+	} else {
+		if ret.Get(1) != nil {
+			r1 = ret.Get(1).([]*hubloov1.Event)
+		}
+	}
+	if returnFunc, ok := ret.Get(2).(func(context.Context, store.Tx, string, []string) error); ok {
+		r2 = returnFunc(ctx, tx, userID, taskIDs)
+	} else {
+		r2 = ret.Error(2)
+	}
+	return r0, r1, r2
+}
+
+// SessionService_Unlink_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Unlink'
+type SessionService_Unlink_Call struct {
+	*mock.Call
+}
+
+// Unlink is a helper method to define mock.On call
+//   - ctx context.Context
+//   - tx store.Tx
+//   - userID string
+//   - taskIDs []string
+func (_e *SessionService_Expecter) Unlink(ctx any, tx any, userID any, taskIDs any) *SessionService_Unlink_Call {
+	return &SessionService_Unlink_Call{Call: _e.mock.On("Unlink", ctx, tx, userID, taskIDs)}
+}
+
+func (_c *SessionService_Unlink_Call) Run(run func(ctx context.Context, tx store.Tx, userID string, taskIDs []string)) *SessionService_Unlink_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 store.Tx
+		if args[1] != nil {
+			arg1 = args[1].(store.Tx)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 []string
+		if args[3] != nil {
+			arg3 = args[3].([]string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *SessionService_Unlink_Call) Return(sessionIDs []string, events []*hubloov1.Event, err error) *SessionService_Unlink_Call {
+	_c.Call.Return(sessionIDs, events, err)
+	return _c
+}
+
+func (_c *SessionService_Unlink_Call) RunAndReturn(run func(ctx context.Context, tx store.Tx, userID string, taskIDs []string) ([]string, []*hubloov1.Event, error)) *SessionService_Unlink_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -1807,6 +1942,202 @@ func (_c *SessionService_Withdraw_Call) Return(b bool, err error) *SessionServic
 }
 
 func (_c *SessionService_Withdraw_Call) RunAndReturn(run func(ctx context.Context, userID string, req *hubloov1.WithdrawMessageRequest) (bool, error)) *SessionService_Withdraw_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// NewTasks creates a new instance of Tasks. It also registers a testing interface on the mock and a cleanup function to assert the mocks expectations.
+// The first argument is typically a *testing.T value.
+func NewTasks(t interface {
+	mock.TestingT
+	Cleanup(func())
+}) *Tasks {
+	if helper, ok := t.(interface{ Helper() }); ok {
+		helper.Helper()
+	}
+
+	mock := &Tasks{}
+	mock.Mock.Test(t)
+
+	t.Cleanup(func() {
+		if helper, ok := t.(interface{ Helper() }); ok {
+			helper.Helper()
+		}
+		mock.AssertExpectations(t)
+	})
+
+	return mock
+}
+
+// Tasks is an autogenerated mock type for the Tasks type
+type Tasks struct {
+	mock.Mock
+}
+
+type Tasks_Expecter struct {
+	mock *mock.Mock
+}
+
+func (_m *Tasks) EXPECT() *Tasks_Expecter {
+	return &Tasks_Expecter{mock: &_m.Mock}
+}
+
+// Answered provides a mock function for the type Tasks
+func (_mock *Tasks) Answered(ctx context.Context, tx store.Tx, userID string, taskID string) ([]*hubloov1.Event, error) {
+	ret := _mock.Called(ctx, tx, userID, taskID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Answered")
+	}
+
+	var r0 []*hubloov1.Event
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, store.Tx, string, string) ([]*hubloov1.Event, error)); ok {
+		return returnFunc(ctx, tx, userID, taskID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, store.Tx, string, string) []*hubloov1.Event); ok {
+		r0 = returnFunc(ctx, tx, userID, taskID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]*hubloov1.Event)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, store.Tx, string, string) error); ok {
+		r1 = returnFunc(ctx, tx, userID, taskID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// Tasks_Answered_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Answered'
+type Tasks_Answered_Call struct {
+	*mock.Call
+}
+
+// Answered is a helper method to define mock.On call
+//   - ctx context.Context
+//   - tx store.Tx
+//   - userID string
+//   - taskID string
+func (_e *Tasks_Expecter) Answered(ctx any, tx any, userID any, taskID any) *Tasks_Answered_Call {
+	return &Tasks_Answered_Call{Call: _e.mock.On("Answered", ctx, tx, userID, taskID)}
+}
+
+func (_c *Tasks_Answered_Call) Run(run func(ctx context.Context, tx store.Tx, userID string, taskID string)) *Tasks_Answered_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 store.Tx
+		if args[1] != nil {
+			arg1 = args[1].(store.Tx)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 string
+		if args[3] != nil {
+			arg3 = args[3].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *Tasks_Answered_Call) Return(events []*hubloov1.Event, err error) *Tasks_Answered_Call {
+	_c.Call.Return(events, err)
+	return _c
+}
+
+func (_c *Tasks_Answered_Call) RunAndReturn(run func(ctx context.Context, tx store.Tx, userID string, taskID string) ([]*hubloov1.Event, error)) *Tasks_Answered_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Linked provides a mock function for the type Tasks
+func (_mock *Tasks) Linked(ctx context.Context, tx store.Tx, userID string, taskID string) ([]*hubloov1.Event, error) {
+	ret := _mock.Called(ctx, tx, userID, taskID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Linked")
+	}
+
+	var r0 []*hubloov1.Event
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, store.Tx, string, string) ([]*hubloov1.Event, error)); ok {
+		return returnFunc(ctx, tx, userID, taskID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, store.Tx, string, string) []*hubloov1.Event); ok {
+		r0 = returnFunc(ctx, tx, userID, taskID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]*hubloov1.Event)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, store.Tx, string, string) error); ok {
+		r1 = returnFunc(ctx, tx, userID, taskID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// Tasks_Linked_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Linked'
+type Tasks_Linked_Call struct {
+	*mock.Call
+}
+
+// Linked is a helper method to define mock.On call
+//   - ctx context.Context
+//   - tx store.Tx
+//   - userID string
+//   - taskID string
+func (_e *Tasks_Expecter) Linked(ctx any, tx any, userID any, taskID any) *Tasks_Linked_Call {
+	return &Tasks_Linked_Call{Call: _e.mock.On("Linked", ctx, tx, userID, taskID)}
+}
+
+func (_c *Tasks_Linked_Call) Run(run func(ctx context.Context, tx store.Tx, userID string, taskID string)) *Tasks_Linked_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 store.Tx
+		if args[1] != nil {
+			arg1 = args[1].(store.Tx)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 string
+		if args[3] != nil {
+			arg3 = args[3].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *Tasks_Linked_Call) Return(events []*hubloov1.Event, err error) *Tasks_Linked_Call {
+	_c.Call.Return(events, err)
+	return _c
+}
+
+func (_c *Tasks_Linked_Call) RunAndReturn(run func(ctx context.Context, tx store.Tx, userID string, taskID string) ([]*hubloov1.Event, error)) *Tasks_Linked_Call {
 	_c.Call.Return(run)
 	return _c
 }
