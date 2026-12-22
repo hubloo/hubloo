@@ -5,7 +5,8 @@ When they are deferred, load them in one call, with this query:
 
 `select:mcp__hubloo__read_task,mcp__hubloo__message_agent,mcp__hubloo__add_artefact,mcp__hubloo__finish_review`
 
-Speak the language the task is written in: the messages of Hubloo are in English whatever it is.
+Speak and write the language the task is written in, your review and your last message too: the
+messages of Hubloo are in English whatever it is.
 The session has its title: never call `set_title`.
 
 1. Call `read_task` first. The change must do what the intention and the criteria say, and nothing
