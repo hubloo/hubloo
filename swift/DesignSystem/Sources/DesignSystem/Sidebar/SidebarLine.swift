@@ -34,14 +34,20 @@ struct SidebarSelection: ViewModifier {
         content
             .padding(.horizontal, Spacing.sm)
             .padding(.vertical, Spacing.xs)
-            .background(background, in: .rect(cornerRadius: Radius.small))
+            .background {
+                RoundedRectangle(cornerRadius: Radius.small)
+                    .fill(fill)
+                    .animation(Motion.quick, value: isSelected)
+                    // A cell of a list reused for another row takes the fill of that row at once.
+                    .id(rowIdentity)
+            }
             .contentShape(.rect)
             .tracksHover($isHovered)
             // A cell of a list reused for another row leaves the hover of the row it showed.
             .onChange(of: rowIdentity) { isHovered = false }
     }
 
-    private var background: Color {
+    private var fill: Color {
         if isSelected { return theme.fill }
         return isHovered ? theme.hoverFill : .clear
     }
