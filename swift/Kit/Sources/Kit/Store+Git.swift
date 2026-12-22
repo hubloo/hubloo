@@ -50,6 +50,8 @@ extension Store {
             apply(git)
         case .project(let project):
             apply(project, from: machineID)
+        case .taskChanged(let change):
+            if tasks.machineID == machineID { tasks.changed(change.spaceID) }
         case nil:
             break
         }

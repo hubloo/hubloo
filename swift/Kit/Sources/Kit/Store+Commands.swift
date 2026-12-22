@@ -7,9 +7,9 @@ import Foundation
 /// command is sent again under the same identifier, and the service runs it only once.
 extension Store {
     /// How many times a command is sent before its error is thrown.
-    static let commandAttempts = 3
+    nonisolated static let commandAttempts = 3
     /// The wait before the second attempt, doubled before each next one.
-    static let commandRetryDelay: Duration = .milliseconds(250)
+    nonisolated static let commandRetryDelay: Duration = .milliseconds(250)
 
     /// Starts a session on the machine machineID with settings as they go on the wire and returns its
     /// id; the session appears once its event arrives. A retry after a lost answer passes the
@@ -303,19 +303,9 @@ extension Store {
         return try await retrying(makeID()) { id in try await send(client, id) }
     }
 
-    /// Sends a command under id until an answer comes back: an error the service answered, or a
-    /// cancellation, is thrown at once; a lost answer sends the command again, with the same id.
+    /// Sends a command under id until an answer comes back (retrying(_:sleep:_:)).
     func retrying<Answer>(_ id: String, _ send: (String) async throws -> Answer) async throws -> Answer {
-        var delay = Self.commandRetryDelay
-        for _ in 1..<Self.commandAttempts {
-            do {
-                return try await send(id)
-            } catch let error where !(error is APIError || error is CancellationError) {
-                try await sleep(delay)
-                delay *= 2
-            }
-        }
-        return try await send(id)
+        try await Kit.retrying(id, sleep: sleep, send)
     }
 
     /// Drops the pending message an item of the user reflects.
@@ -333,4 +323,23 @@ extension Store {
         pending[sessionID]?.remove(at: index)
         if pending[sessionID]?.isEmpty == true { pending[sessionID] = nil }
     }
+}
+
+/// Sends a command under id until an answer comes back: an error the service answered, or a
+/// cancellation, is thrown at once; a lost answer sends the command again, with the same id, after a
+/// wait of sleep.
+func retrying<Answer>(
+    isolation: isolated (any Actor)? = #isolation, _ id: String, sleep: MachineConnection.Sleep,
+    _ send: (String) async throws -> Answer
+) async throws -> Answer {
+    var delay = Store.commandRetryDelay
+    for _ in 1..<Store.commandAttempts {
+        do {
+            return try await send(id)
+        } catch let error where !(error is APIError || error is CancellationError) {
+            try await sleep(delay)
+            delay *= 2
+        }
+    }
+    return try await send(id)
 }

@@ -55,6 +55,11 @@ enum HTTPCodec {
     /// The bytes of request to host, closing the connection after the answer. A Unix socket serves
     /// one host only, which its requests name hubloo.
     static func encode(_ request: HTTPRequest, host: String = "hubloo") -> Data {
+        head(of: request, host: host) + request.body
+    }
+
+    /// The bytes of request to host before its body.
+    static func head(of request: HTTPRequest, host: String = "hubloo") -> Data {
         var head = "\(request.method) \(request.path) HTTP/1.1\r\nHost: \(host)\r\nConnection: close\r\n"
         for (name, value) in request.headers.sorted(by: { $0.key < $1.key }) {
             head += "\(name): \(value)\r\n"
@@ -63,7 +68,7 @@ enum HTTPCodec {
             head += "Content-Length: \(request.body.count)\r\n"
         }
         head += "\r\n"
-        return Data(head.utf8) + request.body
+        return Data(head.utf8)
     }
 
     /// The answer in data, the whole of what the connection carried until it closed.

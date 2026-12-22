@@ -231,6 +231,7 @@ public final class MachineConnections {
             .union([machineID])
         await store.forgetMachines(except: kept)
         await store.connect(machine: machineID, client: link.client, transport: link.stream)
+        store.followTasks(of: machineID)
     }
 
     /// connect follows the machines of entries reached through the network and stops following those
