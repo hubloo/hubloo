@@ -16,7 +16,6 @@ import (
 
 	"github.com/hubloo/hubloo/internal/bus"
 	"github.com/hubloo/hubloo/internal/card"
-	"github.com/hubloo/hubloo/internal/event"
 	"github.com/hubloo/hubloo/internal/executor"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/history"
@@ -1307,18 +1306,9 @@ func (s *service) Delete(ctx context.Context, userID string, req *hubloov1.Delet
 		if err != nil {
 			return err
 		}
-		ids, err := w.tx.Sessions().Delete(w.ctx, userID, sessionID)
-		if err != nil {
-			return err //nolint:wrapcheck // the error of the repository
+		if deleted, err = w.delete(sessionID); err != nil {
+			return err
 		}
-		// Their events read as deleted from now on, and are rewritten in the background: rewriting
-		// those of a long session here would hold the write lock for seconds.
-		for _, id := range ids {
-			if _, err := w.append(event.Deleted(id)); err != nil {
-				return err
-			}
-		}
-		deleted = ids
 		return s.linked(w, current.GetTaskId())
 	})
 	if err != nil && !replayed(err) && lr != nil {

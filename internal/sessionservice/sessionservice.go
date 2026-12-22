@@ -163,11 +163,12 @@ type SessionService interface {
 	// ListItems returns a page of the items of a session, of every agent or of the one its scope
 	// picks; it fails with ErrInvalidArgument for the scope of a sub-agent without one.
 	ListItems(ctx context.Context, userID string, req *hubloov1.ListItemsRequest) (*hubloov1.ListItemsResponse, error)
-	// Unlink makes the chats of the tasks taskIDs ordinary sessions, in the unit of work of tx, which
-	// deletes the tasks, and returns them with the session events it journaled there.
+	// Unlink makes the chats of the tasks taskIDs ordinary sessions, but for their small chats, which it
+	// deletes for good, in the unit of work of tx, which deletes the tasks. It returns them all, for
+	// StopBehind once the unit of work is kept, with the session events it journaled there.
 	Unlink(ctx context.Context, tx store.Tx, userID string, taskIDs []string) (sessionIDs []string, events []*hubloov1.Event, err error)
-	// StopBehind stops the agents of sessions as Stop does, behind the answer of the request that
-	// asks it.
+	// StopBehind stops the agents of sessions as Stop does, or as Delete does for those deleted, behind
+	// the answer of the request that asks it.
 	StopBehind(userID string, sessionIDs []string)
 	// Resume starts again the agents of the sessions that were working when the service stopped,
 	// and marks lost the cards left waiting, which no tool waits for any more. It returns once their

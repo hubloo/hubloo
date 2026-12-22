@@ -2,11 +2,13 @@ package sessionservice
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"google.golang.org/protobuf/proto"
 
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/session"
 	"github.com/hubloo/hubloo/internal/store"
 )
 
@@ -100,7 +102,7 @@ func (s *service) answered(ctx context.Context, userID, sessionID string) {
 	}
 }
 
-// Unlink keeps the time each session last changed: the user did nothing in it.
+// Unlink keeps the time each session that stays last changed: the user did nothing in it.
 func (s *service) Unlink(
 	ctx context.Context, tx store.Tx, userID string, taskIDs []string,
 ) (sessionIDs []string, events []*hubloov1.Event, err error) {
@@ -110,6 +112,13 @@ func (s *service) Unlink(
 	}
 	w := &work{ctx: ctx, tx: tx, userID: userID}
 	for _, chat := range chats {
+		sessionIDs = append(sessionIDs, chat.ID)
+		if chat.Role == hubloov1.TaskRole_TASK_ROLE_PANEL {
+			if _, err := w.delete(chat.ID); err != nil {
+				return nil, nil, err
+			}
+			continue
+		}
 		sess, err := w.get(chat.ID)
 		if err != nil {
 			return nil, nil, err
@@ -121,7 +130,6 @@ func (s *service) Unlink(
 		if _, err := w.session(sess); err != nil {
 			return nil, nil, err
 		}
-		sessionIDs = append(sessionIDs, chat.ID)
 	}
 	return sessionIDs, w.events, nil
 }
@@ -136,9 +144,35 @@ func (s *service) StopBehind(userID string, sessionIDs []string) {
 		s.behind.Go(func() {
 			ctx, cancel := context.WithTimeout(s.backgroundCtx, startTimeout)
 			defer cancel()
-			if err := s.Stop(ctx, userID, &hubloov1.StopSessionRequest{SessionId: sessionID}); err != nil {
+			err := s.Stop(ctx, userID, &hubloov1.StopSessionRequest{SessionId: sessionID})
+			if errors.Is(err, session.ErrNotFound) {
+				err = s.letGo(ctx, sessionID)
+			}
+			if err != nil {
 				s.log.Warn().Err(err).Str("session_id", sessionID).Msg("stop the agent of a session whose task was deleted")
 			}
 		})
 	}
+}
+
+// letGo stops the agent of a session already deleted, what it still says dropped, and forgets the
+// session, as Delete does for the one it deletes. A small chat has no worksite to release.
+func (s *service) letGo(ctx context.Context, sessionID string) error {
+	// An agent about to start holds the lock of the session: it is stopped once it has.
+	unlock := s.starting.lock(sessionID)
+	lr := s.drop(sessionID)
+	unlock()
+	s.inspector.Unfollow(sessionID)
+	s.cancelCards(sessionID)
+	if lr != nil {
+		if err := s.halt(ctx, lr); err != nil {
+			return err
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.stopped, sessionID)
+	delete(s.resumes, sessionID)
+	delete(s.placed, sessionID)
+	return nil
 }
