@@ -194,28 +194,4 @@ private func task(_ id: String, under parent: String = "") -> Hubloo_V1_Task {
         #expect(place.spaceID == "spc_new")
         #expect(place.namedID == "spc_new")
     }
-
-    @Test func theFirstSpaceIsMadeOnce() async throws {
-        let store = await board(spaces: [])
-        let name = "com.hubloo.tests.tasks.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: name))
-        defer { defaults.removePersistentDomain(forName: name) }
-
-        await NewWork.firstSpace(in: store.tasks, defaults: defaults)
-        await NewWork.firstSpace(in: store.tasks, defaults: defaults)
-
-        #expect(created() == 1)
-    }
-
-    @Test func aUserWithSpacesGetsNoFirstOne() async throws {
-        let store = await board(spaces: [.with { $0.id = "spc_1" }])
-        let name = "com.hubloo.tests.tasks.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: name))
-        defer { defaults.removePersistentDomain(forName: name) }
-
-        await NewWork.firstSpace(in: store.tasks, defaults: defaults)
-
-        #expect(created() == 0)
-        #expect(defaults.bool(forKey: NewWork.firstSpaceKey))
-    }
 }

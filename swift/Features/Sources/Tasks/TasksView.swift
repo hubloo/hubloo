@@ -10,13 +10,10 @@ public struct TasksView: View {
     @Environment(Store.self) private var store
     @Environment(Navigation.self) private var navigation
     private let builder: SessionSettingsBuilder
-    private let defaults: UserDefaults
 
-    /// TasksView sends the secrets of secrets with the settings of an execution, and remembers in
-    /// defaults that this Mac made its first space.
-    public init(secrets: any SecretStore, defaults: UserDefaults = .standard) {
+    /// TasksView sends the secrets of secrets with the settings of an execution.
+    public init(secrets: any SecretStore) {
         builder = SessionSettingsBuilder(secrets: secrets)
-        self.defaults = defaults
     }
 
     public var body: some View {
@@ -55,7 +52,6 @@ public struct TasksView: View {
         }
         .confirmation(place.failure.map { .alert($0) }, subject: $place.failure) { _ in }
         .task(id: place.place) { await board.show(place.place.taskID, intention: place.place.isIntention) }
-        .task(id: board.spaces == nil) { await NewWork.firstSpace(in: board, defaults: defaults) }
     }
 
     @ViewBuilder private func page(of place: TaskNavigation, space: Hubloo_V1_Space, tree: TaskTree) -> some View {

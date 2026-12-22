@@ -242,7 +242,7 @@ sessions hold is let go with the last.
 - The tile of an artefact shows what its file looks like (`ArtefactLook`): the start of a text, the
   first page of a document, an image, a frame of a video with its length; Quick Look shows it under
   the name it was added with.
-- The first space, "Personal", is made once per Mac (`NewWork.firstSpace`).
+- No space is made for the user: without any, the page offers to make one (`StartPage`).
 
 ## The chats and the execution, in the app
 

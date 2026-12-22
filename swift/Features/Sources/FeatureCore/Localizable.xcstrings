@@ -392,16 +392,6 @@
         }
       }
     },
-    "Personal" : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Perso"
-          }
-        }
-      }
-    },
     "Previous Chat" : {
       "localizations" : {
         "fr" : {
