@@ -34,7 +34,7 @@ func NewUpdateTask(agents taskservice.Agents) agenttools.Tool {
 			`"title":{"type":"string","minLength":1,"description":"A few words."},` +
 			`"description":{"type":"string","description":"A short text for people, not for agents."},` +
 			`"status":{"type":"string","enum":["todo","running","blocked","review","done"],"description":"Where it stands: running once ` +
-			`you start the work itself, review once it is done and its criteria are proven. Talking about it or writing its intention ` +
+			`you start the work itself, review once it is done and its criteria are proven. Talking about it or writing its brief ` +
 			`moves nothing. Never done unless the user says it is good. The tasks above follow by themselves."},` +
 			`"folders":{"type":"array","items":{"type":"string"},"description":"Every folder it touches, by absolute paths, one at most ` +
 			`for a sub-task without sub-tasks: ` + folder + ` It replaces the ones it has."},` +
@@ -70,13 +70,13 @@ type writeIntention struct {
 	Criteria []criterion `json:"criteria"`
 }
 
-// NewWriteIntention returns the tool write_intention, which replaces the intention of a task.
+// NewWriteIntention returns the tool write_brief, which replaces the intention of a task.
 func NewWriteIntention(agents taskservice.Agents) agenttools.Tool {
 	return &tool[writeIntention]{
-		name: "write_intention", roles: []hubloov1.TaskRole{chat, worker},
-		description: "Writes the intention of a task: the whole document, for the agents that will do the work and followed nothing of this " +
+		name: "write_brief", roles: []hubloov1.TaskRole{chat, worker},
+		description: "Writes the brief of a task: the whole document, for the agents that will do the work and followed nothing of this " +
 			"conversation, with the lines of what is wanted and not wanted that the user reads on the page of the task. It replaces the " +
-			"intention the task has, so write again what still holds. Write what was decided and nothing else. A worker writes that of " +
+			"brief the task has, so write again what still holds. Write what was decided and nothing else. A worker writes that of " +
 			"its own task alone.",
 		properties: taskID + `,` + revision + `,` +
 			`"document":{"type":"string","minLength":1,"description":"The document, in Markdown."},` +
@@ -91,7 +91,7 @@ func NewWriteIntention(agents taskservice.Agents) agenttools.Tool {
 			if err != nil {
 				return "", err //nolint:wrapcheck // the error of the tasks, told or kept by Call
 			}
-			return fmt.Sprintf("The intention is written. The task is at revision %d.", now), nil
+			return fmt.Sprintf("The brief is written. The task is at revision %d.", now), nil
 		},
 	}
 }
@@ -118,7 +118,7 @@ func NewAddSubtasks(agents taskservice.Agents) agenttools.Tool {
 	return &tool[addSubtasks]{
 		name: "add_subtasks", roles: []hubloov1.TaskRole{chat, panel},
 		description: "Adds sub-tasks to a task, all of them or none. They are the plan of the work: each is done by an agent of its own, " +
-			"which reads its document and the intentions above it, and nothing of this conversation. Give them all in one call, in the " +
+			"which reads its document and the briefs above it, and nothing of this conversation. Give them all in one call, in the " +
 			"order they are read, and name each by a key for the others to wait for it. Make one wait for another only when it cannot " +
 			"start without it: the rest runs at the same time.",
 		properties: taskID + `,"subtasks":{"type":"array","minItems":1,"items":{"type":"object","properties":{` +

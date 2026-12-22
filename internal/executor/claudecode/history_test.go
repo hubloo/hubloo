@@ -332,7 +332,7 @@ func TestTheHistoryHidesTheToolsOfHubloo(t *testing.T) {
 func TestTheHistoryHidesTheToolsOfTheTasks(t *testing.T) {
 	registry, _ := taskTools(t)
 	called := `{"type":"assistant","uuid":"a1","message":{"id":"m","role":"assistant","content":[` +
-		`{"type":"tool_use","id":"toolu_W","name":"mcp__hubloo__write_intention","input":{}},` +
+		`{"type":"tool_use","id":"toolu_W","name":"mcp__hubloo__write_brief","input":{}},` +
 		`{"type":"tool_use","id":"toolu_O","name":"mcp__hubloo__other","input":{}}]}}`
 
 	items := claudecode.NewHistoryTranslator(registry).Translate("ses_1", []history.Entry{line(0, called)},

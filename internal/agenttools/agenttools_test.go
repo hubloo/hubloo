@@ -56,7 +56,7 @@ func TestRegistryGivesTheToolsOfATaskToItsRolesAlone(t *testing.T) {
 	tools := []agenttools.Tool{
 		named(t, "set_title"),
 		taskTool{Tool: named(t, "read_task"), roles: []hubloov1.TaskRole{chat, panel}},
-		taskTool{Tool: named(t, "write_intention"), roles: []hubloov1.TaskRole{chat}},
+		taskTool{Tool: named(t, "write_brief"), roles: []hubloov1.TaskRole{chat}},
 		// A role left unspecified names no session.
 		taskTool{Tool: named(t, "stray"), roles: []hubloov1.TaskRole{ordinary}},
 	}
@@ -65,7 +65,7 @@ func TestRegistryGivesTheToolsOfATaskToItsRolesAlone(t *testing.T) {
 
 	for role, want := range map[hubloov1.TaskRole][]string{
 		ordinary: {"set_title"},
-		chat:     {"read_task", "set_title", "write_intention"},
+		chat:     {"read_task", "set_title", "write_brief"},
 		panel:    {"read_task", "set_title"},
 		reviewer: {"set_title"},
 	} {

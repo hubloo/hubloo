@@ -155,7 +155,7 @@ struct GalleryBoards: View {
                     EditableText("Share a ride", placeholder: "New task", role: .title) { _ in }
                     ActionMenu("Start the execution") { _ in MenuItem("In a chat") {} }
                 }
-                LinkHeading("Intention") {}
+                LinkHeading("Brief") {}
                 LinkChip("Route tests.txt", symbol: .fileText) {}
                 LinkRow("Share a ride", symbol: .pullRequest, detail: "api #415") {}
             }

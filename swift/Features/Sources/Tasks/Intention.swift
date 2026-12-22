@@ -13,14 +13,14 @@ struct IntentionSection: View {
     @Environment(Navigation.self) private var navigation
 
     var body: some View {
-        PageSection(String(localized: "Intention", bundle: #bundle)) {
+        PageSection(String(localized: "Brief", bundle: #bundle)) {
             let points = IntentionPoint.points(of: task)
             if !points.isEmpty {
                 VStack(alignment: .leading, spacing: Spacing.xs) {
                     ForEach(points) { IntentionLine(point: $0) }
                 }
             } else if !task.hasIntention_p {
-                AddLine(title: String(localized: "Add an intention…", bundle: #bundle)) {
+                AddLine(title: String(localized: "Add a brief…", bundle: #bundle)) {
                     work { navigation.startNewChat(of: task.id, in: store.tasks) }
                 }
             }
@@ -81,7 +81,7 @@ struct IntentionPage: View {
     @State private var rendered: RenderedMarkdown?
 
     var body: some View {
-        let title = String(localized: "Intention", bundle: #bundle)
+        let title = String(localized: "Brief", bundle: #bundle)
         let document = store.tasks.intention(of: task.id)
         VStack(spacing: 0) {
             PageHeader { TaskPath(task: task, space: space, tree: tree, page: title) }

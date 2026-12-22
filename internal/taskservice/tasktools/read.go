@@ -20,7 +20,7 @@ type readTask struct {
 func NewReadTask(agents taskservice.Agents) agenttools.Tool {
 	return &tool[readTask]{
 		name: "read_task", roles: []hubloov1.TaskRole{chat, panel, orchestrator, worker, reviewer},
-		description: "Reads everything a task holds: where it is and stands, its description, the intentions of the tasks above it " +
+		description: "Reads everything a task holds: where it is and stands, its description, the briefs of the tasks above it " +
 			"in full, its own, its criteria, its sub-tasks with what they wait for, the artefacts with their paths, the pull requests " +
 			"and the comments. Read the task of this session before you answer or change anything, and again when a write is refused " +
 			"because it changed. A sub-task is read whole with its task_id.",
@@ -80,12 +80,12 @@ func page(r *taskservice.Reading) string {
 	p.section("Description", it.GetDescription() == "")
 	p.text(it.GetDescription())
 
-	p.section("Intentions of the tasks above", len(r.Above) == 0)
+	p.section("Briefs of the tasks above", len(r.Above) == 0)
 	for _, above := range r.Above {
 		p.line("### %s (%s)", above.Task.GetTitle(), above.Task.GetId())
 		p.intention(above.Task, above.Document)
 	}
-	p.section("Intention", false)
+	p.section("Brief", false)
 	p.intention(it, r.Document)
 
 	p.section("Criteria", len(it.GetCriteria()) == 0)

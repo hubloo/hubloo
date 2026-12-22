@@ -60,7 +60,8 @@ time, the changes that come meanwhile being read together by the next.
 
 ## What a task says
 
-- Its description is for people. Its **intention** is for the agents: a document in Markdown, read
+- Its description is for people. Its **brief** is for the agents, and `intention` is its name in the
+  code and the contract alone, never on a screen nor in a text an agent reads: a document in Markdown, read
   apart (`GetIntention`), and the lines of what is wanted and not wanted, which the page shows.
 - A **criterion** is met by its proof, an artefact of the task at the top, or because the user ticked
   it. One no longer met loses its proof, and so does one an agent writes in other words.
@@ -77,7 +78,7 @@ instructions of Hubloo, and the tools it has. An ordinary session has neither.
 
 | Role           | Opened by                 | Does                                             |
 | -------------- | ------------------------- | ------------------------------------------------ |
-| `CHAT`         | the user, from the task   | discusses, writes the intention, cuts the task   |
+| `CHAT`         | the user, from the task   | discusses, writes the brief, cuts the task       |
 | `PANEL`        | the user, beside the page | changes what the user could change there by hand |
 | `ORCHESTRATOR` | the execution             | starts the sub-tasks and gathers their work      |
 | `WORKER`       | the execution             | does one sub-task                                |
@@ -124,7 +125,7 @@ exist. Those that read and write the tasks are in `internal/taskservice/tasktool
 | --------------------- | :----: | :-----: | :------------: | :------: | :--------: |
 | `read_task`           |   ✓    |    ✓    |       ✓        |    ✓     |     ✓      |
 | `update_task`         |   ✓    |    ✓    |       ✓        | its own  |            |
-| `write_intention`     |   ✓    |         |                | its own  |            |
+| `write_brief`         |   ✓    |         |                | its own  |            |
 | `add_subtasks`        |   ✓    |    ✓    |                |          |            |
 | `add_artefact`        |   ✓    |    ✓    |       ✓        |    ✓     |     ✓      |
 | `prove_criterion`     |   ✓    |         |       ✓        |    ✓     |            |
@@ -264,8 +265,8 @@ sessions hold is let go with the last.
 
 ## The chats and the execution, in the app
 
-- **The folders first.** A chat never chooses the folders of its task. "New chat", "Add an
-  intention…" and "Start the execution" go through `FolderGate`: on a task that touches no folder, a
+- **The folders first.** A chat never chooses the folders of its task. "New chat", "Add a
+  brief…" and "Start the execution" go through `FolderGate`: on a task that touches no folder, a
   sheet asks for them, and what was asked opens once they are written on the task, or not at all. A
   sub-task that holds none takes one folder, that of the task above it without asking when it touches
   a single one. A folder picked on the disk joins the list of the user, as that of a new chat does. A
@@ -306,6 +307,6 @@ sessions hold is let go with the last.
   those of a new session. The page says in words why the service refused one. The service titles the
   chat that drives an execution in English, shown in the language of the user until they rename it
   (`shownTitle`).
-- **The intention** opens on a page of its own, read only while it shows (`TaskBoard.show`). A proof is
+- **The brief** opens on a page of its own, read only while it shows (`TaskBoard.show`). A proof is
   an artefact the page knows; one it does not shows no chip. The pull requests are those of the task
   and of the tasks under it, each address once.
