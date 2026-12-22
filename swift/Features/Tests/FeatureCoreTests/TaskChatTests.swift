@@ -70,8 +70,7 @@ private let tasks = [
 @MainActor @Suite struct TaskChatTests {
     private let chat = TaskChat(task: SessionTask(id: "dev"), machineID: "mac", folder: "/dev/app")
 
-    private func board() async -> TaskBoard {
-        let transport = FakeTransport()
+    private func board(_ transport: FakeTransport = FakeTransport()) async -> TaskBoard {
         transport.on(
             "GET", "/v1/spaces", answer: Hubloo_V1_ListSpacesResponse.with { $0.spaces = [.with { $0.id = "spc_1" }] })
         transport.on("GET", "/v1/spaces/spc_1/tasks", answer: Hubloo_V1_ListTasksResponse.with { $0.tasks = tasks })
@@ -96,6 +95,29 @@ private let tasks = [
         #expect(small?.folder == "/dev/app")
         #expect(small?.isSmall == true)
         #expect(TaskChat.small(of: "alone", in: board, home: "/Users/me")?.folder == "/Users/me")
+    }
+
+    @Test func aTaskWithoutAFolderTakesTheOneOfItsFirstChat() async throws {
+        let transport = FakeTransport()
+        transport.on(
+            "PATCH", "/v1/tasks/alone",
+            answer: Hubloo_V1_UpdateTaskResponse.with { $0.task = task("alone", folders: ["/dev/api"]) })
+        let board = await board(transport)
+        let list = FolderList(folders: [
+            Folder(id: "1", name: "api", paths: ["mac": "/dev/api"], created: .now),
+            Folder(id: "2", name: "web", paths: ["other": "/dev/web"], created: .now),
+        ]).taskFolders(on: "mac")
+        #expect(list.map(\.path) == ["/dev/api"])
+
+        await board.keepFolder("/dev/api/", of: "dev", among: list)
+        await board.keepFolder("/dev/web", of: "alone", among: list)
+        #expect(
+            !transport.requests.contains { $0.method == "PATCH" }, "a task keeps its own, and one unknown is left out")
+        await board.keepFolder("/dev/api/", of: "alone", among: list)
+
+        let sent = try #require(transport.requests.last { $0.method == "PATCH" })
+        #expect(try Hubloo_V1_UpdateTaskRequest(serializedBytes: sent.body).folders.folders == list)
+        #expect(board.tree(of: "spc_1")?.task("alone")?.folders.map(\.path) == ["/dev/api"])
     }
 
     @Test func theNewSessionForgetsItsTaskOnceAnotherPlaceOpens() {
