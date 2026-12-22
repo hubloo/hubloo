@@ -438,6 +438,29 @@ func Run(t *testing.T, open func(t *testing.T) Stores) {
 			sessionIDs(f.search("archive", 0)))
 	})
 
+	t.Run("leaves the small chats of the tasks out, archived or not", func(t *testing.T) {
+		f := setUp(t, open)
+		_, err := f.Projects.Ensure(t.Context(), f.owner, &hubloov1.Project{Name: "storefront", Folder: "/work/shop"})
+		require.NoError(t, err)
+		of := func(role hubloov1.TaskRole, archived bool) *hubloov1.Session {
+			s := &hubloov1.Session{
+				Kind: "claude_code", Title: "Share a ride", Cwd: "/work/shop", TaskId: "tsk_1", TaskRole: role, Archived: archived,
+			}
+			require.NoError(t, f.Sessions.Create(t.Context(), f.owner, s))
+			f.item(s.GetId(), "crowded word", time.Time{})
+			f.call(s.GetId(), "Edit", "/work/shop/map.go")
+			return s
+		}
+		chat := of(hubloov1.TaskRole_TASK_ROLE_CHAT, false)
+		of(hubloov1.TaskRole_TASK_ROLE_PANEL, true)
+		small := of(hubloov1.TaskRole_TASK_ROLE_PANEL, false)
+		f.Crowd(t, f.owner, small.GetId(), "", "crowded word")
+
+		for by, query := range map[string]string{"title": "ride", "file": "map", "project": "storefront", "item": "crowded"} {
+			assert.Equal(t, []string{chat.GetId()}, sessionIDs(f.search(query, 0)), by)
+		}
+	})
+
 	t.Run("ranks the best hits first and a recent one above an old one", func(t *testing.T) {
 		f := setUp(t, open)
 		s := f.session("Ranking", false)

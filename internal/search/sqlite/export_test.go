@@ -1,4 +1,7 @@
 package sqlite
 
-// RecentItems exposes recentItems to the tests of the ranking.
-const RecentItems = recentItems
+// RecentItems and Candidates expose recentItems and candidates to the tests of the ranking.
+const (
+	RecentItems = recentItems
+	Candidates  = candidates
+)

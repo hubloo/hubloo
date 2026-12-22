@@ -40,7 +40,8 @@ type SearchIndex interface {
 	// when it has MinPrefixLength characters or more, unless query ends with a space; shorter, it
 	// matches as a whole word. No character of query is an operator. The archived sessions,
 	// imported ones included, and their items match like the others: the search is the one place
-	// they appear. A query without a word has no hit; one longer than MaxQueryLength fails with
+	// they appear. The small chats of the tasks (TASK_ROLE_PANEL), archived or not, and their items
+	// never match: only the page of the task shows them. A query without a word has no hit; one longer than MaxQueryLength fails with
 	// ErrQueryTooLong. A query whose words are too short to search anything else (TitlesOnly) finds
 	// the titles only. Among the items holding the words, the last stored are ranked, a few
 	// thousand at most, so that a word found in most of them stays fast: an item stored before them
