@@ -14,9 +14,9 @@ import (
 	"github.com/hubloo/hubloo/internal/store"
 )
 
-// Module provides the TaskService, which sweeps the files no artefact names as the service starts, and
-// the Links, for the sessions.
-var Module = fx.Module("taskservice", fx.Provide(New, NewLinks))
+// Module provides the TaskService, which sweeps the files no artefact names as the service starts,
+// the Agents, for the tools of the agents, and the Links, for the sessions.
+var Module = fx.Module("taskservice", fx.Provide(New, NewAgents, NewLinks))
 
 var (
 	// ErrInvalidArgument is returned for a request the app got wrong; its text says what.
