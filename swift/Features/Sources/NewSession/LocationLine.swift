@@ -3,10 +3,6 @@ import FeatureCore
 import Kit
 import SwiftUI
 
-#if os(macOS)
-    import AppKit
-#endif
-
 /// LocationLine is the "Machine ⌄ / Dossier ⌄" line above the welcome of a new session. Each part
 /// opens its menu: the machines, those not connected faded behind their state, or the folders with a
 /// field to search or paste a path, the folders of the user, the recent folders outside them, and a
@@ -227,7 +223,9 @@ struct FolderMenu: View {
         switch browsing {
         case .panel:
             #if os(macOS)
-                MenuItem(String(localized: "Browse…", bundle: #bundle), symbol: .browse) { browse() }
+                MenuItem(String(localized: "Browse…", bundle: #bundle), symbol: .browse) {
+                    if let path = FolderPanel.choose() { onPick(path) }
+                }
             #endif
         case .service:
             MenuItem(String(localized: "Browse…", bundle: #bundle), symbol: .browse) { isBrowsing = true }
@@ -261,19 +259,6 @@ struct FolderMenu: View {
             onPick(first.id)
         }
     }
-
-    #if os(macOS)
-        private func browse() {
-            let panel = NSOpenPanel()
-            panel.canChooseDirectories = true
-            panel.canChooseFiles = false
-            panel.allowsMultipleSelection = false
-            panel.prompt = String(localized: "Choose", bundle: #bundle)
-            if panel.runModal() == .OK, let url = panel.url {
-                onPick(url.path(percentEncoded: false))
-            }
-        }
-    #endif
 }
 
 /// BrowsingKey is what the home of the machine chosen is read again for: another machine, or one that

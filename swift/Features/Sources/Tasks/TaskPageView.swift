@@ -5,7 +5,8 @@ import SwiftUI
 
 /// TaskPageView is the page of a task: its path, its title and what is done with it, its properties,
 /// then its sections. Everything is edited where it stands; a file dropped anywhere joins its
-/// artefacts.
+/// artefacts. A task that touches no folder is asked for them before a chat or an execution opens
+/// (FolderGate).
 struct TaskPageView: View {
     let task: Hubloo_V1_Task
     let space: Hubloo_V1_Space
@@ -14,9 +15,10 @@ struct TaskPageView: View {
     let builder: SessionSettingsBuilder
     @Environment(Store.self) private var store
     @Environment(Navigation.self) private var navigation
-    @Environment(\.theme) private var theme
+    @Environment(SettingsModel.self) private var settings
     @State private var deleting: TaskDeletion?
     @State private var files = ArtefactFiles()
+    @State private var gate = FolderGate()
 
     var body: some View {
         let (board, place) = (store.tasks, navigation.tasks)
@@ -34,7 +36,7 @@ struct TaskPageView: View {
                                     guard !title.isEmpty else { return }
                                     try await update { $0.title = title }
                                 })
-                            TaskActionBar(task: task, tree: tree, builder: builder) {
+                            TaskActionBar(task: task, tree: tree, builder: builder, work: work) {
                                 deleting = TaskDeletion(task, in: tree)
                             }
                         }
@@ -45,7 +47,7 @@ struct TaskPageView: View {
                             task.description_p, placeholder: String(localized: "Add a description…", bundle: #bundle)
                         ) { text in try await update { $0.description_p = text } }
                     }
-                    IntentionSection(task: task)
+                    IntentionSection(task: task, work: work)
                     CriteriaSection(task: task, artefacts: page?.artefacts ?? [], files: files)
                     SubtasksSection(task: task, tree: tree) { deleting = TaskDeletion($0, in: tree) }
                     if let page {
@@ -65,6 +67,16 @@ struct TaskPageView: View {
         .confirmation(deleting?.confirmation, subject: $deleting) { deletion in
             Task { await deletion.perform(in: board, navigation: place) }
         }
+        .sheet(
+            item: $gate.question, onDismiss: { gate.closed(desk: desk) },
+            content: { FolderSheet(question: $0, gate: gate) })
+    }
+
+    private var desk: FolderDesk { FolderDesk(store: store, settings: settings, place: navigation.tasks) }
+
+    /// work runs next once the task has folders to work in.
+    private func work(_ next: @escaping @MainActor () -> Void) {
+        gate.pass(task, in: tree, desk: desk, then: next)
     }
 
     private func update(_ change: (inout Hubloo_V1_UpdateTaskRequest) -> Void) async throws {
@@ -158,7 +170,8 @@ struct TaskProperties: View {
 
     @ViewBuilder private var folders: some View {
         let shown = TaskPresentation.folders(of: task.id, in: tree)
-        let choices = FolderChoices(task: task, tree: tree, folders: listed)
+        let desk = FolderDesk(store: store, settings: settings, place: navigation.tasks)
+        let choices = FolderChoices(task: task, tree: tree, folders: desk.listed)
         if shown != nil || !choices.all.isEmpty {
             PropertyMenu(
                 shown ?? String(localized: "Folder…", bundle: #bundle), symbol: shown == nil ? nil : .folder,
@@ -175,12 +188,6 @@ struct TaskProperties: View {
                 }
             }
         }
-    }
-
-    /// listed are the folders of the user on the machine of the tasks.
-    private var listed: [Hubloo_V1_TaskFolder] {
-        guard let machineID = store.tasks.machineID else { return [] }
-        return settings.settings.folders.taskFolders(on: machineID)
     }
 
     @ViewBuilder private var waits: some View {
@@ -225,7 +232,7 @@ struct FolderChoices {
     init(task: Hubloo_V1_Task, tree: TaskTree, folders: [Hubloo_V1_TaskFolder]) {
         own = task.folders
         inherited = Set(tree.under(task.id).flatMap(\.folders).map(\.path))
-        isSingle = !task.parentID.isEmpty && tree.subtasks(of: task.id).isEmpty
+        isSingle = tree.takesOneFolder(task)
         let known = Set(folders.map(\.path))
         all = folders + tree.folders(of: task.id).filter { !known.contains($0.path) }
     }

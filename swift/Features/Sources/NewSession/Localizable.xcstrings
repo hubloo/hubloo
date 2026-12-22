@@ -21,17 +21,6 @@
         }
       }
     },
-    "Choose" : {
-      "comment" : "The button of the panel that picks a folder.",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choisir"
-          }
-        }
-      }
-    },
     "Choose “%@”" : {
       "comment" : "Picks the folder shown, by its name, in the directories of a machine.",
       "localizations" : {

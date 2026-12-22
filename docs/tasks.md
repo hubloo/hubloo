@@ -246,12 +246,17 @@ sessions hold is let go with the last.
 
 ## The chats and the execution, in the app
 
+- **The folders first.** A chat never chooses the folders of its task. "New chat", "Add an
+  intention…" and "Start the execution" go through `FolderGate`: on a task that touches no folder, a
+  sheet asks for them, and what was asked opens once they are written on the task, or not at all. A
+  sub-task that holds none takes one folder, that of the task above it without asking when it touches
+  a single one. A folder picked on the disk joins the list of the user, as that of a new chat does. A
+  task that has its folders is never asked: its page changes them.
 - **A chat of a task is an ordinary session.** Its screen, its sidebar and its inspector know nothing
   of the task: never add a panel, a banner nor a header to it. "New chat", and "Add an intention…",
   open the new session of ⌘N for the task (`Navigation.newSessionTask`), in its first folder, on the
   machine that holds it alone. The navigation forgets the task once the message is sent or another
-  place opens, ⌘N included. A task that touches no folder yet takes the one of its first chat
-  (`TaskBoard.keepFolder`).
+  place opens, ⌘N included.
 - **Its line in the lists** shows the task and what it belongs to where the folder stands
   (`TaskLookup`), also in the list of a folder. The name of the task is left out when the chat has it
   as its title, which leaves the space for a task at the top. A task not read yet, or gone, leaves the

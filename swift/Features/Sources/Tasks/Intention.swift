@@ -7,6 +7,8 @@ import SwiftUI
 /// heading that opens its document. Without an intention, a grey line starts the chat that writes one.
 struct IntentionSection: View {
     let task: Hubloo_V1_Task
+    /// work runs what works on the task, once it has its folders.
+    let work: (@escaping @MainActor () -> Void) -> Void
     @Environment(Store.self) private var store
     @Environment(Navigation.self) private var navigation
 
@@ -19,7 +21,7 @@ struct IntentionSection: View {
                 }
             } else if !task.hasIntention_p {
                 AddLine(title: String(localized: "Add an intention…", bundle: #bundle)) {
-                    navigation.startNewChat(of: task.id, in: store.tasks)
+                    work { navigation.startNewChat(of: task.id, in: store.tasks) }
                 }
             }
         }

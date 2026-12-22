@@ -93,6 +93,17 @@
         }
       }
     },
+    "Choose" : {
+      "comment" : "The button of the panel that picks a folder.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisir"
+          }
+        }
+      }
+    },
     "Close Chat or Window" : {
       "localizations" : {
         "fr" : {

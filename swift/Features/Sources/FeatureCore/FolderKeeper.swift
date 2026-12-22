@@ -2,9 +2,10 @@ import Foundation
 import Kit
 import OSLog
 
-/// FolderKeeper adds to the folders of the user those their new chats start in, and fills the
-/// list once per device and machine with the folders of the chats made in Hubloo before it existed.
-/// Nothing else changes the list: no import, no session archived or deleted.
+/// FolderKeeper adds to the folders of the user those their new chats start in, or that they pick on
+/// the disk for a task, and fills the list once per device and machine with the folders of the chats
+/// made in Hubloo before it existed. Nothing else changes the list: no import, no session archived or
+/// deleted.
 @MainActor
 public enum FolderKeeper {
     /// seededKey keeps, in the defaults of the device, the machines whose chats filled the list.

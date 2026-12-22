@@ -26,17 +26,11 @@ extension NewSessionView {
             }
         }
         let pins = pinnedKeys
-        // A new chat brings its folder into the list of the user and to its task, the small chat of a
-        // task none.
+        // A new chat brings its folder into the list of the user, the small chat of a task none.
         let keepsFolder = smallChat == nil
-        let taskID = task?.task.id
         let keepFolder: @MainActor (String, String) async -> Void = { machineID, folder in
             guard keepsFolder else { return }
             await FolderKeeper.add(folder, on: machineID, store: store, settings: settings)
-            if let taskID {
-                await store.tasks.keepFolder(
-                    folder, of: taskID, among: settings.settings.folders.taskFolders(on: machineID))
-            }
         }
         Task {
             await model.send(
