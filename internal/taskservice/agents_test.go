@@ -431,7 +431,12 @@ func TestAnAgentAddsArtefacts(t *testing.T) {
 	shot := filepath.Join(dir, "shot.png")
 	require.NoError(t, os.WriteFile(shot, []byte("png"), 0o600))
 
-	for _, c := range []struct{ name, want string }{{"", "shot.png"}, {"The link, open", "The link, open.png"}, {"Shot.PNG", "Shot.PNG"}} {
+	for _, c := range []struct{ name, want string }{
+		{"", "shot.png"},
+		{"The link, open", "The link, open.png"},
+		{"Shot.PNG", "Shot.PNG"},
+		{"The exports of src/index.ts", "The exports of src-index.ts.png"},
+	} {
 		added, err := h.agents.AddArtefact(t.Context(), by, taskservice.Addition{Path: shot, Name: c.name})
 		require.NoError(t, err)
 		assert.Equal(t, c.want, added.GetName())

@@ -516,7 +516,8 @@ func (a *agents) AddArtefact(ctx context.Context, by Agent, add Addition) (*hubl
 		return nil, err //nolint:wrapcheck // says what failed
 	}
 	defer func() { _ = in.Close() }()
-	name := strings.TrimSpace(add.Name)
+	// An agent names a file in words, which may hold a path: only the last part of one would be kept.
+	name := strings.ReplaceAll(strings.TrimSpace(add.Name), "/", "-")
 	if name == "" {
 		name = filepath.Base(add.Path)
 	}
