@@ -56,6 +56,8 @@ public final class Store {
     var importSettingsByMachine: [String: Hubloo_V1_ImportSettings] = [:]
     var importProgressByMachine: [String: Hubloo_V1_ImportProgress] = [:]
     var toolsByMachine: [String: [Hubloo_V1_Tool]] = [:]
+    /// The spaces and the tasks of the machine followTasks(of:) names.
+    public let tasks: TaskBoard
     @ObservationIgnored let liveSessionIDs = ObservedSet<String>()
     /// The menus of the composer the machines gave, by session and by folder. The composer asks for
     /// them rather than observe them: a menu that changes draws nothing until it is asked for.
@@ -132,6 +134,7 @@ public final class Store {
         self.importPollInterval = importPollInterval
         self.sleep = sleep
         self.makeID = makeID
+        tasks = TaskBoard(sleep: sleep, makeID: makeID)
         hold(snapshot)
     }
 
@@ -178,6 +181,7 @@ public final class Store {
         liveAfter[machineID] = nil
         forgetImport(of: machineID)
         toolsByMachine[machineID] = nil
+        if tasks.machineID == machineID { tasks.unfollow() }
         for (sessionID, owner) in machineOfSession where owner == machineID {
             forget(sessionID)
         }
@@ -191,7 +195,10 @@ public final class Store {
         switch update {
         case .state(let state):
             connectionEntries[machineID] = state
-            if state == .live { failureEntries[machineID] = nil }
+            if state == .live {
+                failureEntries[machineID] = nil
+                if tasks.machineID == machineID { tasks.reload() }
+            }
         case .failure(let failure):
             failureEntries[machineID] = failure
         case .hello(let hello):

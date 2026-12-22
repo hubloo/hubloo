@@ -56,6 +56,9 @@ public struct UnixSocketTransport: Transport {
         }
     }
 
+    /// The most bytes of a body written at once.
+    static let piece = 1 << 20
+
     /// Sends request; cancelling the task cancels the request, and a request past its timeout, or the
     /// timeout of the transport when it has none, throws TimeoutError. A socket that is not the user's
     /// own throws UntrustedSocketError: the request may carry keys.
@@ -66,7 +69,17 @@ public struct UnixSocketTransport: Transport {
             let connection = NWConnection(to: .unix(path: path), using: .tcp)
             defer { connection.cancel() }
             try await connection.ready()
-            try await connection.write(HTTPCodec.encode(request))
+            if request.body.count <= Self.piece {
+                try await connection.write(HTTPCodec.encode(request))
+            } else {
+                // A large body, a file mapped from the disk, goes piece by piece: it is never held whole.
+                try await connection.write(HTTPCodec.head(of: request))
+                for start in stride(from: 0, to: request.body.count, by: Self.piece) {
+                    let from = request.body.startIndex + start
+                    let to = min(from + Self.piece, request.body.endIndex)
+                    try await connection.write(Data(request.body[from..<to]))
+                }
+            }
             return try HTTPCodec.decode(await connection.readToEnd())
         }
     }
