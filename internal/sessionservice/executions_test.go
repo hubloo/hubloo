@@ -321,3 +321,33 @@ func TestAWorksiteAnotherSessionHoldsStaysUntilTheLastLeaves(t *testing.T) {
 	require.Len(t, released, 1)
 	assert.Equal(t, "task", released[0].Name)
 }
+
+func TestTheSiteOfAnotherProjectStaysWithTheSessionThatDrives(t *testing.T) {
+	sites := inColony(t)
+	e := newEnvWithSites(t, sites)
+	e.taskFolders.additional = []string{"/envs/app"}
+	e.taskFolders.place = func(sess *hubloov1.Session, _ worksite.Request) (worksite.Placed, bool, error) {
+		name := "api"
+		if sess.GetTaskRole() == reviewer {
+			name = "app"
+		}
+		return worksite.Placed{Site: worksite.Site{Provider: "colony", Name: name, Dir: "/envs/" + name}}, true, nil
+	}
+	driver := e.open(t, opening("exe_1"))
+	review := func(commandID string) string {
+		return e.open(t, sessionservice.TaskSession{CommandID: commandID, TaskID: "tsk_1", Role: reviewer, Cwd: work, From: driver.GetId()}).GetId()
+	}
+	first, second := review("exe_1 1"), review("exe_1 2")
+
+	for _, sessionID := range []string{first, second} {
+		require.NoError(t, e.service.Delete(t.Context(), e.owner, &hubloov1.DeleteSessionRequest{SessionId: sessionID}))
+		sessionservice.WaitBehind(e.service)
+	}
+	_, _, released := sites.calls()
+	assert.Empty(t, released, "the orchestrator still gathers work there")
+
+	last := review("exe_1 3")
+	require.NoError(t, e.service.ArchiveAutomatically(t.Context(), e.owner, driver.GetId()))
+	require.NoError(t, e.service.Delete(t.Context(), e.owner, &hubloov1.DeleteSessionRequest{SessionId: last}))
+	require.Eventually(t, func() bool { _, _, released = sites.calls(); return len(released) == 2 }, waitFor, time.Millisecond)
+}
