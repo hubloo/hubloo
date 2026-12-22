@@ -37,7 +37,7 @@ public protocol HistoryCommands: AnyObject {
     /// messages the user typed that waited in the queue of the agent and left with the conversation,
     /// which it never gets. A message a button of a card sent is left out: its text is the sentence
     /// the agent was given, never words of the user to send again, and the button is there to click
-    /// again.
+    /// again. So is one another agent or the service sent.
     @discardableResult
     func rewind(_ sessionID: String, to itemID: String, scope: RewindScope) async throws -> [String]
     /// Starts a new session from the message itemID and returns its id.
@@ -52,7 +52,7 @@ extension Store: HistoryCommands {
     @discardableResult
     public func rewind(_ sessionID: String, to itemID: String, scope: RewindScope) async throws -> [String] {
         try await rewind(sessionID, toMessage: clientMessageID(of: itemID, in: sessionID), mode: scope.mode)
-            .filter { !$0.hasCardAction }.map(\.text)
+            .filter { !$0.hasCardAction && !$0.hasSender }.map(\.text)
     }
 
     public func fork(_ sessionID: String, from itemID: String) async throws -> String {

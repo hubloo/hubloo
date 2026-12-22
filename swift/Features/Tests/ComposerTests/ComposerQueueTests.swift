@@ -118,6 +118,20 @@ import Testing
         #expect(model.text.isEmpty, "nothing comes back to edit: the agent has it")
     }
 
+    @Test func aMessageAnotherAgentSentIsNeverTakenBack() async {
+        var sent = message("The API changed.", position: 1)
+        sent.userMessage.sender.name = "Hubloo"
+        let (model, commands) = model(Sessions.session(state: .working), items: [sent])
+
+        await model.edit(model.queuedMessages[0])
+        await model.remove(model.queuedMessages[0])
+        #expect(commands.commands.isEmpty)
+        #expect(model.text.isEmpty)
+
+        await model.stop()
+        #expect(commands.commands == [.interrupt(queued: ["msg_1"])], "it still comes next after a stop")
+    }
+
     @Test func noMessageWaitsOnceTheAgentTookThemAll() {
         let (model, _) = model(
             Sessions.session(), items: [message("un", position: 1, queued: false)])
