@@ -160,7 +160,7 @@ public struct TableList<ID: Hashable & Sendable, Row: View>: View {
         static var cellIdentifier: NSUserInterfaceItemIdentifier { NSUserInterfaceItemIdentifier("cell") }
         static var rowViewIdentifier: NSUserInterfaceItemIdentifier { NSUserInterfaceItemIdentifier("row") }
         /// The time of an animated change of the rows: that of the standard spring.
-        static var animationDuration: TimeInterval { 0.35 }
+        static var animationDuration: TimeInterval { 0.3 }
 
         weak var table: NSTableView?
         var items: [TableListItem<ID>] = []
