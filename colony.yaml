@@ -206,6 +206,15 @@ extra:
   drift: { run: make drift, cpu: 4, memory: 3g, cache: false }
   # Its point is the app in .build/mac, which git ignores.
   mac: { run: make mac, cpu: 10, memory: 16g, concurrency: 1, timeout: 30m, cache: false }
+  # The signed app in dist/, which git ignores; its one argument is the version.
+  release-app:
+    run: make release-app VERSION="$1"
+    args: required
+    cpu: 10
+    memory: 16g
+    concurrency: 1
+    timeout: 30m
+    cache: false
   # Its build is the one check-string-keys reads, in the same worktree.
   mac-debug:
     run: make mac-debug
