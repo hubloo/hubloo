@@ -72,13 +72,13 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ColumnsView(
-                    chats: chats, side: navigation.sideColumn,
+                    chats: chats, pane: isInspectorVisible ? pane : nil,
                     sidebar: { SidebarView(onOpenSettings: { openSettings() }, tasks: { TaskSidebar() }) },
                     center: {
                         // Chats side by side each read their own insets over these.
                         center(columns).cardHeader(underToggle: navigation.sideColumn != nil && !isInspectorVisible)
                     },
-                    inspector: isInspectorVisible && navigation.canToggleInspector ? { inspectorColumn } : nil
+                    side: side
                 )
                 .environment(\.isFullScreen, isFullScreen)
                 .modifier(NewSessionWindowDrop(isEnabled: columns.isEmpty && !navigation.tasks.isShown))
@@ -97,6 +97,7 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
                         ) {
                             toggleInspector(chats: chats)
                         }
+                        .arriving()
                         .padding(.top, Size.titleBarInset)
                         .padding(.trailing, ShellLayout.inspectorToggleInset)
                     }
@@ -191,6 +192,8 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
         }
     }
 
+    /// center is the card of what the user looks at, or the cards of the chats. A page comes in on its card,
+    /// which stays; a chat shows at once.
     @ViewBuilder private func center(_ columns: [ChatColumn]) -> some View {
         if navigation.tasks.isShown {
             TasksView(secrets: secrets)
@@ -199,9 +202,14 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
                 .background { Color.clear.surface(.card) }
         } else if columns.isEmpty {
             NewSessionView(secrets: secrets)
+                .arriving()
                 .surface(.card)
                 .zIndex(1)
-                .transition(.asymmetric(insertion: .opacity, removal: .opacity.animation(Motion.handOff)))
+                // Fades over the chat its first message opens; any other chat takes its place at once.
+                .transition(
+                    .asymmetric(
+                        insertion: .identity,
+                        removal: navigation.newSessionHandsOver ? .opacity.animation(Motion.handOff) : .identity))
         } else {
             let room = room
             let secrets = secrets
@@ -212,18 +220,23 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
         }
     }
 
-    /// inspectorColumn is the inspector of the active chat, empty while the active chat has no session
-    /// yet, the chat beside of ⌘D or the new chat of a task: the column keeps its place, so nothing
-    /// moves. Beside the page of a task, it is its small chat.
-    @ViewBuilder private var inspectorColumn: some View {
-        if case .taskChat(let taskID) = navigation.sideColumn {
-            TaskChatColumn(taskID: taskID, secrets: secrets, chat: chat).id(taskID)
-        } else if let id = navigation.inspectedSessionID {
-            inspector(id)
-        } else if navigation.newSessionTask != nil {
-            InspectorPlaceholder()
-        } else {
-            theme.background
+    /// pane is what the last column holds, hidden or not: the inspector of the active chat, empty while the
+    /// active chat has no session yet, the chat beside of ⌘D or the new chat of a task, so that the column
+    /// keeps its place and nothing moves. Beside the page of a task, it is its small chat.
+    private var pane: SidePane? {
+        guard let column = navigation.sideColumn else { return nil }
+        if case .taskChat(let taskID) = column { return .taskChat(taskID) }
+        if let id = navigation.inspectedSessionID { return .session(id) }
+        return navigation.newSessionTask == nil ? .empty : .newChat
+    }
+
+    /// side draws what the last column holds.
+    @ViewBuilder private func side(_ pane: SidePane) -> some View {
+        switch pane {
+        case .taskChat(let taskID): TaskChatColumn(taskID: taskID, secrets: secrets, chat: chat).id(taskID)
+        case .session(let id): inspector(id)
+        case .newChat: InspectorPlaceholder()
+        case .empty: theme.background
         }
     }
 

@@ -37,6 +37,9 @@ public final class Navigation: SessionFocus {
     /// newSessionTask is the task the new session of ⌘N is a chat of, until its message is sent or
     /// another place opens; nil for an ordinary one.
     public private(set) var newSessionTask: TaskChat?
+    /// newSessionHandsOver says the first message of the new session left: the chat it opens shows under
+    /// it, where any other takes its place at once.
+    public var newSessionHandsOver = false
     /// draft is the new chat ⌘D opened beside a chat, until its first message makes it a session of
     /// the group, it is closed, or ⌘D opens one beside another chat.
     public private(set) var draft: ChatDraft?
@@ -191,6 +194,7 @@ public final class Navigation: SessionFocus {
     /// makes it a chat of task when given.
     public func startNewSession(for task: TaskChat? = nil) {
         tasks.isShown = false
+        newSessionHandsOver = false
         selection = .newSession
         newSessionTask = task
         newSessionFocusRequest += 1

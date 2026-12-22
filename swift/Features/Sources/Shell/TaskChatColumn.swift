@@ -42,6 +42,7 @@ struct TaskChatColumn<Chat: View>: View {
                     .transition(.asymmetric(insertion: .opacity, removal: .opacity.animation(Motion.handOff)))
             }
         }
+        .arriving()
         .environment(\.isSmallChat, true)
         .environment(\.titleBarTopInset, ShellLayout.cardHeaderInset)
         .environment(\.titleBarTrailingInset, ShellLayout.hiddenInspectorHeaderInset)
