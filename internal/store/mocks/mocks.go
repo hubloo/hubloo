@@ -15,6 +15,7 @@ import (
 	"github.com/hubloo/hubloo/internal/session"
 	"github.com/hubloo/hubloo/internal/store"
 	"github.com/hubloo/hubloo/internal/task"
+	"github.com/hubloo/hubloo/internal/taskrun"
 	mock "github.com/stretchr/testify/mock"
 )
 
@@ -188,6 +189,52 @@ func (_c *Tx_Events_Call) Return(eventLog event.EventLog) *Tx_Events_Call {
 }
 
 func (_c *Tx_Events_Call) RunAndReturn(run func() event.EventLog) *Tx_Events_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Executions provides a mock function for the type Tx
+func (_mock *Tx) Executions() taskrun.Repository {
+	ret := _mock.Called()
+
+	if len(ret) == 0 {
+		panic("no return value specified for Executions")
+	}
+
+	var r0 taskrun.Repository
+	if returnFunc, ok := ret.Get(0).(func() taskrun.Repository); ok {
+		r0 = returnFunc()
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(taskrun.Repository)
+		}
+	}
+	return r0
+}
+
+// Tx_Executions_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Executions'
+type Tx_Executions_Call struct {
+	*mock.Call
+}
+
+// Executions is a helper method to define mock.On call
+func (_e *Tx_Expecter) Executions() *Tx_Executions_Call {
+	return &Tx_Executions_Call{Call: _e.mock.On("Executions")}
+}
+
+func (_c *Tx_Executions_Call) Run(run func()) *Tx_Executions_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run()
+	})
+	return _c
+}
+
+func (_c *Tx_Executions_Call) Return(repository taskrun.Repository) *Tx_Executions_Call {
+	_c.Call.Return(repository)
+	return _c
+}
+
+func (_c *Tx_Executions_Call) RunAndReturn(run func() taskrun.Repository) *Tx_Executions_Call {
 	_c.Call.Return(run)
 	return _c
 }
