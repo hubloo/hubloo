@@ -48,7 +48,8 @@ type UserRepository interface {
 	// Remove removes a user: no method finds them from then on and their name is free again,
 	// while the records that name them stay theirs. The conversations of their sessions, live and
 	// deleted, join those the default user deleted, so that the import never brings them in, and
-	// their keys are deleted, so that no key of theirs is found, even one added meanwhile.
+	// their keys are deleted, so that no key of theirs is found, even one added meanwhile, as are
+	// their spaces and their tasks.
 	// ErrNotFound for an unknown user, ErrDefaultUser for the default one.
 	Remove(ctx context.Context, id string) error
 }
