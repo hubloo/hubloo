@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -15,6 +16,7 @@ import (
 	"github.com/hubloo/hubloo/internal/bus"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/project"
+	"github.com/hubloo/hubloo/internal/session"
 	"github.com/hubloo/hubloo/internal/store"
 	"github.com/hubloo/hubloo/internal/task"
 )
@@ -460,7 +462,8 @@ func about(s Subtask, err error) error {
 
 // place returns the folders of the machine at the absolute paths, nil for an empty one, each as the tasks
 // the agent reaches already know it, or as folders finds it. A path in the worksite of the session,
-// which goes with it, is the one of the folder of the user it was prepared from.
+// which goes with it, is the one of the folder of the user it was prepared from. The user alone chooses the
+// folders of a task, which its agents are given: one that lies in none of those they chose is refused.
 func (a *agents) place(ctx context.Context, by Agent, paths []string) ([]*hubloov1.TaskFolder, error) {
 	var sess *hubloov1.Session
 	known := map[string]*hubloov1.TaskFolder{}
@@ -481,6 +484,7 @@ func (a *agents) place(ctx context.Context, by Agent, paths []string) ([]*hubloo
 	if err != nil {
 		return nil, err
 	}
+	var given []string
 	folders := make([]*hubloov1.TaskFolder, len(paths))
 	for i, path := range paths {
 		if path == "" {
@@ -497,6 +501,15 @@ func (a *agents) place(ctx context.Context, by Agent, paths []string) ([]*hubloo
 		if err != nil {
 			return nil, fmt.Errorf("read a folder: %w", err)
 		}
+		if given == nil {
+			given = chosen(ctx, known, sess)
+		}
+		// What takes too long to follow its links, as a mount that sleeps, comes back as it was named.
+		dir, followed := session.ResolveFolderWithin(ctx, found.GetPath(), session.FolderTimeout)
+		if !followed || !slices.ContainsFunc(given, func(folder string) bool { return within(folder, dir) }) {
+			return nil, refused("%q is no folder the user chose for these tasks, nor a place inside one: ask them to add it "+
+				"on the page of the task, which only they can do", path)
+		}
 		if !found.GetExists() {
 			return nil, refused("there is no folder at %q", path)
 		}
@@ -507,6 +520,23 @@ func (a *agents) place(ctx context.Context, by Agent, paths []string) ([]*hubloo
 		}
 	}
 	return folders, nil
+}
+
+// chosen returns the folders the user chose for the tasks an agent reaches, through their symbolic links:
+// those the tasks hold, and the one the session works for. The small chat works in the home folder when its
+// task has none, which nobody chose: its own tells nothing.
+func chosen(ctx context.Context, held map[string]*hubloov1.TaskFolder, sess *hubloov1.Session) []string {
+	paths := slices.Collect(maps.Keys(held))
+	if sess.GetTaskRole() != hubloov1.TaskRole_TASK_ROLE_PANEL {
+		paths = append(paths, sess.GetCwd())
+	}
+	dirs := make([]string, 0, len(paths))
+	for _, path := range paths {
+		if dir, ok := session.ResolveFolderWithin(ctx, path, session.FolderTimeout); ok && dir != "" {
+			dirs = append(dirs, dir)
+		}
+	}
+	return dirs
 }
 
 // ofUser returns the path of the user's own folder for a path in the worksite of a session, or for a

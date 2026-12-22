@@ -134,6 +134,10 @@ exist. Those that read and write the tasks are in `internal/taskservice/tasktool
   that names no folder takes the only one of the task; of a task with several, the agent has to name one.
 - `add_artefact` copies a file by its absolute path. A folder is named by its absolute path too; one
   in the worksite of the session becomes that of the user, which outlives it.
+- The user alone chooses the folders of a task, on its page, since its agents are given them. An agent
+  names only one that a task of its tree holds, the one its session works for, or a place inside one of
+  them, once the symbolic links are followed; any other is refused (`agents.place`). The folder of the
+  small chat does not count: it may be the home folder, which nobody chose.
 - A worker proves the criteria of its task, and of those above and under it. It never sets where its
   task stands, nor does an orchestrator while its execution is under way: the tools of the execution
   do. An orchestrator sets no task done, even after.
