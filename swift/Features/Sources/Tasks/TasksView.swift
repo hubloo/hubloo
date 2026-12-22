@@ -48,7 +48,7 @@ public struct TasksView: View {
         .onChange(of: board.spaces?.map(\.id), initial: true) { _, ids in
             if let ids { place.settle(spaces: ids, tree: tree) }
         }
-        .onChange(of: tree?.tasks.count) {
+        .onChange(of: place.isGone(from: tree)) {
             if let ids = board.spaces?.map(\.id) { place.settle(spaces: ids, tree: tree) }
         }
         .task(id: place.place) { await board.show(place.place.taskID, intention: place.place.isIntention) }

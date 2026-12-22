@@ -175,7 +175,13 @@ public final class TaskNavigation {
         }
         guard let tree else { return }
         history.removeAll { $0.taskID.map { tree.task($0) == nil } ?? false }
-        if let id = place.taskID, tree.task(id) == nil { (place, history) = (.board, []) }
+        if isGone(from: tree) { (place, history) = (.board, []) }
+    }
+
+    /// isGone says tree no longer holds the task the centre shows; a nil tree is not read yet.
+    public func isGone(from tree: TaskTree?) -> Bool {
+        guard let tree, let id = place.taskID else { return false }
+        return tree.task(id) == nil
     }
 
     /// startNaming opens the name of a space or a task just made, on its page.
