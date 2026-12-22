@@ -243,6 +243,21 @@ func runTasks(t *testing.T, open func(t *testing.T) Repositories) {
 		assert.Empty(t, written.GetWaitsForIds())
 	})
 
+	t.Run("keeps what blocks a task until it is blocked no longer", func(t *testing.T) {
+		f := setUp(t, open)
+		one := f.create(t, "", "One")
+		one.Status, one.BlockedReason = hubloov1.TaskStatus_TASK_STATUS_BLOCKED, "The schematic is missing."
+
+		written, err := f.repo.Update(t.Context(), f.owner, one)
+		require.NoError(t, err)
+		assert.Equal(t, "The schematic is missing.", written.GetBlockedReason())
+
+		written.Status = hubloov1.TaskStatus_TASK_STATUS_RUNNING
+		written, err = f.repo.Update(t.Context(), f.owner, written)
+		require.NoError(t, err)
+		assert.Empty(t, written.GetBlockedReason())
+	})
+
 	t.Run("refuses to write a task that is not there, or that waits for one that is not", func(t *testing.T) {
 		f := setUp(t, open)
 		one := f.create(t, "", "One")

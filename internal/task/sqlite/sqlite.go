@@ -252,7 +252,7 @@ func (r *repository) List(ctx context.Context, userID, spaceID string) ([]*hublo
 // the lines of their intention and their pull requests.
 func (r *repository) tasks(ctx context.Context, where string, args ...any) ([]*hubloov1.Task, error) {
 	tasks, err := query(ctx, r.conn, "the tasks", `SELECT t.id, t.space_id, COALESCE(t.parent_id, ''), t.title, t.description,
-			t.status, t.intention <> '', t.created_at, t.updated_at
+			t.status, t.blocked_reason, t.intention <> '', t.created_at, t.updated_at
 		FROM tasks t WHERE `+where+` ORDER BY t.position, t.id`, args, scanTask)
 	if err != nil {
 		return nil, err
@@ -348,7 +348,7 @@ func scanTask(row func(dest ...any) error) (*hubloov1.Task, error) {
 		t                hubloov1.Task
 		created, updated int64
 	)
-	if err := row(&t.Id, &t.SpaceId, &t.ParentId, &t.Title, &t.Description, &t.Status, &t.HasIntention, &created, &updated); err != nil {
+	if err := row(&t.Id, &t.SpaceId, &t.ParentId, &t.Title, &t.Description, &t.Status, &t.BlockedReason, &t.HasIntention, &created, &updated); err != nil {
 		return nil, err
 	}
 	t.CreateTime, t.UpdateTime = at(created), at(updated)
@@ -356,11 +356,15 @@ func scanTask(row func(dest ...any) error) (*hubloov1.Task, error) {
 }
 
 func (r *repository) Update(ctx context.Context, userID string, t *hubloov1.Task) (*hubloov1.Task, error) {
+	reason := t.GetBlockedReason()
+	if t.GetStatus() != hubloov1.TaskStatus_TASK_STATUS_BLOCKED {
+		reason = ""
+	}
 	err := database.InTx(ctx, r.conn, func(tx database.Conn) error {
 		if err := change(ctx, tx, "update a task", task.ErrNotFound,
-			`UPDATE tasks SET title = ?1, description = ?2, status = ?3, updated_at = ?4,
-				revision = revision + (title <> ?1 OR description <> ?2) WHERE id = ?5 AND user_id = ?6`,
-			t.GetTitle(), t.GetDescription(), t.GetStatus(), now(), t.GetId(), userID); err != nil {
+			`UPDATE tasks SET title = ?1, description = ?2, status = ?3, updated_at = ?4, blocked_reason = ?5,
+				revision = revision + (title <> ?1 OR description <> ?2) WHERE id = ?6 AND user_id = ?7`,
+			t.GetTitle(), t.GetDescription(), t.GetStatus(), now(), reason, t.GetId(), userID); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, "DELETE FROM task_folders WHERE task_id = ?", t.GetId()); err != nil {
