@@ -170,10 +170,15 @@ private func task(_ execution: Hubloo_V1_TaskExecutionState? = nil) -> Hubloo_V1
         _ = try await store.createSession(
             on: "m1", cwd: "/src", snapshot: snapshot, text: "start", task: SessionTask(id: "tsk_1", role: .panel))
         _ = try await store.createSession(on: "m1", cwd: "/src", snapshot: snapshot, text: "start")
+        _ = try await store.createSession(
+            on: "m1", cwd: "/src", snapshot: snapshot, text: "",
+            task: SessionTask(id: "tsk_1", start: .intention, language: "fr"))
 
         let bodies = try http.requests.map { try Hubloo_V1_CreateSessionRequest(serializedBytes: $0.body) }
-        #expect(bodies.map(\.taskID) == ["tsk_1", ""])
-        #expect(bodies.map(\.taskRole) == [.panel, .unspecified])
+        #expect(bodies.map(\.taskID) == ["tsk_1", "", "tsk_1"])
+        #expect(bodies.map(\.taskRole) == [.panel, .unspecified, .chat])
+        #expect(bodies.map(\.taskStart) == [.unspecified, .unspecified, .intention])
+        #expect(bodies.map(\.language) == ["", "", "fr"])
         await store.disconnect(machine: "m1")
     }
 }

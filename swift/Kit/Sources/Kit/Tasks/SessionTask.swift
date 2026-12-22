@@ -6,11 +6,22 @@ public struct SessionTask: Sendable, Hashable {
     public let id: String
     /// role is the role of the session: a chat, or the small chat of the page of the task.
     public let role: Hubloo_V1_TaskRole
+    /// start is what its agent starts on without a word of the user, the service writing its first
+    /// message; unspecified for a chat the user writes in first.
+    public let start: Hubloo_V1_TaskStart
+    /// language is the tag of the language the user reads the app in, "fr" say, which an agent that
+    /// starts so speaks; empty otherwise.
+    public let language: String
 
-    /// SessionTask makes a session a chat of the task id, or its small chat.
-    public init(id: String, role: Hubloo_V1_TaskRole = .chat) {
+    /// SessionTask makes a session a chat of the task id, or its small chat, its agent starting on start
+    /// in language when they are given.
+    public init(
+        id: String, role: Hubloo_V1_TaskRole = .chat, start: Hubloo_V1_TaskStart = .unspecified, language: String = ""
+    ) {
         self.id = id
         self.role = role
+        self.start = start
+        self.language = language
     }
 }
 
