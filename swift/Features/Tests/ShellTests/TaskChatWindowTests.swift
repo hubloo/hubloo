@@ -103,6 +103,25 @@ private func session(_ id: String, _ role: Hubloo_V1_TaskRole = .unspecified, of
         try await app.settle { $0.navigation.selectedSessionID == "chat" && $0.conversations == 1 }
         #expect(app.navigation.newSessionTask == nil)
     }
+
+    @Test func escapeInAChatOpenedFromATaskComesBackToIt() async throws {
+        let app = await TaskWindow(sessions: [session("chat", .worker, of: "dev")])
+        app.navigation.tasks.open("share")
+        app.navigation.openFromTasks("chat")
+        try await app.settle { $0.window.firstResponder is InputTextView }
+
+        try app.write("Half a thought")
+        try app.escape()
+        try await Task.sleep(for: .milliseconds(600))
+        try await app.holds { !$0.navigation.tasks.isShown }
+        let field = try #require(app.fields.first)
+        #expect(field.string == "Half a thought", "what is written keeps the reader in the chat")
+        field.insertText("", replacementRange: NSRange(location: 0, length: field.string.utf16.count))
+        try app.escape()
+
+        try await app.settle { $0.navigation.tasks.isShown }
+        #expect(app.navigation.tasks.place == .task("share"))
+    }
 }
 
 @Suite struct TaskChatToggleTests {
@@ -203,6 +222,11 @@ private func session(_ id: String, _ role: Hubloo_V1_TaskRole = .unspecified, of
         window.makeFirstResponder(field)
         field.insertText(text, replacementRange: field.selectedRange())
         host.layoutSubtreeIfNeeded()
+    }
+
+    /// Presses Escape in the only composer of the window.
+    func escape() throws {
+        try #require(fields.first).doCommand(by: #selector(NSResponder.cancelOperation(_:)))
     }
 
     /// Types text in the only composer of the window, then sends it as Return does.

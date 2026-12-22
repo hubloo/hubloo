@@ -1,3 +1,5 @@
+import FeatureCore
+
 /// EscapeTracker tells a single press of Escape, which stops the agent, from a double press, which
 /// starts the rewind.
 public struct EscapeTracker: Sendable {
@@ -28,5 +30,15 @@ public struct EscapeTracker: Sendable {
         }
         last = instant
         return .single
+    }
+}
+
+extension Navigation {
+    /// returnToTasks goes back to the tasks from the chat of the session sessionID, opened from them,
+    /// once the second press of Escape that starts the rewind can no longer come. It says whether it
+    /// took the key.
+    @discardableResult
+    public func returnToTasks(from sessionID: String) -> Bool {
+        returnToTasks(from: sessionID, after: EscapeTracker().window)
     }
 }

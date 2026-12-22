@@ -37,9 +37,17 @@ public final class TaskNavigation {
     public var isShown: Bool {
         didSet {
             defaults?.set(isShown, forKey: Self.shownKey)
-            if isShown { onShow?() }
+            if isShown {
+                openedChatID = nil
+                onShow?()
+            }
         }
     }
+    /// openedChatID is the session a card or a button of the tasks opened, until another place opens:
+    /// Escape leaves its chat for the place the tasks showed.
+    @ObservationIgnored var openedChatID: String?
+    /// returning goes back there once no second press of Escape can come.
+    @ObservationIgnored var returning: Task<Void, Never>?
     /// isChatShown says the small chat shows beside the page of a task: the user hides it, and shows
     /// it again, as the inspector of a session, of which it is a choice apart.
     public private(set) var isChatShown: Bool

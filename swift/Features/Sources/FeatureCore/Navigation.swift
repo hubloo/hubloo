@@ -31,6 +31,7 @@ public final class Navigation: SessionFocus {
             if case .session(let id) = selection { updateGroups { $0.activate(id) } }
             isDraftActive = false
             newSessionTask = nil
+            tasks.openedChatID = nil
         }
     }
     /// newSessionTask is the task the new session of ⌘N is a chat of, until its message is sent or

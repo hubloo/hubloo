@@ -52,6 +52,24 @@ private func running(_ state: Hubloo_V1_TaskExecutionState, _ task: Hubloo_V1_Ta
         chatted.sessionID = "ses_1"
         #expect(try actions(of: "dev", in: [chatted]).sessionID == "ses_1")
     }
+
+    @MainActor @Test func theCardOfASubtaskOpensItsChatElseItsPage() {
+        let navigation = Navigation()
+        navigation.tasks.isShown = true
+        navigation.tasks.open("share")
+        var chatted = task("dev", under: "share")
+        chatted.sessionID = "ses_1"
+
+        navigation.openWork(on: chatted)
+        #expect(navigation.selection == .session("ses_1"))
+        #expect(!navigation.tasks.isShown)
+        #expect(navigation.tasks.place == .task("share"), "Escape comes back there")
+
+        navigation.tasks.isShown = true
+        navigation.openWork(on: task("routes", under: "share"))
+        #expect(navigation.tasks.isShown)
+        #expect(navigation.tasks.place == .task("routes"))
+    }
 }
 
 /// The lines, the proofs and the links of the page of a task.

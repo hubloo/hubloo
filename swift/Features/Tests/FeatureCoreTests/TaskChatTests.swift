@@ -154,6 +154,36 @@ private let tasks = [
         #expect(!Navigation(defaults: defaults).tasks.isChatShown, "kept for the next launch")
     }
 
+    @Test func aChatOpenedFromTheTasksLeadsBackToThem() async {
+        let navigation = Navigation()
+        navigation.tasks.isShown = true
+        navigation.tasks.open("share")
+        navigation.openFromTasks("ses_1")
+        #expect(navigation.selection == .session("ses_1"))
+        #expect(!navigation.tasks.isShown)
+
+        #expect(navigation.returnToTasks(from: "ses_1", after: .seconds(60)))
+        navigation.stayInChat()
+        #expect(navigation.tasks.returning == nil, "a second press starts the rewind instead")
+        #expect(navigation.returnToTasks(from: "ses_1", after: .zero))
+
+        await eventually("the tasks") { navigation.tasks.isShown }
+        #expect(navigation.tasks.place == .task("share"), "where the user was")
+    }
+
+    @Test func aChatOpenedFromElsewhereLeadsNowhere() {
+        let navigation = Navigation()
+        navigation.openFromTasks("ses_1")
+        navigation.open("ses_2")
+        #expect(!navigation.returnToTasks(from: "ses_2", after: .zero))
+        navigation.open("ses_1")
+        #expect(!navigation.returnToTasks(from: "ses_1", after: .zero), "opened from the lists of the chats since")
+        navigation.openFromTasks("ses_1")
+        navigation.tasks.isShown = true
+        navigation.tasks.isShown = false
+        #expect(!navigation.returnToTasks(from: "ses_1", after: .zero), "the switch went back already")
+    }
+
     @Test func backFromTheIntentionIsItsTask() {
         let place = TaskNavigation()
         place.openSpace("spc_1")

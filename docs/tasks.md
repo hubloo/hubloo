@@ -230,7 +230,12 @@ sessions hold is let go with the last.
   the page keeps the text, Escape gives it up. A text the service refuses, or cannot be asked to keep,
   comes back in its field. A comment written and not sent waits for its page to show again, until the
   app quits, and so does what is written in the small chat. A menu entry is a label alone, and no text explains the page.
-- Escape goes back: to where a card or the path was followed from, else to the place above.
+- The card of a sub-task, on the board as in the graph, opens the chat that does it once there is one,
+  else its page (`Navigation.openWork`), which the sidebar opens either way.
+- Escape goes back: to where a card or the path was followed from, else to the place above. In a chat
+  opened from the tasks, by a card or "Open the chat", an Escape the chat has no use for goes back to
+  them (`returnToTasks`): one that stops the agent, closes a list or finds something written does what
+  it does in any chat, and a second press at once still starts the rewind.
 - The tile of an artefact shows what its file looks like (`ArtefactLook`): the start of a text, the
   first page of a document, an image, a frame of a video with its length; Quick Look shows it under
   the name it was added with.

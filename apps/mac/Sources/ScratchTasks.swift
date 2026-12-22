@@ -33,8 +33,8 @@ enum ScratchTasks {
         ]
 
     /// Shows the tasks where they were left; the board of a space or the page of a task, by its id,
-    /// then all the artefacts the task sees, the document of its intention, a new chat for it, or its
-    /// sub-tasks as a board or a graph; or, for `new` and `new-space`, a task or a space just made, its
+    /// then all the artefacts the task sees, the document of its intention, a new chat for it, what its
+    /// card on the page of its parent opens, or its sub-tasks as a board or a graph; or, for `new` and `new-space`, a task or a space just made, its
     /// name open.
     private static func open(_ arguments: [String], of services: AppServices) async throws {
         let (board, place) = (services.store.tasks, services.navigation.tasks)
@@ -50,17 +50,22 @@ enum ScratchTasks {
             guard let spaceID = board.spaceID(of: target) else { throw ScratchError("no space nor task \(target)") }
             if place.spaceID != spaceID { place.openSpace(spaceID) }
             place.open(target)
-            if arguments.dropFirst().first == "chat" {
-                return services.navigation.startNewSession(for: TaskChat.new(of: target, in: board))
-            }
-            show(arguments.dropFirst().first, of: target, in: place)
+            show(arguments.dropFirst().first, of: target, in: services)
         }
     }
 
-    /// Shows a part of the page of a task: all its artefacts, the document of its intention, or its
-    /// sub-tasks as a board or a graph.
-    private static func show(_ part: String?, of taskID: String, in place: TaskNavigation) {
+    /// Shows what the page of a task leads to: all its artefacts, the document of its intention, a new
+    /// chat for it, what its card opens from the page of its parent, or its sub-tasks as a board or a
+    /// graph.
+    private static func show(_ part: String?, of taskID: String, in services: AppServices) {
+        let (board, navigation) = (services.store.tasks, services.navigation)
+        let place = navigation.tasks
         switch part {
+        case "chat": navigation.startNewSession(for: TaskChat.new(of: taskID, in: board))
+        case "card":
+            guard let task = board.spaceID(of: taskID).flatMap(board.tree)?.task(taskID) else { return }
+            place.open(task.parentID)
+            navigation.openWork(on: task)
         case "artefacts": place.openArtefacts(of: taskID)
         case "intention": place.openIntention(of: taskID)
         case "graph", "board": UserDefaults.standard.set(part == "graph", forKey: TaskNavigation.graphKey)
