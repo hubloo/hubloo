@@ -138,4 +138,7 @@ exist. Those that read and write the tasks are in `internal/taskservice/tasktool
 - The page of a task is edited where it stands (`EditableText`): Return or leaving the field keeps
   the text, Escape gives it up. A menu entry is a label alone, and no text explains the page.
 - Escape goes back: to where a card or the path was followed from, else to the place above.
+- The tile of an artefact shows what its file looks like (`ArtefactLook`): the start of a text, the
+  first page of a document, an image, a frame of a video with its length; Quick Look shows it under
+  the name it was added with.
 - The first space, "Personal", is made once per Mac (`NewWork.firstSpace`).
