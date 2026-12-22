@@ -101,7 +101,7 @@ func (s *service) probe(ctx context.Context, userID string, sess *hubloov1.Sessi
 	}
 	run, err := exec.Start(ctx, executor.Spec{
 		UserID: userID, SessionID: sess.GetId(), Cwd: s.folder(userID, sess), Resume: resume,
-		Settings: ExecutorSettings(sess.GetSettings()), Aside: true,
+		Settings: ExecutorSettings(sess.GetSettings()), TaskID: sess.GetTaskId(), TaskRole: sess.GetTaskRole(), Aside: true,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
@@ -616,7 +616,16 @@ func (s *service) Fork(ctx context.Context, userID string, req *hubloov1.ForkSes
 			// The agent wrote the conversation of the fork before this unit of work, and the import
 			// of the history made a session of it meanwhile: the fork is that session.
 			fork = adopted
-			return w.adopt(req, source, fork)
+			if err := w.inherit(source, fork); err != nil {
+				return err
+			}
+			if err := w.adopt(req, source, fork); err != nil {
+				return err
+			}
+			return s.linked(w, fork.GetTaskId())
+		}
+		if err := w.inherit(source, fork); err != nil {
+			return err
 		}
 		if fork.Title, err = w.forkTitle(source, req.GetClientMessageId()); err != nil {
 			return err
@@ -631,6 +640,9 @@ func (s *service) Fork(ctx context.Context, userID string, req *hubloov1.ForkSes
 			return err
 		}
 		if _, err := w.session(fork); err != nil {
+			return err
+		}
+		if err := s.linked(w, fork.GetTaskId()); err != nil {
 			return err
 		}
 		return w.copyBefore(req.GetSessionId(), req.GetClientMessageId(), fork.GetId())

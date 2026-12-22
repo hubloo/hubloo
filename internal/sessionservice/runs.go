@@ -300,6 +300,7 @@ func (s *service) start(
 		run, err = exec.Start(ctx, executor.Spec{
 			UserID: userID, SessionID: sessionID, Cwd: site.Dir, Resume: resume, AgentSessionID: agentSessionID,
 			Settings: ExecutorSettings(sess.GetSettings()), SystemPromptAppend: site.Instructions, Worksite: site,
+			TaskID: sess.GetTaskId(), TaskRole: sess.GetTaskRole(),
 		})
 		if err == nil {
 			lr := &liveRun{
