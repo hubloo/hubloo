@@ -55,6 +55,14 @@ eval "$(scripts/visual-harness.sh start)" sets.
   sessions [n]           the n sessions the scratch service lists first: id and title
   pick                   a long session, a compacted one and a short one, for the smoke scenario
   open-session <id>      show a session, as the link of a notification does
+  open-tasks [<id> [artefacts|board|graph]|new|new-space]
+                         show the tasks: a space or a task by its id, all the artefacts of a task,
+                         its sub-tasks as a board or a graph, or a task or a space just made, its
+                         name open
+  drag-task <id> <x> <y> drag the card of a task over a point of the window, as drag does files
+  drop-task <id> <x> <y> drag the card of a task over a point of the window and drop it
+  type <text>            type text in the field with the focus
+  theme light|dark|auto  choose the look of the app, as Settings > Appearance does
   scroll top|middle|bottom|<0…1>
                          scroll the conversation, as dragging its scroller does
   wheel <lines> [steps]  scroll the conversation with wheel events, positive towards the top
@@ -699,6 +707,15 @@ main() {
     open-session)
       [[ $# -eq 1 ]] || usage
       app 30 open-session "$1"
+      ;;
+    open-tasks) app 30 open-tasks "$@" ;;
+    drag-task | drop-task)
+      [[ $# -eq 3 ]] || usage
+      app 10 "$command" "$@"
+      ;;
+    type | theme)
+      [[ $# -eq 1 ]] || usage
+      app 10 "$command" "$1"
       ;;
     scroll)
       [[ $# -eq 1 ]] || usage

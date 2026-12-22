@@ -19,17 +19,21 @@ enum ScratchDrag {
         guard arguments.count > 2, let left = Double(arguments[0]), let top = Double(arguments[1]) else {
             throw ScratchError("a point of the window, in points from its top left corner, then files")
         }
-        return try drag(Array(arguments.dropFirst(2)), at: CGPoint(x: left, y: top), in: window, drop: drop)
+        let files = arguments.dropFirst(2).map { URL(fileURLWithPath: $0) as NSURL }
+        return try drag(files, of: .fileURL, at: CGPoint(x: left, y: top), in: window, drop: drop)
     }
 
-    /// Drags the files at paths over point of window, and drops them there when drop says so.
-    private static func drag(_ paths: [String], at point: CGPoint, in window: NSWindow, drop: Bool) throws -> String {
+    /// Drags items, of a kind, over point of window, and drops them there when drop says so.
+    static func drag(
+        _ items: [any NSPasteboardWriting], of kind: NSPasteboard.PasteboardType, at point: CGPoint,
+        in window: NSWindow, drop: Bool
+    ) throws -> String {
         end()
         let location = ScratchInstance.eventLocation(of: point, inWindowOfHeight: window.frame.height)
-        let destination: any NSDraggingDestination = try destination(at: location, in: window, types: [.fileURL])
+        let destination: any NSDraggingDestination = try destination(at: location, in: window, types: [kind])
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("com.hubloo.scratch.drag.\(UUID().uuidString)"))
         pasteboard.clearContents()
-        pasteboard.writeObjects(paths.map { URL(fileURLWithPath: $0) as NSURL })
+        pasteboard.writeObjects(items)
         sequence += 1
         let info = ScratchDraggingInfo(pasteboard: pasteboard, location: location, window: window, sequence: sequence)
         let entered = destination.draggingEntered?(info) ?? []

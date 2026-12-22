@@ -104,7 +104,10 @@
   `dump --hits` where a click acts in the rows of the conversation in view, with the views a row
   holds, as the detail of a tool, whose controls accessibility does not reach: `click` at the centre
   it gives presses one. A click on a view of SwiftUI needs Accessibility for the terminal, as `dump`
-  and `press` do to reach those views, and fails without it. `sessions` and `pick` find sessions;
+  and `press` do to reach those views, and fails without it. Without it too, `open-tasks` shows the
+  board of a space, the page of a task, its artefacts, its sub-tasks as a graph, or a task just made,
+  `drag-task` and `drop-task <id> <x> <y>` drag its card, `type <text>` types in the field with the focus and `theme light|dark|auto` changes the look of the
+  app. `sessions` and `pick` find sessions;
   `smoke` opens five real ones, a long one and a compacted one among them, captures each at its top,
   middle and bottom, and sends a message into a short one, in a run of its own. An agent reads the
   PNGs. `dump`, `press`, `set-value`, `click` and `key` act on the window in front, or the sheet open
