@@ -24,6 +24,7 @@ import (
 	"github.com/hubloo/hubloo/internal/module"
 	"github.com/hubloo/hubloo/internal/session"
 	"github.com/hubloo/hubloo/internal/sessionservice"
+	"github.com/hubloo/hubloo/internal/task"
 	"github.com/hubloo/hubloo/internal/user"
 )
 
@@ -359,6 +360,7 @@ type failure struct {
 
 var failures = []failure{
 	{session.ErrNotFound, http.StatusNotFound, "the session does not exist"},
+	{task.ErrNotFound, http.StatusNotFound, "the task of the session does not exist"},
 	{item.ErrNotFound, http.StatusNotFound, "the item does not exist"},
 	{user.ErrNotFound, http.StatusNotFound, "the user does not exist"},
 	{card.ErrCardNotFound, http.StatusNotFound, "the session has no such card or asset"},

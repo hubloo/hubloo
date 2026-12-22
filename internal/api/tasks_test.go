@@ -85,6 +85,9 @@ func TestTheRoutesOfTheTasksReachTheService(t *testing.T) {
 		"get a task": {http.MethodGet, "/v1/tasks/tsk_1", "", func(m *taskmocks.TaskService_Expecter) {
 			m.GetTask(mock.Anything, mock.Anything, "tsk_1").Return(&hubloov1.GetTaskResponse{Task: it}, nil)
 		}, &hubloov1.GetTaskResponse{Task: it}},
+		"read the intention": {http.MethodGet, "/v1/tasks/tsk_1/intention", "", func(m *taskmocks.TaskService_Expecter) {
+			m.GetIntention(mock.Anything, mock.Anything, "tsk_1").Return("# Why", nil)
+		}, &hubloov1.GetIntentionResponse{Document: "# Why"}},
 		"update a task": {http.MethodPatch, "/v1/tasks/tsk_1", `{"status":"TASK_STATUS_DONE"}`, func(m *taskmocks.TaskService_Expecter) {
 			m.UpdateTask(mock.Anything, mock.Anything, same(&hubloov1.UpdateTaskRequest{
 				TaskId: "tsk_1", Status: hubloov1.TaskStatus_TASK_STATUS_DONE.Enum(),
