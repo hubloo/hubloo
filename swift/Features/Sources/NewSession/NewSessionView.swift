@@ -109,11 +109,12 @@ public struct NewSessionView: View {
         .onAppear {
             // The page of a task keeps the keys as it opens: Escape goes back from it.
             if isActiveChat, smallChat == nil { textFocus.isFocused = true }
-            // A chat beside gets back what was written in it before it left the screen.
-            if let draft, let text = navigation.draftTexts[draft.anchorSessionID] { model.text = text }
+            // A chat beside, or the small chat of a task, gets back what was written in it before it left
+            // the screen.
+            if let draftKey, let text = navigation.draftTexts[draftKey] { model.text = text }
         }
         .onChange(of: model.text) { _, text in
-            if let draft, !model.isSent { navigation.draftTexts[draft.anchorSessionID] = text }
+            if let draftKey, !model.isSent { navigation.draftTexts[draftKey] = text }
         }
         .onChange(of: navigation.newSessionFocusRequest) { if isMain { textFocus.isFocused = true } }
         .onChange(of: navigation.composerFocusRequest) { _, request in

@@ -106,6 +106,22 @@ import Testing
         #expect(try Hubloo_V1_UpdateTaskRequest(serializedBytes: sent.body).title == "Share a ride")
     }
 
+    @Test func aCommentNotSentWaitsForThePageToShowAgain() async throws {
+        let screen = await TaskScreen([task("alone")])
+        screen.place.open("alone")
+        try await screen.settle { $0.field(placeholder: "Comment…") != nil }
+        try screen.focus(#require(screen.field(placeholder: "Comment…")))
+        let editor = try #require(screen.editor)
+        editor.insertText("Half a thought", replacementRange: editor.selectedRange())
+        try await screen.settle { $0.field("Half a thought") != nil }
+
+        screen.place.openIntention(of: "alone")
+        try await screen.settle { $0.field(placeholder: "Comment…") == nil }
+        screen.place.open("alone")
+
+        try await screen.settle { $0.field("Half a thought") != nil }
+    }
+
     @Test func deletingATaskShowsWhatIsAboveItFirst() async throws {
         let screen = await TaskScreen([task("share"), task("dev", under: "share"), task("model", under: "dev")])
         let board = screen.store.tasks

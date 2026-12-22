@@ -130,17 +130,23 @@ struct CommentsSection: View {
     let comments: [Hubloo_V1_TaskComment]
     @Environment(Store.self) private var store
     @Environment(SettingsModel.self) private var settings
-    @State private var draft = ""
+    @Environment(Navigation.self) private var navigation
 
     var body: some View {
+        let place = navigation.tasks
         PageSection(String(localized: "Comments", bundle: #bundle)) {
             VStack(alignment: .leading, spacing: Spacing.m) {
                 ForEach(comments, id: \.id) { comment in
                     if comment.id != comments.first?.id { Divider() }
                     row(comment)
                 }
-                InputField(String(localized: "Comment…", bundle: #bundle), text: $draft, style: .onCard)
-                    .onSubmit(send)
+                InputField(
+                    String(localized: "Comment…", bundle: #bundle),
+                    text: Binding(
+                        get: { place.commentTexts[taskID] ?? "" }, set: { place.commentTexts[taskID] = $0 }),
+                    style: .onCard
+                )
+                .onSubmit(send)
             }
         }
     }
@@ -166,14 +172,15 @@ struct CommentsSection: View {
 
     /// send adds the comment typed, which comes back in the field when the service refuses it.
     private func send() {
-        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let place = navigation.tasks
+        let text = (place.commentTexts[taskID] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
-        draft = ""
+        place.commentTexts[taskID] = nil
         Task {
             do {
                 try await store.tasks.addComment(text, to: taskID)
             } catch {
-                if draft.isEmpty { draft = text }
+                if (place.commentTexts[taskID] ?? "").isEmpty { place.commentTexts[taskID] = text }
             }
         }
     }
