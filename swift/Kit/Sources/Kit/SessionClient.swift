@@ -4,7 +4,8 @@ import Foundation
 /// generated, a message or a command id, so sending it again after a lost answer changes nothing.
 extension ServiceClient {
     /// Starts a session in cwd with settings and its first message, identified by clientMessageID,
-    /// with the images it carries; task makes it a chat of a task.
+    /// with the images it carries; task makes it a chat of a task, whose agent may start without a
+    /// message of the user: text and images are then empty.
     public func createSession(
         cwd: String, kind: String = "", settings: Hubloo_V1_SessionSettings, text: String,
         images: [MessageImage] = [], clientMessageID: String, task: SessionTask? = nil
@@ -19,6 +20,8 @@ extension ServiceClient {
         if let task {
             request.taskID = task.id
             request.taskRole = task.role
+            request.taskStart = task.start
+            request.language = task.language
         }
         let response: Hubloo_V1_CreateSessionResponse = try await call("POST", "/v1/sessions", body: request)
         return response.session

@@ -92,6 +92,14 @@ extension Store {
         try await loadLatestItems(of: ItemList(sessionID: sessionID, scope: scope))
     }
 
+    /// Whether the latest items of a session in scope were read, even when it has none: a list its first
+    /// read has not filled yet holds none either.
+    public func hasReadItems(for sessionID: String, scope: ItemScope) -> Bool {
+        let list = ItemList(sessionID: sessionID, scope: scope)
+        guard let items = itemLists[list] else { return false }
+        return !items.isEmpty || loadingLatest[list] == nil
+    }
+
     /// Whether a list of the items of the session is held.
     func holdsItems(of sessionID: String) -> Bool {
         itemLists.keys.contains { $0.sessionID == sessionID }
