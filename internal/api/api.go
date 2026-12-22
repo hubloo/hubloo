@@ -22,6 +22,7 @@ import (
 	"github.com/hubloo/hubloo/internal/search"
 	"github.com/hubloo/hubloo/internal/sessionservice"
 	"github.com/hubloo/hubloo/internal/stream"
+	"github.com/hubloo/hubloo/internal/taskrunservice"
 	"github.com/hubloo/hubloo/internal/taskservice"
 	"github.com/hubloo/hubloo/internal/tool"
 	"github.com/hubloo/hubloo/internal/user"
@@ -160,7 +161,7 @@ func NewHandler(
 	projects project.ProjectRepository, folders project.FolderInspector, sessions sessionservice.SessionService,
 	modules module.Runner,
 	insp inspector.Inspector, imports importer.Service, disk directory.Disk, keys user.KeyRepository, cards card.Repository, tasks taskservice.TaskService,
-	log zerolog.Logger,
+	runs taskrunservice.TaskRunService, log zerolog.Logger,
 ) http.Handler {
 	enc := encoder{log: log}
 	mux := http.NewServeMux()
@@ -202,7 +203,7 @@ func NewHandler(
 		mux.HandleFunc(pattern, handler)
 		served[pattern] = true
 	}
-	routesOfTasks := taskRoutes{tasks: tasks, enc: enc}
+	routesOfTasks := taskRoutes{tasks: tasks, runs: runs, enc: enc}
 	for pattern, handler := range routesOfTasks.handlers() {
 		mux.Handle(pattern, authenticated(users, enc, handler))
 		served[pattern] = true

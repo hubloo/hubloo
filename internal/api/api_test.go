@@ -33,6 +33,7 @@ import (
 	searchmocks "github.com/hubloo/hubloo/internal/search/mocks"
 	sessionmocks "github.com/hubloo/hubloo/internal/sessionservice/mocks"
 	streammocks "github.com/hubloo/hubloo/internal/stream/mocks"
+	runmocks "github.com/hubloo/hubloo/internal/taskrunservice/mocks"
 	taskmocks "github.com/hubloo/hubloo/internal/taskservice/mocks"
 	toolmocks "github.com/hubloo/hubloo/internal/tool/mocks"
 	usermocks "github.com/hubloo/hubloo/internal/user/mocks"
@@ -44,7 +45,7 @@ func get(t *testing.T, machines *mocks.MachineService, path, accept string) *htt
 	t.Helper()
 	return serve(t, api.NewHandler(machines, toolmocks.NewTools(t), streammocks.NewStream(t), searchmocks.NewSearchIndex(t), defaultUser,
 		projectmocks.NewProjectRepository(t), projectmocks.NewFolderInspector(t),
-		sessionmocks.NewSessionService(t), modulemocks.NewRunner(t), inspectormocks.NewInspector(t), importermocks.NewService(t), directorymocks.NewDisk(t), usermocks.NewKeyRepository(t), cardmocks.NewRepository(t), taskmocks.NewTaskService(t), zerolog.Nop()), path, accept)
+		sessionmocks.NewSessionService(t), modulemocks.NewRunner(t), inspectormocks.NewInspector(t), importermocks.NewService(t), directorymocks.NewDisk(t), usermocks.NewKeyRepository(t), cardmocks.NewRepository(t), taskmocks.NewTaskService(t), runmocks.NewTaskRunService(t), zerolog.Nop()), path, accept)
 }
 
 func serve(t *testing.T, handler http.Handler, path, accept string) *httptest.ResponseRecorder {
@@ -124,7 +125,7 @@ func TestStreamIsServedByTheStream(t *testing.T) {
 
 	api.NewHandler(mocks.NewMachineService(t), toolmocks.NewTools(t), events, searchmocks.NewSearchIndex(t), defaultUser,
 		projectmocks.NewProjectRepository(t), projectmocks.NewFolderInspector(t),
-		sessionmocks.NewSessionService(t), modulemocks.NewRunner(t), inspectormocks.NewInspector(t), importermocks.NewService(t), directorymocks.NewDisk(t), usermocks.NewKeyRepository(t), cardmocks.NewRepository(t), taskmocks.NewTaskService(t), zerolog.Nop()).ServeHTTP(rec, req)
+		sessionmocks.NewSessionService(t), modulemocks.NewRunner(t), inspectormocks.NewInspector(t), importermocks.NewService(t), directorymocks.NewDisk(t), usermocks.NewKeyRepository(t), cardmocks.NewRepository(t), taskmocks.NewTaskService(t), runmocks.NewTaskRunService(t), zerolog.Nop()).ServeHTTP(rec, req)
 
 	assert.Equal(t, http.StatusSwitchingProtocols, rec.Code)
 }
