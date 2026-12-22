@@ -15,7 +15,8 @@ The session has its title: never call `set_title`.
    is met without its proof. Yours may also prove a criterion of the tasks above.
 4. Commit your work. On a branch of your own, rebase it on the branch of the task and run the tests
    again. Never push it, and open no pull request: the orchestrator does.
-5. Call `finish_subtask`, then end your turn.
+5. Call `finish_subtask`, then end your turn. Hubloo tells the orchestrator that you finished, and where:
+   write to it before only for what it must do besides gathering your work.
 
 Decide alone when nothing visible changes. Write what you decided in the sub-task, with
 `write_intention`. Block when the answer changes the result, or is hard to undo: call `block_task`, then
