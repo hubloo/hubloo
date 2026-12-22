@@ -152,9 +152,10 @@ it knows is in the database (`task_executions` and the tables beside it), never 
   criterion without proof blocks it, and the driver is told which. When only held sub-tasks are left,
   the execution ends and the task is to do.
 - **Blocked** is a sub-task whose agent asked a question (`block_task`), waits for a permission or a
-  card, failed, or stopped for five seconds without a word on where it stands. The next message of the
-  user, or its agent working again, puts it back in progress. The orchestrator hears of all but the
-  last.
+  card, failed, or stopped for five seconds without a word on where it stands; for half an hour while
+  its own work goes on in the background, a command or a sub-agent, as the inspector knows it
+  (`Inspector.WorksBehind`). The next message of the user, or its agent working again, puts it back in
+  progress. The orchestrator hears of all but the last cause.
 - **Messages** of the service and between the agents are kept (`task_messages`), given in their order,
   and once each: after a restart, an agent is told only what it was not. `UserMessage.sender` signs
   them. The orchestrator reads what follows from its own calls in their answers.

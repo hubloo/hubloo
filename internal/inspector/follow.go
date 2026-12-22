@@ -478,6 +478,16 @@ func (i *inspector) PullRequest(sessionID string) *hubloov1.PullRequest {
 	return pullRequestOf(f.pr, f.summary)
 }
 
+func (i *inspector) WorksBehind(sessionID string) bool {
+	f := i.session(sessionID)
+	if f == nil {
+		return false
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.backgroundRunning() || f.agentRunning()
+}
+
 // journal keeps the events in one unit of work, then publishes them, so that a subscriber
 // replaying the journal never misses one.
 func (i *inspector) journal(ctx context.Context, userID string, events []*hubloov1.Event) error {

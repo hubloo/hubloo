@@ -387,6 +387,40 @@ func (h *harness) asks(sessionID string, waits bool) {
 	h.sessions.changed(h.owner, sessionID)
 }
 
+func TestAnAgentWhoseTestsRunInTheBackgroundIsNotBlocked(t *testing.T) {
+	h := setUp(t)
+	top := h.create("", "Task", "/work/api")
+	first := h.create(top, "First", "")
+	driver := h.launch(top, agents)
+	h.says(driver, waiting)
+	one := h.does(driver, first)[0]
+	// quiet has the agent end its turn a minute ago, its work in the background going on or not.
+	quiet := func(behind bool) {
+		t.Helper()
+		h.insp.mu.Lock()
+		h.insp.behind[one] = behind
+		h.insp.mu.Unlock()
+		sess, err := h.repo.Get(t.Context(), h.owner, one)
+		require.NoError(t, err)
+		sess.State = waiting
+		require.NoError(t, h.repo.UpdateAt(t.Context(), h.owner, sess, time.Now().Add(-time.Minute)))
+		h.sessions.changed(h.owner, one)
+	}
+
+	quiet(true)
+	time.Sleep(50 * time.Millisecond)
+	assert.Equal(t, running, h.get(first).GetStatus())
+	assert.Equal(t, running, h.get(top).GetStatus())
+	_, err := h.agents.Block(t.Context(), h.owner, one)
+	require.NoError(t, err)
+	assert.Equal(t, blocked, h.get(first).GetStatus(), "its question waits for the user all the same")
+	h.answer(one)
+	h.becomes(first, running)
+
+	quiet(false)
+	h.becomes(first, blocked)
+}
+
 func TestAnAgentAskedForChangesMayAskTheUser(t *testing.T) {
 	h := setUp(t)
 	top := h.create("", "Task", "/work/api")

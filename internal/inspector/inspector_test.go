@@ -222,6 +222,25 @@ func TestBackgroundTasksShowWhileOneRuns(t *testing.T) {
 	assert.NotContains(t, shown, "npm run dev", "a new batch starts empty")
 }
 
+func TestTheWorkAnAgentLeavesInTheBackgroundIsTold(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	assert.False(t, e.inspector.WorksBehind(ses), "a session not followed has none")
+	e.follow(t, ses, nil)
+	assert.False(t, e.inspector.WorksBehind(ses))
+
+	e.inspector.Apply(t.Context(), e.owner, ses, background("b1", "go test ./...", true, executor.BackgroundRunning))
+	e.inspector.Apply(t.Context(), e.owner, ses, executor.TurnEnded{})
+	assert.True(t, e.inspector.WorksBehind(ses), "a command outlives the turn")
+	e.inspector.Apply(t.Context(), e.owner, ses, background("b1", "go test ./...", true, executor.BackgroundSucceeded))
+	assert.False(t, e.inspector.WorksBehind(ses))
+
+	e.inspector.Apply(t.Context(), e.owner, ses, toolCall("t1", "Agent", `{"description":"Explore the code"}`, running))
+	assert.True(t, e.inspector.WorksBehind(ses), "so does a sub-agent")
+	e.inspector.Apply(t.Context(), e.owner, ses, toolCall("t1", "Agent", `{"description":"Explore the code"}`, succeeded))
+	assert.False(t, e.inspector.WorksBehind(ses))
+}
+
 func TestABackgroundTaskEndedWithoutAWordLeavesTheBlock(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)

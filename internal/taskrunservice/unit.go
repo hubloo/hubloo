@@ -51,11 +51,16 @@ type Engine struct {
 	// and halt that the agents of a task have to be interrupted.
 	ring func(userID string)
 	halt func(userID string, left *departure)
+	// behind tells whether the agent of a session has work under way in the background.
+	behind func(sessionID string) bool
 }
 
 // NewEngine returns the Engine of the executions kept in st, which announces their changes on b.
 func NewEngine(st store.Store, b bus.Bus) *Engine {
-	return &Engine{store: st, bus: b, now: time.Now, ring: func(string) {}, halt: func(string, *departure) {}}
+	return &Engine{
+		store: st, bus: b, now: time.Now,
+		ring: func(string) {}, halt: func(string, *departure) {}, behind: func(string) bool { return false },
+	}
 }
 
 // work is a unit of work of a user, and the events it journals.
@@ -64,6 +69,7 @@ type work struct {
 	tx     store.Tx
 	userID string
 	now    time.Time
+	behind func(sessionID string) bool
 	events []*hubloov1.Event
 	// left is what the unit of work took out of running, whose agents are interrupted once it is kept.
 	left *departure
@@ -81,7 +87,7 @@ func (g *Engine) changeLocked(ctx context.Context, userID string, fn func(w *wor
 	var events []*hubloov1.Event
 	var left *departure
 	err := g.store.WithTx(ctx, func(ctx context.Context, tx store.Tx) error {
-		w := &work{ctx: ctx, tx: tx, userID: userID, now: g.now()}
+		w := &work{ctx: ctx, tx: tx, userID: userID, now: g.now(), behind: g.behind}
 		if err := fn(w); err != nil {
 			return err
 		}
@@ -104,7 +110,7 @@ func (g *Engine) changeLocked(ctx context.Context, userID string, fn func(w *wor
 // read runs fn in a unit of work of userID that only reads.
 func (g *Engine) read(ctx context.Context, userID string, fn func(w *work) error) error {
 	return g.store.Read(ctx, func(ctx context.Context, tx store.Tx) error { //nolint:wrapcheck // the error of fn, or of the store
-		return fn(&work{ctx: ctx, tx: tx, userID: userID, now: g.now()})
+		return fn(&work{ctx: ctx, tx: tx, userID: userID, now: g.now(), behind: g.behind})
 	})
 }
 
@@ -210,7 +216,7 @@ func (w *work) scene(e *taskrun.Execution) (*scene, error) {
 		sc.sessions[sessionID] = sess
 		sc.view.Agents[sessionID] = taskrun.Agent{
 			State: sess.GetState(), Asks: len(sess.GetPendingPermissions()) > 0 || len(cards) > 0,
-			Awaits: awaits[sessionID], Since: sess.GetUpdateTime().AsTime(),
+			Awaits: awaits[sessionID], WorksBehind: w.behind(sessionID), Since: sess.GetUpdateTime().AsTime(),
 		}
 	}
 	sc.view.Chats, err = sc.byHand()

@@ -630,6 +630,8 @@ func (f *fakeInspector) applied() int {
 
 func (f *fakeInspector) View(string, bool) {}
 
+func (f *fakeInspector) WorksBehind(string) bool { return false }
+
 func (f *fakeInspector) PullRequest(sessionID string) *hubloov1.PullRequest {
 	f.mu.Lock()
 	defer f.mu.Unlock()
