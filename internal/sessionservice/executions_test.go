@@ -5,11 +5,14 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 
+	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/hubloo/hubloo/internal/database/sqlite/sqlitetest"
 	"github.com/hubloo/hubloo/internal/executor"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/identity"
@@ -245,6 +248,36 @@ func TestASessionOpenedForATaskIsStoppedBeforeItStarts(t *testing.T) {
 	late, err := e.service.OpenForTask(identity.WithLocal(t.Context()), e.owner, opening("exe_2"))
 	require.NoError(t, err)
 	assert.Equal(t, hubloov1.SessionState_SESSION_STATE_STARTING, late.GetState(), "its site is prepared once the service is back")
+}
+
+func TestASiteARestartCutShortIsWaitedFor(t *testing.T) {
+	db := sqlitetest.Open(t)
+	hangs := newFakeSites()
+	hangs.openGate, hangs.opening = make(chan struct{}), make(chan struct{}, 1)
+	before := newEnvOn(t, db, fakeMachine{}, zerolog.Nop(), hangs)
+	s, err := before.service.OpenForTask(identity.WithLocal(t.Context()), before.owner, opening("exe_1"))
+	require.NoError(t, err)
+	<-hangs.opening
+	stopBefore(t, before)
+	sites := inColony(t)
+	sites.openGate, sites.opening = make(chan struct{}), make(chan struct{}, 1)
+	after := newEnvOn(t, db, fakeMachine{}, zerolog.Nop(), sites)
+	require.NoError(t, after.service.Resume(t.Context()))
+	<-sites.opening
+
+	placed := make(chan error, 1)
+	go func() { placed <- after.service.WaitPlaced(t.Context(), s.GetId()) }()
+
+	select {
+	case err := <-placed:
+		t.Fatalf("its site is not prepared yet: %v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(sites.openGate)
+	require.NoError(t, <-placed)
+	stored, err := after.sessions.Get(t.Context(), after.owner, s.GetId())
+	require.NoError(t, err)
+	assert.Equal(t, "env-"+s.GetId(), stored.GetWorksite().GetName())
 }
 
 func TestTheSessionsOfAnExecutionAreNotArchivedOnMerge(t *testing.T) {
