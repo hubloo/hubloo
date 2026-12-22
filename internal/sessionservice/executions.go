@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"google.golang.org/protobuf/proto"
 
@@ -212,7 +213,8 @@ func (s *service) additional(ctx context.Context, userID string, sess *hubloov1.
 }
 
 // shared tells whether another session of the user, not archived, holds the worksite of a session: the
-// sessions of an execution that work on the branch of the task work in one.
+// sessions of an execution that work on the branch of the task work in one, and the one that drives it
+// works in that of each project.
 func (s *service) shared(ctx context.Context, userID string, sess *hubloov1.Session) bool {
 	held := sess.GetWorksite()
 	if held.GetProvider() == "" {
@@ -227,6 +229,10 @@ func (s *service) shared(ctx context.Context, userID string, sess *hubloov1.Sess
 	for _, other := range sessions {
 		w := other.GetWorksite()
 		if other.GetId() != sess.GetId() && w.GetProvider() == held.GetProvider() && w.GetName() == held.GetName() && !w.GetReleased() {
+			return true
+		}
+		if sess.GetTaskId() != "" && other.GetTaskId() == sess.GetTaskId() && other.GetTaskRole() == hubloov1.TaskRole_TASK_ROLE_ORCHESTRATOR &&
+			slices.Contains(s.additional(ctx, userID, other), held.GetDir()) {
 			return true
 		}
 	}
