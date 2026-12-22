@@ -1,0 +1,411 @@
+syntax = "proto3";
+
+package hubloo.v1;
+
+import "google/api/annotations.proto";
+import "google/protobuf/timestamp.proto";
+
+// TaskService keeps the tasks of the user on this machine, in spaces: what there is to do, cut into
+// sub-tasks, with the criteria that say it is done and the artefacts it produced. Every call is
+// scoped to the user who makes it. A change is told on the stream by a TaskChanged, which names
+// what changed and never what it holds: the app reads it again.
+//
+// The bytes of a file are added outside this service: POST /v1/tasks/{task_id}/artefacts/file, whose
+// body is the file, with its name and the command_id in the query, answers its Artefact.
+service TaskService {
+  // ListSpaces returns the spaces of the user, in their order.
+  rpc ListSpaces(ListSpacesRequest) returns (ListSpacesResponse) {
+    option (google.api.http) = {get: "/v1/spaces"};
+  }
+  // CreateSpace creates a space, the last of the user.
+  rpc CreateSpace(CreateSpaceRequest) returns (CreateSpaceResponse) {
+    option (google.api.http) = {
+      post: "/v1/spaces"
+      body: "*"
+    };
+  }
+  // UpdateSpace renames a space.
+  rpc UpdateSpace(UpdateSpaceRequest) returns (UpdateSpaceResponse) {
+    option (google.api.http) = {
+      patch: "/v1/spaces/{space_id}"
+      body: "*"
+    };
+  }
+  // PlaceSpace moves a space before another in the order of the user.
+  rpc PlaceSpace(PlaceSpaceRequest) returns (PlaceSpaceResponse) {
+    option (google.api.http) = {
+      post: "/v1/spaces/{space_id}/place"
+      body: "*"
+    };
+  }
+  // DeleteSpace deletes a space for good, with its tasks and everything they hold.
+  rpc DeleteSpace(DeleteSpaceRequest) returns (DeleteSpaceResponse) {
+    option (google.api.http) = {delete: "/v1/spaces/{space_id}"};
+  }
+  // ListTasks returns every task of a space, the sub-tasks of any depth included. The tasks of one
+  // parent come in their order.
+  rpc ListTasks(ListTasksRequest) returns (ListTasksResponse) {
+    option (google.api.http) = {get: "/v1/spaces/{space_id}/tasks"};
+  }
+  // CreateTask creates a task to do: the first of its space, or the last sub-task of its parent.
+  rpc CreateTask(CreateTaskRequest) returns (CreateTaskResponse) {
+    option (google.api.http) = {
+      post: "/v1/tasks"
+      body: "*"
+    };
+  }
+  // GetTask returns a task with what its page shows.
+  rpc GetTask(GetTaskRequest) returns (GetTaskResponse) {
+    option (google.api.http) = {get: "/v1/tasks/{task_id}"};
+  }
+  // UpdateTask changes the fields of a task the request sets. A task whose status changes moves
+  // its parents with it (Task.status).
+  rpc UpdateTask(UpdateTaskRequest) returns (UpdateTaskResponse) {
+    option (google.api.http) = {
+      patch: "/v1/tasks/{task_id}"
+      body: "*"
+    };
+  }
+  // PlaceTask moves a task before another of the same parent, in the order of the user.
+  rpc PlaceTask(PlaceTaskRequest) returns (PlaceTaskResponse) {
+    option (google.api.http) = {
+      post: "/v1/tasks/{task_id}/place"
+      body: "*"
+    };
+  }
+  // DeleteTask deletes a task for good, with its sub-tasks and everything they hold. The artefacts
+  // go with the task at the top alone, which holds them.
+  rpc DeleteTask(DeleteTaskRequest) returns (DeleteTaskResponse) {
+    option (google.api.http) = {delete: "/v1/tasks/{task_id}"};
+  }
+  // AddCriterion adds a criterion, the last of the task.
+  rpc AddCriterion(AddCriterionRequest) returns (AddCriterionResponse) {
+    option (google.api.http) = {
+      post: "/v1/tasks/{task_id}/criteria"
+      body: "*"
+    };
+  }
+  // UpdateCriterion rewrites a criterion, or says whether it is met.
+  rpc UpdateCriterion(UpdateCriterionRequest) returns (UpdateCriterionResponse) {
+    option (google.api.http) = {
+      patch: "/v1/tasks/{task_id}/criteria/{criterion_id}"
+      body: "*"
+    };
+  }
+  // DeleteCriterion removes a criterion.
+  rpc DeleteCriterion(DeleteCriterionRequest) returns (DeleteCriterionResponse) {
+    option (google.api.http) = {delete: "/v1/tasks/{task_id}/criteria/{criterion_id}"};
+  }
+  // AddComment adds a comment of the user to a task.
+  rpc AddComment(AddCommentRequest) returns (AddCommentResponse) {
+    option (google.api.http) = {
+      post: "/v1/tasks/{task_id}/comments"
+      body: "*"
+    };
+  }
+  // AddLink adds a link to the artefacts of a task, or a version of the link of the same name.
+  rpc AddLink(AddLinkRequest) returns (AddLinkResponse) {
+    option (google.api.http) = {
+      post: "/v1/tasks/{task_id}/artefacts"
+      body: "*"
+    };
+  }
+}
+
+// TaskStatus is where a task stands.
+enum TaskStatus {
+  TASK_STATUS_UNSPECIFIED = 0;
+  // Nobody started it.
+  TASK_STATUS_TODO = 1;
+  // It is being done.
+  TASK_STATUS_RUNNING = 2;
+  // It waits for an answer.
+  TASK_STATUS_BLOCKED = 3;
+  // It is done and waits for a person to look at it.
+  TASK_STATUS_REVIEW = 4;
+  // It is finished.
+  TASK_STATUS_DONE = 5;
+}
+
+// Space groups tasks. A task without a parent belongs to one.
+message Space {
+  // The identifier, a TypeID with the prefix spc.
+  string id = 1;
+  string name = 2;
+  // How many tasks it holds, the sub-tasks left out.
+  int32 task_count = 3;
+  // How many of those are done.
+  int32 done_count = 4;
+  // The status of its tasks that asks the most of the user: blocked, then in review, running, to
+  // do and done; unspecified without a task.
+  TaskStatus status = 5;
+  google.protobuf.Timestamp create_time = 6;
+  // When the space, or one of its tasks, last changed.
+  google.protobuf.Timestamp update_time = 7;
+}
+
+// Task is something to do. Every task is the same, whatever its depth.
+message Task {
+  // The identifier, a TypeID with the prefix tsk.
+  string id = 1;
+  string space_id = 2;
+  // The task it belongs to; empty at the top.
+  string parent_id = 3;
+  string title = 4;
+  // A short text for people.
+  string description = 5;
+  // Where it stands. When the status of one of its sub-tasks changes, or one comes or goes, a task
+  // takes the status they call for: blocked when one is, else running when one is, else in review
+  // when all are done, else no longer in review nor done. A status set by hand holds until then.
+  TaskStatus status = 6;
+  // The folders of the task itself, without those of its sub-tasks: one at most for a sub-task that
+  // holds none.
+  repeated TaskFolder folders = 7;
+  // The tasks it waits for, done or not.
+  repeated string waits_for_ids = 8;
+  // The tasks it may wait for: its siblings and those of the tasks above it, but the ones that
+  // already wait for it, in the order of the tasks.
+  repeated string can_wait_for_ids = 9;
+  repeated TaskCriterion criteria = 10;
+  google.protobuf.Timestamp create_time = 11;
+  google.protobuf.Timestamp update_time = 12;
+}
+
+// TaskFolder is a folder a task is about, as the app knew it when the user chose it.
+message TaskFolder {
+  // The name shown.
+  string name = 1;
+  // Its absolute path on this machine, which tells it from another.
+  string path = 2;
+  // The normalized remote of its repository, such as github.com/owner/repo; empty outside git or
+  // without a remote.
+  string remote = 3;
+  // Where it lies in its repository, such as apps/mac; empty at the top and outside git.
+  string place = 4;
+}
+
+// TaskCriterion is a thing that must hold for a task to be done.
+message TaskCriterion {
+  // The identifier, a TypeID with the prefix crt.
+  string id = 1;
+  string text = 2;
+  // Whether it is met.
+  bool done = 3;
+}
+
+// ArtefactKind is what an artefact is, for the app to show it.
+enum ArtefactKind {
+  ARTEFACT_KIND_UNSPECIFIED = 0;
+  ARTEFACT_KIND_FILE = 1;
+  ARTEFACT_KIND_IMAGE = 2;
+  ARTEFACT_KIND_VIDEO = 3;
+  ARTEFACT_KIND_LINK = 4;
+}
+
+// Artefact is something a task produced or was given. It belongs to the task at the top, so every
+// task under it sees it.
+message Artefact {
+  // The identifier, a TypeID with the prefix art.
+  string id = 1;
+  // The task at the top that holds it.
+  string task_id = 2;
+  ArtefactKind kind = 3;
+  // The name of the file as it was added, or the name of the link. An artefact of the same kind and
+  // name added again is its next version.
+  string name = 4;
+  // The latest version, from 1; the fields below are its own.
+  int32 version = 5;
+  // The absolute path of the file on this machine; empty for a link.
+  string path = 6;
+  // The address of a link; empty for a file.
+  string url = 7;
+  // The media type of the file; empty for a link.
+  string media_type = 8;
+  // The size of the file, in bytes.
+  int64 size = 9;
+  // When the latest version was added.
+  google.protobuf.Timestamp update_time = 10;
+}
+
+// TaskComment is what a person wrote on a task.
+message TaskComment {
+  // The identifier, a TypeID with the prefix cmt.
+  string id = 1;
+  string text = 2;
+  google.protobuf.Timestamp create_time = 3;
+}
+
+// TaskChanged tells that something of a space changed: its name, its place, one of its tasks or
+// what a task holds.
+message TaskChanged {
+  string space_id = 1;
+  // The task that changed; empty when it is the space itself.
+  string task_id = 2;
+}
+
+message ListSpacesRequest {}
+
+message ListSpacesResponse {
+  repeated Space spaces = 1;
+}
+
+message CreateSpaceRequest {
+  string name = 1;
+  // Names the command, so that a repeat answers the space it created.
+  string command_id = 2;
+}
+
+message CreateSpaceResponse {
+  Space space = 1;
+}
+
+message UpdateSpaceRequest {
+  string space_id = 1;
+  string name = 2;
+}
+
+message UpdateSpaceResponse {
+  Space space = 1;
+}
+
+message PlaceSpaceRequest {
+  string space_id = 1;
+  // The space it comes right before; empty for the last place.
+  string before_space_id = 2;
+}
+
+message PlaceSpaceResponse {}
+
+message DeleteSpaceRequest {
+  string space_id = 1;
+}
+
+message DeleteSpaceResponse {}
+
+message ListTasksRequest {
+  string space_id = 1;
+}
+
+message ListTasksResponse {
+  repeated Task tasks = 1;
+}
+
+message CreateTaskRequest {
+  // The space of a task at the top; left out with a parent, whose space it takes.
+  string space_id = 1;
+  // The task it is a sub-task of.
+  string parent_id = 2;
+  string title = 3;
+  // Names the command, so that a repeat answers the task it created.
+  string command_id = 4;
+}
+
+message CreateTaskResponse {
+  Task task = 1;
+}
+
+message GetTaskRequest {
+  string task_id = 1;
+}
+
+message GetTaskResponse {
+  Task task = 1;
+  // The artefacts of the task at the top, the latest changed first.
+  repeated Artefact artefacts = 2;
+  // The comments of the task, the oldest first.
+  repeated TaskComment comments = 3;
+}
+
+// TaskFolders are the folders of a task, all of them.
+message TaskFolders {
+  repeated TaskFolder folders = 1;
+}
+
+// TaskWaits are the tasks a task waits for, all of them.
+message TaskWaits {
+  repeated string task_ids = 1;
+}
+
+message UpdateTaskRequest {
+  string task_id = 1;
+  optional string title = 2;
+  optional string description = 3;
+  // Set by hand. Done also finishes the tasks under it that are in review.
+  optional TaskStatus status = 4;
+  // Replaces its folders.
+  TaskFolders folders = 5;
+  // Replaces what it waits for, each a task of can_wait_for_ids.
+  TaskWaits waits = 6;
+}
+
+message UpdateTaskResponse {
+  Task task = 1;
+}
+
+message PlaceTaskRequest {
+  string task_id = 1;
+  // The task of the same parent it comes right before; empty for the last place.
+  string before_task_id = 2;
+}
+
+message PlaceTaskResponse {}
+
+message DeleteTaskRequest {
+  string task_id = 1;
+}
+
+message DeleteTaskResponse {}
+
+message AddCriterionRequest {
+  string task_id = 1;
+  string text = 2;
+  // Names the command, so that a repeat answers the criterion it added.
+  string command_id = 3;
+}
+
+message AddCriterionResponse {
+  TaskCriterion criterion = 1;
+}
+
+message UpdateCriterionRequest {
+  string task_id = 1;
+  string criterion_id = 2;
+  optional string text = 3;
+  optional bool done = 4;
+}
+
+message UpdateCriterionResponse {
+  TaskCriterion criterion = 1;
+}
+
+message DeleteCriterionRequest {
+  string task_id = 1;
+  string criterion_id = 2;
+}
+
+message DeleteCriterionResponse {}
+
+message AddCommentRequest {
+  string task_id = 1;
+  string text = 2;
+  // Names the command, so that a repeat answers the comment it added.
+  string command_id = 3;
+}
+
+message AddCommentResponse {
+  TaskComment comment = 1;
+}
+
+message AddLinkRequest {
+  string task_id = 1;
+  // An http or https address.
+  string url = 2;
+  // The name shown; the host of the address when empty.
+  string name = 3;
+  // Names the command, so that a repeat answers the artefact it added.
+  string command_id = 4;
+}
+
+message AddLinkResponse {
+  Artefact artefact = 1;
+}
