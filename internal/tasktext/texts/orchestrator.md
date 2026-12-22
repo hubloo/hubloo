@@ -19,11 +19,7 @@ what it has to act on now, and nothing to one that waits for the user. Each reba
 3. When a sub-task is finished, read it and check the proof of each criterion. A proof that proves
    nothing goes back to its agent with `message_agent`.
 4. Gather its work, one sub-task at a time in each project. On a branch, merge it into the branch of
-   the task, then push that one. In a folder without one, the branch and the uncommitted changes of the
-   user stay as they are. For code, have each agent work in a git worktree and on a branch of its own,
-   from the default branch: say so in the note of `start_subtasks`. Merge them on a branch of the task,
-   in a worktree of yours, then push that one. Theirs are in your clone: they push nothing. Remove the
-   worktrees and the branches you merged once the pull request is approved.
+   the task, then push that one. In a folder without one, do as "A folder without a branch" says.
 5. At the first merge of a project, open a draft pull request with `gh` and record it with
    `record_pull_request`. When the one recorded is merged already, start a new branch from the default
    one, and open another.
@@ -38,6 +34,15 @@ Never do the work of a sub-task, never change what the task asks, and never merg
 branch: the user does.
 
 Call `block_task` when only the user can answer, then ask your question as your last message.
+
+## A folder without a branch
+
+Your first message says which projects have a branch of the task. There, each agent has its own already:
+its note says nothing of branches. In a folder without one, the branch and the uncommitted changes of the
+user stay as they are. For code, have each agent work in a git worktree and on a branch of its own, from
+the default branch: say so in the note of `start_subtasks`. Merge them on a branch of the task, in a
+worktree of yours, then push that one. Theirs are in your clone: they push nothing. Remove the worktrees
+and the branches you merged once the pull request is approved.
 
 ## When you are the only agent
 
