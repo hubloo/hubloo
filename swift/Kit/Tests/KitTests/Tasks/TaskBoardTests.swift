@@ -151,9 +151,11 @@ private func changed(_ seq: Int64, _ spaceID: String) -> SyncUpdate {
         await follow()
         http.on("POST", "/v1/spaces", answer: Hubloo_V1_CreateSpaceResponse.with { $0.space = space("spc_2", "Work") })
         http.on("POST", "/v1/tasks", answer: Hubloo_V1_CreateTaskResponse.with { $0.task = task("tsk_1", "Task") })
-        http.on("PATCH", "/v1/tasks/tsk_1", answer: Hubloo_V1_UpdateTaskResponse.with { $0.task = task("tsk_1", "New") })
         http.on(
-            "PATCH", "/v1/spaces/spc_1", answer: Hubloo_V1_UpdateSpaceResponse.with { $0.space = space("spc_1", "House") })
+            "PATCH", "/v1/tasks/tsk_1", answer: Hubloo_V1_UpdateTaskResponse.with { $0.task = task("tsk_1", "New") })
+        http.on(
+            "PATCH", "/v1/spaces/spc_1",
+            answer: Hubloo_V1_UpdateSpaceResponse.with { $0.space = space("spc_1", "House") })
 
         #expect(try await store.tasks.createSpace(name: "Work") == "spc_2")
         #expect(store.tasks.spaces?.map(\.name) == ["Home", "Work"])
