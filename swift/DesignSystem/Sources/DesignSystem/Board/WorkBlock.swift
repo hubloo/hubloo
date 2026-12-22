@@ -101,8 +101,6 @@ public struct SidebarAddRow: View {
     }
 }
 
-// The previews show their samples as they are.
-// swiftlint:disable design_system_text
 private struct WorkBlockPreview: View {
     var body: some View {
         VStack(spacing: Spacing.xxs) {
@@ -122,4 +120,3 @@ private struct WorkBlockPreview: View {
 #Preview("Light") { WorkBlockPreview().previewSurface(.light, on: .background, width: Size.sidebar) }
 
 #Preview("Dark") { WorkBlockPreview().previewSurface(.dark, on: .background, width: Size.sidebar) }
-// swiftlint:enable design_system_text

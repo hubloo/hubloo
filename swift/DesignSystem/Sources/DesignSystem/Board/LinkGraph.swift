@@ -29,12 +29,14 @@ public struct LinkGraph: View {
 
     /// Link goes from a node to one that waits for it.
     public struct Link: Hashable, Sendable {
-        public let from: String
-        public let to: String
+        /// The node waited for.
+        public let source: String
+        /// The node that waits for it.
+        public let target: String
 
-        public init(from: String, to: String) {
-            self.from = from
-            self.to = to
+        public init(from source: String, to target: String) {
+            self.source = source
+            self.target = target
         }
     }
 
@@ -58,10 +60,10 @@ public struct LinkGraph: View {
         ScrollView(.horizontal) {
             ZStack(alignment: .topLeading) {
                 ForEach(links, id: \.self) { link in
-                    if let from = origin(of: link.from), let to = origin(of: link.to) {
+                    if let source = origin(of: link.source), let target = origin(of: link.target) {
                         LinkLine(
-                            from: CGPoint(x: from.x + Size.graphNode, y: from.y + Size.profileBlock / 2),
-                            to: CGPoint(x: to.x, y: to.y + Size.profileBlock / 2)
+                            start: CGPoint(x: source.x + Size.graphNode, y: source.y + Size.profileBlock / 2),
+                            end: CGPoint(x: target.x, y: target.y + Size.profileBlock / 2)
                         )
                         .stroke(theme.rule, style: StrokeStyle(lineWidth: Size.activeOutline, lineCap: .round))
                     }
@@ -92,17 +94,17 @@ public struct LinkGraph: View {
 
 /// LinkLine is the curve from a node to the one that waits for it, with the head of its arrow.
 private struct LinkLine: Shape {
-    let from: CGPoint
-    let to: CGPoint
+    let start: CGPoint
+    let end: CGPoint
 
     func path(in rect: CGRect) -> Path {
-        let tip = CGPoint(x: to.x - Spacing.xxs, y: to.y)
-        let middle = (from.x + tip.x) / 2
+        let tip = CGPoint(x: end.x - Spacing.xxs, y: end.y)
+        let middle = (start.x + tip.x) / 2
         let head = Spacing.xxs
         return Path { path in
-            path.move(to: from)
+            path.move(to: start)
             path.addCurve(
-                to: tip, control1: CGPoint(x: middle, y: from.y), control2: CGPoint(x: middle, y: tip.y))
+                to: tip, control1: CGPoint(x: middle, y: start.y), control2: CGPoint(x: middle, y: tip.y))
             path.move(to: CGPoint(x: tip.x - head, y: tip.y - head))
             path.addLine(to: tip)
             path.addLine(to: CGPoint(x: tip.x - head, y: tip.y + head))
