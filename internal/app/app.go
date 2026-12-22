@@ -149,6 +149,9 @@ func Modules(cfg config.Config, log zerolog.Logger) fx.Option {
 		module.Module,
 		modulebuiltin.Module,
 		sessionservice.Module,
+		// The sessions and the tasks know each other through what each declares.
+		fx.Provide(func(links taskservice.Links) sessionservice.Tasks { return links }),
+		fx.Provide(func(sessions sessionservice.SessionService) taskservice.Chats { return sessions }),
 		connector.Module,
 		github.Module,
 		fx.Provide(system.New),
