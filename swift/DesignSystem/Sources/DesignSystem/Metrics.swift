@@ -115,6 +115,8 @@ public enum Size {
     /// it scales the widths the user chose (`ColumnLayout`).
     public static let sidebar: CGFloat = 260
     public static let inspector: CGFloat = 280
+    /// The small chat beside the page of a task, in place of the inspector.
+    public static let taskChat: CGFloat = 460
     public static let chat: CGFloat = 560
     /// The widest the composer runs, at the bottom of a session or of a new one: the conversation
     /// above it takes the whole width of the card.
@@ -125,10 +127,11 @@ public enum Size {
     public static var gallery: CGFloat { Zoom.current.points(640) }
     /// The width of the line around the active chat of a group of chats.
     public static var activeOutline: CGFloat { Zoom.current.points(1) }
-    /// The narrowest sidebar, inspector and chat: the chat never goes under its own. They keep their
-    /// size at every zoom.
+    /// The narrowest sidebar, inspector, small chat of a task and chat: the chat never goes under its
+    /// own. They keep their size at every zoom.
     public static let sidebarMinimum: CGFloat = 220
     public static let inspectorMinimum: CGFloat = 240
+    public static let taskChatMinimum: CGFloat = 320
     public static let chatMinimum: CGFloat = 440
     /// The shortest window, at every zoom.
     public static let windowMinimumHeight: CGFloat = 520

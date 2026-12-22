@@ -72,7 +72,7 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ColumnsView(
-                    chats: chats, holdsTaskChat: navigation.tasks.isShown,
+                    chats: chats, side: navigation.sideColumn,
                     sidebar: { SidebarView(onOpenSettings: { openSettings() }, tasks: { TaskSidebar() }) },
                     center: { center(columns) },
                     inspector: isInspectorVisible && navigation.canToggleInspector ? { inspectorColumn } : nil
@@ -80,7 +80,7 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
                 .environment(\.isFullScreen, isFullScreen)
                 .modifier(NewSessionWindowDrop(isEnabled: columns.isEmpty && !navigation.tasks.isShown))
                 .onGeometryChange(for: Bool.self) { proxy in
-                    ColumnLayout.fitsInspector(total: proxy.size.width, chats: chats)
+                    ColumnLayout.fitsInspector(total: proxy.size.width, chats: chats, side: navigation.sideColumn)
                 } action: { fits in
                     inspectorFits = fits
                 }
@@ -152,7 +152,8 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
     /// canToggleInspector says the inspector can be hidden, or shown again: the window holds it beside
     /// the chats, or its screen lets it widen to.
     private func canToggleInspector(chats: Int) -> Bool {
-        isInspectorVisible || inspectorFits || room.fits(ColumnLayout.minimumWidthWithInspector(chats: chats))
+        isInspectorVisible || inspectorFits
+            || room.fits(ColumnLayout.minimumWidthWithInspector(chats: chats, side: navigation.sideColumn))
     }
 
     /// toggleInspector hides the inspector, or shows it again: where the window cannot hold it beside
@@ -164,7 +165,7 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
         }
         if !navigation.isSideColumnShown { navigation.toggleInspector() }
         if !inspectorFits {
-            room.widen(toAtLeast: ColumnLayout.minimumWidthWithInspector(chats: chats))
+            room.widen(toAtLeast: ColumnLayout.minimumWidthWithInspector(chats: chats, side: navigation.sideColumn))
         }
     }
 

@@ -108,6 +108,41 @@ import Testing
         #expect(ColumnLayout.inspectorWidth(proposed: 900, total: 1500, sidebar: 260, chats: 2) == 360)
     }
 
+    @Test func theSmallChatOfATaskIsWiderThanTheInspector() {
+        let chat = SideColumn.taskChat("dev")
+        #expect(ColumnLayout.taskChatDefault == 460)
+        #expect(
+            ColumnLayout.resolve(total: 1400, sidebar: 260, inspector: ColumnLayout.taskChatDefault, side: chat)
+                == ColumnWidths(sidebar: 260, chat: 680, inspector: 460))
+        #expect(
+            ColumnLayout.resolve(total: 1400, sidebar: 260, inspector: 100, side: chat)
+                == ColumnWidths(sidebar: 260, chat: 820, inspector: 320), "never narrower than its minimum")
+        #expect(
+            ColumnLayout.resolve(total: 1400, sidebar: 260, inspector: 460, side: chat, zoom: Zoom(percent: 120))
+                == ColumnWidths(sidebar: 312, chat: 536, inspector: 552), "it follows the zoom")
+        #expect(ColumnLayout.inspectorWidth(proposed: 0, total: 1400, sidebar: 260, side: chat) == 320)
+        #expect(ColumnLayout.inspectorWidth(proposed: 900, total: 1400, sidebar: 260, side: chat) == 700)
+        let kept = ColumnLayout.inspectorWidth(
+            proposed: 600, total: 1600, sidebar: 260, side: chat, zoom: Zoom(percent: 120))
+        #expect(kept == 500, "kept at the actual size")
+    }
+
+    @Test func theSmallChatGivesWayToThePageOfTheTask() {
+        let chat = SideColumn.taskChat("dev")
+        #expect(
+            ColumnLayout.resolve(total: 1100, sidebar: 260, inspector: 460, side: chat)
+                == ColumnWidths(sidebar: 260, chat: 440, inspector: 400), "the small chat first")
+        #expect(
+            ColumnLayout.resolve(total: 1000, sidebar: 260, inspector: 460, side: chat)
+                == ColumnWidths(sidebar: 240, chat: 440, inspector: 320), "then the sidebar")
+        #expect(ColumnLayout.minimumWidthWithInspector(chats: 1, side: chat) == 980)
+        #expect(ColumnLayout.fitsInspector(total: 980, chats: 1, side: chat))
+        #expect(!ColumnLayout.fitsInspector(total: 979, chats: 1, side: chat))
+        #expect(
+            ColumnLayout.resolve(total: 979, sidebar: 260, inspector: 460, side: chat)
+                == ColumnWidths(sidebar: 260, chat: 719, inspector: 0), "it hides where there is no room for it")
+    }
+
     @Test func chatsShareTheCentreEqually() {
         let bounds = CGRect(x: 10, y: 0, width: 1000, height: 500)
         #expect(
