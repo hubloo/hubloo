@@ -134,6 +134,7 @@ final class ScratchControl: NSObject {
     ]
 
     private func run(_ command: String, _ arguments: [String]) async throws -> String {
+        if try await ScratchTasks.run(command, arguments, of: services, in: frontWindow) { return "" }
         guard let run = Self.commands[command] else { throw ScratchError("unknown command \(command)") }
         return try await run(self, arguments)
     }
