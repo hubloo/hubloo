@@ -143,13 +143,13 @@ func TestAChatOfATaskWritesItsIntentionAndCutsIt(t *testing.T) {
 	assert.Equal(t, c.id, page().GetSessionId())
 	first := starts(t, c.cwd)[0]
 	assert.Contains(t, first.GetSystemPromptAppend(), strings.TrimSpace(tasktext.Text(hubloov1.TaskRole_TASK_ROLE_CHAT)))
-	assert.Subset(t, toolsOf(first), []string{"read_task", "write_intention", "add_subtasks", "set_title"})
+	assert.Subset(t, toolsOf(first), []string{"read_task", "write_brief", "add_subtasks", "set_title"})
 
 	// It writes the intention, with the criteria, then cuts the task.
-	assert.Contains(t, c.call("write_intention",
+	assert.Contains(t, c.call("write_brief",
 		`{"revision":1,"document":"# Why\n\nTo ride together.","wants":["See each other live"],"not_wants":["An account"],"criteria":[{"text":"Both phones show both riders"}]}`),
-		"The intention is written.")
-	assert.Contains(t, c.call("write_intention", `{"revision":1,"document":"# Mine","wants":[]}`), "Refused: ", "over a text it did not read")
+		"The brief is written.")
+	assert.Contains(t, c.call("write_brief", `{"revision":1,"document":"# Mine","wants":[]}`), "Refused: ", "over a text it did not read")
 	assert.Contains(t, c.call("add_subtasks", `{"subtasks":[
 		{"key":"api","title":"Routes","document":"# Routes","criteria":["They answer"],"folder":"`+c.cwd+`"},
 		{"title":"Map","waits_for":["api"]}]}`), "The sub-tasks are added:")
@@ -211,7 +211,7 @@ func TestAnOrdinarySessionHasNoneOfTheToolsOfTheTasks(t *testing.T) {
 
 	assert.Equal(t, "UNKNOWN_TOOL: read_task", read)
 	for _, tool := range []string{
-		"update_task", "write_intention", "add_subtasks", "add_artefact", "prove_criterion", "record_pull_request",
+		"update_task", "write_brief", "add_subtasks", "add_artefact", "prove_criterion", "record_pull_request",
 	} {
 		assert.Equal(t, "UNKNOWN_TOOL: "+tool, c.call(tool, `{}`))
 	}
@@ -220,7 +220,7 @@ func TestAnOrdinarySessionHasNoneOfTheToolsOfTheTasks(t *testing.T) {
 	assert.Equal(t, claudecode.SystemPrompt(), ran[0].GetSystemPromptAppend())
 	for _, name := range toolsOf(ran[0]) {
 		assert.NotContains(t, name, "task")
-		assert.NotContains(t, []string{"write_intention", "add_artefact", "prove_criterion", "record_pull_request"}, name)
+		assert.NotContains(t, []string{"write_brief", "add_artefact", "prove_criterion", "record_pull_request"}, name)
 	}
 	h.stop()
 }

@@ -141,6 +141,16 @@
         }
       }
     },
+    "Add a brief…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter un brief…"
+          }
+        }
+      }
+    },
     "Add a criterion…" : {
       "localizations" : {
         "fr" : {
@@ -201,16 +211,6 @@
         }
       }
     },
-    "Add an intention…" : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ajouter une intention…"
-          }
-        }
-      }
-    },
     "Add to the artefacts" : {
       "localizations" : {
         "fr" : {
@@ -267,6 +267,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tableau"
+          }
+        }
+      }
+    },
+    "Brief" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brief"
           }
         }
       }
@@ -388,16 +398,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dans un chat"
-          }
-        }
-      }
-    },
-    "Intention" : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Intention"
           }
         }
       }
@@ -593,7 +593,7 @@
       }
     },
     "Not wanted" : {
-      "comment" : "What VoiceOver says of the cross before what an intention does not want.",
+      "comment" : "What VoiceOver says of the cross before what a brief does not want.",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -816,7 +816,7 @@
       }
     },
     "Wanted" : {
-      "comment" : "What VoiceOver says of the check before what an intention wants.",
+      "comment" : "What VoiceOver says of the check before what a brief wants.",
       "localizations" : {
         "fr" : {
           "stringUnit" : {

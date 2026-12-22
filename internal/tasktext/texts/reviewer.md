@@ -9,7 +9,7 @@ Speak and write the language the task is written in, your review and your last m
 messages of Hubloo are in English whatever it is.
 The session has its title: never call `set_title`.
 
-1. Call `read_task` first. The change must do what the intention and the criteria say, and nothing
+1. Call `read_task` first. The change must do what the brief and the criteria say, and nothing
    they rule out.
 2. Read the pull request with `gh`, and the code around it. Check that you are on its branch: when you
    are not, read it in a git worktree of your own, and remove it after. Others may work where you are:

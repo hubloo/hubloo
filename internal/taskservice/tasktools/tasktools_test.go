@@ -48,11 +48,11 @@ func TestEachRoleHasTheToolsOfTheDesign(t *testing.T) {
 	for role, want := range map[hubloov1.TaskRole][]string{
 		hubloov1.TaskRole_TASK_ROLE_UNSPECIFIED: {},
 		chat: {
-			"add_artefact", "add_subtasks", "prove_criterion", "read_task", "record_pull_request", "update_task", "write_intention",
+			"add_artefact", "add_subtasks", "prove_criterion", "read_task", "record_pull_request", "update_task", "write_brief",
 		},
 		hubloov1.TaskRole_TASK_ROLE_PANEL:        {"add_artefact", "add_subtasks", "read_task", "update_task"},
 		hubloov1.TaskRole_TASK_ROLE_ORCHESTRATOR: {"add_artefact", "prove_criterion", "read_task", "record_pull_request", "update_task"},
-		hubloov1.TaskRole_TASK_ROLE_WORKER:       {"add_artefact", "prove_criterion", "read_task", "update_task", "write_intention"},
+		hubloov1.TaskRole_TASK_ROLE_WORKER:       {"add_artefact", "prove_criterion", "read_task", "update_task", "write_brief"},
 		hubloov1.TaskRole_TASK_ROLE_REVIEWER:     {"add_artefact", "read_task"},
 	} {
 		definitions, err := agenttools.Definitions(tools.Tools(role))
@@ -178,7 +178,7 @@ func TestReadTaskWritesEverythingInOneText(t *testing.T) {
 
 The code.
 
-## Intentions of the tasks above
+## Briefs of the tasks above
 
 ### Share a ride (tsk_1)
 Wanted:
@@ -188,7 +188,7 @@ Wanted:
 # Why
 </document>
 
-## Intention
+## Brief
 
 Wanted:
 - One route
@@ -251,8 +251,8 @@ func TestReadTaskSaysWhatATaskLacks(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, res.Output, "- Path: Home > Share a ride\n- Folders: none\n- Waits for: none\n")
 	assert.Contains(t, res.Output, "## Description\n\nNone.\n")
-	assert.Contains(t, res.Output, "## Intention\n\nNot written yet.\n")
-	for _, section := range []string{"Intentions of the tasks above", "Criteria", "Sub-tasks", "Artefacts", "Pull requests", "Comments of the user"} {
+	assert.Contains(t, res.Output, "## Brief\n\nNot written yet.\n")
+	for _, section := range []string{"Briefs of the tasks above", "Criteria", "Sub-tasks", "Artefacts", "Pull requests", "Comments of the user"} {
 		assert.Contains(t, res.Output, "## "+section+"\n\nNone.\n")
 	}
 }
@@ -292,14 +292,14 @@ func TestTheToolsWriteWhatTheAgentGives(t *testing.T) {
 		"only what is given": {"update_task", `{"title":"Dev","revision":1}`, func(m *mocks.Agents_Expecter) {
 			m.Update(mock.Anything, by, taskservice.Change{Revision: 1, Title: &title, Criteria: []taskservice.Criterion{}}).Return(2, nil)
 		}, "The task is changed. It is at revision 2."},
-		"an intention": {
-			"write_intention", `{"revision":1,"document":"# Why","wants":["Live"],"not_wants":["An account"],"criteria":[{"text":"It opens"}]}`,
+		"a brief": {
+			"write_brief", `{"revision":1,"document":"# Why","wants":["Live"],"not_wants":["An account"],"criteria":[{"text":"It opens"}]}`,
 			func(m *mocks.Agents_Expecter) {
 				m.WriteIntention(mock.Anything, by, taskservice.IntentionChange{
 					Revision: 1, Intention: task.Intention{Document: "# Why", Wants: []string{"Live"}, NotWants: []string{"An account"}},
 					Criteria: []taskservice.Criterion{{Text: "It opens"}},
 				}).Return(3, nil)
-			}, "The intention is written. The task is at revision 3.",
+			}, "The brief is written. The task is at revision 3.",
 		},
 		"sub-tasks": {
 			"add_subtasks", `{"subtasks":[{"key":"rows","title":"Rows"},{"title":"Routes","description":"Two","document":"# Routes",` +

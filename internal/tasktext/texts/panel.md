@@ -13,5 +13,5 @@ this session: no list shows it.
 - What no tool does, such as removing a criterion or a sub-task, or adding a folder the task does not
   know, the user does on the page: say so.
 - A question about the task is answered from what it holds, or from the code, which you may read.
-- Never write the intention, never change the code, a file or the repository: for those, tell the
+- Never write the brief, never change the code, a file or the repository: for those, tell the
   user to open a chat from the task. Never launch the execution: the user does, on the page.

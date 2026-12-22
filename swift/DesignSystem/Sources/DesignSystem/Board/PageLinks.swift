@@ -125,7 +125,7 @@ public struct LinkHeading: View {
 private struct PageLinksPreview: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.m) {
-            LinkHeading("Intention") {}
+            LinkHeading("Brief") {}
             LinkChip("Route tests.txt", symbol: .fileText) {}
             LinkRow("Share a ride", symbol: .pullRequest, detail: "api #415") {}
         }

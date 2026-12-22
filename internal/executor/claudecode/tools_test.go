@@ -72,7 +72,7 @@ func (t taskTool) Roles() []hubloov1.TaskRole { return []hubloov1.TaskRole{t.rol
 // returns.
 func taskTools(t *testing.T) (agenttools.Registry, *tool) {
 	t.Helper()
-	writes := &tool{name: "write_intention", calls: make(chan agenttools.Invocation, 1)}
+	writes := &tool{name: "write_brief", calls: make(chan agenttools.Invocation, 1)}
 	registry, err := agenttools.NewRegistryOf(setTitle, taskTool{tool: writes, role: hubloov1.TaskRole_TASK_ROLE_CHAT})
 	require.NoError(t, err)
 	return registry, writes
@@ -99,7 +99,7 @@ func TestAnOrdinarySessionStartsWithNothingOfTheTasks(t *testing.T) {
 func TestAChatOfATaskStartsWithTheTextAndTheToolsOfItsRole(t *testing.T) {
 	registry, _ := taskTools(t)
 	for role, tools := range map[hubloov1.TaskRole][]string{
-		hubloov1.TaskRole_TASK_ROLE_CHAT:  {"set_title", "write_intention"},
+		hubloov1.TaskRole_TASK_ROLE_CHAT:  {"set_title", "write_brief"},
 		hubloov1.TaskRole_TASK_ROLE_PANEL: {"set_title"},
 	} {
 		l := &launcher{process: newProcess()}
@@ -126,7 +126,7 @@ func TestAToolOfATaskKnowsTheTaskAndTheRoleOfItsSession(t *testing.T) {
 		UserID: "usr_1", SessionID: "ses_1", TaskID: "tsk_1", TaskRole: hubloov1.TaskRole_TASK_ROLE_CHAT,
 	}, registry)
 
-	h.process.events <- invocationOf("inv_1", "write_intention", `{}`)
+	h.process.events <- invocationOf("inv_1", "write_brief", `{}`)
 
 	inv := <-writes.calls
 	assert.Equal(t, "tsk_1", inv.TaskID)
@@ -138,7 +138,7 @@ func TestAnOrdinarySessionCannotCallAToolOfATask(t *testing.T) {
 	registry, writes := taskTools(t)
 	h := startRunWith(t, executor.Spec{UserID: "usr_1", SessionID: "ses_1"}, registry)
 
-	h.process.events <- invocationOf("inv_2", "write_intention", `{}`)
+	h.process.events <- invocationOf("inv_2", "write_brief", `{}`)
 
 	assert.True(t, h.toolResult(t, "inv_2").GetIsError())
 	assert.Empty(t, writes.calls)
