@@ -20,29 +20,35 @@ public enum EditableTextRole: Sendable {
 }
 
 /// EditableText is a text of a page the user edits where it stands: a click turns it into a field of
-/// the same style, Return or leaving the field keeps what was typed, Escape gives it up. Left empty,
-/// it shows its placeholder in grey, which a click fills.
+/// the same style, Return, leaving the field or leaving the page keeps what was typed, Escape gives it
+/// up. A text that could not be kept comes back in its field. Left empty, it shows its placeholder in
+/// grey, which a click fills.
 public struct EditableText: View {
     let text: String
     let placeholder: String
     let role: EditableTextRole
     let keepsEditing: Bool
     let fillsWidth: Bool
-    let onCommit: (String) -> Void
+    let onCommit: (String) async throws -> Void
     let onEnd: () -> Void
     @State private var isEditing: Bool
     @State private var draft: String
+    /// keeping is what was typed while onCommit keeps it, which shows meanwhile; nil otherwise.
+    @State private var keeping: String?
+    /// takesFocus says the field takes the focus as it opens: not for a text that comes back, the
+    /// user being elsewhere already.
+    @State private var takesFocus = true
     @FocusState private var isFocused: Bool
 
     /// The given text, or placeholder while it is empty. startsEditing opens its field at once, its
     /// text selected; keepsEditing leaves the field open, and empty, after Return, for a list that
     /// grows; fillsWidth false leaves the room past its text to what stands right after it. onCommit
-    /// gets what the user kept, trimmed, when it changed, an empty text included; onEnd runs as the
-    /// field closes.
+    /// keeps what the user typed, trimmed, when it changed, an empty text included, and throws when it
+    /// could not: the field opens again on it. onEnd runs once the text is kept or given up.
     public init(
         _ text: String, placeholder: String, role: EditableTextRole = .text, startsEditing: Bool = false,
         keepsEditing: Bool = false, fillsWidth: Bool = true, onEnd: @escaping () -> Void = {},
-        onCommit: @escaping (String) -> Void
+        onCommit: @escaping (String) async throws -> Void
     ) {
         self.text = text
         self.placeholder = placeholder
@@ -62,16 +68,19 @@ public struct EditableText: View {
                 .textStyle(role.style, tone: .primary, weight: role.weight)
                 .focused($isFocused)
                 .onSubmit(submit)
-                .onExitCommand(perform: end)
+                .onExitCommand(perform: close)
                 .onChange(of: isFocused) { _, focused in
                     // Escape and Return closed the field already.
                     if !focused, isEditing { leave() }
                 }
-                .onAppear { isFocused = true }
+                .onAppear { if takesFocus { isFocused = true } }
+                // A page that goes takes the field with it, which then loses no focus.
+                .onDisappear { if isEditing { leave() } }
         } else {
+            let text = keeping ?? text
             Button(action: startEditing) {
                 Text(text.isEmpty ? placeholder : text)
-                    .textStyle(role.style, tone: text.isEmpty ? .secondary : .primary, weight: weight)
+                    .textStyle(role.style, tone: text.isEmpty ? .secondary : .primary, weight: weight(of: text))
                     .lineLimit(role == .text ? nil : 1)
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: fillsWidth ? .infinity : nil, alignment: .leading)
@@ -81,7 +90,9 @@ public struct EditableText: View {
         }
     }
 
-    private var weight: Font.Weight { text.isEmpty && role != .title ? .regular : role.weight }
+    private func weight(of text: String) -> Font.Weight {
+        text.isEmpty && role != .title ? .regular : role.weight
+    }
 
     private var field: some View {
         TextField(text: $draft, prompt: Text(placeholder), axis: role == .text ? .vertical : .horizontal) {
@@ -90,29 +101,44 @@ public struct EditableText: View {
     }
 
     private func startEditing() {
-        draft = text
+        draft = keeping ?? text
+        takesFocus = true
         isEditing = true
     }
 
     private func submit() {
-        commit()
-        guard keepsEditing, !draft.isEmpty else { return end() }
+        guard keepsEditing, let typed = Self.kept(draft, from: text) else { return leave() }
         draft = ""
         isFocused = true
+        keep(typed)
     }
 
     private func leave() {
-        commit()
-        end()
+        guard let typed = Self.kept(draft, from: text) else { return close() }
+        isEditing = false
+        keeping = typed
+        keep(typed)
     }
 
-    private func end() {
+    private func close() {
         isEditing = false
         onEnd()
     }
 
-    private func commit() {
-        if let kept = Self.kept(draft, from: text) { onCommit(kept) }
+    /// keep has onCommit keep typed, which comes back in the field when it could not, unless the user
+    /// types something else there already.
+    private func keep(_ typed: String) {
+        Task {
+            do {
+                try await onCommit(typed)
+                keeping = nil
+                if !isEditing { onEnd() }
+            } catch {
+                keeping = nil
+                guard !isEditing || draft.isEmpty else { return }
+                (draft, takesFocus, isEditing) = (typed, false, true)
+            }
+        }
     }
 
     /// The text to keep from what was typed, trimmed; nil when unchanged.
