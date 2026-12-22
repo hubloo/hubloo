@@ -81,6 +81,67 @@ public nonisolated enum Hubloo_V1_TaskStatus: SwiftProtobuf.Enum, Swift.CaseIter
 
 }
 
+/// TaskBlockCause is why an agent cannot go on.
+public nonisolated enum Hubloo_V1_TaskBlockCause: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+  case unspecified // = 0
+
+  /// It asked a question, which the blocked_reason of the task holds.
+  case question // = 1
+
+  /// It waits for the user to allow a tool, or to answer a card.
+  case permission // = 2
+
+  /// It failed.
+  case failure // = 3
+
+  /// It stopped without a word on where the work stands.
+  case silence // = 4
+
+  /// Everything is done and a criterion of the task has no proof.
+  case proof // = 5
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .question
+    case 2: self = .permission
+    case 3: self = .failure
+    case 4: self = .silence
+    case 5: self = .proof
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .question: return 1
+    case .permission: return 2
+    case .failure: return 3
+    case .silence: return 4
+    case .proof: return 5
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Hubloo_V1_TaskBlockCause] = [
+    .unspecified,
+    .question,
+    .permission,
+    .failure,
+    .silence,
+    .proof,
+  ]
+
+}
+
 /// TaskExecutionMode is who does the sub-tasks of an execution.
 public nonisolated enum Hubloo_V1_TaskExecutionMode: SwiftProtobuf.Enum, Swift.CaseIterable {
   public typealias RawValue = Int
@@ -391,11 +452,42 @@ public nonisolated struct Hubloo_V1_Task: @unchecked Sendable {
     set {_uniqueStorage()._sessionID = newValue}
   }
 
+  /// What blocks it, in the words of whoever blocked it: a question of an agent, or what is missing.
+  /// Empty when nobody said, and once the task is blocked no longer.
+  public var blockedReason: String {
+    get {_storage._blockedReason}
+    set {_uniqueStorage()._blockedReason = newValue}
+  }
+
+  /// The agents of an execution that cannot go on without the user and so block it: the one that does it
+  /// as a sub-task, or those that drive its own execution and review its pull requests. What blocks its
+  /// sub-tasks is theirs.
+  public var blockedAgents: [Hubloo_V1_TaskBlockedAgent] {
+    get {_storage._blockedAgents}
+    set {_uniqueStorage()._blockedAgents = newValue}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
   fileprivate var _storage = _StorageClass.defaultInstance
+}
+
+/// TaskBlockedAgent is an agent that cannot go on without the user.
+public nonisolated struct Hubloo_V1_TaskBlockedAgent: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var cause: Hubloo_V1_TaskBlockCause = .unspecified
+
+  /// Its session, where the user has it go on.
+  public var sessionID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
 }
 
 /// TaskPullRequest is a pull request made for a task, a link and nothing of its state.
@@ -903,6 +995,16 @@ public nonisolated struct Hubloo_V1_UpdateTaskRequest: Sendable {
   /// Clears the value of `waits`. Subsequent reads from it will return its default value.
   public mutating func clearWaits() {self._waits = nil}
 
+  /// What blocks it; nothing is kept of it for a task that is not blocked.
+  public var blockedReason: String {
+    get {_blockedReason ?? String()}
+    set {_blockedReason = newValue}
+  }
+  /// Returns true if `blockedReason` has been explicitly set.
+  public var hasBlockedReason: Bool {self._blockedReason != nil}
+  /// Clears the value of `blockedReason`. Subsequent reads from it will return its default value.
+  public mutating func clearBlockedReason() {self._blockedReason = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -912,6 +1014,7 @@ public nonisolated struct Hubloo_V1_UpdateTaskRequest: Sendable {
   fileprivate var _status: Hubloo_V1_TaskStatus? = nil
   fileprivate var _folders: Hubloo_V1_TaskFolders? = nil
   fileprivate var _waits: Hubloo_V1_TaskWaits? = nil
+  fileprivate var _blockedReason: String? = nil
 }
 
 public nonisolated struct Hubloo_V1_UpdateTaskResponse: Sendable {
@@ -1329,6 +1432,10 @@ nonisolated extension Hubloo_V1_TaskStatus: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0TASK_STATUS_UNSPECIFIED\0\u{1}TASK_STATUS_TODO\0\u{1}TASK_STATUS_RUNNING\0\u{1}TASK_STATUS_BLOCKED\0\u{1}TASK_STATUS_REVIEW\0\u{1}TASK_STATUS_DONE\0")
 }
 
+nonisolated extension Hubloo_V1_TaskBlockCause: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0TASK_BLOCK_CAUSE_UNSPECIFIED\0\u{1}TASK_BLOCK_CAUSE_QUESTION\0\u{1}TASK_BLOCK_CAUSE_PERMISSION\0\u{1}TASK_BLOCK_CAUSE_FAILURE\0\u{1}TASK_BLOCK_CAUSE_SILENCE\0\u{1}TASK_BLOCK_CAUSE_PROOF\0")
+}
+
 nonisolated extension Hubloo_V1_TaskExecutionMode: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0TASK_EXECUTION_MODE_UNSPECIFIED\0\u{1}TASK_EXECUTION_MODE_CHAT\0\u{1}TASK_EXECUTION_MODE_AGENTS\0")
 }
@@ -1407,7 +1514,7 @@ nonisolated extension Hubloo_V1_Space: SwiftProtobuf.Message, SwiftProtobuf._Mes
 
 nonisolated extension Hubloo_V1_Task: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Task"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}space_id\0\u{3}parent_id\0\u{1}title\0\u{1}description\0\u{1}status\0\u{1}folders\0\u{3}waits_for_ids\0\u{3}can_wait_for_ids\0\u{1}criteria\0\u{3}create_time\0\u{3}update_time\0\u{1}wants\0\u{3}not_wants\0\u{3}has_intention\0\u{3}pull_requests\0\u{1}execution\0\u{3}session_id\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}space_id\0\u{3}parent_id\0\u{1}title\0\u{1}description\0\u{1}status\0\u{1}folders\0\u{3}waits_for_ids\0\u{3}can_wait_for_ids\0\u{1}criteria\0\u{3}create_time\0\u{3}update_time\0\u{1}wants\0\u{3}not_wants\0\u{3}has_intention\0\u{3}pull_requests\0\u{1}execution\0\u{3}session_id\0\u{3}blocked_reason\0\u{3}blocked_agents\0")
 
   fileprivate class _StorageClass {
     var _id: String = String()
@@ -1428,6 +1535,8 @@ nonisolated extension Hubloo_V1_Task: SwiftProtobuf.Message, SwiftProtobuf._Mess
     var _pullRequests: [Hubloo_V1_TaskPullRequest] = []
     var _execution: Hubloo_V1_TaskExecution? = nil
     var _sessionID: String = String()
+    var _blockedReason: String = String()
+    var _blockedAgents: [Hubloo_V1_TaskBlockedAgent] = []
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -1456,6 +1565,8 @@ nonisolated extension Hubloo_V1_Task: SwiftProtobuf.Message, SwiftProtobuf._Mess
       _pullRequests = source._pullRequests
       _execution = source._execution
       _sessionID = source._sessionID
+      _blockedReason = source._blockedReason
+      _blockedAgents = source._blockedAgents
     }
   }
 
@@ -1492,6 +1603,8 @@ nonisolated extension Hubloo_V1_Task: SwiftProtobuf.Message, SwiftProtobuf._Mess
         case 16: try { try decoder.decodeRepeatedMessageField(value: &_storage._pullRequests) }()
         case 17: try { try decoder.decodeSingularMessageField(value: &_storage._execution) }()
         case 18: try { try decoder.decodeSingularStringField(value: &_storage._sessionID) }()
+        case 19: try { try decoder.decodeSingularStringField(value: &_storage._blockedReason) }()
+        case 20: try { try decoder.decodeRepeatedMessageField(value: &_storage._blockedAgents) }()
         default: break
         }
       }
@@ -1558,6 +1671,12 @@ nonisolated extension Hubloo_V1_Task: SwiftProtobuf.Message, SwiftProtobuf._Mess
       if !_storage._sessionID.isEmpty {
         try visitor.visitSingularStringField(value: _storage._sessionID, fieldNumber: 18)
       }
+      if !_storage._blockedReason.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._blockedReason, fieldNumber: 19)
+      }
+      if !_storage._blockedAgents.isEmpty {
+        try visitor.visitRepeatedMessageField(value: _storage._blockedAgents, fieldNumber: 20)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -1585,10 +1704,47 @@ nonisolated extension Hubloo_V1_Task: SwiftProtobuf.Message, SwiftProtobuf._Mess
         if _storage._pullRequests != rhs_storage._pullRequests {return false}
         if _storage._execution != rhs_storage._execution {return false}
         if _storage._sessionID != rhs_storage._sessionID {return false}
+        if _storage._blockedReason != rhs_storage._blockedReason {return false}
+        if _storage._blockedAgents != rhs_storage._blockedAgents {return false}
         return true
       }
       if !storagesAreEqual {return false}
     }
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_TaskBlockedAgent: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".TaskBlockedAgent"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}cause\0\u{3}session_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularEnumField(value: &self.cause) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.sessionID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.cause != .unspecified {
+      try visitor.visitSingularEnumField(value: self.cause, fieldNumber: 1)
+    }
+    if !self.sessionID.isEmpty {
+      try visitor.visitSingularStringField(value: self.sessionID, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_TaskBlockedAgent, rhs: Hubloo_V1_TaskBlockedAgent) -> Bool {
+    if lhs.cause != rhs.cause {return false}
+    if lhs.sessionID != rhs.sessionID {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -2492,7 +2648,7 @@ nonisolated extension Hubloo_V1_TaskWaits: SwiftProtobuf.Message, SwiftProtobuf.
 
 nonisolated extension Hubloo_V1_UpdateTaskRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".UpdateTaskRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}task_id\0\u{1}title\0\u{1}description\0\u{1}status\0\u{1}folders\0\u{1}waits\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}task_id\0\u{1}title\0\u{1}description\0\u{1}status\0\u{1}folders\0\u{1}waits\0\u{3}blocked_reason\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2506,6 +2662,7 @@ nonisolated extension Hubloo_V1_UpdateTaskRequest: SwiftProtobuf.Message, SwiftP
       case 4: try { try decoder.decodeSingularEnumField(value: &self._status) }()
       case 5: try { try decoder.decodeSingularMessageField(value: &self._folders) }()
       case 6: try { try decoder.decodeSingularMessageField(value: &self._waits) }()
+      case 7: try { try decoder.decodeSingularStringField(value: &self._blockedReason) }()
       default: break
       }
     }
@@ -2534,6 +2691,9 @@ nonisolated extension Hubloo_V1_UpdateTaskRequest: SwiftProtobuf.Message, SwiftP
     try { if let v = self._waits {
       try visitor.visitSingularMessageField(value: v, fieldNumber: 6)
     } }()
+    try { if let v = self._blockedReason {
+      try visitor.visitSingularStringField(value: v, fieldNumber: 7)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -2544,6 +2704,7 @@ nonisolated extension Hubloo_V1_UpdateTaskRequest: SwiftProtobuf.Message, SwiftP
     if lhs._status != rhs._status {return false}
     if lhs._folders != rhs._folders {return false}
     if lhs._waits != rhs._waits {return false}
+    if lhs._blockedReason != rhs._blockedReason {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

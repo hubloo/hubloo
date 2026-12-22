@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file hubloo/v1/task.proto.
  */
 export const file_hubloo_v1_task: GenFile = /*@__PURE__*/
-  fileDesc("ChRodWJsb28vdjEvdGFzay5wcm90bxIJaHVibG9vLnYxItIBCgVTcGFjZRIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEhIKCnRhc2tfY291bnQYAyABKAUSEgoKZG9uZV9jb3VudBgEIAEoBRIlCgZzdGF0dXMYBSABKA4yFS5odWJsb28udjEuVGFza1N0YXR1cxIvCgtjcmVhdGVfdGltZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLdXBkYXRlX3RpbWUYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIpYECgRUYXNrEgoKAmlkGAEgASgJEhAKCHNwYWNlX2lkGAIgASgJEhEKCXBhcmVudF9pZBgDIAEoCRINCgV0aXRsZRgEIAEoCRITCgtkZXNjcmlwdGlvbhgFIAEoCRIlCgZzdGF0dXMYBiABKA4yFS5odWJsb28udjEuVGFza1N0YXR1cxImCgdmb2xkZXJzGAcgAygLMhUuaHVibG9vLnYxLlRhc2tGb2xkZXISFQoNd2FpdHNfZm9yX2lkcxgIIAMoCRIYChBjYW5fd2FpdF9mb3JfaWRzGAkgAygJEioKCGNyaXRlcmlhGAogAygLMhguaHVibG9vLnYxLlRhc2tDcml0ZXJpb24SLwoLY3JlYXRlX3RpbWUYCyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC3VwZGF0ZV90aW1lGAwgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBINCgV3YW50cxgNIAMoCRIRCglub3Rfd2FudHMYDiADKAkSFQoNaGFzX2ludGVudGlvbhgPIAEoCBIxCg1wdWxsX3JlcXVlc3RzGBAgAygLMhouaHVibG9vLnYxLlRhc2tQdWxsUmVxdWVzdBIrCglleGVjdXRpb24YESABKAsyGC5odWJsb28udjEuVGFza0V4ZWN1dGlvbhISCgpzZXNzaW9uX2lkGBIgASgJIlEKD1Rhc2tQdWxsUmVxdWVzdBISCgpyZXBvc2l0b3J5GAEgASgJEg4KBm51bWJlchgCIAEoBRINCgV0aXRsZRgDIAEoCRILCgN1cmwYBCABKAkifQoNVGFza0V4ZWN1dGlvbhIqCgRtb2RlGAEgASgOMhwuaHVibG9vLnYxLlRhc2tFeGVjdXRpb25Nb2RlEiwKBXN0YXRlGAIgASgOMh0uaHVibG9vLnYxLlRhc2tFeGVjdXRpb25TdGF0ZRISCgpzZXNzaW9uX2lkGAMgASgJIkcKClRhc2tGb2xkZXISDAoEbmFtZRgBIAEoCRIMCgRwYXRoGAIgASgJEg4KBnJlbW90ZRgDIAEoCRINCgVwbGFjZRgEIAEoCSJSCg1UYXNrQ3JpdGVyaW9uEgoKAmlkGAEgASgJEgwKBHRleHQYAiABKAkSDAoEZG9uZRgDIAEoCBIZChFwcm9vZl9hcnRlZmFjdF9pZBgEIAEoCSLbAQoIQXJ0ZWZhY3QSCgoCaWQYASABKAkSDwoHdGFza19pZBgCIAEoCRIlCgRraW5kGAMgASgOMhcuaHVibG9vLnYxLkFydGVmYWN0S2luZBIMCgRuYW1lGAQgASgJEg8KB3ZlcnNpb24YBSABKAUSDAoEcGF0aBgGIAEoCRILCgN1cmwYByABKAkSEgoKbWVkaWFfdHlwZRgIIAEoCRIMCgRzaXplGAkgASgDEi8KC3VwZGF0ZV90aW1lGAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJYCgtUYXNrQ29tbWVudBIKCgJpZBgBIAEoCRIMCgR0ZXh0GAIgASgJEi8KC2NyZWF0ZV90aW1lGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCIwCgtUYXNrQ2hhbmdlZBIQCghzcGFjZV9pZBgBIAEoCRIPCgd0YXNrX2lkGAIgASgJIhMKEUxpc3RTcGFjZXNSZXF1ZXN0IjYKEkxpc3RTcGFjZXNSZXNwb25zZRIgCgZzcGFjZXMYASADKAsyEC5odWJsb28udjEuU3BhY2UiNgoSQ3JlYXRlU3BhY2VSZXF1ZXN0EgwKBG5hbWUYASABKAkSEgoKY29tbWFuZF9pZBgCIAEoCSI2ChNDcmVhdGVTcGFjZVJlc3BvbnNlEh8KBXNwYWNlGAEgASgLMhAuaHVibG9vLnYxLlNwYWNlIjQKElVwZGF0ZVNwYWNlUmVxdWVzdBIQCghzcGFjZV9pZBgBIAEoCRIMCgRuYW1lGAIgASgJIjYKE1VwZGF0ZVNwYWNlUmVzcG9uc2USHwoFc3BhY2UYASABKAsyEC5odWJsb28udjEuU3BhY2UiPgoRUGxhY2VTcGFjZVJlcXVlc3QSEAoIc3BhY2VfaWQYASABKAkSFwoPYmVmb3JlX3NwYWNlX2lkGAIgASgJIhQKElBsYWNlU3BhY2VSZXNwb25zZSImChJEZWxldGVTcGFjZVJlcXVlc3QSEAoIc3BhY2VfaWQYASABKAkiFQoTRGVsZXRlU3BhY2VSZXNwb25zZSIkChBMaXN0VGFza3NSZXF1ZXN0EhAKCHNwYWNlX2lkGAEgASgJIjMKEUxpc3RUYXNrc1Jlc3BvbnNlEh4KBXRhc2tzGAEgAygLMg8uaHVibG9vLnYxLlRhc2siWwoRQ3JlYXRlVGFza1JlcXVlc3QSEAoIc3BhY2VfaWQYASABKAkSEQoJcGFyZW50X2lkGAIgASgJEg0KBXRpdGxlGAMgASgJEhIKCmNvbW1hbmRfaWQYBCABKAkiMwoSQ3JlYXRlVGFza1Jlc3BvbnNlEh0KBHRhc2sYASABKAsyDy5odWJsb28udjEuVGFzayIhCg5HZXRUYXNrUmVxdWVzdBIPCgd0YXNrX2lkGAEgASgJIoIBCg9HZXRUYXNrUmVzcG9uc2USHQoEdGFzaxgBIAEoCzIPLmh1Ymxvby52MS5UYXNrEiYKCWFydGVmYWN0cxgCIAMoCzITLmh1Ymxvby52MS5BcnRlZmFjdBIoCghjb21tZW50cxgDIAMoCzIWLmh1Ymxvby52MS5UYXNrQ29tbWVudCI1CgtUYXNrRm9sZGVycxImCgdmb2xkZXJzGAEgAygLMhUuaHVibG9vLnYxLlRhc2tGb2xkZXIiHQoJVGFza1dhaXRzEhAKCHRhc2tfaWRzGAEgAygJIvEBChFVcGRhdGVUYXNrUmVxdWVzdBIPCgd0YXNrX2lkGAEgASgJEhIKBXRpdGxlGAIgASgJSACIAQESGAoLZGVzY3JpcHRpb24YAyABKAlIAYgBARIqCgZzdGF0dXMYBCABKA4yFS5odWJsb28udjEuVGFza1N0YXR1c0gCiAEBEicKB2ZvbGRlcnMYBSABKAsyFi5odWJsb28udjEuVGFza0ZvbGRlcnMSIwoFd2FpdHMYBiABKAsyFC5odWJsb28udjEuVGFza1dhaXRzQggKBl90aXRsZUIOCgxfZGVzY3JpcHRpb25CCQoHX3N0YXR1cyIzChJVcGRhdGVUYXNrUmVzcG9uc2USHQoEdGFzaxgBIAEoCzIPLmh1Ymxvby52MS5UYXNrIjsKEFBsYWNlVGFza1JlcXVlc3QSDwoHdGFza19pZBgBIAEoCRIWCg5iZWZvcmVfdGFza19pZBgCIAEoCSITChFQbGFjZVRhc2tSZXNwb25zZSIkChFEZWxldGVUYXNrUmVxdWVzdBIPCgd0YXNrX2lkGAEgASgJIhQKEkRlbGV0ZVRhc2tSZXNwb25zZSJIChNBZGRDcml0ZXJpb25SZXF1ZXN0Eg8KB3Rhc2tfaWQYASABKAkSDAoEdGV4dBgCIAEoCRISCgpjb21tYW5kX2lkGAMgASgJIkMKFEFkZENyaXRlcmlvblJlc3BvbnNlEisKCWNyaXRlcmlvbhgBIAEoCzIYLmh1Ymxvby52MS5UYXNrQ3JpdGVyaW9uIncKFlVwZGF0ZUNyaXRlcmlvblJlcXVlc3QSDwoHdGFza19pZBgBIAEoCRIUCgxjcml0ZXJpb25faWQYAiABKAkSEQoEdGV4dBgDIAEoCUgAiAEBEhEKBGRvbmUYBCABKAhIAYgBAUIHCgVfdGV4dEIHCgVfZG9uZSJGChdVcGRhdGVDcml0ZXJpb25SZXNwb25zZRIrCgljcml0ZXJpb24YASABKAsyGC5odWJsb28udjEuVGFza0NyaXRlcmlvbiI/ChZEZWxldGVDcml0ZXJpb25SZXF1ZXN0Eg8KB3Rhc2tfaWQYASABKAkSFAoMY3JpdGVyaW9uX2lkGAIgASgJIhkKF0RlbGV0ZUNyaXRlcmlvblJlc3BvbnNlIkYKEUFkZENvbW1lbnRSZXF1ZXN0Eg8KB3Rhc2tfaWQYASABKAkSDAoEdGV4dBgCIAEoCRISCgpjb21tYW5kX2lkGAMgASgJIj0KEkFkZENvbW1lbnRSZXNwb25zZRInCgdjb21tZW50GAEgASgLMhYuaHVibG9vLnYxLlRhc2tDb21tZW50IlAKDkFkZExpbmtSZXF1ZXN0Eg8KB3Rhc2tfaWQYASABKAkSCwoDdXJsGAIgASgJEgwKBG5hbWUYAyABKAkSEgoKY29tbWFuZF9pZBgEIAEoCSI4Cg9BZGRMaW5rUmVzcG9uc2USJQoIYXJ0ZWZhY3QYASABKAsyEy5odWJsb28udjEuQXJ0ZWZhY3QiJgoTR2V0SW50ZW50aW9uUmVxdWVzdBIPCgd0YXNrX2lkGAEgASgJIigKFEdldEludGVudGlvblJlc3BvbnNlEhAKCGRvY3VtZW50GAEgASgJIpYBChVTdGFydEV4ZWN1dGlvblJlcXVlc3QSDwoHdGFza19pZBgBIAEoCRIqCgRtb2RlGAIgASgOMhwuaHVibG9vLnYxLlRhc2tFeGVjdXRpb25Nb2RlEiwKCHNldHRpbmdzGAMgASgLMhouaHVibG9vLnYxLlNlc3Npb25TZXR0aW5ncxISCgpjb21tYW5kX2lkGAQgASgJIjcKFlN0YXJ0RXhlY3V0aW9uUmVzcG9uc2USHQoEdGFzaxgBIAEoCzIPLmh1Ymxvby52MS5UYXNrIigKFVBhdXNlRXhlY3V0aW9uUmVxdWVzdBIPCgd0YXNrX2lkGAEgASgJIjcKFlBhdXNlRXhlY3V0aW9uUmVzcG9uc2USHQoEdGFzaxgBIAEoCzIPLmh1Ymxvby52MS5UYXNrIikKFlJlc3VtZUV4ZWN1dGlvblJlcXVlc3QSDwoHdGFza19pZBgBIAEoCSI4ChdSZXN1bWVFeGVjdXRpb25SZXNwb25zZRIdCgR0YXNrGAEgASgLMg8uaHVibG9vLnYxLlRhc2sqnwEKClRhc2tTdGF0dXMSGwoXVEFTS19TVEFUVVNfVU5TUEVDSUZJRUQQABIUChBUQVNLX1NUQVRVU19UT0RPEAESFwoTVEFTS19TVEFUVVNfUlVOTklORxACEhcKE1RBU0tfU1RBVFVTX0JMT0NLRUQQAxIWChJUQVNLX1NUQVRVU19SRVZJRVcQBBIUChBUQVNLX1NUQVRVU19ET05FEAUqdgoRVGFza0V4ZWN1dGlvbk1vZGUSIwofVEFTS19FWEVDVVRJT05fTU9ERV9VTlNQRUNJRklFRBAAEhwKGFRBU0tfRVhFQ1VUSU9OX01PREVfQ0hBVBABEh4KGlRBU0tfRVhFQ1VUSU9OX01PREVfQUdFTlRTEAIqnQEKElRhc2tFeGVjdXRpb25TdGF0ZRIkCiBUQVNLX0VYRUNVVElPTl9TVEFURV9VTlNQRUNJRklFRBAAEiAKHFRBU0tfRVhFQ1VUSU9OX1NUQVRFX1JVTk5JTkcQARIfChtUQVNLX0VYRUNVVElPTl9TVEFURV9QQVVTRUQQAhIeChpUQVNLX0VYRUNVVElPTl9TVEFURV9FTkRFRBADKo8BCgxBcnRlZmFjdEtpbmQSHQoZQVJURUZBQ1RfS0lORF9VTlNQRUNJRklFRBAAEhYKEkFSVEVGQUNUX0tJTkRfRklMRRABEhcKE0FSVEVGQUNUX0tJTkRfSU1BR0UQAhIXChNBUlRFRkFDVF9LSU5EX1ZJREVPEAMSFgoSQVJURUZBQ1RfS0lORF9MSU5LEAQymRIKC1Rhc2tTZXJ2aWNlEl0KCkxpc3RTcGFjZXMSHC5odWJsb28udjEuTGlzdFNwYWNlc1JlcXVlc3QaHS5odWJsb28udjEuTGlzdFNwYWNlc1Jlc3BvbnNlIhKC0+STAgwSCi92MS9zcGFjZXMSYwoLQ3JlYXRlU3BhY2USHS5odWJsb28udjEuQ3JlYXRlU3BhY2VSZXF1ZXN0Gh4uaHVibG9vLnYxLkNyZWF0ZVNwYWNlUmVzcG9uc2UiFYLT5JMCDzoBKiIKL3YxL3NwYWNlcxJuCgtVcGRhdGVTcGFjZRIdLmh1Ymxvby52MS5VcGRhdGVTcGFjZVJlcXVlc3QaHi5odWJsb28udjEuVXBkYXRlU3BhY2VSZXNwb25zZSIggtPkkwIaOgEqMhUvdjEvc3BhY2VzL3tzcGFjZV9pZH0ScQoKUGxhY2VTcGFjZRIcLmh1Ymxvby52MS5QbGFjZVNwYWNlUmVxdWVzdBodLmh1Ymxvby52MS5QbGFjZVNwYWNlUmVzcG9uc2UiJoLT5JMCIDoBKiIbL3YxL3NwYWNlcy97c3BhY2VfaWR9L3BsYWNlEmsKC0RlbGV0ZVNwYWNlEh0uaHVibG9vLnYxLkRlbGV0ZVNwYWNlUmVxdWVzdBoeLmh1Ymxvby52MS5EZWxldGVTcGFjZVJlc3BvbnNlIh2C0+STAhcqFS92MS9zcGFjZXMve3NwYWNlX2lkfRJrCglMaXN0VGFza3MSGy5odWJsb28udjEuTGlzdFRhc2tzUmVxdWVzdBocLmh1Ymxvby52MS5MaXN0VGFza3NSZXNwb25zZSIjgtPkkwIdEhsvdjEvc3BhY2VzL3tzcGFjZV9pZH0vdGFza3MSXwoKQ3JlYXRlVGFzaxIcLmh1Ymxvby52MS5DcmVhdGVUYXNrUmVxdWVzdBodLmh1Ymxvby52MS5DcmVhdGVUYXNrUmVzcG9uc2UiFILT5JMCDjoBKiIJL3YxL3Rhc2tzEl0KB0dldFRhc2sSGS5odWJsb28udjEuR2V0VGFza1JlcXVlc3QaGi5odWJsb28udjEuR2V0VGFza1Jlc3BvbnNlIhuC0+STAhUSEy92MS90YXNrcy97dGFza19pZH0SaQoKVXBkYXRlVGFzaxIcLmh1Ymxvby52MS5VcGRhdGVUYXNrUmVxdWVzdBodLmh1Ymxvby52MS5VcGRhdGVUYXNrUmVzcG9uc2UiHoLT5JMCGDoBKjITL3YxL3Rhc2tzL3t0YXNrX2lkfRJsCglQbGFjZVRhc2sSGy5odWJsb28udjEuUGxhY2VUYXNrUmVxdWVzdBocLmh1Ymxvby52MS5QbGFjZVRhc2tSZXNwb25zZSIkgtPkkwIeOgEqIhkvdjEvdGFza3Mve3Rhc2tfaWR9L3BsYWNlEmYKCkRlbGV0ZVRhc2sSHC5odWJsb28udjEuRGVsZXRlVGFza1JlcXVlc3QaHS5odWJsb28udjEuRGVsZXRlVGFza1Jlc3BvbnNlIhuC0+STAhUqEy92MS90YXNrcy97dGFza19pZH0SeAoMQWRkQ3JpdGVyaW9uEh4uaHVibG9vLnYxLkFkZENyaXRlcmlvblJlcXVlc3QaHy5odWJsb28udjEuQWRkQ3JpdGVyaW9uUmVzcG9uc2UiJ4LT5JMCIToBKiIcL3YxL3Rhc2tzL3t0YXNrX2lkfS9jcml0ZXJpYRKQAQoPVXBkYXRlQ3JpdGVyaW9uEiEuaHVibG9vLnYxLlVwZGF0ZUNyaXRlcmlvblJlcXVlc3QaIi5odWJsb28udjEuVXBkYXRlQ3JpdGVyaW9uUmVzcG9uc2UiNoLT5JMCMDoBKjIrL3YxL3Rhc2tzL3t0YXNrX2lkfS9jcml0ZXJpYS97Y3JpdGVyaW9uX2lkfRKNAQoPRGVsZXRlQ3JpdGVyaW9uEiEuaHVibG9vLnYxLkRlbGV0ZUNyaXRlcmlvblJlcXVlc3QaIi5odWJsb28udjEuRGVsZXRlQ3JpdGVyaW9uUmVzcG9uc2UiM4LT5JMCLSorL3YxL3Rhc2tzL3t0YXNrX2lkfS9jcml0ZXJpYS97Y3JpdGVyaW9uX2lkfRJyCgpBZGRDb21tZW50EhwuaHVibG9vLnYxLkFkZENvbW1lbnRSZXF1ZXN0Gh0uaHVibG9vLnYxLkFkZENvbW1lbnRSZXNwb25zZSIngtPkkwIhOgEqIhwvdjEvdGFza3Mve3Rhc2tfaWR9L2NvbW1lbnRzEnYKDEdldEludGVudGlvbhIeLmh1Ymxvby52MS5HZXRJbnRlbnRpb25SZXF1ZXN0Gh8uaHVibG9vLnYxLkdldEludGVudGlvblJlc3BvbnNlIiWC0+STAh8SHS92MS90YXNrcy97dGFza19pZH0vaW50ZW50aW9uEn8KDlN0YXJ0RXhlY3V0aW9uEiAuaHVibG9vLnYxLlN0YXJ0RXhlY3V0aW9uUmVxdWVzdBohLmh1Ymxvby52MS5TdGFydEV4ZWN1dGlvblJlc3BvbnNlIiiC0+STAiI6ASoiHS92MS90YXNrcy97dGFza19pZH0vZXhlY3V0aW9uEoUBCg5QYXVzZUV4ZWN1dGlvbhIgLmh1Ymxvby52MS5QYXVzZUV4ZWN1dGlvblJlcXVlc3QaIS5odWJsb28udjEuUGF1c2VFeGVjdXRpb25SZXNwb25zZSIugtPkkwIoOgEqIiMvdjEvdGFza3Mve3Rhc2tfaWR9L2V4ZWN1dGlvbi9wYXVzZRKJAQoPUmVzdW1lRXhlY3V0aW9uEiEuaHVibG9vLnYxLlJlc3VtZUV4ZWN1dGlvblJlcXVlc3QaIi5odWJsb28udjEuUmVzdW1lRXhlY3V0aW9uUmVzcG9uc2UiL4LT5JMCKToBKiIkL3YxL3Rhc2tzL3t0YXNrX2lkfS9leGVjdXRpb24vcmVzdW1lEmoKB0FkZExpbmsSGS5odWJsb28udjEuQWRkTGlua1JlcXVlc3QaGi5odWJsb28udjEuQWRkTGlua1Jlc3BvbnNlIiiC0+STAiI6ASoiHS92MS90YXNrcy97dGFza19pZH0vYXJ0ZWZhY3RzQpkBCg1jb20uaHVibG9vLnYxQglUYXNrUHJvdG9QAVo4Z2l0aHViLmNvbS9odWJsb28vaHVibG9vL2ludGVybmFsL2dlbi9odWJsb28vdjE7aHVibG9vdjGiAgNIWFiqAglIdWJsb28uVjHKAglIdWJsb29cVjHiAhVIdWJsb29cVjFcR1BCTWV0YWRhdGHqAgpIdWJsb286OlYxYgZwcm90bzM", [file_google_api_annotations, file_google_protobuf_timestamp, file_hubloo_v1_session]);
+  fileDesc("ChRodWJsb28vdjEvdGFzay5wcm90bxIJaHVibG9vLnYxItIBCgVTcGFjZRIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEhIKCnRhc2tfY291bnQYAyABKAUSEgoKZG9uZV9jb3VudBgEIAEoBRIlCgZzdGF0dXMYBSABKA4yFS5odWJsb28udjEuVGFza1N0YXR1cxIvCgtjcmVhdGVfdGltZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLdXBkYXRlX3RpbWUYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIuMECgRUYXNrEgoKAmlkGAEgASgJEhAKCHNwYWNlX2lkGAIgASgJEhEKCXBhcmVudF9pZBgDIAEoCRINCgV0aXRsZRgEIAEoCRITCgtkZXNjcmlwdGlvbhgFIAEoCRIlCgZzdGF0dXMYBiABKA4yFS5odWJsb28udjEuVGFza1N0YXR1cxImCgdmb2xkZXJzGAcgAygLMhUuaHVibG9vLnYxLlRhc2tGb2xkZXISFQoNd2FpdHNfZm9yX2lkcxgIIAMoCRIYChBjYW5fd2FpdF9mb3JfaWRzGAkgAygJEioKCGNyaXRlcmlhGAogAygLMhguaHVibG9vLnYxLlRhc2tDcml0ZXJpb24SLwoLY3JlYXRlX3RpbWUYCyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC3VwZGF0ZV90aW1lGAwgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBINCgV3YW50cxgNIAMoCRIRCglub3Rfd2FudHMYDiADKAkSFQoNaGFzX2ludGVudGlvbhgPIAEoCBIxCg1wdWxsX3JlcXVlc3RzGBAgAygLMhouaHVibG9vLnYxLlRhc2tQdWxsUmVxdWVzdBIrCglleGVjdXRpb24YESABKAsyGC5odWJsb28udjEuVGFza0V4ZWN1dGlvbhISCgpzZXNzaW9uX2lkGBIgASgJEhYKDmJsb2NrZWRfcmVhc29uGBMgASgJEjMKDmJsb2NrZWRfYWdlbnRzGBQgAygLMhsuaHVibG9vLnYxLlRhc2tCbG9ja2VkQWdlbnQiUAoQVGFza0Jsb2NrZWRBZ2VudBIoCgVjYXVzZRgBIAEoDjIZLmh1Ymxvby52MS5UYXNrQmxvY2tDYXVzZRISCgpzZXNzaW9uX2lkGAIgASgJIlEKD1Rhc2tQdWxsUmVxdWVzdBISCgpyZXBvc2l0b3J5GAEgASgJEg4KBm51bWJlchgCIAEoBRINCgV0aXRsZRgDIAEoCRILCgN1cmwYBCABKAkifQoNVGFza0V4ZWN1dGlvbhIqCgRtb2RlGAEgASgOMhwuaHVibG9vLnYxLlRhc2tFeGVjdXRpb25Nb2RlEiwKBXN0YXRlGAIgASgOMh0uaHVibG9vLnYxLlRhc2tFeGVjdXRpb25TdGF0ZRISCgpzZXNzaW9uX2lkGAMgASgJIkcKClRhc2tGb2xkZXISDAoEbmFtZRgBIAEoCRIMCgRwYXRoGAIgASgJEg4KBnJlbW90ZRgDIAEoCRINCgVwbGFjZRgEIAEoCSJSCg1UYXNrQ3JpdGVyaW9uEgoKAmlkGAEgASgJEgwKBHRleHQYAiABKAkSDAoEZG9uZRgDIAEoCBIZChFwcm9vZl9hcnRlZmFjdF9pZBgEIAEoCSLbAQoIQXJ0ZWZhY3QSCgoCaWQYASABKAkSDwoHdGFza19pZBgCIAEoCRIlCgRraW5kGAMgASgOMhcuaHVibG9vLnYxLkFydGVmYWN0S2luZBIMCgRuYW1lGAQgASgJEg8KB3ZlcnNpb24YBSABKAUSDAoEcGF0aBgGIAEoCRILCgN1cmwYByABKAkSEgoKbWVkaWFfdHlwZRgIIAEoCRIMCgRzaXplGAkgASgDEi8KC3VwZGF0ZV90aW1lGAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJYCgtUYXNrQ29tbWVudBIKCgJpZBgBIAEoCRIMCgR0ZXh0GAIgASgJEi8KC2NyZWF0ZV90aW1lGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCIwCgtUYXNrQ2hhbmdlZBIQCghzcGFjZV9pZBgBIAEoCRIPCgd0YXNrX2lkGAIgASgJIhMKEUxpc3RTcGFjZXNSZXF1ZXN0IjYKEkxpc3RTcGFjZXNSZXNwb25zZRIgCgZzcGFjZXMYASADKAsyEC5odWJsb28udjEuU3BhY2UiNgoSQ3JlYXRlU3BhY2VSZXF1ZXN0EgwKBG5hbWUYASABKAkSEgoKY29tbWFuZF9pZBgCIAEoCSI2ChNDcmVhdGVTcGFjZVJlc3BvbnNlEh8KBXNwYWNlGAEgASgLMhAuaHVibG9vLnYxLlNwYWNlIjQKElVwZGF0ZVNwYWNlUmVxdWVzdBIQCghzcGFjZV9pZBgBIAEoCRIMCgRuYW1lGAIgASgJIjYKE1VwZGF0ZVNwYWNlUmVzcG9uc2USHwoFc3BhY2UYASABKAsyEC5odWJsb28udjEuU3BhY2UiPgoRUGxhY2VTcGFjZVJlcXVlc3QSEAoIc3BhY2VfaWQYASABKAkSFwoPYmVmb3JlX3NwYWNlX2lkGAIgASgJIhQKElBsYWNlU3BhY2VSZXNwb25zZSImChJEZWxldGVTcGFjZVJlcXVlc3QSEAoIc3BhY2VfaWQYASABKAkiFQoTRGVsZXRlU3BhY2VSZXNwb25zZSIkChBMaXN0VGFza3NSZXF1ZXN0EhAKCHNwYWNlX2lkGAEgASgJIjMKEUxpc3RUYXNrc1Jlc3BvbnNlEh4KBXRhc2tzGAEgAygLMg8uaHVibG9vLnYxLlRhc2siWwoRQ3JlYXRlVGFza1JlcXVlc3QSEAoIc3BhY2VfaWQYASABKAkSEQoJcGFyZW50X2lkGAIgASgJEg0KBXRpdGxlGAMgASgJEhIKCmNvbW1hbmRfaWQYBCABKAkiMwoSQ3JlYXRlVGFza1Jlc3BvbnNlEh0KBHRhc2sYASABKAsyDy5odWJsb28udjEuVGFzayIhCg5HZXRUYXNrUmVxdWVzdBIPCgd0YXNrX2lkGAEgASgJIoIBCg9HZXRUYXNrUmVzcG9uc2USHQoEdGFzaxgBIAEoCzIPLmh1Ymxvby52MS5UYXNrEiYKCWFydGVmYWN0cxgCIAMoCzITLmh1Ymxvby52MS5BcnRlZmFjdBIoCghjb21tZW50cxgDIAMoCzIWLmh1Ymxvby52MS5UYXNrQ29tbWVudCI1CgtUYXNrRm9sZGVycxImCgdmb2xkZXJzGAEgAygLMhUuaHVibG9vLnYxLlRhc2tGb2xkZXIiHQoJVGFza1dhaXRzEhAKCHRhc2tfaWRzGAEgAygJIqECChFVcGRhdGVUYXNrUmVxdWVzdBIPCgd0YXNrX2lkGAEgASgJEhIKBXRpdGxlGAIgASgJSACIAQESGAoLZGVzY3JpcHRpb24YAyABKAlIAYgBARIqCgZzdGF0dXMYBCABKA4yFS5odWJsb28udjEuVGFza1N0YXR1c0gCiAEBEicKB2ZvbGRlcnMYBSABKAsyFi5odWJsb28udjEuVGFza0ZvbGRlcnMSIwoFd2FpdHMYBiABKAsyFC5odWJsb28udjEuVGFza1dhaXRzEhsKDmJsb2NrZWRfcmVhc29uGAcgASgJSAOIAQFCCAoGX3RpdGxlQg4KDF9kZXNjcmlwdGlvbkIJCgdfc3RhdHVzQhEKD19ibG9ja2VkX3JlYXNvbiIzChJVcGRhdGVUYXNrUmVzcG9uc2USHQoEdGFzaxgBIAEoCzIPLmh1Ymxvby52MS5UYXNrIjsKEFBsYWNlVGFza1JlcXVlc3QSDwoHdGFza19pZBgBIAEoCRIWCg5iZWZvcmVfdGFza19pZBgCIAEoCSITChFQbGFjZVRhc2tSZXNwb25zZSIkChFEZWxldGVUYXNrUmVxdWVzdBIPCgd0YXNrX2lkGAEgASgJIhQKEkRlbGV0ZVRhc2tSZXNwb25zZSJIChNBZGRDcml0ZXJpb25SZXF1ZXN0Eg8KB3Rhc2tfaWQYASABKAkSDAoEdGV4dBgCIAEoCRISCgpjb21tYW5kX2lkGAMgASgJIkMKFEFkZENyaXRlcmlvblJlc3BvbnNlEisKCWNyaXRlcmlvbhgBIAEoCzIYLmh1Ymxvby52MS5UYXNrQ3JpdGVyaW9uIncKFlVwZGF0ZUNyaXRlcmlvblJlcXVlc3QSDwoHdGFza19pZBgBIAEoCRIUCgxjcml0ZXJpb25faWQYAiABKAkSEQoEdGV4dBgDIAEoCUgAiAEBEhEKBGRvbmUYBCABKAhIAYgBAUIHCgVfdGV4dEIHCgVfZG9uZSJGChdVcGRhdGVDcml0ZXJpb25SZXNwb25zZRIrCgljcml0ZXJpb24YASABKAsyGC5odWJsb28udjEuVGFza0NyaXRlcmlvbiI/ChZEZWxldGVDcml0ZXJpb25SZXF1ZXN0Eg8KB3Rhc2tfaWQYASABKAkSFAoMY3JpdGVyaW9uX2lkGAIgASgJIhkKF0RlbGV0ZUNyaXRlcmlvblJlc3BvbnNlIkYKEUFkZENvbW1lbnRSZXF1ZXN0Eg8KB3Rhc2tfaWQYASABKAkSDAoEdGV4dBgCIAEoCRISCgpjb21tYW5kX2lkGAMgASgJIj0KEkFkZENvbW1lbnRSZXNwb25zZRInCgdjb21tZW50GAEgASgLMhYuaHVibG9vLnYxLlRhc2tDb21tZW50IlAKDkFkZExpbmtSZXF1ZXN0Eg8KB3Rhc2tfaWQYASABKAkSCwoDdXJsGAIgASgJEgwKBG5hbWUYAyABKAkSEgoKY29tbWFuZF9pZBgEIAEoCSI4Cg9BZGRMaW5rUmVzcG9uc2USJQoIYXJ0ZWZhY3QYASABKAsyEy5odWJsb28udjEuQXJ0ZWZhY3QiJgoTR2V0SW50ZW50aW9uUmVxdWVzdBIPCgd0YXNrX2lkGAEgASgJIigKFEdldEludGVudGlvblJlc3BvbnNlEhAKCGRvY3VtZW50GAEgASgJIpYBChVTdGFydEV4ZWN1dGlvblJlcXVlc3QSDwoHdGFza19pZBgBIAEoCRIqCgRtb2RlGAIgASgOMhwuaHVibG9vLnYxLlRhc2tFeGVjdXRpb25Nb2RlEiwKCHNldHRpbmdzGAMgASgLMhouaHVibG9vLnYxLlNlc3Npb25TZXR0aW5ncxISCgpjb21tYW5kX2lkGAQgASgJIjcKFlN0YXJ0RXhlY3V0aW9uUmVzcG9uc2USHQoEdGFzaxgBIAEoCzIPLmh1Ymxvby52MS5UYXNrIigKFVBhdXNlRXhlY3V0aW9uUmVxdWVzdBIPCgd0YXNrX2lkGAEgASgJIjcKFlBhdXNlRXhlY3V0aW9uUmVzcG9uc2USHQoEdGFzaxgBIAEoCzIPLmh1Ymxvby52MS5UYXNrIikKFlJlc3VtZUV4ZWN1dGlvblJlcXVlc3QSDwoHdGFza19pZBgBIAEoCSI4ChdSZXN1bWVFeGVjdXRpb25SZXNwb25zZRIdCgR0YXNrGAEgASgLMg8uaHVibG9vLnYxLlRhc2sqnwEKClRhc2tTdGF0dXMSGwoXVEFTS19TVEFUVVNfVU5TUEVDSUZJRUQQABIUChBUQVNLX1NUQVRVU19UT0RPEAESFwoTVEFTS19TVEFUVVNfUlVOTklORxACEhcKE1RBU0tfU1RBVFVTX0JMT0NLRUQQAxIWChJUQVNLX1NUQVRVU19SRVZJRVcQBBIUChBUQVNLX1NUQVRVU19ET05FEAUqygEKDlRhc2tCbG9ja0NhdXNlEiAKHFRBU0tfQkxPQ0tfQ0FVU0VfVU5TUEVDSUZJRUQQABIdChlUQVNLX0JMT0NLX0NBVVNFX1FVRVNUSU9OEAESHwobVEFTS19CTE9DS19DQVVTRV9QRVJNSVNTSU9OEAISHAoYVEFTS19CTE9DS19DQVVTRV9GQUlMVVJFEAMSHAoYVEFTS19CTE9DS19DQVVTRV9TSUxFTkNFEAQSGgoWVEFTS19CTE9DS19DQVVTRV9QUk9PRhAFKnYKEVRhc2tFeGVjdXRpb25Nb2RlEiMKH1RBU0tfRVhFQ1VUSU9OX01PREVfVU5TUEVDSUZJRUQQABIcChhUQVNLX0VYRUNVVElPTl9NT0RFX0NIQVQQARIeChpUQVNLX0VYRUNVVElPTl9NT0RFX0FHRU5UUxACKp0BChJUYXNrRXhlY3V0aW9uU3RhdGUSJAogVEFTS19FWEVDVVRJT05fU1RBVEVfVU5TUEVDSUZJRUQQABIgChxUQVNLX0VYRUNVVElPTl9TVEFURV9SVU5OSU5HEAESHwobVEFTS19FWEVDVVRJT05fU1RBVEVfUEFVU0VEEAISHgoaVEFTS19FWEVDVVRJT05fU1RBVEVfRU5ERUQQAyqPAQoMQXJ0ZWZhY3RLaW5kEh0KGUFSVEVGQUNUX0tJTkRfVU5TUEVDSUZJRUQQABIWChJBUlRFRkFDVF9LSU5EX0ZJTEUQARIXChNBUlRFRkFDVF9LSU5EX0lNQUdFEAISFwoTQVJURUZBQ1RfS0lORF9WSURFTxADEhYKEkFSVEVGQUNUX0tJTkRfTElOSxAEMpkSCgtUYXNrU2VydmljZRJdCgpMaXN0U3BhY2VzEhwuaHVibG9vLnYxLkxpc3RTcGFjZXNSZXF1ZXN0Gh0uaHVibG9vLnYxLkxpc3RTcGFjZXNSZXNwb25zZSISgtPkkwIMEgovdjEvc3BhY2VzEmMKC0NyZWF0ZVNwYWNlEh0uaHVibG9vLnYxLkNyZWF0ZVNwYWNlUmVxdWVzdBoeLmh1Ymxvby52MS5DcmVhdGVTcGFjZVJlc3BvbnNlIhWC0+STAg86ASoiCi92MS9zcGFjZXMSbgoLVXBkYXRlU3BhY2USHS5odWJsb28udjEuVXBkYXRlU3BhY2VSZXF1ZXN0Gh4uaHVibG9vLnYxLlVwZGF0ZVNwYWNlUmVzcG9uc2UiIILT5JMCGjoBKjIVL3YxL3NwYWNlcy97c3BhY2VfaWR9EnEKClBsYWNlU3BhY2USHC5odWJsb28udjEuUGxhY2VTcGFjZVJlcXVlc3QaHS5odWJsb28udjEuUGxhY2VTcGFjZVJlc3BvbnNlIiaC0+STAiA6ASoiGy92MS9zcGFjZXMve3NwYWNlX2lkfS9wbGFjZRJrCgtEZWxldGVTcGFjZRIdLmh1Ymxvby52MS5EZWxldGVTcGFjZVJlcXVlc3QaHi5odWJsb28udjEuRGVsZXRlU3BhY2VSZXNwb25zZSIdgtPkkwIXKhUvdjEvc3BhY2VzL3tzcGFjZV9pZH0SawoJTGlzdFRhc2tzEhsuaHVibG9vLnYxLkxpc3RUYXNrc1JlcXVlc3QaHC5odWJsb28udjEuTGlzdFRhc2tzUmVzcG9uc2UiI4LT5JMCHRIbL3YxL3NwYWNlcy97c3BhY2VfaWR9L3Rhc2tzEl8KCkNyZWF0ZVRhc2sSHC5odWJsb28udjEuQ3JlYXRlVGFza1JlcXVlc3QaHS5odWJsb28udjEuQ3JlYXRlVGFza1Jlc3BvbnNlIhSC0+STAg46ASoiCS92MS90YXNrcxJdCgdHZXRUYXNrEhkuaHVibG9vLnYxLkdldFRhc2tSZXF1ZXN0GhouaHVibG9vLnYxLkdldFRhc2tSZXNwb25zZSIbgtPkkwIVEhMvdjEvdGFza3Mve3Rhc2tfaWR9EmkKClVwZGF0ZVRhc2sSHC5odWJsb28udjEuVXBkYXRlVGFza1JlcXVlc3QaHS5odWJsb28udjEuVXBkYXRlVGFza1Jlc3BvbnNlIh6C0+STAhg6ASoyEy92MS90YXNrcy97dGFza19pZH0SbAoJUGxhY2VUYXNrEhsuaHVibG9vLnYxLlBsYWNlVGFza1JlcXVlc3QaHC5odWJsb28udjEuUGxhY2VUYXNrUmVzcG9uc2UiJILT5JMCHjoBKiIZL3YxL3Rhc2tzL3t0YXNrX2lkfS9wbGFjZRJmCgpEZWxldGVUYXNrEhwuaHVibG9vLnYxLkRlbGV0ZVRhc2tSZXF1ZXN0Gh0uaHVibG9vLnYxLkRlbGV0ZVRhc2tSZXNwb25zZSIbgtPkkwIVKhMvdjEvdGFza3Mve3Rhc2tfaWR9EngKDEFkZENyaXRlcmlvbhIeLmh1Ymxvby52MS5BZGRDcml0ZXJpb25SZXF1ZXN0Gh8uaHVibG9vLnYxLkFkZENyaXRlcmlvblJlc3BvbnNlIieC0+STAiE6ASoiHC92MS90YXNrcy97dGFza19pZH0vY3JpdGVyaWESkAEKD1VwZGF0ZUNyaXRlcmlvbhIhLmh1Ymxvby52MS5VcGRhdGVDcml0ZXJpb25SZXF1ZXN0GiIuaHVibG9vLnYxLlVwZGF0ZUNyaXRlcmlvblJlc3BvbnNlIjaC0+STAjA6ASoyKy92MS90YXNrcy97dGFza19pZH0vY3JpdGVyaWEve2NyaXRlcmlvbl9pZH0SjQEKD0RlbGV0ZUNyaXRlcmlvbhIhLmh1Ymxvby52MS5EZWxldGVDcml0ZXJpb25SZXF1ZXN0GiIuaHVibG9vLnYxLkRlbGV0ZUNyaXRlcmlvblJlc3BvbnNlIjOC0+STAi0qKy92MS90YXNrcy97dGFza19pZH0vY3JpdGVyaWEve2NyaXRlcmlvbl9pZH0ScgoKQWRkQ29tbWVudBIcLmh1Ymxvby52MS5BZGRDb21tZW50UmVxdWVzdBodLmh1Ymxvby52MS5BZGRDb21tZW50UmVzcG9uc2UiJ4LT5JMCIToBKiIcL3YxL3Rhc2tzL3t0YXNrX2lkfS9jb21tZW50cxJ2CgxHZXRJbnRlbnRpb24SHi5odWJsb28udjEuR2V0SW50ZW50aW9uUmVxdWVzdBofLmh1Ymxvby52MS5HZXRJbnRlbnRpb25SZXNwb25zZSIlgtPkkwIfEh0vdjEvdGFza3Mve3Rhc2tfaWR9L2ludGVudGlvbhJ/Cg5TdGFydEV4ZWN1dGlvbhIgLmh1Ymxvby52MS5TdGFydEV4ZWN1dGlvblJlcXVlc3QaIS5odWJsb28udjEuU3RhcnRFeGVjdXRpb25SZXNwb25zZSIogtPkkwIiOgEqIh0vdjEvdGFza3Mve3Rhc2tfaWR9L2V4ZWN1dGlvbhKFAQoOUGF1c2VFeGVjdXRpb24SIC5odWJsb28udjEuUGF1c2VFeGVjdXRpb25SZXF1ZXN0GiEuaHVibG9vLnYxLlBhdXNlRXhlY3V0aW9uUmVzcG9uc2UiLoLT5JMCKDoBKiIjL3YxL3Rhc2tzL3t0YXNrX2lkfS9leGVjdXRpb24vcGF1c2USiQEKD1Jlc3VtZUV4ZWN1dGlvbhIhLmh1Ymxvby52MS5SZXN1bWVFeGVjdXRpb25SZXF1ZXN0GiIuaHVibG9vLnYxLlJlc3VtZUV4ZWN1dGlvblJlc3BvbnNlIi+C0+STAik6ASoiJC92MS90YXNrcy97dGFza19pZH0vZXhlY3V0aW9uL3Jlc3VtZRJqCgdBZGRMaW5rEhkuaHVibG9vLnYxLkFkZExpbmtSZXF1ZXN0GhouaHVibG9vLnYxLkFkZExpbmtSZXNwb25zZSIogtPkkwIiOgEqIh0vdjEvdGFza3Mve3Rhc2tfaWR9L2FydGVmYWN0c0KZAQoNY29tLmh1Ymxvby52MUIJVGFza1Byb3RvUAFaOGdpdGh1Yi5jb20vaHVibG9vL2h1Ymxvby9pbnRlcm5hbC9nZW4vaHVibG9vL3YxO2h1Ymxvb3YxogIDSFhYqgIJSHVibG9vLlYxygIJSHVibG9vXFYx4gIVSHVibG9vXFYxXEdQQk1ldGFkYXRh6gIKSHVibG9vOjpWMWIGcHJvdG8z", [file_google_api_annotations, file_google_protobuf_timestamp, file_hubloo_v1_session]);
 
 /**
  * Space groups tasks. A task without a parent belongs to one.
@@ -201,6 +201,23 @@ export type Task = Message<"hubloo.v1.Task"> & {
    * @generated from field: string session_id = 18;
    */
   sessionId: string;
+
+  /**
+   * What blocks it, in the words of whoever blocked it: a question of an agent, or what is missing.
+   * Empty when nobody said, and once the task is blocked no longer.
+   *
+   * @generated from field: string blocked_reason = 19;
+   */
+  blockedReason: string;
+
+  /**
+   * The agents of an execution that cannot go on without the user and so block it: the one that does it
+   * as a sub-task, or those that drive its own execution and review its pull requests. What blocks its
+   * sub-tasks is theirs.
+   *
+   * @generated from field: repeated hubloo.v1.TaskBlockedAgent blocked_agents = 20;
+   */
+  blockedAgents: TaskBlockedAgent[];
 };
 
 /**
@@ -209,6 +226,32 @@ export type Task = Message<"hubloo.v1.Task"> & {
  */
 export const TaskSchema: GenMessage<Task> = /*@__PURE__*/
   messageDesc(file_hubloo_v1_task, 1);
+
+/**
+ * TaskBlockedAgent is an agent that cannot go on without the user.
+ *
+ * @generated from message hubloo.v1.TaskBlockedAgent
+ */
+export type TaskBlockedAgent = Message<"hubloo.v1.TaskBlockedAgent"> & {
+  /**
+   * @generated from field: hubloo.v1.TaskBlockCause cause = 1;
+   */
+  cause: TaskBlockCause;
+
+  /**
+   * Its session, where the user has it go on.
+   *
+   * @generated from field: string session_id = 2;
+   */
+  sessionId: string;
+};
+
+/**
+ * Describes the message hubloo.v1.TaskBlockedAgent.
+ * Use `create(TaskBlockedAgentSchema)` to create a new message.
+ */
+export const TaskBlockedAgentSchema: GenMessage<TaskBlockedAgent> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_task, 2);
 
 /**
  * TaskPullRequest is a pull request made for a task, a link and nothing of its state.
@@ -244,7 +287,7 @@ export type TaskPullRequest = Message<"hubloo.v1.TaskPullRequest"> & {
  * Use `create(TaskPullRequestSchema)` to create a new message.
  */
 export const TaskPullRequestSchema: GenMessage<TaskPullRequest> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 2);
+  messageDesc(file_hubloo_v1_task, 3);
 
 /**
  * TaskExecution is an execution of the sub-tasks of a task.
@@ -275,7 +318,7 @@ export type TaskExecution = Message<"hubloo.v1.TaskExecution"> & {
  * Use `create(TaskExecutionSchema)` to create a new message.
  */
 export const TaskExecutionSchema: GenMessage<TaskExecution> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 3);
+  messageDesc(file_hubloo_v1_task, 4);
 
 /**
  * TaskFolder is a folder a task is about, as the app knew it when the user chose it.
@@ -318,7 +361,7 @@ export type TaskFolder = Message<"hubloo.v1.TaskFolder"> & {
  * Use `create(TaskFolderSchema)` to create a new message.
  */
 export const TaskFolderSchema: GenMessage<TaskFolder> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 4);
+  messageDesc(file_hubloo_v1_task, 5);
 
 /**
  * TaskCriterion is a thing that must hold for a task to be done.
@@ -358,7 +401,7 @@ export type TaskCriterion = Message<"hubloo.v1.TaskCriterion"> & {
  * Use `create(TaskCriterionSchema)` to create a new message.
  */
 export const TaskCriterionSchema: GenMessage<TaskCriterion> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 5);
+  messageDesc(file_hubloo_v1_task, 6);
 
 /**
  * Artefact is something a task produced or was given. It belongs to the task at the top, so every
@@ -442,7 +485,7 @@ export type Artefact = Message<"hubloo.v1.Artefact"> & {
  * Use `create(ArtefactSchema)` to create a new message.
  */
 export const ArtefactSchema: GenMessage<Artefact> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 6);
+  messageDesc(file_hubloo_v1_task, 7);
 
 /**
  * TaskComment is what a person wrote on a task.
@@ -473,7 +516,7 @@ export type TaskComment = Message<"hubloo.v1.TaskComment"> & {
  * Use `create(TaskCommentSchema)` to create a new message.
  */
 export const TaskCommentSchema: GenMessage<TaskComment> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 7);
+  messageDesc(file_hubloo_v1_task, 8);
 
 /**
  * TaskChanged tells that something of a space changed: its name, its place, one of its tasks or
@@ -500,7 +543,7 @@ export type TaskChanged = Message<"hubloo.v1.TaskChanged"> & {
  * Use `create(TaskChangedSchema)` to create a new message.
  */
 export const TaskChangedSchema: GenMessage<TaskChanged> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 8);
+  messageDesc(file_hubloo_v1_task, 9);
 
 /**
  * @generated from message hubloo.v1.ListSpacesRequest
@@ -513,7 +556,7 @@ export type ListSpacesRequest = Message<"hubloo.v1.ListSpacesRequest"> & {
  * Use `create(ListSpacesRequestSchema)` to create a new message.
  */
 export const ListSpacesRequestSchema: GenMessage<ListSpacesRequest> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 9);
+  messageDesc(file_hubloo_v1_task, 10);
 
 /**
  * @generated from message hubloo.v1.ListSpacesResponse
@@ -530,7 +573,7 @@ export type ListSpacesResponse = Message<"hubloo.v1.ListSpacesResponse"> & {
  * Use `create(ListSpacesResponseSchema)` to create a new message.
  */
 export const ListSpacesResponseSchema: GenMessage<ListSpacesResponse> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 10);
+  messageDesc(file_hubloo_v1_task, 11);
 
 /**
  * @generated from message hubloo.v1.CreateSpaceRequest
@@ -554,7 +597,7 @@ export type CreateSpaceRequest = Message<"hubloo.v1.CreateSpaceRequest"> & {
  * Use `create(CreateSpaceRequestSchema)` to create a new message.
  */
 export const CreateSpaceRequestSchema: GenMessage<CreateSpaceRequest> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 11);
+  messageDesc(file_hubloo_v1_task, 12);
 
 /**
  * @generated from message hubloo.v1.CreateSpaceResponse
@@ -571,7 +614,7 @@ export type CreateSpaceResponse = Message<"hubloo.v1.CreateSpaceResponse"> & {
  * Use `create(CreateSpaceResponseSchema)` to create a new message.
  */
 export const CreateSpaceResponseSchema: GenMessage<CreateSpaceResponse> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 12);
+  messageDesc(file_hubloo_v1_task, 13);
 
 /**
  * @generated from message hubloo.v1.UpdateSpaceRequest
@@ -593,7 +636,7 @@ export type UpdateSpaceRequest = Message<"hubloo.v1.UpdateSpaceRequest"> & {
  * Use `create(UpdateSpaceRequestSchema)` to create a new message.
  */
 export const UpdateSpaceRequestSchema: GenMessage<UpdateSpaceRequest> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 13);
+  messageDesc(file_hubloo_v1_task, 14);
 
 /**
  * @generated from message hubloo.v1.UpdateSpaceResponse
@@ -610,7 +653,7 @@ export type UpdateSpaceResponse = Message<"hubloo.v1.UpdateSpaceResponse"> & {
  * Use `create(UpdateSpaceResponseSchema)` to create a new message.
  */
 export const UpdateSpaceResponseSchema: GenMessage<UpdateSpaceResponse> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 14);
+  messageDesc(file_hubloo_v1_task, 15);
 
 /**
  * @generated from message hubloo.v1.PlaceSpaceRequest
@@ -634,7 +677,7 @@ export type PlaceSpaceRequest = Message<"hubloo.v1.PlaceSpaceRequest"> & {
  * Use `create(PlaceSpaceRequestSchema)` to create a new message.
  */
 export const PlaceSpaceRequestSchema: GenMessage<PlaceSpaceRequest> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 15);
+  messageDesc(file_hubloo_v1_task, 16);
 
 /**
  * @generated from message hubloo.v1.PlaceSpaceResponse
@@ -647,7 +690,7 @@ export type PlaceSpaceResponse = Message<"hubloo.v1.PlaceSpaceResponse"> & {
  * Use `create(PlaceSpaceResponseSchema)` to create a new message.
  */
 export const PlaceSpaceResponseSchema: GenMessage<PlaceSpaceResponse> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 16);
+  messageDesc(file_hubloo_v1_task, 17);
 
 /**
  * @generated from message hubloo.v1.DeleteSpaceRequest
@@ -664,7 +707,7 @@ export type DeleteSpaceRequest = Message<"hubloo.v1.DeleteSpaceRequest"> & {
  * Use `create(DeleteSpaceRequestSchema)` to create a new message.
  */
 export const DeleteSpaceRequestSchema: GenMessage<DeleteSpaceRequest> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 17);
+  messageDesc(file_hubloo_v1_task, 18);
 
 /**
  * @generated from message hubloo.v1.DeleteSpaceResponse
@@ -677,7 +720,7 @@ export type DeleteSpaceResponse = Message<"hubloo.v1.DeleteSpaceResponse"> & {
  * Use `create(DeleteSpaceResponseSchema)` to create a new message.
  */
 export const DeleteSpaceResponseSchema: GenMessage<DeleteSpaceResponse> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 18);
+  messageDesc(file_hubloo_v1_task, 19);
 
 /**
  * @generated from message hubloo.v1.ListTasksRequest
@@ -694,7 +737,7 @@ export type ListTasksRequest = Message<"hubloo.v1.ListTasksRequest"> & {
  * Use `create(ListTasksRequestSchema)` to create a new message.
  */
 export const ListTasksRequestSchema: GenMessage<ListTasksRequest> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 19);
+  messageDesc(file_hubloo_v1_task, 20);
 
 /**
  * @generated from message hubloo.v1.ListTasksResponse
@@ -711,7 +754,7 @@ export type ListTasksResponse = Message<"hubloo.v1.ListTasksResponse"> & {
  * Use `create(ListTasksResponseSchema)` to create a new message.
  */
 export const ListTasksResponseSchema: GenMessage<ListTasksResponse> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 20);
+  messageDesc(file_hubloo_v1_task, 21);
 
 /**
  * @generated from message hubloo.v1.CreateTaskRequest
@@ -749,7 +792,7 @@ export type CreateTaskRequest = Message<"hubloo.v1.CreateTaskRequest"> & {
  * Use `create(CreateTaskRequestSchema)` to create a new message.
  */
 export const CreateTaskRequestSchema: GenMessage<CreateTaskRequest> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 21);
+  messageDesc(file_hubloo_v1_task, 22);
 
 /**
  * @generated from message hubloo.v1.CreateTaskResponse
@@ -766,7 +809,7 @@ export type CreateTaskResponse = Message<"hubloo.v1.CreateTaskResponse"> & {
  * Use `create(CreateTaskResponseSchema)` to create a new message.
  */
 export const CreateTaskResponseSchema: GenMessage<CreateTaskResponse> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 22);
+  messageDesc(file_hubloo_v1_task, 23);
 
 /**
  * @generated from message hubloo.v1.GetTaskRequest
@@ -783,7 +826,7 @@ export type GetTaskRequest = Message<"hubloo.v1.GetTaskRequest"> & {
  * Use `create(GetTaskRequestSchema)` to create a new message.
  */
 export const GetTaskRequestSchema: GenMessage<GetTaskRequest> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 23);
+  messageDesc(file_hubloo_v1_task, 24);
 
 /**
  * @generated from message hubloo.v1.GetTaskResponse
@@ -814,7 +857,7 @@ export type GetTaskResponse = Message<"hubloo.v1.GetTaskResponse"> & {
  * Use `create(GetTaskResponseSchema)` to create a new message.
  */
 export const GetTaskResponseSchema: GenMessage<GetTaskResponse> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 24);
+  messageDesc(file_hubloo_v1_task, 25);
 
 /**
  * TaskFolders are the folders of a task, all of them.
@@ -833,7 +876,7 @@ export type TaskFolders = Message<"hubloo.v1.TaskFolders"> & {
  * Use `create(TaskFoldersSchema)` to create a new message.
  */
 export const TaskFoldersSchema: GenMessage<TaskFolders> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 25);
+  messageDesc(file_hubloo_v1_task, 26);
 
 /**
  * TaskWaits are the tasks a task waits for, all of them.
@@ -852,7 +895,7 @@ export type TaskWaits = Message<"hubloo.v1.TaskWaits"> & {
  * Use `create(TaskWaitsSchema)` to create a new message.
  */
 export const TaskWaitsSchema: GenMessage<TaskWaits> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 26);
+  messageDesc(file_hubloo_v1_task, 27);
 
 /**
  * @generated from message hubloo.v1.UpdateTaskRequest
@@ -893,6 +936,13 @@ export type UpdateTaskRequest = Message<"hubloo.v1.UpdateTaskRequest"> & {
    * @generated from field: hubloo.v1.TaskWaits waits = 6;
    */
   waits?: TaskWaits | undefined;
+
+  /**
+   * What blocks it; nothing is kept of it for a task that is not blocked.
+   *
+   * @generated from field: optional string blocked_reason = 7;
+   */
+  blockedReason?: string | undefined;
 };
 
 /**
@@ -900,7 +950,7 @@ export type UpdateTaskRequest = Message<"hubloo.v1.UpdateTaskRequest"> & {
  * Use `create(UpdateTaskRequestSchema)` to create a new message.
  */
 export const UpdateTaskRequestSchema: GenMessage<UpdateTaskRequest> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 27);
+  messageDesc(file_hubloo_v1_task, 28);
 
 /**
  * @generated from message hubloo.v1.UpdateTaskResponse
@@ -917,7 +967,7 @@ export type UpdateTaskResponse = Message<"hubloo.v1.UpdateTaskResponse"> & {
  * Use `create(UpdateTaskResponseSchema)` to create a new message.
  */
 export const UpdateTaskResponseSchema: GenMessage<UpdateTaskResponse> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 28);
+  messageDesc(file_hubloo_v1_task, 29);
 
 /**
  * @generated from message hubloo.v1.PlaceTaskRequest
@@ -941,7 +991,7 @@ export type PlaceTaskRequest = Message<"hubloo.v1.PlaceTaskRequest"> & {
  * Use `create(PlaceTaskRequestSchema)` to create a new message.
  */
 export const PlaceTaskRequestSchema: GenMessage<PlaceTaskRequest> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 29);
+  messageDesc(file_hubloo_v1_task, 30);
 
 /**
  * @generated from message hubloo.v1.PlaceTaskResponse
@@ -954,7 +1004,7 @@ export type PlaceTaskResponse = Message<"hubloo.v1.PlaceTaskResponse"> & {
  * Use `create(PlaceTaskResponseSchema)` to create a new message.
  */
 export const PlaceTaskResponseSchema: GenMessage<PlaceTaskResponse> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 30);
+  messageDesc(file_hubloo_v1_task, 31);
 
 /**
  * @generated from message hubloo.v1.DeleteTaskRequest
@@ -971,7 +1021,7 @@ export type DeleteTaskRequest = Message<"hubloo.v1.DeleteTaskRequest"> & {
  * Use `create(DeleteTaskRequestSchema)` to create a new message.
  */
 export const DeleteTaskRequestSchema: GenMessage<DeleteTaskRequest> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 31);
+  messageDesc(file_hubloo_v1_task, 32);
 
 /**
  * @generated from message hubloo.v1.DeleteTaskResponse
@@ -984,7 +1034,7 @@ export type DeleteTaskResponse = Message<"hubloo.v1.DeleteTaskResponse"> & {
  * Use `create(DeleteTaskResponseSchema)` to create a new message.
  */
 export const DeleteTaskResponseSchema: GenMessage<DeleteTaskResponse> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 32);
+  messageDesc(file_hubloo_v1_task, 33);
 
 /**
  * @generated from message hubloo.v1.AddCriterionRequest
@@ -1013,7 +1063,7 @@ export type AddCriterionRequest = Message<"hubloo.v1.AddCriterionRequest"> & {
  * Use `create(AddCriterionRequestSchema)` to create a new message.
  */
 export const AddCriterionRequestSchema: GenMessage<AddCriterionRequest> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 33);
+  messageDesc(file_hubloo_v1_task, 34);
 
 /**
  * @generated from message hubloo.v1.AddCriterionResponse
@@ -1030,7 +1080,7 @@ export type AddCriterionResponse = Message<"hubloo.v1.AddCriterionResponse"> & {
  * Use `create(AddCriterionResponseSchema)` to create a new message.
  */
 export const AddCriterionResponseSchema: GenMessage<AddCriterionResponse> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 34);
+  messageDesc(file_hubloo_v1_task, 35);
 
 /**
  * @generated from message hubloo.v1.UpdateCriterionRequest
@@ -1062,7 +1112,7 @@ export type UpdateCriterionRequest = Message<"hubloo.v1.UpdateCriterionRequest">
  * Use `create(UpdateCriterionRequestSchema)` to create a new message.
  */
 export const UpdateCriterionRequestSchema: GenMessage<UpdateCriterionRequest> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 35);
+  messageDesc(file_hubloo_v1_task, 36);
 
 /**
  * @generated from message hubloo.v1.UpdateCriterionResponse
@@ -1079,7 +1129,7 @@ export type UpdateCriterionResponse = Message<"hubloo.v1.UpdateCriterionResponse
  * Use `create(UpdateCriterionResponseSchema)` to create a new message.
  */
 export const UpdateCriterionResponseSchema: GenMessage<UpdateCriterionResponse> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 36);
+  messageDesc(file_hubloo_v1_task, 37);
 
 /**
  * @generated from message hubloo.v1.DeleteCriterionRequest
@@ -1101,7 +1151,7 @@ export type DeleteCriterionRequest = Message<"hubloo.v1.DeleteCriterionRequest">
  * Use `create(DeleteCriterionRequestSchema)` to create a new message.
  */
 export const DeleteCriterionRequestSchema: GenMessage<DeleteCriterionRequest> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 37);
+  messageDesc(file_hubloo_v1_task, 38);
 
 /**
  * @generated from message hubloo.v1.DeleteCriterionResponse
@@ -1114,7 +1164,7 @@ export type DeleteCriterionResponse = Message<"hubloo.v1.DeleteCriterionResponse
  * Use `create(DeleteCriterionResponseSchema)` to create a new message.
  */
 export const DeleteCriterionResponseSchema: GenMessage<DeleteCriterionResponse> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 38);
+  messageDesc(file_hubloo_v1_task, 39);
 
 /**
  * @generated from message hubloo.v1.AddCommentRequest
@@ -1143,7 +1193,7 @@ export type AddCommentRequest = Message<"hubloo.v1.AddCommentRequest"> & {
  * Use `create(AddCommentRequestSchema)` to create a new message.
  */
 export const AddCommentRequestSchema: GenMessage<AddCommentRequest> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 39);
+  messageDesc(file_hubloo_v1_task, 40);
 
 /**
  * @generated from message hubloo.v1.AddCommentResponse
@@ -1160,7 +1210,7 @@ export type AddCommentResponse = Message<"hubloo.v1.AddCommentResponse"> & {
  * Use `create(AddCommentResponseSchema)` to create a new message.
  */
 export const AddCommentResponseSchema: GenMessage<AddCommentResponse> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 40);
+  messageDesc(file_hubloo_v1_task, 41);
 
 /**
  * @generated from message hubloo.v1.AddLinkRequest
@@ -1198,7 +1248,7 @@ export type AddLinkRequest = Message<"hubloo.v1.AddLinkRequest"> & {
  * Use `create(AddLinkRequestSchema)` to create a new message.
  */
 export const AddLinkRequestSchema: GenMessage<AddLinkRequest> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 41);
+  messageDesc(file_hubloo_v1_task, 42);
 
 /**
  * @generated from message hubloo.v1.AddLinkResponse
@@ -1215,7 +1265,7 @@ export type AddLinkResponse = Message<"hubloo.v1.AddLinkResponse"> & {
  * Use `create(AddLinkResponseSchema)` to create a new message.
  */
 export const AddLinkResponseSchema: GenMessage<AddLinkResponse> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 42);
+  messageDesc(file_hubloo_v1_task, 43);
 
 /**
  * @generated from message hubloo.v1.GetIntentionRequest
@@ -1232,7 +1282,7 @@ export type GetIntentionRequest = Message<"hubloo.v1.GetIntentionRequest"> & {
  * Use `create(GetIntentionRequestSchema)` to create a new message.
  */
 export const GetIntentionRequestSchema: GenMessage<GetIntentionRequest> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 43);
+  messageDesc(file_hubloo_v1_task, 44);
 
 /**
  * @generated from message hubloo.v1.GetIntentionResponse
@@ -1251,7 +1301,7 @@ export type GetIntentionResponse = Message<"hubloo.v1.GetIntentionResponse"> & {
  * Use `create(GetIntentionResponseSchema)` to create a new message.
  */
 export const GetIntentionResponseSchema: GenMessage<GetIntentionResponse> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 44);
+  messageDesc(file_hubloo_v1_task, 45);
 
 /**
  * @generated from message hubloo.v1.StartExecutionRequest
@@ -1287,7 +1337,7 @@ export type StartExecutionRequest = Message<"hubloo.v1.StartExecutionRequest"> &
  * Use `create(StartExecutionRequestSchema)` to create a new message.
  */
 export const StartExecutionRequestSchema: GenMessage<StartExecutionRequest> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 45);
+  messageDesc(file_hubloo_v1_task, 46);
 
 /**
  * @generated from message hubloo.v1.StartExecutionResponse
@@ -1304,7 +1354,7 @@ export type StartExecutionResponse = Message<"hubloo.v1.StartExecutionResponse">
  * Use `create(StartExecutionResponseSchema)` to create a new message.
  */
 export const StartExecutionResponseSchema: GenMessage<StartExecutionResponse> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 46);
+  messageDesc(file_hubloo_v1_task, 47);
 
 /**
  * @generated from message hubloo.v1.PauseExecutionRequest
@@ -1321,7 +1371,7 @@ export type PauseExecutionRequest = Message<"hubloo.v1.PauseExecutionRequest"> &
  * Use `create(PauseExecutionRequestSchema)` to create a new message.
  */
 export const PauseExecutionRequestSchema: GenMessage<PauseExecutionRequest> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 47);
+  messageDesc(file_hubloo_v1_task, 48);
 
 /**
  * @generated from message hubloo.v1.PauseExecutionResponse
@@ -1338,7 +1388,7 @@ export type PauseExecutionResponse = Message<"hubloo.v1.PauseExecutionResponse">
  * Use `create(PauseExecutionResponseSchema)` to create a new message.
  */
 export const PauseExecutionResponseSchema: GenMessage<PauseExecutionResponse> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 48);
+  messageDesc(file_hubloo_v1_task, 49);
 
 /**
  * @generated from message hubloo.v1.ResumeExecutionRequest
@@ -1355,7 +1405,7 @@ export type ResumeExecutionRequest = Message<"hubloo.v1.ResumeExecutionRequest">
  * Use `create(ResumeExecutionRequestSchema)` to create a new message.
  */
 export const ResumeExecutionRequestSchema: GenMessage<ResumeExecutionRequest> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 49);
+  messageDesc(file_hubloo_v1_task, 50);
 
 /**
  * @generated from message hubloo.v1.ResumeExecutionResponse
@@ -1372,7 +1422,7 @@ export type ResumeExecutionResponse = Message<"hubloo.v1.ResumeExecutionResponse
  * Use `create(ResumeExecutionResponseSchema)` to create a new message.
  */
 export const ResumeExecutionResponseSchema: GenMessage<ResumeExecutionResponse> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_task, 50);
+  messageDesc(file_hubloo_v1_task, 51);
 
 /**
  * TaskStatus is where a task stands.
@@ -1428,6 +1478,59 @@ export const TaskStatusSchema: GenEnum<TaskStatus> = /*@__PURE__*/
   enumDesc(file_hubloo_v1_task, 0);
 
 /**
+ * TaskBlockCause is why an agent cannot go on.
+ *
+ * @generated from enum hubloo.v1.TaskBlockCause
+ */
+export enum TaskBlockCause {
+  /**
+   * @generated from enum value: TASK_BLOCK_CAUSE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * It asked a question, which the blocked_reason of the task holds.
+   *
+   * @generated from enum value: TASK_BLOCK_CAUSE_QUESTION = 1;
+   */
+  QUESTION = 1,
+
+  /**
+   * It waits for the user to allow a tool, or to answer a card.
+   *
+   * @generated from enum value: TASK_BLOCK_CAUSE_PERMISSION = 2;
+   */
+  PERMISSION = 2,
+
+  /**
+   * It failed.
+   *
+   * @generated from enum value: TASK_BLOCK_CAUSE_FAILURE = 3;
+   */
+  FAILURE = 3,
+
+  /**
+   * It stopped without a word on where the work stands.
+   *
+   * @generated from enum value: TASK_BLOCK_CAUSE_SILENCE = 4;
+   */
+  SILENCE = 4,
+
+  /**
+   * Everything is done and a criterion of the task has no proof.
+   *
+   * @generated from enum value: TASK_BLOCK_CAUSE_PROOF = 5;
+   */
+  PROOF = 5,
+}
+
+/**
+ * Describes the enum hubloo.v1.TaskBlockCause.
+ */
+export const TaskBlockCauseSchema: GenEnum<TaskBlockCause> = /*@__PURE__*/
+  enumDesc(file_hubloo_v1_task, 1);
+
+/**
  * TaskExecutionMode is who does the sub-tasks of an execution.
  *
  * @generated from enum hubloo.v1.TaskExecutionMode
@@ -1457,7 +1560,7 @@ export enum TaskExecutionMode {
  * Describes the enum hubloo.v1.TaskExecutionMode.
  */
 export const TaskExecutionModeSchema: GenEnum<TaskExecutionMode> = /*@__PURE__*/
-  enumDesc(file_hubloo_v1_task, 1);
+  enumDesc(file_hubloo_v1_task, 2);
 
 /**
  * TaskExecutionState is where an execution stands.
@@ -1494,7 +1597,7 @@ export enum TaskExecutionState {
  * Describes the enum hubloo.v1.TaskExecutionState.
  */
 export const TaskExecutionStateSchema: GenEnum<TaskExecutionState> = /*@__PURE__*/
-  enumDesc(file_hubloo_v1_task, 2);
+  enumDesc(file_hubloo_v1_task, 3);
 
 /**
  * ArtefactKind is what an artefact is, for the app to show it.
@@ -1532,7 +1635,7 @@ export enum ArtefactKind {
  * Describes the enum hubloo.v1.ArtefactKind.
  */
 export const ArtefactKindSchema: GenEnum<ArtefactKind> = /*@__PURE__*/
-  enumDesc(file_hubloo_v1_task, 3);
+  enumDesc(file_hubloo_v1_task, 4);
 
 /**
  * TaskService keeps the tasks of the user on this machine, in spaces: what there is to do, cut into

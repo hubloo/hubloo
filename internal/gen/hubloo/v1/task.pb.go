@@ -87,6 +87,70 @@ func (TaskStatus) EnumDescriptor() ([]byte, []int) {
 	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{0}
 }
 
+// TaskBlockCause is why an agent cannot go on.
+type TaskBlockCause int32
+
+const (
+	TaskBlockCause_TASK_BLOCK_CAUSE_UNSPECIFIED TaskBlockCause = 0
+	// It asked a question, which the blocked_reason of the task holds.
+	TaskBlockCause_TASK_BLOCK_CAUSE_QUESTION TaskBlockCause = 1
+	// It waits for the user to allow a tool, or to answer a card.
+	TaskBlockCause_TASK_BLOCK_CAUSE_PERMISSION TaskBlockCause = 2
+	// It failed.
+	TaskBlockCause_TASK_BLOCK_CAUSE_FAILURE TaskBlockCause = 3
+	// It stopped without a word on where the work stands.
+	TaskBlockCause_TASK_BLOCK_CAUSE_SILENCE TaskBlockCause = 4
+	// Everything is done and a criterion of the task has no proof.
+	TaskBlockCause_TASK_BLOCK_CAUSE_PROOF TaskBlockCause = 5
+)
+
+// Enum value maps for TaskBlockCause.
+var (
+	TaskBlockCause_name = map[int32]string{
+		0: "TASK_BLOCK_CAUSE_UNSPECIFIED",
+		1: "TASK_BLOCK_CAUSE_QUESTION",
+		2: "TASK_BLOCK_CAUSE_PERMISSION",
+		3: "TASK_BLOCK_CAUSE_FAILURE",
+		4: "TASK_BLOCK_CAUSE_SILENCE",
+		5: "TASK_BLOCK_CAUSE_PROOF",
+	}
+	TaskBlockCause_value = map[string]int32{
+		"TASK_BLOCK_CAUSE_UNSPECIFIED": 0,
+		"TASK_BLOCK_CAUSE_QUESTION":    1,
+		"TASK_BLOCK_CAUSE_PERMISSION":  2,
+		"TASK_BLOCK_CAUSE_FAILURE":     3,
+		"TASK_BLOCK_CAUSE_SILENCE":     4,
+		"TASK_BLOCK_CAUSE_PROOF":       5,
+	}
+)
+
+func (x TaskBlockCause) Enum() *TaskBlockCause {
+	p := new(TaskBlockCause)
+	*p = x
+	return p
+}
+
+func (x TaskBlockCause) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (TaskBlockCause) Descriptor() protoreflect.EnumDescriptor {
+	return file_hubloo_v1_task_proto_enumTypes[1].Descriptor()
+}
+
+func (TaskBlockCause) Type() protoreflect.EnumType {
+	return &file_hubloo_v1_task_proto_enumTypes[1]
+}
+
+func (x TaskBlockCause) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use TaskBlockCause.Descriptor instead.
+func (TaskBlockCause) EnumDescriptor() ([]byte, []int) {
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{1}
+}
+
 // TaskExecutionMode is who does the sub-tasks of an execution.
 type TaskExecutionMode int32
 
@@ -123,11 +187,11 @@ func (x TaskExecutionMode) String() string {
 }
 
 func (TaskExecutionMode) Descriptor() protoreflect.EnumDescriptor {
-	return file_hubloo_v1_task_proto_enumTypes[1].Descriptor()
+	return file_hubloo_v1_task_proto_enumTypes[2].Descriptor()
 }
 
 func (TaskExecutionMode) Type() protoreflect.EnumType {
-	return &file_hubloo_v1_task_proto_enumTypes[1]
+	return &file_hubloo_v1_task_proto_enumTypes[2]
 }
 
 func (x TaskExecutionMode) Number() protoreflect.EnumNumber {
@@ -136,7 +200,7 @@ func (x TaskExecutionMode) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use TaskExecutionMode.Descriptor instead.
 func (TaskExecutionMode) EnumDescriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{1}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{2}
 }
 
 // TaskExecutionState is where an execution stands.
@@ -178,11 +242,11 @@ func (x TaskExecutionState) String() string {
 }
 
 func (TaskExecutionState) Descriptor() protoreflect.EnumDescriptor {
-	return file_hubloo_v1_task_proto_enumTypes[2].Descriptor()
+	return file_hubloo_v1_task_proto_enumTypes[3].Descriptor()
 }
 
 func (TaskExecutionState) Type() protoreflect.EnumType {
-	return &file_hubloo_v1_task_proto_enumTypes[2]
+	return &file_hubloo_v1_task_proto_enumTypes[3]
 }
 
 func (x TaskExecutionState) Number() protoreflect.EnumNumber {
@@ -191,7 +255,7 @@ func (x TaskExecutionState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use TaskExecutionState.Descriptor instead.
 func (TaskExecutionState) EnumDescriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{2}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{3}
 }
 
 // ArtefactKind is what an artefact is, for the app to show it.
@@ -234,11 +298,11 @@ func (x ArtefactKind) String() string {
 }
 
 func (ArtefactKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_hubloo_v1_task_proto_enumTypes[3].Descriptor()
+	return file_hubloo_v1_task_proto_enumTypes[4].Descriptor()
 }
 
 func (ArtefactKind) Type() protoreflect.EnumType {
-	return &file_hubloo_v1_task_proto_enumTypes[3]
+	return &file_hubloo_v1_task_proto_enumTypes[4]
 }
 
 func (x ArtefactKind) Number() protoreflect.EnumNumber {
@@ -247,7 +311,7 @@ func (x ArtefactKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ArtefactKind.Descriptor instead.
 func (ArtefactKind) EnumDescriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{3}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{4}
 }
 
 // Space groups tasks. A task without a parent belongs to one.
@@ -386,7 +450,14 @@ type Task struct {
 	Execution *TaskExecution `protobuf:"bytes,17,opt,name=execution,proto3" json:"execution,omitempty"`
 	// The session "open the chat" shows: the latest of the task, its small chat and its reviewers left
 	// out; empty without any.
-	SessionId     string `protobuf:"bytes,18,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	SessionId string `protobuf:"bytes,18,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	// What blocks it, in the words of whoever blocked it: a question of an agent, or what is missing.
+	// Empty when nobody said, and once the task is blocked no longer.
+	BlockedReason string `protobuf:"bytes,19,opt,name=blocked_reason,json=blockedReason,proto3" json:"blocked_reason,omitempty"`
+	// The agents of an execution that cannot go on without the user and so block it: the one that does it
+	// as a sub-task, or those that drive its own execution and review its pull requests. What blocks its
+	// sub-tasks is theirs.
+	BlockedAgents []*TaskBlockedAgent `protobuf:"bytes,20,rep,name=blocked_agents,json=blockedAgents,proto3" json:"blocked_agents,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -547,6 +618,74 @@ func (x *Task) GetSessionId() string {
 	return ""
 }
 
+func (x *Task) GetBlockedReason() string {
+	if x != nil {
+		return x.BlockedReason
+	}
+	return ""
+}
+
+func (x *Task) GetBlockedAgents() []*TaskBlockedAgent {
+	if x != nil {
+		return x.BlockedAgents
+	}
+	return nil
+}
+
+// TaskBlockedAgent is an agent that cannot go on without the user.
+type TaskBlockedAgent struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Cause TaskBlockCause         `protobuf:"varint,1,opt,name=cause,proto3,enum=hubloo.v1.TaskBlockCause" json:"cause,omitempty"`
+	// Its session, where the user has it go on.
+	SessionId     string `protobuf:"bytes,2,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TaskBlockedAgent) Reset() {
+	*x = TaskBlockedAgent{}
+	mi := &file_hubloo_v1_task_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TaskBlockedAgent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TaskBlockedAgent) ProtoMessage() {}
+
+func (x *TaskBlockedAgent) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_task_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TaskBlockedAgent.ProtoReflect.Descriptor instead.
+func (*TaskBlockedAgent) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *TaskBlockedAgent) GetCause() TaskBlockCause {
+	if x != nil {
+		return x.Cause
+	}
+	return TaskBlockCause_TASK_BLOCK_CAUSE_UNSPECIFIED
+}
+
+func (x *TaskBlockedAgent) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
 // TaskPullRequest is a pull request made for a task, a link and nothing of its state.
 type TaskPullRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -561,7 +700,7 @@ type TaskPullRequest struct {
 
 func (x *TaskPullRequest) Reset() {
 	*x = TaskPullRequest{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[2]
+	mi := &file_hubloo_v1_task_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -573,7 +712,7 @@ func (x *TaskPullRequest) String() string {
 func (*TaskPullRequest) ProtoMessage() {}
 
 func (x *TaskPullRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[2]
+	mi := &file_hubloo_v1_task_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -586,7 +725,7 @@ func (x *TaskPullRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TaskPullRequest.ProtoReflect.Descriptor instead.
 func (*TaskPullRequest) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{2}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *TaskPullRequest) GetRepository() string {
@@ -630,7 +769,7 @@ type TaskExecution struct {
 
 func (x *TaskExecution) Reset() {
 	*x = TaskExecution{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[3]
+	mi := &file_hubloo_v1_task_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -642,7 +781,7 @@ func (x *TaskExecution) String() string {
 func (*TaskExecution) ProtoMessage() {}
 
 func (x *TaskExecution) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[3]
+	mi := &file_hubloo_v1_task_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -655,7 +794,7 @@ func (x *TaskExecution) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TaskExecution.ProtoReflect.Descriptor instead.
 func (*TaskExecution) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{3}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *TaskExecution) GetMode() TaskExecutionMode {
@@ -697,7 +836,7 @@ type TaskFolder struct {
 
 func (x *TaskFolder) Reset() {
 	*x = TaskFolder{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[4]
+	mi := &file_hubloo_v1_task_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -709,7 +848,7 @@ func (x *TaskFolder) String() string {
 func (*TaskFolder) ProtoMessage() {}
 
 func (x *TaskFolder) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[4]
+	mi := &file_hubloo_v1_task_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -722,7 +861,7 @@ func (x *TaskFolder) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TaskFolder.ProtoReflect.Descriptor instead.
 func (*TaskFolder) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{4}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *TaskFolder) GetName() string {
@@ -769,7 +908,7 @@ type TaskCriterion struct {
 
 func (x *TaskCriterion) Reset() {
 	*x = TaskCriterion{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[5]
+	mi := &file_hubloo_v1_task_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -781,7 +920,7 @@ func (x *TaskCriterion) String() string {
 func (*TaskCriterion) ProtoMessage() {}
 
 func (x *TaskCriterion) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[5]
+	mi := &file_hubloo_v1_task_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -794,7 +933,7 @@ func (x *TaskCriterion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TaskCriterion.ProtoReflect.Descriptor instead.
 func (*TaskCriterion) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{5}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *TaskCriterion) GetId() string {
@@ -855,7 +994,7 @@ type Artefact struct {
 
 func (x *Artefact) Reset() {
 	*x = Artefact{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[6]
+	mi := &file_hubloo_v1_task_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -867,7 +1006,7 @@ func (x *Artefact) String() string {
 func (*Artefact) ProtoMessage() {}
 
 func (x *Artefact) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[6]
+	mi := &file_hubloo_v1_task_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -880,7 +1019,7 @@ func (x *Artefact) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Artefact.ProtoReflect.Descriptor instead.
 func (*Artefact) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{6}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *Artefact) GetId() string {
@@ -966,7 +1105,7 @@ type TaskComment struct {
 
 func (x *TaskComment) Reset() {
 	*x = TaskComment{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[7]
+	mi := &file_hubloo_v1_task_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -978,7 +1117,7 @@ func (x *TaskComment) String() string {
 func (*TaskComment) ProtoMessage() {}
 
 func (x *TaskComment) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[7]
+	mi := &file_hubloo_v1_task_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -991,7 +1130,7 @@ func (x *TaskComment) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TaskComment.ProtoReflect.Descriptor instead.
 func (*TaskComment) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{7}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *TaskComment) GetId() string {
@@ -1028,7 +1167,7 @@ type TaskChanged struct {
 
 func (x *TaskChanged) Reset() {
 	*x = TaskChanged{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[8]
+	mi := &file_hubloo_v1_task_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1040,7 +1179,7 @@ func (x *TaskChanged) String() string {
 func (*TaskChanged) ProtoMessage() {}
 
 func (x *TaskChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[8]
+	mi := &file_hubloo_v1_task_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1053,7 +1192,7 @@ func (x *TaskChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TaskChanged.ProtoReflect.Descriptor instead.
 func (*TaskChanged) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{8}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *TaskChanged) GetSpaceId() string {
@@ -1078,7 +1217,7 @@ type ListSpacesRequest struct {
 
 func (x *ListSpacesRequest) Reset() {
 	*x = ListSpacesRequest{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[9]
+	mi := &file_hubloo_v1_task_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1090,7 +1229,7 @@ func (x *ListSpacesRequest) String() string {
 func (*ListSpacesRequest) ProtoMessage() {}
 
 func (x *ListSpacesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[9]
+	mi := &file_hubloo_v1_task_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1103,7 +1242,7 @@ func (x *ListSpacesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSpacesRequest.ProtoReflect.Descriptor instead.
 func (*ListSpacesRequest) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{9}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{10}
 }
 
 type ListSpacesResponse struct {
@@ -1115,7 +1254,7 @@ type ListSpacesResponse struct {
 
 func (x *ListSpacesResponse) Reset() {
 	*x = ListSpacesResponse{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[10]
+	mi := &file_hubloo_v1_task_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1127,7 +1266,7 @@ func (x *ListSpacesResponse) String() string {
 func (*ListSpacesResponse) ProtoMessage() {}
 
 func (x *ListSpacesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[10]
+	mi := &file_hubloo_v1_task_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1140,7 +1279,7 @@ func (x *ListSpacesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSpacesResponse.ProtoReflect.Descriptor instead.
 func (*ListSpacesResponse) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{10}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *ListSpacesResponse) GetSpaces() []*Space {
@@ -1161,7 +1300,7 @@ type CreateSpaceRequest struct {
 
 func (x *CreateSpaceRequest) Reset() {
 	*x = CreateSpaceRequest{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[11]
+	mi := &file_hubloo_v1_task_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1173,7 +1312,7 @@ func (x *CreateSpaceRequest) String() string {
 func (*CreateSpaceRequest) ProtoMessage() {}
 
 func (x *CreateSpaceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[11]
+	mi := &file_hubloo_v1_task_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1186,7 +1325,7 @@ func (x *CreateSpaceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateSpaceRequest.ProtoReflect.Descriptor instead.
 func (*CreateSpaceRequest) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{11}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *CreateSpaceRequest) GetName() string {
@@ -1212,7 +1351,7 @@ type CreateSpaceResponse struct {
 
 func (x *CreateSpaceResponse) Reset() {
 	*x = CreateSpaceResponse{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[12]
+	mi := &file_hubloo_v1_task_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1224,7 +1363,7 @@ func (x *CreateSpaceResponse) String() string {
 func (*CreateSpaceResponse) ProtoMessage() {}
 
 func (x *CreateSpaceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[12]
+	mi := &file_hubloo_v1_task_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1237,7 +1376,7 @@ func (x *CreateSpaceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateSpaceResponse.ProtoReflect.Descriptor instead.
 func (*CreateSpaceResponse) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{12}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *CreateSpaceResponse) GetSpace() *Space {
@@ -1257,7 +1396,7 @@ type UpdateSpaceRequest struct {
 
 func (x *UpdateSpaceRequest) Reset() {
 	*x = UpdateSpaceRequest{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[13]
+	mi := &file_hubloo_v1_task_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1269,7 +1408,7 @@ func (x *UpdateSpaceRequest) String() string {
 func (*UpdateSpaceRequest) ProtoMessage() {}
 
 func (x *UpdateSpaceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[13]
+	mi := &file_hubloo_v1_task_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1282,7 +1421,7 @@ func (x *UpdateSpaceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateSpaceRequest.ProtoReflect.Descriptor instead.
 func (*UpdateSpaceRequest) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{13}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *UpdateSpaceRequest) GetSpaceId() string {
@@ -1308,7 +1447,7 @@ type UpdateSpaceResponse struct {
 
 func (x *UpdateSpaceResponse) Reset() {
 	*x = UpdateSpaceResponse{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[14]
+	mi := &file_hubloo_v1_task_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1320,7 +1459,7 @@ func (x *UpdateSpaceResponse) String() string {
 func (*UpdateSpaceResponse) ProtoMessage() {}
 
 func (x *UpdateSpaceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[14]
+	mi := &file_hubloo_v1_task_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1333,7 +1472,7 @@ func (x *UpdateSpaceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateSpaceResponse.ProtoReflect.Descriptor instead.
 func (*UpdateSpaceResponse) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{14}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *UpdateSpaceResponse) GetSpace() *Space {
@@ -1354,7 +1493,7 @@ type PlaceSpaceRequest struct {
 
 func (x *PlaceSpaceRequest) Reset() {
 	*x = PlaceSpaceRequest{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[15]
+	mi := &file_hubloo_v1_task_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1366,7 +1505,7 @@ func (x *PlaceSpaceRequest) String() string {
 func (*PlaceSpaceRequest) ProtoMessage() {}
 
 func (x *PlaceSpaceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[15]
+	mi := &file_hubloo_v1_task_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1379,7 +1518,7 @@ func (x *PlaceSpaceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlaceSpaceRequest.ProtoReflect.Descriptor instead.
 func (*PlaceSpaceRequest) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{15}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *PlaceSpaceRequest) GetSpaceId() string {
@@ -1404,7 +1543,7 @@ type PlaceSpaceResponse struct {
 
 func (x *PlaceSpaceResponse) Reset() {
 	*x = PlaceSpaceResponse{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[16]
+	mi := &file_hubloo_v1_task_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1416,7 +1555,7 @@ func (x *PlaceSpaceResponse) String() string {
 func (*PlaceSpaceResponse) ProtoMessage() {}
 
 func (x *PlaceSpaceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[16]
+	mi := &file_hubloo_v1_task_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1429,7 +1568,7 @@ func (x *PlaceSpaceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlaceSpaceResponse.ProtoReflect.Descriptor instead.
 func (*PlaceSpaceResponse) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{16}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{17}
 }
 
 type DeleteSpaceRequest struct {
@@ -1441,7 +1580,7 @@ type DeleteSpaceRequest struct {
 
 func (x *DeleteSpaceRequest) Reset() {
 	*x = DeleteSpaceRequest{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[17]
+	mi := &file_hubloo_v1_task_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1453,7 +1592,7 @@ func (x *DeleteSpaceRequest) String() string {
 func (*DeleteSpaceRequest) ProtoMessage() {}
 
 func (x *DeleteSpaceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[17]
+	mi := &file_hubloo_v1_task_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1466,7 +1605,7 @@ func (x *DeleteSpaceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteSpaceRequest.ProtoReflect.Descriptor instead.
 func (*DeleteSpaceRequest) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{17}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *DeleteSpaceRequest) GetSpaceId() string {
@@ -1484,7 +1623,7 @@ type DeleteSpaceResponse struct {
 
 func (x *DeleteSpaceResponse) Reset() {
 	*x = DeleteSpaceResponse{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[18]
+	mi := &file_hubloo_v1_task_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1496,7 +1635,7 @@ func (x *DeleteSpaceResponse) String() string {
 func (*DeleteSpaceResponse) ProtoMessage() {}
 
 func (x *DeleteSpaceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[18]
+	mi := &file_hubloo_v1_task_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1509,7 +1648,7 @@ func (x *DeleteSpaceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteSpaceResponse.ProtoReflect.Descriptor instead.
 func (*DeleteSpaceResponse) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{18}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{19}
 }
 
 type ListTasksRequest struct {
@@ -1521,7 +1660,7 @@ type ListTasksRequest struct {
 
 func (x *ListTasksRequest) Reset() {
 	*x = ListTasksRequest{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[19]
+	mi := &file_hubloo_v1_task_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1533,7 +1672,7 @@ func (x *ListTasksRequest) String() string {
 func (*ListTasksRequest) ProtoMessage() {}
 
 func (x *ListTasksRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[19]
+	mi := &file_hubloo_v1_task_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1546,7 +1685,7 @@ func (x *ListTasksRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTasksRequest.ProtoReflect.Descriptor instead.
 func (*ListTasksRequest) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{19}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *ListTasksRequest) GetSpaceId() string {
@@ -1565,7 +1704,7 @@ type ListTasksResponse struct {
 
 func (x *ListTasksResponse) Reset() {
 	*x = ListTasksResponse{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[20]
+	mi := &file_hubloo_v1_task_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1577,7 +1716,7 @@ func (x *ListTasksResponse) String() string {
 func (*ListTasksResponse) ProtoMessage() {}
 
 func (x *ListTasksResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[20]
+	mi := &file_hubloo_v1_task_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1590,7 +1729,7 @@ func (x *ListTasksResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTasksResponse.ProtoReflect.Descriptor instead.
 func (*ListTasksResponse) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{20}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *ListTasksResponse) GetTasks() []*Task {
@@ -1615,7 +1754,7 @@ type CreateTaskRequest struct {
 
 func (x *CreateTaskRequest) Reset() {
 	*x = CreateTaskRequest{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[21]
+	mi := &file_hubloo_v1_task_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1627,7 +1766,7 @@ func (x *CreateTaskRequest) String() string {
 func (*CreateTaskRequest) ProtoMessage() {}
 
 func (x *CreateTaskRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[21]
+	mi := &file_hubloo_v1_task_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1640,7 +1779,7 @@ func (x *CreateTaskRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateTaskRequest.ProtoReflect.Descriptor instead.
 func (*CreateTaskRequest) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{21}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *CreateTaskRequest) GetSpaceId() string {
@@ -1680,7 +1819,7 @@ type CreateTaskResponse struct {
 
 func (x *CreateTaskResponse) Reset() {
 	*x = CreateTaskResponse{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[22]
+	mi := &file_hubloo_v1_task_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1692,7 +1831,7 @@ func (x *CreateTaskResponse) String() string {
 func (*CreateTaskResponse) ProtoMessage() {}
 
 func (x *CreateTaskResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[22]
+	mi := &file_hubloo_v1_task_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1705,7 +1844,7 @@ func (x *CreateTaskResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateTaskResponse.ProtoReflect.Descriptor instead.
 func (*CreateTaskResponse) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{22}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *CreateTaskResponse) GetTask() *Task {
@@ -1724,7 +1863,7 @@ type GetTaskRequest struct {
 
 func (x *GetTaskRequest) Reset() {
 	*x = GetTaskRequest{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[23]
+	mi := &file_hubloo_v1_task_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1736,7 +1875,7 @@ func (x *GetTaskRequest) String() string {
 func (*GetTaskRequest) ProtoMessage() {}
 
 func (x *GetTaskRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[23]
+	mi := &file_hubloo_v1_task_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1749,7 +1888,7 @@ func (x *GetTaskRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTaskRequest.ProtoReflect.Descriptor instead.
 func (*GetTaskRequest) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{23}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *GetTaskRequest) GetTaskId() string {
@@ -1772,7 +1911,7 @@ type GetTaskResponse struct {
 
 func (x *GetTaskResponse) Reset() {
 	*x = GetTaskResponse{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[24]
+	mi := &file_hubloo_v1_task_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1784,7 +1923,7 @@ func (x *GetTaskResponse) String() string {
 func (*GetTaskResponse) ProtoMessage() {}
 
 func (x *GetTaskResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[24]
+	mi := &file_hubloo_v1_task_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1797,7 +1936,7 @@ func (x *GetTaskResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTaskResponse.ProtoReflect.Descriptor instead.
 func (*GetTaskResponse) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{24}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *GetTaskResponse) GetTask() *Task {
@@ -1831,7 +1970,7 @@ type TaskFolders struct {
 
 func (x *TaskFolders) Reset() {
 	*x = TaskFolders{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[25]
+	mi := &file_hubloo_v1_task_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1843,7 +1982,7 @@ func (x *TaskFolders) String() string {
 func (*TaskFolders) ProtoMessage() {}
 
 func (x *TaskFolders) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[25]
+	mi := &file_hubloo_v1_task_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1856,7 +1995,7 @@ func (x *TaskFolders) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TaskFolders.ProtoReflect.Descriptor instead.
 func (*TaskFolders) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{25}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *TaskFolders) GetFolders() []*TaskFolder {
@@ -1876,7 +2015,7 @@ type TaskWaits struct {
 
 func (x *TaskWaits) Reset() {
 	*x = TaskWaits{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[26]
+	mi := &file_hubloo_v1_task_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1888,7 +2027,7 @@ func (x *TaskWaits) String() string {
 func (*TaskWaits) ProtoMessage() {}
 
 func (x *TaskWaits) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[26]
+	mi := &file_hubloo_v1_task_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1901,7 +2040,7 @@ func (x *TaskWaits) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TaskWaits.ProtoReflect.Descriptor instead.
 func (*TaskWaits) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{26}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *TaskWaits) GetTaskIds() []string {
@@ -1921,14 +2060,16 @@ type UpdateTaskRequest struct {
 	// Replaces its folders.
 	Folders *TaskFolders `protobuf:"bytes,5,opt,name=folders,proto3" json:"folders,omitempty"`
 	// Replaces what it waits for, each a task of can_wait_for_ids.
-	Waits         *TaskWaits `protobuf:"bytes,6,opt,name=waits,proto3" json:"waits,omitempty"`
+	Waits *TaskWaits `protobuf:"bytes,6,opt,name=waits,proto3" json:"waits,omitempty"`
+	// What blocks it; nothing is kept of it for a task that is not blocked.
+	BlockedReason *string `protobuf:"bytes,7,opt,name=blocked_reason,json=blockedReason,proto3,oneof" json:"blocked_reason,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *UpdateTaskRequest) Reset() {
 	*x = UpdateTaskRequest{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[27]
+	mi := &file_hubloo_v1_task_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1940,7 +2081,7 @@ func (x *UpdateTaskRequest) String() string {
 func (*UpdateTaskRequest) ProtoMessage() {}
 
 func (x *UpdateTaskRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[27]
+	mi := &file_hubloo_v1_task_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1953,7 +2094,7 @@ func (x *UpdateTaskRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateTaskRequest.ProtoReflect.Descriptor instead.
 func (*UpdateTaskRequest) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{27}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *UpdateTaskRequest) GetTaskId() string {
@@ -1998,6 +2139,13 @@ func (x *UpdateTaskRequest) GetWaits() *TaskWaits {
 	return nil
 }
 
+func (x *UpdateTaskRequest) GetBlockedReason() string {
+	if x != nil && x.BlockedReason != nil {
+		return *x.BlockedReason
+	}
+	return ""
+}
+
 type UpdateTaskResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Task          *Task                  `protobuf:"bytes,1,opt,name=task,proto3" json:"task,omitempty"`
@@ -2007,7 +2155,7 @@ type UpdateTaskResponse struct {
 
 func (x *UpdateTaskResponse) Reset() {
 	*x = UpdateTaskResponse{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[28]
+	mi := &file_hubloo_v1_task_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2019,7 +2167,7 @@ func (x *UpdateTaskResponse) String() string {
 func (*UpdateTaskResponse) ProtoMessage() {}
 
 func (x *UpdateTaskResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[28]
+	mi := &file_hubloo_v1_task_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2032,7 +2180,7 @@ func (x *UpdateTaskResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateTaskResponse.ProtoReflect.Descriptor instead.
 func (*UpdateTaskResponse) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{28}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *UpdateTaskResponse) GetTask() *Task {
@@ -2053,7 +2201,7 @@ type PlaceTaskRequest struct {
 
 func (x *PlaceTaskRequest) Reset() {
 	*x = PlaceTaskRequest{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[29]
+	mi := &file_hubloo_v1_task_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2065,7 +2213,7 @@ func (x *PlaceTaskRequest) String() string {
 func (*PlaceTaskRequest) ProtoMessage() {}
 
 func (x *PlaceTaskRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[29]
+	mi := &file_hubloo_v1_task_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2078,7 +2226,7 @@ func (x *PlaceTaskRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlaceTaskRequest.ProtoReflect.Descriptor instead.
 func (*PlaceTaskRequest) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{29}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *PlaceTaskRequest) GetTaskId() string {
@@ -2103,7 +2251,7 @@ type PlaceTaskResponse struct {
 
 func (x *PlaceTaskResponse) Reset() {
 	*x = PlaceTaskResponse{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[30]
+	mi := &file_hubloo_v1_task_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2115,7 +2263,7 @@ func (x *PlaceTaskResponse) String() string {
 func (*PlaceTaskResponse) ProtoMessage() {}
 
 func (x *PlaceTaskResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[30]
+	mi := &file_hubloo_v1_task_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2128,7 +2276,7 @@ func (x *PlaceTaskResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlaceTaskResponse.ProtoReflect.Descriptor instead.
 func (*PlaceTaskResponse) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{30}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{31}
 }
 
 type DeleteTaskRequest struct {
@@ -2140,7 +2288,7 @@ type DeleteTaskRequest struct {
 
 func (x *DeleteTaskRequest) Reset() {
 	*x = DeleteTaskRequest{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[31]
+	mi := &file_hubloo_v1_task_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2152,7 +2300,7 @@ func (x *DeleteTaskRequest) String() string {
 func (*DeleteTaskRequest) ProtoMessage() {}
 
 func (x *DeleteTaskRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[31]
+	mi := &file_hubloo_v1_task_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2165,7 +2313,7 @@ func (x *DeleteTaskRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteTaskRequest.ProtoReflect.Descriptor instead.
 func (*DeleteTaskRequest) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{31}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *DeleteTaskRequest) GetTaskId() string {
@@ -2183,7 +2331,7 @@ type DeleteTaskResponse struct {
 
 func (x *DeleteTaskResponse) Reset() {
 	*x = DeleteTaskResponse{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[32]
+	mi := &file_hubloo_v1_task_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2195,7 +2343,7 @@ func (x *DeleteTaskResponse) String() string {
 func (*DeleteTaskResponse) ProtoMessage() {}
 
 func (x *DeleteTaskResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[32]
+	mi := &file_hubloo_v1_task_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2208,7 +2356,7 @@ func (x *DeleteTaskResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteTaskResponse.ProtoReflect.Descriptor instead.
 func (*DeleteTaskResponse) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{32}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{33}
 }
 
 type AddCriterionRequest struct {
@@ -2223,7 +2371,7 @@ type AddCriterionRequest struct {
 
 func (x *AddCriterionRequest) Reset() {
 	*x = AddCriterionRequest{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[33]
+	mi := &file_hubloo_v1_task_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2235,7 +2383,7 @@ func (x *AddCriterionRequest) String() string {
 func (*AddCriterionRequest) ProtoMessage() {}
 
 func (x *AddCriterionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[33]
+	mi := &file_hubloo_v1_task_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2248,7 +2396,7 @@ func (x *AddCriterionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddCriterionRequest.ProtoReflect.Descriptor instead.
 func (*AddCriterionRequest) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{33}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *AddCriterionRequest) GetTaskId() string {
@@ -2281,7 +2429,7 @@ type AddCriterionResponse struct {
 
 func (x *AddCriterionResponse) Reset() {
 	*x = AddCriterionResponse{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[34]
+	mi := &file_hubloo_v1_task_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2293,7 +2441,7 @@ func (x *AddCriterionResponse) String() string {
 func (*AddCriterionResponse) ProtoMessage() {}
 
 func (x *AddCriterionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[34]
+	mi := &file_hubloo_v1_task_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2306,7 +2454,7 @@ func (x *AddCriterionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddCriterionResponse.ProtoReflect.Descriptor instead.
 func (*AddCriterionResponse) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{34}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *AddCriterionResponse) GetCriterion() *TaskCriterion {
@@ -2328,7 +2476,7 @@ type UpdateCriterionRequest struct {
 
 func (x *UpdateCriterionRequest) Reset() {
 	*x = UpdateCriterionRequest{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[35]
+	mi := &file_hubloo_v1_task_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2340,7 +2488,7 @@ func (x *UpdateCriterionRequest) String() string {
 func (*UpdateCriterionRequest) ProtoMessage() {}
 
 func (x *UpdateCriterionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[35]
+	mi := &file_hubloo_v1_task_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2353,7 +2501,7 @@ func (x *UpdateCriterionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateCriterionRequest.ProtoReflect.Descriptor instead.
 func (*UpdateCriterionRequest) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{35}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *UpdateCriterionRequest) GetTaskId() string {
@@ -2393,7 +2541,7 @@ type UpdateCriterionResponse struct {
 
 func (x *UpdateCriterionResponse) Reset() {
 	*x = UpdateCriterionResponse{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[36]
+	mi := &file_hubloo_v1_task_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2405,7 +2553,7 @@ func (x *UpdateCriterionResponse) String() string {
 func (*UpdateCriterionResponse) ProtoMessage() {}
 
 func (x *UpdateCriterionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[36]
+	mi := &file_hubloo_v1_task_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2418,7 +2566,7 @@ func (x *UpdateCriterionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateCriterionResponse.ProtoReflect.Descriptor instead.
 func (*UpdateCriterionResponse) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{36}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *UpdateCriterionResponse) GetCriterion() *TaskCriterion {
@@ -2438,7 +2586,7 @@ type DeleteCriterionRequest struct {
 
 func (x *DeleteCriterionRequest) Reset() {
 	*x = DeleteCriterionRequest{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[37]
+	mi := &file_hubloo_v1_task_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2450,7 +2598,7 @@ func (x *DeleteCriterionRequest) String() string {
 func (*DeleteCriterionRequest) ProtoMessage() {}
 
 func (x *DeleteCriterionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[37]
+	mi := &file_hubloo_v1_task_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2463,7 +2611,7 @@ func (x *DeleteCriterionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteCriterionRequest.ProtoReflect.Descriptor instead.
 func (*DeleteCriterionRequest) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{37}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *DeleteCriterionRequest) GetTaskId() string {
@@ -2488,7 +2636,7 @@ type DeleteCriterionResponse struct {
 
 func (x *DeleteCriterionResponse) Reset() {
 	*x = DeleteCriterionResponse{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[38]
+	mi := &file_hubloo_v1_task_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2500,7 +2648,7 @@ func (x *DeleteCriterionResponse) String() string {
 func (*DeleteCriterionResponse) ProtoMessage() {}
 
 func (x *DeleteCriterionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[38]
+	mi := &file_hubloo_v1_task_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2513,7 +2661,7 @@ func (x *DeleteCriterionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteCriterionResponse.ProtoReflect.Descriptor instead.
 func (*DeleteCriterionResponse) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{38}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{39}
 }
 
 type AddCommentRequest struct {
@@ -2528,7 +2676,7 @@ type AddCommentRequest struct {
 
 func (x *AddCommentRequest) Reset() {
 	*x = AddCommentRequest{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[39]
+	mi := &file_hubloo_v1_task_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2540,7 +2688,7 @@ func (x *AddCommentRequest) String() string {
 func (*AddCommentRequest) ProtoMessage() {}
 
 func (x *AddCommentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[39]
+	mi := &file_hubloo_v1_task_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2553,7 +2701,7 @@ func (x *AddCommentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddCommentRequest.ProtoReflect.Descriptor instead.
 func (*AddCommentRequest) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{39}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *AddCommentRequest) GetTaskId() string {
@@ -2586,7 +2734,7 @@ type AddCommentResponse struct {
 
 func (x *AddCommentResponse) Reset() {
 	*x = AddCommentResponse{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[40]
+	mi := &file_hubloo_v1_task_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2598,7 +2746,7 @@ func (x *AddCommentResponse) String() string {
 func (*AddCommentResponse) ProtoMessage() {}
 
 func (x *AddCommentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[40]
+	mi := &file_hubloo_v1_task_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2611,7 +2759,7 @@ func (x *AddCommentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddCommentResponse.ProtoReflect.Descriptor instead.
 func (*AddCommentResponse) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{40}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *AddCommentResponse) GetComment() *TaskComment {
@@ -2636,7 +2784,7 @@ type AddLinkRequest struct {
 
 func (x *AddLinkRequest) Reset() {
 	*x = AddLinkRequest{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[41]
+	mi := &file_hubloo_v1_task_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2648,7 +2796,7 @@ func (x *AddLinkRequest) String() string {
 func (*AddLinkRequest) ProtoMessage() {}
 
 func (x *AddLinkRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[41]
+	mi := &file_hubloo_v1_task_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2661,7 +2809,7 @@ func (x *AddLinkRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddLinkRequest.ProtoReflect.Descriptor instead.
 func (*AddLinkRequest) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{41}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *AddLinkRequest) GetTaskId() string {
@@ -2701,7 +2849,7 @@ type AddLinkResponse struct {
 
 func (x *AddLinkResponse) Reset() {
 	*x = AddLinkResponse{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[42]
+	mi := &file_hubloo_v1_task_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2713,7 +2861,7 @@ func (x *AddLinkResponse) String() string {
 func (*AddLinkResponse) ProtoMessage() {}
 
 func (x *AddLinkResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[42]
+	mi := &file_hubloo_v1_task_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2726,7 +2874,7 @@ func (x *AddLinkResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddLinkResponse.ProtoReflect.Descriptor instead.
 func (*AddLinkResponse) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{42}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *AddLinkResponse) GetArtefact() *Artefact {
@@ -2745,7 +2893,7 @@ type GetIntentionRequest struct {
 
 func (x *GetIntentionRequest) Reset() {
 	*x = GetIntentionRequest{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[43]
+	mi := &file_hubloo_v1_task_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2757,7 +2905,7 @@ func (x *GetIntentionRequest) String() string {
 func (*GetIntentionRequest) ProtoMessage() {}
 
 func (x *GetIntentionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[43]
+	mi := &file_hubloo_v1_task_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2770,7 +2918,7 @@ func (x *GetIntentionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetIntentionRequest.ProtoReflect.Descriptor instead.
 func (*GetIntentionRequest) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{43}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *GetIntentionRequest) GetTaskId() string {
@@ -2790,7 +2938,7 @@ type GetIntentionResponse struct {
 
 func (x *GetIntentionResponse) Reset() {
 	*x = GetIntentionResponse{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[44]
+	mi := &file_hubloo_v1_task_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2802,7 +2950,7 @@ func (x *GetIntentionResponse) String() string {
 func (*GetIntentionResponse) ProtoMessage() {}
 
 func (x *GetIntentionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[44]
+	mi := &file_hubloo_v1_task_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2815,7 +2963,7 @@ func (x *GetIntentionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetIntentionResponse.ProtoReflect.Descriptor instead.
 func (*GetIntentionResponse) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{44}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *GetIntentionResponse) GetDocument() string {
@@ -2839,7 +2987,7 @@ type StartExecutionRequest struct {
 
 func (x *StartExecutionRequest) Reset() {
 	*x = StartExecutionRequest{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[45]
+	mi := &file_hubloo_v1_task_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2851,7 +2999,7 @@ func (x *StartExecutionRequest) String() string {
 func (*StartExecutionRequest) ProtoMessage() {}
 
 func (x *StartExecutionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[45]
+	mi := &file_hubloo_v1_task_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2864,7 +3012,7 @@ func (x *StartExecutionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartExecutionRequest.ProtoReflect.Descriptor instead.
 func (*StartExecutionRequest) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{45}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *StartExecutionRequest) GetTaskId() string {
@@ -2904,7 +3052,7 @@ type StartExecutionResponse struct {
 
 func (x *StartExecutionResponse) Reset() {
 	*x = StartExecutionResponse{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[46]
+	mi := &file_hubloo_v1_task_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2916,7 +3064,7 @@ func (x *StartExecutionResponse) String() string {
 func (*StartExecutionResponse) ProtoMessage() {}
 
 func (x *StartExecutionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[46]
+	mi := &file_hubloo_v1_task_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2929,7 +3077,7 @@ func (x *StartExecutionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartExecutionResponse.ProtoReflect.Descriptor instead.
 func (*StartExecutionResponse) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{46}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *StartExecutionResponse) GetTask() *Task {
@@ -2948,7 +3096,7 @@ type PauseExecutionRequest struct {
 
 func (x *PauseExecutionRequest) Reset() {
 	*x = PauseExecutionRequest{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[47]
+	mi := &file_hubloo_v1_task_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2960,7 +3108,7 @@ func (x *PauseExecutionRequest) String() string {
 func (*PauseExecutionRequest) ProtoMessage() {}
 
 func (x *PauseExecutionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[47]
+	mi := &file_hubloo_v1_task_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2973,7 +3121,7 @@ func (x *PauseExecutionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PauseExecutionRequest.ProtoReflect.Descriptor instead.
 func (*PauseExecutionRequest) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{47}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *PauseExecutionRequest) GetTaskId() string {
@@ -2992,7 +3140,7 @@ type PauseExecutionResponse struct {
 
 func (x *PauseExecutionResponse) Reset() {
 	*x = PauseExecutionResponse{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[48]
+	mi := &file_hubloo_v1_task_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3004,7 +3152,7 @@ func (x *PauseExecutionResponse) String() string {
 func (*PauseExecutionResponse) ProtoMessage() {}
 
 func (x *PauseExecutionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[48]
+	mi := &file_hubloo_v1_task_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3017,7 +3165,7 @@ func (x *PauseExecutionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PauseExecutionResponse.ProtoReflect.Descriptor instead.
 func (*PauseExecutionResponse) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{48}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *PauseExecutionResponse) GetTask() *Task {
@@ -3036,7 +3184,7 @@ type ResumeExecutionRequest struct {
 
 func (x *ResumeExecutionRequest) Reset() {
 	*x = ResumeExecutionRequest{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[49]
+	mi := &file_hubloo_v1_task_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3048,7 +3196,7 @@ func (x *ResumeExecutionRequest) String() string {
 func (*ResumeExecutionRequest) ProtoMessage() {}
 
 func (x *ResumeExecutionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[49]
+	mi := &file_hubloo_v1_task_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3061,7 +3209,7 @@ func (x *ResumeExecutionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResumeExecutionRequest.ProtoReflect.Descriptor instead.
 func (*ResumeExecutionRequest) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{49}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *ResumeExecutionRequest) GetTaskId() string {
@@ -3080,7 +3228,7 @@ type ResumeExecutionResponse struct {
 
 func (x *ResumeExecutionResponse) Reset() {
 	*x = ResumeExecutionResponse{}
-	mi := &file_hubloo_v1_task_proto_msgTypes[50]
+	mi := &file_hubloo_v1_task_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3092,7 +3240,7 @@ func (x *ResumeExecutionResponse) String() string {
 func (*ResumeExecutionResponse) ProtoMessage() {}
 
 func (x *ResumeExecutionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_task_proto_msgTypes[50]
+	mi := &file_hubloo_v1_task_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3105,7 +3253,7 @@ func (x *ResumeExecutionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResumeExecutionResponse.ProtoReflect.Descriptor instead.
 func (*ResumeExecutionResponse) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{50}
+	return file_hubloo_v1_task_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *ResumeExecutionResponse) GetTask() *Task {
@@ -3131,7 +3279,7 @@ const file_hubloo_v1_task_proto_rawDesc = "" +
 	"\vcreate_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"createTime\x12;\n" +
 	"\vupdate_time\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"updateTime\"\xd3\x05\n" +
+	"updateTime\"\xbe\x06\n" +
 	"\x04Task\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x19\n" +
 	"\bspace_id\x18\x02 \x01(\tR\aspaceId\x12\x1b\n" +
@@ -3154,7 +3302,13 @@ const file_hubloo_v1_task_proto_rawDesc = "" +
 	"\rpull_requests\x18\x10 \x03(\v2\x1a.hubloo.v1.TaskPullRequestR\fpullRequests\x126\n" +
 	"\texecution\x18\x11 \x01(\v2\x18.hubloo.v1.TaskExecutionR\texecution\x12\x1d\n" +
 	"\n" +
-	"session_id\x18\x12 \x01(\tR\tsessionId\"q\n" +
+	"session_id\x18\x12 \x01(\tR\tsessionId\x12%\n" +
+	"\x0eblocked_reason\x18\x13 \x01(\tR\rblockedReason\x12B\n" +
+	"\x0eblocked_agents\x18\x14 \x03(\v2\x1b.hubloo.v1.TaskBlockedAgentR\rblockedAgents\"b\n" +
+	"\x10TaskBlockedAgent\x12/\n" +
+	"\x05cause\x18\x01 \x01(\x0e2\x19.hubloo.v1.TaskBlockCauseR\x05cause\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x02 \x01(\tR\tsessionId\"q\n" +
 	"\x0fTaskPullRequest\x12\x1e\n" +
 	"\n" +
 	"repository\x18\x01 \x01(\tR\n" +
@@ -3242,17 +3396,19 @@ const file_hubloo_v1_task_proto_rawDesc = "" +
 	"\vTaskFolders\x12/\n" +
 	"\afolders\x18\x01 \x03(\v2\x15.hubloo.v1.TaskFolderR\afolders\"&\n" +
 	"\tTaskWaits\x12\x19\n" +
-	"\btask_ids\x18\x01 \x03(\tR\ataskIds\"\xa5\x02\n" +
+	"\btask_ids\x18\x01 \x03(\tR\ataskIds\"\xe4\x02\n" +
 	"\x11UpdateTaskRequest\x12\x17\n" +
 	"\atask_id\x18\x01 \x01(\tR\x06taskId\x12\x19\n" +
 	"\x05title\x18\x02 \x01(\tH\x00R\x05title\x88\x01\x01\x12%\n" +
 	"\vdescription\x18\x03 \x01(\tH\x01R\vdescription\x88\x01\x01\x122\n" +
 	"\x06status\x18\x04 \x01(\x0e2\x15.hubloo.v1.TaskStatusH\x02R\x06status\x88\x01\x01\x120\n" +
 	"\afolders\x18\x05 \x01(\v2\x16.hubloo.v1.TaskFoldersR\afolders\x12*\n" +
-	"\x05waits\x18\x06 \x01(\v2\x14.hubloo.v1.TaskWaitsR\x05waitsB\b\n" +
+	"\x05waits\x18\x06 \x01(\v2\x14.hubloo.v1.TaskWaitsR\x05waits\x12*\n" +
+	"\x0eblocked_reason\x18\a \x01(\tH\x03R\rblockedReason\x88\x01\x01B\b\n" +
 	"\x06_titleB\x0e\n" +
 	"\f_descriptionB\t\n" +
-	"\a_status\"9\n" +
+	"\a_statusB\x11\n" +
+	"\x0f_blocked_reason\"9\n" +
 	"\x12UpdateTaskResponse\x12#\n" +
 	"\x04task\x18\x01 \x01(\v2\x0f.hubloo.v1.TaskR\x04task\"Q\n" +
 	"\x10PlaceTaskRequest\x12\x17\n" +
@@ -3324,7 +3480,14 @@ const file_hubloo_v1_task_proto_rawDesc = "" +
 	"\x13TASK_STATUS_RUNNING\x10\x02\x12\x17\n" +
 	"\x13TASK_STATUS_BLOCKED\x10\x03\x12\x16\n" +
 	"\x12TASK_STATUS_REVIEW\x10\x04\x12\x14\n" +
-	"\x10TASK_STATUS_DONE\x10\x05*v\n" +
+	"\x10TASK_STATUS_DONE\x10\x05*\xca\x01\n" +
+	"\x0eTaskBlockCause\x12 \n" +
+	"\x1cTASK_BLOCK_CAUSE_UNSPECIFIED\x10\x00\x12\x1d\n" +
+	"\x19TASK_BLOCK_CAUSE_QUESTION\x10\x01\x12\x1f\n" +
+	"\x1bTASK_BLOCK_CAUSE_PERMISSION\x10\x02\x12\x1c\n" +
+	"\x18TASK_BLOCK_CAUSE_FAILURE\x10\x03\x12\x1c\n" +
+	"\x18TASK_BLOCK_CAUSE_SILENCE\x10\x04\x12\x1a\n" +
+	"\x16TASK_BLOCK_CAUSE_PROOF\x10\x05*v\n" +
 	"\x11TaskExecutionMode\x12#\n" +
 	"\x1fTASK_EXECUTION_MODE_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18TASK_EXECUTION_MODE_CHAT\x10\x01\x12\x1e\n" +
@@ -3384,150 +3547,154 @@ func file_hubloo_v1_task_proto_rawDescGZIP() []byte {
 	return file_hubloo_v1_task_proto_rawDescData
 }
 
-var file_hubloo_v1_task_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_hubloo_v1_task_proto_msgTypes = make([]protoimpl.MessageInfo, 51)
+var file_hubloo_v1_task_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
+var file_hubloo_v1_task_proto_msgTypes = make([]protoimpl.MessageInfo, 52)
 var file_hubloo_v1_task_proto_goTypes = []any{
 	(TaskStatus)(0),                 // 0: hubloo.v1.TaskStatus
-	(TaskExecutionMode)(0),          // 1: hubloo.v1.TaskExecutionMode
-	(TaskExecutionState)(0),         // 2: hubloo.v1.TaskExecutionState
-	(ArtefactKind)(0),               // 3: hubloo.v1.ArtefactKind
-	(*Space)(nil),                   // 4: hubloo.v1.Space
-	(*Task)(nil),                    // 5: hubloo.v1.Task
-	(*TaskPullRequest)(nil),         // 6: hubloo.v1.TaskPullRequest
-	(*TaskExecution)(nil),           // 7: hubloo.v1.TaskExecution
-	(*TaskFolder)(nil),              // 8: hubloo.v1.TaskFolder
-	(*TaskCriterion)(nil),           // 9: hubloo.v1.TaskCriterion
-	(*Artefact)(nil),                // 10: hubloo.v1.Artefact
-	(*TaskComment)(nil),             // 11: hubloo.v1.TaskComment
-	(*TaskChanged)(nil),             // 12: hubloo.v1.TaskChanged
-	(*ListSpacesRequest)(nil),       // 13: hubloo.v1.ListSpacesRequest
-	(*ListSpacesResponse)(nil),      // 14: hubloo.v1.ListSpacesResponse
-	(*CreateSpaceRequest)(nil),      // 15: hubloo.v1.CreateSpaceRequest
-	(*CreateSpaceResponse)(nil),     // 16: hubloo.v1.CreateSpaceResponse
-	(*UpdateSpaceRequest)(nil),      // 17: hubloo.v1.UpdateSpaceRequest
-	(*UpdateSpaceResponse)(nil),     // 18: hubloo.v1.UpdateSpaceResponse
-	(*PlaceSpaceRequest)(nil),       // 19: hubloo.v1.PlaceSpaceRequest
-	(*PlaceSpaceResponse)(nil),      // 20: hubloo.v1.PlaceSpaceResponse
-	(*DeleteSpaceRequest)(nil),      // 21: hubloo.v1.DeleteSpaceRequest
-	(*DeleteSpaceResponse)(nil),     // 22: hubloo.v1.DeleteSpaceResponse
-	(*ListTasksRequest)(nil),        // 23: hubloo.v1.ListTasksRequest
-	(*ListTasksResponse)(nil),       // 24: hubloo.v1.ListTasksResponse
-	(*CreateTaskRequest)(nil),       // 25: hubloo.v1.CreateTaskRequest
-	(*CreateTaskResponse)(nil),      // 26: hubloo.v1.CreateTaskResponse
-	(*GetTaskRequest)(nil),          // 27: hubloo.v1.GetTaskRequest
-	(*GetTaskResponse)(nil),         // 28: hubloo.v1.GetTaskResponse
-	(*TaskFolders)(nil),             // 29: hubloo.v1.TaskFolders
-	(*TaskWaits)(nil),               // 30: hubloo.v1.TaskWaits
-	(*UpdateTaskRequest)(nil),       // 31: hubloo.v1.UpdateTaskRequest
-	(*UpdateTaskResponse)(nil),      // 32: hubloo.v1.UpdateTaskResponse
-	(*PlaceTaskRequest)(nil),        // 33: hubloo.v1.PlaceTaskRequest
-	(*PlaceTaskResponse)(nil),       // 34: hubloo.v1.PlaceTaskResponse
-	(*DeleteTaskRequest)(nil),       // 35: hubloo.v1.DeleteTaskRequest
-	(*DeleteTaskResponse)(nil),      // 36: hubloo.v1.DeleteTaskResponse
-	(*AddCriterionRequest)(nil),     // 37: hubloo.v1.AddCriterionRequest
-	(*AddCriterionResponse)(nil),    // 38: hubloo.v1.AddCriterionResponse
-	(*UpdateCriterionRequest)(nil),  // 39: hubloo.v1.UpdateCriterionRequest
-	(*UpdateCriterionResponse)(nil), // 40: hubloo.v1.UpdateCriterionResponse
-	(*DeleteCriterionRequest)(nil),  // 41: hubloo.v1.DeleteCriterionRequest
-	(*DeleteCriterionResponse)(nil), // 42: hubloo.v1.DeleteCriterionResponse
-	(*AddCommentRequest)(nil),       // 43: hubloo.v1.AddCommentRequest
-	(*AddCommentResponse)(nil),      // 44: hubloo.v1.AddCommentResponse
-	(*AddLinkRequest)(nil),          // 45: hubloo.v1.AddLinkRequest
-	(*AddLinkResponse)(nil),         // 46: hubloo.v1.AddLinkResponse
-	(*GetIntentionRequest)(nil),     // 47: hubloo.v1.GetIntentionRequest
-	(*GetIntentionResponse)(nil),    // 48: hubloo.v1.GetIntentionResponse
-	(*StartExecutionRequest)(nil),   // 49: hubloo.v1.StartExecutionRequest
-	(*StartExecutionResponse)(nil),  // 50: hubloo.v1.StartExecutionResponse
-	(*PauseExecutionRequest)(nil),   // 51: hubloo.v1.PauseExecutionRequest
-	(*PauseExecutionResponse)(nil),  // 52: hubloo.v1.PauseExecutionResponse
-	(*ResumeExecutionRequest)(nil),  // 53: hubloo.v1.ResumeExecutionRequest
-	(*ResumeExecutionResponse)(nil), // 54: hubloo.v1.ResumeExecutionResponse
-	(*timestamppb.Timestamp)(nil),   // 55: google.protobuf.Timestamp
-	(*SessionSettings)(nil),         // 56: hubloo.v1.SessionSettings
+	(TaskBlockCause)(0),             // 1: hubloo.v1.TaskBlockCause
+	(TaskExecutionMode)(0),          // 2: hubloo.v1.TaskExecutionMode
+	(TaskExecutionState)(0),         // 3: hubloo.v1.TaskExecutionState
+	(ArtefactKind)(0),               // 4: hubloo.v1.ArtefactKind
+	(*Space)(nil),                   // 5: hubloo.v1.Space
+	(*Task)(nil),                    // 6: hubloo.v1.Task
+	(*TaskBlockedAgent)(nil),        // 7: hubloo.v1.TaskBlockedAgent
+	(*TaskPullRequest)(nil),         // 8: hubloo.v1.TaskPullRequest
+	(*TaskExecution)(nil),           // 9: hubloo.v1.TaskExecution
+	(*TaskFolder)(nil),              // 10: hubloo.v1.TaskFolder
+	(*TaskCriterion)(nil),           // 11: hubloo.v1.TaskCriterion
+	(*Artefact)(nil),                // 12: hubloo.v1.Artefact
+	(*TaskComment)(nil),             // 13: hubloo.v1.TaskComment
+	(*TaskChanged)(nil),             // 14: hubloo.v1.TaskChanged
+	(*ListSpacesRequest)(nil),       // 15: hubloo.v1.ListSpacesRequest
+	(*ListSpacesResponse)(nil),      // 16: hubloo.v1.ListSpacesResponse
+	(*CreateSpaceRequest)(nil),      // 17: hubloo.v1.CreateSpaceRequest
+	(*CreateSpaceResponse)(nil),     // 18: hubloo.v1.CreateSpaceResponse
+	(*UpdateSpaceRequest)(nil),      // 19: hubloo.v1.UpdateSpaceRequest
+	(*UpdateSpaceResponse)(nil),     // 20: hubloo.v1.UpdateSpaceResponse
+	(*PlaceSpaceRequest)(nil),       // 21: hubloo.v1.PlaceSpaceRequest
+	(*PlaceSpaceResponse)(nil),      // 22: hubloo.v1.PlaceSpaceResponse
+	(*DeleteSpaceRequest)(nil),      // 23: hubloo.v1.DeleteSpaceRequest
+	(*DeleteSpaceResponse)(nil),     // 24: hubloo.v1.DeleteSpaceResponse
+	(*ListTasksRequest)(nil),        // 25: hubloo.v1.ListTasksRequest
+	(*ListTasksResponse)(nil),       // 26: hubloo.v1.ListTasksResponse
+	(*CreateTaskRequest)(nil),       // 27: hubloo.v1.CreateTaskRequest
+	(*CreateTaskResponse)(nil),      // 28: hubloo.v1.CreateTaskResponse
+	(*GetTaskRequest)(nil),          // 29: hubloo.v1.GetTaskRequest
+	(*GetTaskResponse)(nil),         // 30: hubloo.v1.GetTaskResponse
+	(*TaskFolders)(nil),             // 31: hubloo.v1.TaskFolders
+	(*TaskWaits)(nil),               // 32: hubloo.v1.TaskWaits
+	(*UpdateTaskRequest)(nil),       // 33: hubloo.v1.UpdateTaskRequest
+	(*UpdateTaskResponse)(nil),      // 34: hubloo.v1.UpdateTaskResponse
+	(*PlaceTaskRequest)(nil),        // 35: hubloo.v1.PlaceTaskRequest
+	(*PlaceTaskResponse)(nil),       // 36: hubloo.v1.PlaceTaskResponse
+	(*DeleteTaskRequest)(nil),       // 37: hubloo.v1.DeleteTaskRequest
+	(*DeleteTaskResponse)(nil),      // 38: hubloo.v1.DeleteTaskResponse
+	(*AddCriterionRequest)(nil),     // 39: hubloo.v1.AddCriterionRequest
+	(*AddCriterionResponse)(nil),    // 40: hubloo.v1.AddCriterionResponse
+	(*UpdateCriterionRequest)(nil),  // 41: hubloo.v1.UpdateCriterionRequest
+	(*UpdateCriterionResponse)(nil), // 42: hubloo.v1.UpdateCriterionResponse
+	(*DeleteCriterionRequest)(nil),  // 43: hubloo.v1.DeleteCriterionRequest
+	(*DeleteCriterionResponse)(nil), // 44: hubloo.v1.DeleteCriterionResponse
+	(*AddCommentRequest)(nil),       // 45: hubloo.v1.AddCommentRequest
+	(*AddCommentResponse)(nil),      // 46: hubloo.v1.AddCommentResponse
+	(*AddLinkRequest)(nil),          // 47: hubloo.v1.AddLinkRequest
+	(*AddLinkResponse)(nil),         // 48: hubloo.v1.AddLinkResponse
+	(*GetIntentionRequest)(nil),     // 49: hubloo.v1.GetIntentionRequest
+	(*GetIntentionResponse)(nil),    // 50: hubloo.v1.GetIntentionResponse
+	(*StartExecutionRequest)(nil),   // 51: hubloo.v1.StartExecutionRequest
+	(*StartExecutionResponse)(nil),  // 52: hubloo.v1.StartExecutionResponse
+	(*PauseExecutionRequest)(nil),   // 53: hubloo.v1.PauseExecutionRequest
+	(*PauseExecutionResponse)(nil),  // 54: hubloo.v1.PauseExecutionResponse
+	(*ResumeExecutionRequest)(nil),  // 55: hubloo.v1.ResumeExecutionRequest
+	(*ResumeExecutionResponse)(nil), // 56: hubloo.v1.ResumeExecutionResponse
+	(*timestamppb.Timestamp)(nil),   // 57: google.protobuf.Timestamp
+	(*SessionSettings)(nil),         // 58: hubloo.v1.SessionSettings
 }
 var file_hubloo_v1_task_proto_depIdxs = []int32{
 	0,  // 0: hubloo.v1.Space.status:type_name -> hubloo.v1.TaskStatus
-	55, // 1: hubloo.v1.Space.create_time:type_name -> google.protobuf.Timestamp
-	55, // 2: hubloo.v1.Space.update_time:type_name -> google.protobuf.Timestamp
+	57, // 1: hubloo.v1.Space.create_time:type_name -> google.protobuf.Timestamp
+	57, // 2: hubloo.v1.Space.update_time:type_name -> google.protobuf.Timestamp
 	0,  // 3: hubloo.v1.Task.status:type_name -> hubloo.v1.TaskStatus
-	8,  // 4: hubloo.v1.Task.folders:type_name -> hubloo.v1.TaskFolder
-	9,  // 5: hubloo.v1.Task.criteria:type_name -> hubloo.v1.TaskCriterion
-	55, // 6: hubloo.v1.Task.create_time:type_name -> google.protobuf.Timestamp
-	55, // 7: hubloo.v1.Task.update_time:type_name -> google.protobuf.Timestamp
-	6,  // 8: hubloo.v1.Task.pull_requests:type_name -> hubloo.v1.TaskPullRequest
-	7,  // 9: hubloo.v1.Task.execution:type_name -> hubloo.v1.TaskExecution
-	1,  // 10: hubloo.v1.TaskExecution.mode:type_name -> hubloo.v1.TaskExecutionMode
-	2,  // 11: hubloo.v1.TaskExecution.state:type_name -> hubloo.v1.TaskExecutionState
-	3,  // 12: hubloo.v1.Artefact.kind:type_name -> hubloo.v1.ArtefactKind
-	55, // 13: hubloo.v1.Artefact.update_time:type_name -> google.protobuf.Timestamp
-	55, // 14: hubloo.v1.TaskComment.create_time:type_name -> google.protobuf.Timestamp
-	4,  // 15: hubloo.v1.ListSpacesResponse.spaces:type_name -> hubloo.v1.Space
-	4,  // 16: hubloo.v1.CreateSpaceResponse.space:type_name -> hubloo.v1.Space
-	4,  // 17: hubloo.v1.UpdateSpaceResponse.space:type_name -> hubloo.v1.Space
-	5,  // 18: hubloo.v1.ListTasksResponse.tasks:type_name -> hubloo.v1.Task
-	5,  // 19: hubloo.v1.CreateTaskResponse.task:type_name -> hubloo.v1.Task
-	5,  // 20: hubloo.v1.GetTaskResponse.task:type_name -> hubloo.v1.Task
-	10, // 21: hubloo.v1.GetTaskResponse.artefacts:type_name -> hubloo.v1.Artefact
-	11, // 22: hubloo.v1.GetTaskResponse.comments:type_name -> hubloo.v1.TaskComment
-	8,  // 23: hubloo.v1.TaskFolders.folders:type_name -> hubloo.v1.TaskFolder
-	0,  // 24: hubloo.v1.UpdateTaskRequest.status:type_name -> hubloo.v1.TaskStatus
-	29, // 25: hubloo.v1.UpdateTaskRequest.folders:type_name -> hubloo.v1.TaskFolders
-	30, // 26: hubloo.v1.UpdateTaskRequest.waits:type_name -> hubloo.v1.TaskWaits
-	5,  // 27: hubloo.v1.UpdateTaskResponse.task:type_name -> hubloo.v1.Task
-	9,  // 28: hubloo.v1.AddCriterionResponse.criterion:type_name -> hubloo.v1.TaskCriterion
-	9,  // 29: hubloo.v1.UpdateCriterionResponse.criterion:type_name -> hubloo.v1.TaskCriterion
-	11, // 30: hubloo.v1.AddCommentResponse.comment:type_name -> hubloo.v1.TaskComment
-	10, // 31: hubloo.v1.AddLinkResponse.artefact:type_name -> hubloo.v1.Artefact
-	1,  // 32: hubloo.v1.StartExecutionRequest.mode:type_name -> hubloo.v1.TaskExecutionMode
-	56, // 33: hubloo.v1.StartExecutionRequest.settings:type_name -> hubloo.v1.SessionSettings
-	5,  // 34: hubloo.v1.StartExecutionResponse.task:type_name -> hubloo.v1.Task
-	5,  // 35: hubloo.v1.PauseExecutionResponse.task:type_name -> hubloo.v1.Task
-	5,  // 36: hubloo.v1.ResumeExecutionResponse.task:type_name -> hubloo.v1.Task
-	13, // 37: hubloo.v1.TaskService.ListSpaces:input_type -> hubloo.v1.ListSpacesRequest
-	15, // 38: hubloo.v1.TaskService.CreateSpace:input_type -> hubloo.v1.CreateSpaceRequest
-	17, // 39: hubloo.v1.TaskService.UpdateSpace:input_type -> hubloo.v1.UpdateSpaceRequest
-	19, // 40: hubloo.v1.TaskService.PlaceSpace:input_type -> hubloo.v1.PlaceSpaceRequest
-	21, // 41: hubloo.v1.TaskService.DeleteSpace:input_type -> hubloo.v1.DeleteSpaceRequest
-	23, // 42: hubloo.v1.TaskService.ListTasks:input_type -> hubloo.v1.ListTasksRequest
-	25, // 43: hubloo.v1.TaskService.CreateTask:input_type -> hubloo.v1.CreateTaskRequest
-	27, // 44: hubloo.v1.TaskService.GetTask:input_type -> hubloo.v1.GetTaskRequest
-	31, // 45: hubloo.v1.TaskService.UpdateTask:input_type -> hubloo.v1.UpdateTaskRequest
-	33, // 46: hubloo.v1.TaskService.PlaceTask:input_type -> hubloo.v1.PlaceTaskRequest
-	35, // 47: hubloo.v1.TaskService.DeleteTask:input_type -> hubloo.v1.DeleteTaskRequest
-	37, // 48: hubloo.v1.TaskService.AddCriterion:input_type -> hubloo.v1.AddCriterionRequest
-	39, // 49: hubloo.v1.TaskService.UpdateCriterion:input_type -> hubloo.v1.UpdateCriterionRequest
-	41, // 50: hubloo.v1.TaskService.DeleteCriterion:input_type -> hubloo.v1.DeleteCriterionRequest
-	43, // 51: hubloo.v1.TaskService.AddComment:input_type -> hubloo.v1.AddCommentRequest
-	47, // 52: hubloo.v1.TaskService.GetIntention:input_type -> hubloo.v1.GetIntentionRequest
-	49, // 53: hubloo.v1.TaskService.StartExecution:input_type -> hubloo.v1.StartExecutionRequest
-	51, // 54: hubloo.v1.TaskService.PauseExecution:input_type -> hubloo.v1.PauseExecutionRequest
-	53, // 55: hubloo.v1.TaskService.ResumeExecution:input_type -> hubloo.v1.ResumeExecutionRequest
-	45, // 56: hubloo.v1.TaskService.AddLink:input_type -> hubloo.v1.AddLinkRequest
-	14, // 57: hubloo.v1.TaskService.ListSpaces:output_type -> hubloo.v1.ListSpacesResponse
-	16, // 58: hubloo.v1.TaskService.CreateSpace:output_type -> hubloo.v1.CreateSpaceResponse
-	18, // 59: hubloo.v1.TaskService.UpdateSpace:output_type -> hubloo.v1.UpdateSpaceResponse
-	20, // 60: hubloo.v1.TaskService.PlaceSpace:output_type -> hubloo.v1.PlaceSpaceResponse
-	22, // 61: hubloo.v1.TaskService.DeleteSpace:output_type -> hubloo.v1.DeleteSpaceResponse
-	24, // 62: hubloo.v1.TaskService.ListTasks:output_type -> hubloo.v1.ListTasksResponse
-	26, // 63: hubloo.v1.TaskService.CreateTask:output_type -> hubloo.v1.CreateTaskResponse
-	28, // 64: hubloo.v1.TaskService.GetTask:output_type -> hubloo.v1.GetTaskResponse
-	32, // 65: hubloo.v1.TaskService.UpdateTask:output_type -> hubloo.v1.UpdateTaskResponse
-	34, // 66: hubloo.v1.TaskService.PlaceTask:output_type -> hubloo.v1.PlaceTaskResponse
-	36, // 67: hubloo.v1.TaskService.DeleteTask:output_type -> hubloo.v1.DeleteTaskResponse
-	38, // 68: hubloo.v1.TaskService.AddCriterion:output_type -> hubloo.v1.AddCriterionResponse
-	40, // 69: hubloo.v1.TaskService.UpdateCriterion:output_type -> hubloo.v1.UpdateCriterionResponse
-	42, // 70: hubloo.v1.TaskService.DeleteCriterion:output_type -> hubloo.v1.DeleteCriterionResponse
-	44, // 71: hubloo.v1.TaskService.AddComment:output_type -> hubloo.v1.AddCommentResponse
-	48, // 72: hubloo.v1.TaskService.GetIntention:output_type -> hubloo.v1.GetIntentionResponse
-	50, // 73: hubloo.v1.TaskService.StartExecution:output_type -> hubloo.v1.StartExecutionResponse
-	52, // 74: hubloo.v1.TaskService.PauseExecution:output_type -> hubloo.v1.PauseExecutionResponse
-	54, // 75: hubloo.v1.TaskService.ResumeExecution:output_type -> hubloo.v1.ResumeExecutionResponse
-	46, // 76: hubloo.v1.TaskService.AddLink:output_type -> hubloo.v1.AddLinkResponse
-	57, // [57:77] is the sub-list for method output_type
-	37, // [37:57] is the sub-list for method input_type
-	37, // [37:37] is the sub-list for extension type_name
-	37, // [37:37] is the sub-list for extension extendee
-	0,  // [0:37] is the sub-list for field type_name
+	10, // 4: hubloo.v1.Task.folders:type_name -> hubloo.v1.TaskFolder
+	11, // 5: hubloo.v1.Task.criteria:type_name -> hubloo.v1.TaskCriterion
+	57, // 6: hubloo.v1.Task.create_time:type_name -> google.protobuf.Timestamp
+	57, // 7: hubloo.v1.Task.update_time:type_name -> google.protobuf.Timestamp
+	8,  // 8: hubloo.v1.Task.pull_requests:type_name -> hubloo.v1.TaskPullRequest
+	9,  // 9: hubloo.v1.Task.execution:type_name -> hubloo.v1.TaskExecution
+	7,  // 10: hubloo.v1.Task.blocked_agents:type_name -> hubloo.v1.TaskBlockedAgent
+	1,  // 11: hubloo.v1.TaskBlockedAgent.cause:type_name -> hubloo.v1.TaskBlockCause
+	2,  // 12: hubloo.v1.TaskExecution.mode:type_name -> hubloo.v1.TaskExecutionMode
+	3,  // 13: hubloo.v1.TaskExecution.state:type_name -> hubloo.v1.TaskExecutionState
+	4,  // 14: hubloo.v1.Artefact.kind:type_name -> hubloo.v1.ArtefactKind
+	57, // 15: hubloo.v1.Artefact.update_time:type_name -> google.protobuf.Timestamp
+	57, // 16: hubloo.v1.TaskComment.create_time:type_name -> google.protobuf.Timestamp
+	5,  // 17: hubloo.v1.ListSpacesResponse.spaces:type_name -> hubloo.v1.Space
+	5,  // 18: hubloo.v1.CreateSpaceResponse.space:type_name -> hubloo.v1.Space
+	5,  // 19: hubloo.v1.UpdateSpaceResponse.space:type_name -> hubloo.v1.Space
+	6,  // 20: hubloo.v1.ListTasksResponse.tasks:type_name -> hubloo.v1.Task
+	6,  // 21: hubloo.v1.CreateTaskResponse.task:type_name -> hubloo.v1.Task
+	6,  // 22: hubloo.v1.GetTaskResponse.task:type_name -> hubloo.v1.Task
+	12, // 23: hubloo.v1.GetTaskResponse.artefacts:type_name -> hubloo.v1.Artefact
+	13, // 24: hubloo.v1.GetTaskResponse.comments:type_name -> hubloo.v1.TaskComment
+	10, // 25: hubloo.v1.TaskFolders.folders:type_name -> hubloo.v1.TaskFolder
+	0,  // 26: hubloo.v1.UpdateTaskRequest.status:type_name -> hubloo.v1.TaskStatus
+	31, // 27: hubloo.v1.UpdateTaskRequest.folders:type_name -> hubloo.v1.TaskFolders
+	32, // 28: hubloo.v1.UpdateTaskRequest.waits:type_name -> hubloo.v1.TaskWaits
+	6,  // 29: hubloo.v1.UpdateTaskResponse.task:type_name -> hubloo.v1.Task
+	11, // 30: hubloo.v1.AddCriterionResponse.criterion:type_name -> hubloo.v1.TaskCriterion
+	11, // 31: hubloo.v1.UpdateCriterionResponse.criterion:type_name -> hubloo.v1.TaskCriterion
+	13, // 32: hubloo.v1.AddCommentResponse.comment:type_name -> hubloo.v1.TaskComment
+	12, // 33: hubloo.v1.AddLinkResponse.artefact:type_name -> hubloo.v1.Artefact
+	2,  // 34: hubloo.v1.StartExecutionRequest.mode:type_name -> hubloo.v1.TaskExecutionMode
+	58, // 35: hubloo.v1.StartExecutionRequest.settings:type_name -> hubloo.v1.SessionSettings
+	6,  // 36: hubloo.v1.StartExecutionResponse.task:type_name -> hubloo.v1.Task
+	6,  // 37: hubloo.v1.PauseExecutionResponse.task:type_name -> hubloo.v1.Task
+	6,  // 38: hubloo.v1.ResumeExecutionResponse.task:type_name -> hubloo.v1.Task
+	15, // 39: hubloo.v1.TaskService.ListSpaces:input_type -> hubloo.v1.ListSpacesRequest
+	17, // 40: hubloo.v1.TaskService.CreateSpace:input_type -> hubloo.v1.CreateSpaceRequest
+	19, // 41: hubloo.v1.TaskService.UpdateSpace:input_type -> hubloo.v1.UpdateSpaceRequest
+	21, // 42: hubloo.v1.TaskService.PlaceSpace:input_type -> hubloo.v1.PlaceSpaceRequest
+	23, // 43: hubloo.v1.TaskService.DeleteSpace:input_type -> hubloo.v1.DeleteSpaceRequest
+	25, // 44: hubloo.v1.TaskService.ListTasks:input_type -> hubloo.v1.ListTasksRequest
+	27, // 45: hubloo.v1.TaskService.CreateTask:input_type -> hubloo.v1.CreateTaskRequest
+	29, // 46: hubloo.v1.TaskService.GetTask:input_type -> hubloo.v1.GetTaskRequest
+	33, // 47: hubloo.v1.TaskService.UpdateTask:input_type -> hubloo.v1.UpdateTaskRequest
+	35, // 48: hubloo.v1.TaskService.PlaceTask:input_type -> hubloo.v1.PlaceTaskRequest
+	37, // 49: hubloo.v1.TaskService.DeleteTask:input_type -> hubloo.v1.DeleteTaskRequest
+	39, // 50: hubloo.v1.TaskService.AddCriterion:input_type -> hubloo.v1.AddCriterionRequest
+	41, // 51: hubloo.v1.TaskService.UpdateCriterion:input_type -> hubloo.v1.UpdateCriterionRequest
+	43, // 52: hubloo.v1.TaskService.DeleteCriterion:input_type -> hubloo.v1.DeleteCriterionRequest
+	45, // 53: hubloo.v1.TaskService.AddComment:input_type -> hubloo.v1.AddCommentRequest
+	49, // 54: hubloo.v1.TaskService.GetIntention:input_type -> hubloo.v1.GetIntentionRequest
+	51, // 55: hubloo.v1.TaskService.StartExecution:input_type -> hubloo.v1.StartExecutionRequest
+	53, // 56: hubloo.v1.TaskService.PauseExecution:input_type -> hubloo.v1.PauseExecutionRequest
+	55, // 57: hubloo.v1.TaskService.ResumeExecution:input_type -> hubloo.v1.ResumeExecutionRequest
+	47, // 58: hubloo.v1.TaskService.AddLink:input_type -> hubloo.v1.AddLinkRequest
+	16, // 59: hubloo.v1.TaskService.ListSpaces:output_type -> hubloo.v1.ListSpacesResponse
+	18, // 60: hubloo.v1.TaskService.CreateSpace:output_type -> hubloo.v1.CreateSpaceResponse
+	20, // 61: hubloo.v1.TaskService.UpdateSpace:output_type -> hubloo.v1.UpdateSpaceResponse
+	22, // 62: hubloo.v1.TaskService.PlaceSpace:output_type -> hubloo.v1.PlaceSpaceResponse
+	24, // 63: hubloo.v1.TaskService.DeleteSpace:output_type -> hubloo.v1.DeleteSpaceResponse
+	26, // 64: hubloo.v1.TaskService.ListTasks:output_type -> hubloo.v1.ListTasksResponse
+	28, // 65: hubloo.v1.TaskService.CreateTask:output_type -> hubloo.v1.CreateTaskResponse
+	30, // 66: hubloo.v1.TaskService.GetTask:output_type -> hubloo.v1.GetTaskResponse
+	34, // 67: hubloo.v1.TaskService.UpdateTask:output_type -> hubloo.v1.UpdateTaskResponse
+	36, // 68: hubloo.v1.TaskService.PlaceTask:output_type -> hubloo.v1.PlaceTaskResponse
+	38, // 69: hubloo.v1.TaskService.DeleteTask:output_type -> hubloo.v1.DeleteTaskResponse
+	40, // 70: hubloo.v1.TaskService.AddCriterion:output_type -> hubloo.v1.AddCriterionResponse
+	42, // 71: hubloo.v1.TaskService.UpdateCriterion:output_type -> hubloo.v1.UpdateCriterionResponse
+	44, // 72: hubloo.v1.TaskService.DeleteCriterion:output_type -> hubloo.v1.DeleteCriterionResponse
+	46, // 73: hubloo.v1.TaskService.AddComment:output_type -> hubloo.v1.AddCommentResponse
+	50, // 74: hubloo.v1.TaskService.GetIntention:output_type -> hubloo.v1.GetIntentionResponse
+	52, // 75: hubloo.v1.TaskService.StartExecution:output_type -> hubloo.v1.StartExecutionResponse
+	54, // 76: hubloo.v1.TaskService.PauseExecution:output_type -> hubloo.v1.PauseExecutionResponse
+	56, // 77: hubloo.v1.TaskService.ResumeExecution:output_type -> hubloo.v1.ResumeExecutionResponse
+	48, // 78: hubloo.v1.TaskService.AddLink:output_type -> hubloo.v1.AddLinkResponse
+	59, // [59:79] is the sub-list for method output_type
+	39, // [39:59] is the sub-list for method input_type
+	39, // [39:39] is the sub-list for extension type_name
+	39, // [39:39] is the sub-list for extension extendee
+	0,  // [0:39] is the sub-list for field type_name
 }
 
 func init() { file_hubloo_v1_task_proto_init() }
@@ -3536,15 +3703,15 @@ func file_hubloo_v1_task_proto_init() {
 		return
 	}
 	file_hubloo_v1_session_proto_init()
-	file_hubloo_v1_task_proto_msgTypes[27].OneofWrappers = []any{}
-	file_hubloo_v1_task_proto_msgTypes[35].OneofWrappers = []any{}
+	file_hubloo_v1_task_proto_msgTypes[28].OneofWrappers = []any{}
+	file_hubloo_v1_task_proto_msgTypes[36].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hubloo_v1_task_proto_rawDesc), len(file_hubloo_v1_task_proto_rawDesc)),
-			NumEnums:      4,
-			NumMessages:   51,
+			NumEnums:      5,
+			NumMessages:   52,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

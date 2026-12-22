@@ -4797,7 +4797,30 @@ components:
           description: |-
             The session "open the chat" shows: the latest of the task, its small chat and its reviewers left
              out; empty without any.
+        blocked_reason:
+          type: string
+          description: |-
+            What blocks it, in the words of whoever blocked it: a question of an agent, or what is missing.
+             Empty when nobody said, and once the task is blocked no longer.
+        blocked_agents:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.TaskBlockedAgent'
+          description: |-
+            The agents of an execution that cannot go on without the user and so block it: the one that does it
+             as a sub-task, or those that drive its own execution and review its pull requests. What blocks its
+             sub-tasks is theirs.
       description: Task is something to do. Every task is the same, whatever its depth.
+    hubloo.v1.TaskBlockedAgent:
+      type: object
+      properties:
+        cause:
+          type: integer
+          format: enum
+        session_id:
+          type: string
+          description: Its session, where the user has it go on.
+      description: TaskBlockedAgent is an agent that cannot go on without the user.
     hubloo.v1.TaskComment:
       type: object
       properties:
@@ -5138,6 +5161,9 @@ components:
           allOf:
             - $ref: '#/components/schemas/hubloo.v1.TaskWaits'
           description: Replaces what it waits for, each a task of can_wait_for_ids.
+        blocked_reason:
+          type: string
+          description: What blocks it; nothing is kept of it for a task that is not blocked.
     hubloo.v1.UpdateTaskResponse:
       type: object
       properties:
