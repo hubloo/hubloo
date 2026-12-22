@@ -13,7 +13,6 @@ struct CriteriaSection: View {
     let files: ArtefactFiles
     @Environment(Store.self) private var store
     @Environment(Navigation.self) private var navigation
-    @Environment(\.theme) private var theme
 
     var body: some View {
         PageSection(String(localized: "Acceptance criteria", bundle: #bundle)) {
@@ -31,21 +30,11 @@ struct CriteriaSection: View {
     private func row(_ criterion: Hubloo_V1_TaskCriterion) -> some View {
         let proof = TaskPresentation.proof(of: criterion, among: artefacts)
         return HStack(alignment: .firstTextBaseline, spacing: Spacing.xxs) {
-            Button {
+            CriterionBox(isDone: criterion.done) {
                 navigation.tasks.send(String(localized: "The criterion could not be changed", bundle: #bundle)) {
                     try await store.tasks.updateCriterion(criterion.id, of: task.id, done: !criterion.done)
                 }
-            } label: {
-                // On the edge of the page, as the titles.
-                Image(criterion.done ? .taskDone : .taskPending)
-                    .iconSize(.medium)
-                    .frame(width: IconSize.medium.slot, alignment: .leading)
-                    .foregroundStyle(criterion.done ? theme.success : theme.textSecondary)
-                    .contentShape(.rect)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(LocalizedStringResource("Met", bundle: #bundle))
-            .accessibilityAddTraits(criterion.done ? .isSelected : [])
             EditableText(criterion.text, placeholder: criterion.text, fillsWidth: proof == nil) { text in
                 if text.isEmpty {
                     try await store.tasks.deleteCriterion(criterion.id, of: task.id)
@@ -58,6 +47,34 @@ struct CriteriaSection: View {
                     .padding(.leading, Spacing.xxs)
             }
         }
+    }
+}
+
+/// CriterionBox is the box of a criterion, which a click ticks, a step darker under the pointer.
+private struct CriterionBox: View {
+    let isDone: Bool
+    let toggle: () -> Void
+    @State private var isHovered = false
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Button(action: toggle) {
+            // On the edge of the page, as the titles.
+            Image(isDone ? .taskDone : .taskPending)
+                .iconSize(.medium)
+                .frame(width: IconSize.medium.slot, alignment: .leading)
+                .foregroundStyle(color)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .tracksHover($isHovered)
+        .accessibilityLabel(LocalizedStringResource("Met", bundle: #bundle))
+        .accessibilityAddTraits(isDone ? .isSelected : [])
+    }
+
+    private var color: Color {
+        if isDone { return isHovered ? theme.addition : theme.success }
+        return isHovered ? theme.textPrimary : theme.textSecondary
     }
 }
 
