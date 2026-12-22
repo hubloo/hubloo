@@ -565,6 +565,8 @@ type fakeInspector struct {
 	discard   func(ctx context.Context, userID, sessionID string) error
 	followErr error
 	pulls     map[string]*hubloov1.PullRequest
+	// behind tells that the agents have work under way in the background.
+	behind bool
 	// followGate, when set, holds every follow until it is closed or the context of the follow is
 	// done, as a tracker stuck on a folder or a repository; following counts the follows held, and
 	// mostFollowing the most held at once.
@@ -630,7 +632,11 @@ func (f *fakeInspector) applied() int {
 
 func (f *fakeInspector) View(string, bool) {}
 
-func (f *fakeInspector) WorksBehind(string) bool { return false }
+func (f *fakeInspector) WorksBehind(string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.behind
+}
 
 func (f *fakeInspector) PullRequest(sessionID string) *hubloov1.PullRequest {
 	f.mu.Lock()

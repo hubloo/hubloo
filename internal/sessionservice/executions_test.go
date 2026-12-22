@@ -192,6 +192,73 @@ func TestASessionThatCannotBeOpenedForATaskIsRefused(t *testing.T) {
 	require.ErrorIs(t, e.service.Tell(t.Context(), e.owner, "ses_1", &hubloov1.UserMessage{Text: long}), sessionservice.ErrInvalidArgument)
 }
 
+// touches sets the other folders of the task of every session, or why they cannot be told.
+func (f *fakeTaskFolders) touches(err error, dirs ...string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.additional, f.err = dirs, err
+}
+
+func TestAChatAtRestStartsAgainWithTheFoldersItsTaskTouchesSince(t *testing.T) {
+	e := newEnv(t)
+	e.taskFolders.touches(nil, "/work/app")
+	s, run, spec := e.chatOf(t, "tsk_1", chat)
+	require.Equal(t, []string{"/work/app"}, spec.AdditionalDirectories)
+	says := func(messageID string) {
+		t.Helper()
+		require.NoError(t, e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{
+			SessionId: s.GetId(), ClientMessageId: messageID, Text: "go on",
+		}))
+	}
+	took := func(messageID string) executor.ItemUpserted {
+		return executor.ItemUpserted{Item: &hubloov1.Item{Id: "exec_" + messageID, Content: &hubloov1.Item_UserMessage{
+			UserMessage: &hubloov1.UserMessage{ClientMessageId: messageID, Text: "go on"},
+		}}}
+	}
+	rests := func(messageID string) {
+		t.Helper()
+		before := e.inspector.applied()
+		run.emit(executor.StateChanged{State: working}, took(messageID), executor.StateChanged{State: waiting}, executor.Usage{})
+		// The inspector is given an update once those before it are kept.
+		require.Eventually(t, func() bool { return e.inspector.applied() == before+4 }, waitFor, time.Millisecond)
+	}
+
+	run.emit(executor.ExecutorSessionKnown{ExecutorSessionID: "claude-1"}, executor.StateChanged{State: working}, took(""))
+	e.session(t, s.GetId(), inState(working))
+	e.taskFolders.touches(nil, "/work/app", "/work/site")
+	says("msg_work")
+	assert.Equal(t, 1, e.exec.count(), "an agent at work is never interrupted for a folder")
+	rests("msg_work")
+
+	e.inspector.mu.Lock()
+	e.inspector.behind = true
+	e.inspector.mu.Unlock()
+	says("msg_behind")
+	assert.Equal(t, 1, e.exec.count(), "nor is its work in the background")
+	rests("msg_behind")
+	e.inspector.mu.Lock()
+	e.inspector.behind = false
+	e.inspector.mu.Unlock()
+
+	for messageID, dirs := range map[string][]string{"msg_none": nil, "msg_same": {"/work/app"}} {
+		e.taskFolders.touches(nil, dirs...)
+		says(messageID)
+		assert.Equal(t, 1, e.exec.count(), "a folder that is gone starts nothing again")
+		rests(messageID)
+	}
+
+	e.taskFolders.touches(nil, "/work/app", "/work/site")
+	says("msg_more")
+
+	again := e.exec.next(t)
+	assert.Equal(t, []string{"/work/app", "/work/site"}, e.exec.spec(1).AdditionalDirectories)
+	assert.Equal(t, "claude-1", e.exec.spec(1).Resume)
+	require.Len(t, again.messages(), 1)
+	assert.Equal(t, "msg_more", again.messages()[0].id, "the message goes to the agent started again")
+	says("msg_quick")
+	assert.Equal(t, 2, e.exec.count())
+}
+
 func TestTheTaskOfASessionGivesItsSite(t *testing.T) {
 	sites := inColony(t)
 	e := newEnvWithSites(t, sites)
