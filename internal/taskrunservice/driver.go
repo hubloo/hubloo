@@ -212,6 +212,10 @@ func (s *service) openWorker(ctx context.Context, userID string, e *taskrun.Exec
 	if err != nil && !unusable {
 		return err //nolint:wrapcheck // the error of the sessions
 	}
+	// Its first message says where it works, which its site tells once it is prepared.
+	if err := s.sessions.WaitPlaced(ctx, opened.GetId()); err != nil {
+		return err //nolint:wrapcheck // the error of the sessions
+	}
 	return s.engine.change(ctx, userID, func(w *work) error {
 		sc, err := w.under(e.TaskID)
 		if err != nil || sc == nil {
@@ -240,12 +244,19 @@ func (s *service) openWorker(ctx context.Context, userID string, e *taskrun.Exec
 			// The user put it back to do meanwhile: its agent does not start.
 			return nil
 		}
-		site, _ := sc.exec.Site(project(sc.it, sc.tree.Task(taskID), sc.exec))
+		sess, err := sc.tx.Sessions().Get(sc.ctx, userID, p.SessionID)
+		if errors.Is(err, session.ErrNotFound) {
+			// The user deleted it meanwhile, which what follows sees.
+			return nil
+		}
+		if err != nil {
+			return err //nolint:wrapcheck // the error of the repository
+		}
 		earlier, err := sc.leftBy(taskID)
 		if err != nil {
 			return err
 		}
-		return sc.send("", serviceName, p.SessionID, sc.order(p, site, earlier))
+		return sc.send("", serviceName, p.SessionID, sc.order(p, sess, earlier))
 	})
 }
 

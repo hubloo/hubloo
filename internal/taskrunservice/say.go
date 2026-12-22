@@ -115,11 +115,12 @@ func (sc *scene) opening(news string) string {
 	return joined("The user launched the execution of "+quoted(sc.it)+". "+how, strings.Join(where, "\n"), known, news)
 }
 
-// order is the first message of the agent of a sub-task: site is where its project is gathered, and
-// earlier the branch another agent left it on.
-func (sc *scene) order(p *taskrun.Part, site taskrun.Site, earlier string) string {
+// order is the first message of the agent of a sub-task: sess is its session, which works in the folder of
+// the user when no site could be prepared for it, and earlier the branch another agent left it on.
+func (sc *scene) order(p *taskrun.Part, sess *hubloov1.Session, earlier string) string {
+	site, _ := sc.exec.Site(project(sc.it, sc.tree.Task(p.TaskID), sc.exec))
 	where := others
-	if !site.Shared() {
+	if !site.Shared() && sess.GetWorksite().GetBranch() != "" {
 		where = fmt.Sprintf("You work on a branch of your own, started from %s, the branch of the task: rebase on it before you finish.",
 			site.Worksite.Branch)
 	}
