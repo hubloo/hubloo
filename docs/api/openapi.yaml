@@ -1133,6 +1133,126 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/hubloo.v1.ViewSessionResponse'
+  /v1/spaces:
+    get:
+      tags:
+        - TaskService
+      description: ListSpaces returns the spaces of the user, in their order.
+      operationId: TaskService_ListSpaces
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.ListSpacesResponse'
+    post:
+      tags:
+        - TaskService
+      description: CreateSpace creates a space, the last of the user.
+      operationId: TaskService_CreateSpace
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/hubloo.v1.CreateSpaceRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.CreateSpaceResponse'
+  /v1/spaces/{space_id}:
+    delete:
+      tags:
+        - TaskService
+      description: DeleteSpace deletes a space for good, with its tasks and everything they hold.
+      operationId: TaskService_DeleteSpace
+      parameters:
+        - name: space_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.DeleteSpaceResponse'
+    patch:
+      tags:
+        - TaskService
+      description: UpdateSpace renames a space.
+      operationId: TaskService_UpdateSpace
+      parameters:
+        - name: space_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/hubloo.v1.UpdateSpaceRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.UpdateSpaceResponse'
+  /v1/spaces/{space_id}/place:
+    post:
+      tags:
+        - TaskService
+      description: PlaceSpace moves a space before another in the order of the user.
+      operationId: TaskService_PlaceSpace
+      parameters:
+        - name: space_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/hubloo.v1.PlaceSpaceRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.PlaceSpaceResponse'
+  /v1/spaces/{space_id}/tasks:
+    get:
+      tags:
+        - TaskService
+      description: |-
+        ListTasks returns every task of a space, the sub-tasks of any depth included. The tasks of one
+         parent come in their order.
+      operationId: TaskService_ListTasks
+      parameters:
+        - name: space_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.ListTasksResponse'
   /v1/stream:
     get:
       tags:
@@ -1148,6 +1268,243 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/hubloo.v1.StreamResponse'
+  /v1/tasks:
+    post:
+      tags:
+        - TaskService
+      description: 'CreateTask creates a task to do: the first of its space, or the last sub-task of its parent.'
+      operationId: TaskService_CreateTask
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/hubloo.v1.CreateTaskRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.CreateTaskResponse'
+  /v1/tasks/{task_id}:
+    get:
+      tags:
+        - TaskService
+      description: GetTask returns a task with what its page shows.
+      operationId: TaskService_GetTask
+      parameters:
+        - name: task_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.GetTaskResponse'
+    delete:
+      tags:
+        - TaskService
+      description: |-
+        DeleteTask deletes a task for good, with its sub-tasks and everything they hold. The artefacts
+         go with the task at the top alone, which holds them.
+      operationId: TaskService_DeleteTask
+      parameters:
+        - name: task_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.DeleteTaskResponse'
+    patch:
+      tags:
+        - TaskService
+      description: |-
+        UpdateTask changes the fields of a task the request sets. A task whose status changes moves
+         its parents with it (Task.status).
+      operationId: TaskService_UpdateTask
+      parameters:
+        - name: task_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/hubloo.v1.UpdateTaskRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.UpdateTaskResponse'
+  /v1/tasks/{task_id}/artefacts:
+    post:
+      tags:
+        - TaskService
+      description: AddLink adds a link to the artefacts of a task, or a version of the link of the same name.
+      operationId: TaskService_AddLink
+      parameters:
+        - name: task_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/hubloo.v1.AddLinkRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.AddLinkResponse'
+  /v1/tasks/{task_id}/comments:
+    post:
+      tags:
+        - TaskService
+      description: AddComment adds a comment of the user to a task.
+      operationId: TaskService_AddComment
+      parameters:
+        - name: task_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/hubloo.v1.AddCommentRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.AddCommentResponse'
+  /v1/tasks/{task_id}/criteria:
+    post:
+      tags:
+        - TaskService
+      description: AddCriterion adds a criterion, the last of the task.
+      operationId: TaskService_AddCriterion
+      parameters:
+        - name: task_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/hubloo.v1.AddCriterionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.AddCriterionResponse'
+  /v1/tasks/{task_id}/criteria/{criterion_id}:
+    delete:
+      tags:
+        - TaskService
+      description: DeleteCriterion removes a criterion.
+      operationId: TaskService_DeleteCriterion
+      parameters:
+        - name: task_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: criterion_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.DeleteCriterionResponse'
+    patch:
+      tags:
+        - TaskService
+      description: UpdateCriterion rewrites a criterion, or says whether it is met.
+      operationId: TaskService_UpdateCriterion
+      parameters:
+        - name: task_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: criterion_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/hubloo.v1.UpdateCriterionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.UpdateCriterionResponse'
+  /v1/tasks/{task_id}/place:
+    post:
+      tags:
+        - TaskService
+      description: PlaceTask moves a task before another of the same parent, in the order of the user.
+      operationId: TaskService_PlaceTask
+      parameters:
+        - name: task_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/hubloo.v1.PlaceTaskRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.PlaceTaskResponse'
 components:
   schemas:
     hubloo.v1.ActOnCardRequest:
@@ -1186,6 +1543,36 @@ components:
       description: |-
         ActionButton runs an action of the module that holds it, through
          POST /v1/sessions/{session_id}/modules/{module_id}/actions/{action_id}.
+    hubloo.v1.AddCommentRequest:
+      type: object
+      properties:
+        task_id:
+          type: string
+        text:
+          type: string
+        command_id:
+          type: string
+          description: Names the command, so that a repeat answers the comment it added.
+    hubloo.v1.AddCommentResponse:
+      type: object
+      properties:
+        comment:
+          $ref: '#/components/schemas/hubloo.v1.TaskComment'
+    hubloo.v1.AddCriterionRequest:
+      type: object
+      properties:
+        task_id:
+          type: string
+        text:
+          type: string
+        command_id:
+          type: string
+          description: Names the command, so that a repeat answers the criterion it added.
+    hubloo.v1.AddCriterionResponse:
+      type: object
+      properties:
+        criterion:
+          $ref: '#/components/schemas/hubloo.v1.TaskCriterion'
     hubloo.v1.AddKeyRequest:
       type: object
       properties:
@@ -1206,6 +1593,25 @@ components:
         key:
           $ref: '#/components/schemas/hubloo.v1.UserKey'
       description: AddKeyResponse carries the key registered.
+    hubloo.v1.AddLinkRequest:
+      type: object
+      properties:
+        task_id:
+          type: string
+        url:
+          type: string
+          description: An http or https address.
+        name:
+          type: string
+          description: The name shown; the host of the address when empty.
+        command_id:
+          type: string
+          description: Names the command, so that a repeat answers the artefact it added.
+    hubloo.v1.AddLinkResponse:
+      type: object
+      properties:
+        artefact:
+          $ref: '#/components/schemas/hubloo.v1.Artefact'
     hubloo.v1.AdminUser:
       type: object
       properties:
@@ -1400,6 +1806,46 @@ components:
     hubloo.v1.ArchiveSessionResponse:
       type: object
       properties: {}
+    hubloo.v1.Artefact:
+      type: object
+      properties:
+        id:
+          type: string
+          description: The identifier, a TypeID with the prefix art.
+        task_id:
+          type: string
+          description: The task at the top that holds it.
+        kind:
+          type: integer
+          format: enum
+        name:
+          type: string
+          description: |-
+            The name of the file as it was added, or the name of the link. An artefact of the same kind and
+             name added again is its next version.
+        version:
+          type: integer
+          description: The latest version, from 1; the fields below are its own.
+          format: int32
+        path:
+          type: string
+          description: The absolute path of the file on this machine; empty for a link.
+        url:
+          type: string
+          description: The address of a link; empty for a file.
+        media_type:
+          type: string
+          description: The media type of the file; empty for a link.
+        size:
+          type: string
+          description: The size of the file, in bytes.
+        update_time:
+          type: string
+          description: When the latest version was added.
+          format: date-time
+      description: |-
+        Artefact is something a task produced or was given. It belongs to the task at the top, so every
+         task under it sees it.
     hubloo.v1.CancelPairingResponse:
       type: object
       properties: {}
@@ -1867,6 +2313,38 @@ components:
       properties:
         session:
           $ref: '#/components/schemas/hubloo.v1.Session'
+    hubloo.v1.CreateSpaceRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        command_id:
+          type: string
+          description: Names the command, so that a repeat answers the space it created.
+    hubloo.v1.CreateSpaceResponse:
+      type: object
+      properties:
+        space:
+          $ref: '#/components/schemas/hubloo.v1.Space'
+    hubloo.v1.CreateTaskRequest:
+      type: object
+      properties:
+        space_id:
+          type: string
+          description: The space of a task at the top; left out with a parent, whose space it takes.
+        parent_id:
+          type: string
+          description: The task it is a sub-task of.
+        title:
+          type: string
+        command_id:
+          type: string
+          description: Names the command, so that a repeat answers the task it created.
+    hubloo.v1.CreateTaskResponse:
+      type: object
+      properties:
+        task:
+          $ref: '#/components/schemas/hubloo.v1.Task'
     hubloo.v1.DeckCard:
       type: object
       properties:
@@ -1921,6 +2399,9 @@ components:
             What the presenter says over the slide, in plain text: the window that presents the deck shows
              it to the presenter, and the slide never shows it.
       description: DeckSlide is one slide of a DeckCard.
+    hubloo.v1.DeleteCriterionResponse:
+      type: object
+      properties: {}
     hubloo.v1.DeleteSessionRequest:
       type: object
       properties:
@@ -1930,6 +2411,12 @@ components:
           type: string
           description: 'The identifier the app gave the command: giving it again for the session changes nothing.'
     hubloo.v1.DeleteSessionResponse:
+      type: object
+      properties: {}
+    hubloo.v1.DeleteSpaceResponse:
+      type: object
+      properties: {}
+    hubloo.v1.DeleteTaskResponse:
       type: object
       properties: {}
     hubloo.v1.DiagramCard:
@@ -2421,6 +2908,21 @@ components:
       properties:
         session:
           $ref: '#/components/schemas/hubloo.v1.Session'
+    hubloo.v1.GetTaskResponse:
+      type: object
+      properties:
+        task:
+          $ref: '#/components/schemas/hubloo.v1.Task'
+        artefacts:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.Artefact'
+          description: The artefacts of the task at the top, the latest changed first.
+        comments:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.TaskComment'
+          description: The comments of the task, the oldest first.
     hubloo.v1.GitCommit:
       type: object
       properties:
@@ -2863,6 +3365,20 @@ components:
         next_page_token:
           type: string
           description: The token of the next page; empty on the last page.
+    hubloo.v1.ListSpacesResponse:
+      type: object
+      properties:
+        spaces:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.Space'
+    hubloo.v1.ListTasksResponse:
+      type: object
+      properties:
+        tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.Task'
     hubloo.v1.ListToolsResponse:
       type: object
       properties:
@@ -3175,6 +3691,28 @@ components:
           type: string
           description: The plan to approve, in Markdown, for a plan.
       description: 'PermissionRequest is a question of the agent: a tool it wants to run, or a plan to approve.'
+    hubloo.v1.PlaceSpaceRequest:
+      type: object
+      properties:
+        space_id:
+          type: string
+        before_space_id:
+          type: string
+          description: The space it comes right before; empty for the last place.
+    hubloo.v1.PlaceSpaceResponse:
+      type: object
+      properties: {}
+    hubloo.v1.PlaceTaskRequest:
+      type: object
+      properties:
+        task_id:
+          type: string
+        before_task_id:
+          type: string
+          description: The task of the same parent it comes right before; empty for the last place.
+    hubloo.v1.PlaceTaskResponse:
+      type: object
+      properties: {}
     hubloo.v1.Plan:
       type: object
       properties:
@@ -3769,6 +4307,36 @@ components:
           type: boolean
           description: Whether it is a word of the query.
       description: SnippetSpan is a piece of a snippet, highlighted or not.
+    hubloo.v1.Space:
+      type: object
+      properties:
+        id:
+          type: string
+          description: The identifier, a TypeID with the prefix spc.
+        name:
+          type: string
+        task_count:
+          type: integer
+          description: How many tasks it holds, the sub-tasks left out.
+          format: int32
+        done_count:
+          type: integer
+          description: How many of those are done.
+          format: int32
+        status:
+          type: integer
+          description: |-
+            The status of its tasks that asks the most of the user: blocked, then in review, running, to
+             do and done; unspecified without a task.
+          format: enum
+        create_time:
+          type: string
+          format: date-time
+        update_time:
+          type: string
+          description: When the space, or one of its tasks, last changed.
+          format: date-time
+      description: Space groups tasks. A task without a parent belongs to one.
     hubloo.v1.Stack:
       type: object
       properties:
@@ -3962,6 +4530,117 @@ components:
       description: |-
         TableSort is the order of the rows of a TableCard: by the cells of one column, the empty cells
          last.
+    hubloo.v1.Task:
+      type: object
+      properties:
+        id:
+          type: string
+          description: The identifier, a TypeID with the prefix tsk.
+        space_id:
+          type: string
+        parent_id:
+          type: string
+          description: The task it belongs to; empty at the top.
+        title:
+          type: string
+        description:
+          type: string
+          description: A short text for people.
+        status:
+          type: integer
+          description: |-
+            Where it stands. When the status of one of its sub-tasks changes, or one comes or goes, a task
+             takes the status they call for: blocked when one is, else running when one is, else in review
+             when all are done, else no longer in review nor done. A status set by hand holds until then.
+          format: enum
+        folders:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.TaskFolder'
+          description: |-
+            The folders of the task itself, without those of its sub-tasks: one at most for a sub-task that
+             holds none.
+        waits_for_ids:
+          type: array
+          items:
+            type: string
+          description: The tasks it waits for, done or not.
+        can_wait_for_ids:
+          type: array
+          items:
+            type: string
+          description: |-
+            The tasks it may wait for: its siblings and those of the tasks above it, but the ones that
+             already wait for it, in the order of the tasks.
+        criteria:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.TaskCriterion'
+        create_time:
+          type: string
+          format: date-time
+        update_time:
+          type: string
+          format: date-time
+      description: Task is something to do. Every task is the same, whatever its depth.
+    hubloo.v1.TaskComment:
+      type: object
+      properties:
+        id:
+          type: string
+          description: The identifier, a TypeID with the prefix cmt.
+        text:
+          type: string
+        create_time:
+          type: string
+          format: date-time
+      description: TaskComment is what a person wrote on a task.
+    hubloo.v1.TaskCriterion:
+      type: object
+      properties:
+        id:
+          type: string
+          description: The identifier, a TypeID with the prefix crt.
+        text:
+          type: string
+        done:
+          type: boolean
+          description: Whether it is met.
+      description: TaskCriterion is a thing that must hold for a task to be done.
+    hubloo.v1.TaskFolder:
+      type: object
+      properties:
+        name:
+          type: string
+          description: The name shown.
+        path:
+          type: string
+          description: Its absolute path on this machine, which tells it from another.
+        remote:
+          type: string
+          description: |-
+            The normalized remote of its repository, such as github.com/owner/repo; empty outside git or
+             without a remote.
+        place:
+          type: string
+          description: Where it lies in its repository, such as apps/mac; empty at the top and outside git.
+      description: TaskFolder is a folder a task is about, as the app knew it when the user chose it.
+    hubloo.v1.TaskFolders:
+      type: object
+      properties:
+        folders:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.TaskFolder'
+      description: TaskFolders are the folders of a task, all of them.
+    hubloo.v1.TaskWaits:
+      type: object
+      properties:
+        task_ids:
+          type: array
+          items:
+            type: string
+      description: TaskWaits are the tasks a task waits for, all of them.
     hubloo.v1.Tile:
       type: object
       properties:
@@ -4124,6 +4803,22 @@ components:
     hubloo.v1.UnarchiveSessionResponse:
       type: object
       properties: {}
+    hubloo.v1.UpdateCriterionRequest:
+      type: object
+      properties:
+        task_id:
+          type: string
+        criterion_id:
+          type: string
+        text:
+          type: string
+        done:
+          type: boolean
+    hubloo.v1.UpdateCriterionResponse:
+      type: object
+      properties:
+        criterion:
+          $ref: '#/components/schemas/hubloo.v1.TaskCriterion'
     hubloo.v1.UpdateImportSettingsRequest:
       type: object
       properties:
@@ -4165,6 +4860,44 @@ components:
             Whether the new effort, or the model left to the settings of the machine, waits for the next
              start of the agent: the agent works now, and takes it when it starts again. A waiting agent is
              started again with it at once.
+    hubloo.v1.UpdateSpaceRequest:
+      type: object
+      properties:
+        space_id:
+          type: string
+        name:
+          type: string
+    hubloo.v1.UpdateSpaceResponse:
+      type: object
+      properties:
+        space:
+          $ref: '#/components/schemas/hubloo.v1.Space'
+    hubloo.v1.UpdateTaskRequest:
+      type: object
+      properties:
+        task_id:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        status:
+          type: integer
+          description: Set by hand. Done also finishes the tasks under it that are in review.
+          format: enum
+        folders:
+          allOf:
+            - $ref: '#/components/schemas/hubloo.v1.TaskFolders'
+          description: Replaces its folders.
+        waits:
+          allOf:
+            - $ref: '#/components/schemas/hubloo.v1.TaskWaits'
+          description: Replaces what it waits for, each a task of can_wait_for_ids.
+    hubloo.v1.UpdateTaskResponse:
+      type: object
+      properties:
+        task:
+          $ref: '#/components/schemas/hubloo.v1.Task'
     hubloo.v1.User:
       type: object
       properties:
@@ -4376,3 +5109,12 @@ tags:
     description: |-
       SessionService creates and drives the agent sessions of the user on this machine. Every call is
        scoped to the user who makes it.
+  - name: TaskService
+    description: |-
+      TaskService keeps the tasks of the user on this machine, in spaces: what there is to do, cut into
+       sub-tasks, with the criteria that say it is done and the artefacts it produced. Every call is
+       scoped to the user who makes it. A change is told on the stream by a TaskChanged, which names
+       what changed and never what it holds: the app reads it again.
+
+       The bytes of a file are added outside this service: POST /v1/tasks/{task_id}/artefacts/file, whose
+       body is the file, with its name and the command_id in the query, answers its Artefact.
