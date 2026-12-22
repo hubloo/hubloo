@@ -87,28 +87,39 @@ struct SubtasksSection: View {
         } content: {
             if subtasks.isEmpty, !isNaming {
                 AddLine(title: String(localized: "Add a sub-task…", bundle: #bundle), action: add)
-            } else if showsGraph {
-                let graph = TaskGraph(of: task.id, in: tree)
-                LinkGraph(nodes: graph.nodes, links: graph.links) { id in
-                    if let subtask = subtasks.first(where: { $0.id == id }) {
-                        navigation.openWork(on: subtask)
-                    } else {
-                        navigation.tasks.open(id)
-                    }
-                }
             } else {
-                TaskColumns(tasks: subtasks, stages: stages(of: subtasks)) { subtask in
-                    BoardCard(
-                        title: subtask.title, detail: subtask.description_p,
-                        lines: TaskPresentation.folders(of: subtask.id, in: tree).map { [MetaLine(.folder, $0)] } ?? [])
-                } lead: {
-                    if isNaming { namingCard }
-                } open: {
-                    navigation.openWork(on: $0)
-                } delete: {
-                    delete($0)
+                // In the order of the switcher.
+                ArrivingPages(showsGraph) { _, showsGraph in
+                    showsGraph ? .forward : .backward
+                } content: { showsGraph in
+                    if showsGraph { graph(of: subtasks) } else { board(of: subtasks) }
                 }
             }
+        }
+    }
+
+    private func graph(of subtasks: [Hubloo_V1_Task]) -> some View {
+        let graph = TaskGraph(of: task.id, in: tree)
+        return LinkGraph(nodes: graph.nodes, links: graph.links) { id in
+            if let subtask = subtasks.first(where: { $0.id == id }) {
+                navigation.openWork(on: subtask)
+            } else {
+                navigation.tasks.open(id)
+            }
+        }
+    }
+
+    private func board(of subtasks: [Hubloo_V1_Task]) -> some View {
+        TaskColumns(tasks: subtasks, stages: stages(of: subtasks)) { subtask in
+            BoardCard(
+                title: subtask.title, detail: subtask.description_p,
+                lines: TaskPresentation.folders(of: subtask.id, in: tree).map { [MetaLine(.folder, $0)] } ?? [])
+        } lead: {
+            if isNaming { namingCard }
+        } open: {
+            navigation.openWork(on: $0)
+        } delete: {
+            delete($0)
         }
     }
 

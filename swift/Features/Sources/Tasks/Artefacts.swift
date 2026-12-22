@@ -227,6 +227,7 @@ struct ArtefactsPage: View {
     var body: some View {
         let title = String(localized: "Artefacts", bundle: #bundle)
         let all = store.tasks.page(of: task.id)?.artefacts ?? []
+        let found = Self.found(query, kind: kind, in: all)
         VStack(spacing: 0) {
             PageHeader { TaskPath(task: task, space: space, tree: tree, page: title) }
             ScrollView {
@@ -243,8 +244,8 @@ struct ArtefactsPage: View {
                             .accessibilityElement(children: .contain)
                             .accessibilityLabel(LocalizedStringResource("Kind", bundle: #bundle))
                     }
-                    ArtefactGrid(
-                        artefacts: Self.found(query, kind: kind, in: all), among: all, files: files)
+                    ArtefactGrid(artefacts: found, among: all, files: files)
+                        .animation(Motion.standard, value: found.map(\.id))
                 }
                 .padding(.horizontal, Spacing.chatSide)
                 .padding(.top, Spacing.xxs)
