@@ -11,13 +11,22 @@
             public var replyHeader: String
             /// The state of the sending, nil for a message that has no state of its own.
             public var status: ActivityStatus?
+            /// The session of the sender, which a click on the header opens; nil for a header that
+            /// opens nothing.
+            public var senderSessionID: String?
 
-            public init(header: String, replyHeader: String = "", status: ActivityStatus? = nil) {
+            public init(
+                header: String, replyHeader: String = "", status: ActivityStatus? = nil, senderSessionID: String? = nil
+            ) {
                 self.header = header
                 self.replyHeader = replyHeader
                 self.status = status
+                self.senderSessionID = senderSessionID
             }
         }
+
+        /// The command that opens the session whose agent sent a message.
+        public static func openSenderCommand(_ sessionID: String) -> String { "sender/open/\(sessionID)" }
 
         /// The width a message between agents laid out at width gives its text.
         public static func peerBodyWidth(_ width: CGFloat) -> CGFloat {
@@ -43,7 +52,7 @@
             let padding = CGSize(width: Spacing.m, height: Spacing.s)
             let right = width - padding.width
             var top = padding.height
-            let header = peerHeader(card.header, status: card.status, left: padding.width, top: top, right: right)
+            let header = peerHeader(card, left: padding.width, top: top, right: right)
             result.append(header)
             top += header.height
             if body.height > 0 {
@@ -65,17 +74,17 @@
             return result
         }
 
-        /// The header of a message between agents: its icon, the label naming the other agent, and
-        /// the state of the sending at the end of the line.
+        /// The header of a message between agents: its icon, the label naming the other agent, which
+        /// opens the session of a sender, and the state of the sending at the end of the line.
         private static func peerHeader(
-            _ title: String, status: ActivityStatus?, left: CGFloat, top: CGFloat, right: CGFloat
+            _ card: PeerMessageCard, left: CGFloat, top: CGFloat, right: CGFloat
         ) -> RowLayout {
             var result = RowLayout(width: right, height: 0)
             let icon = IconSize.medium.points
-            let statusWidth = status == nil ? 0 : icon + Spacing.s
+            let statusWidth = card.status == nil ? 0 : icon + Spacing.s
             let textX = left + icon + Spacing.s
             let label = TextBlock(
-                NativeText.label(title, style: .heading, color: .textSecondary, weight: .regular),
+                NativeText.label(card.header, style: .heading, color: .textSecondary, weight: .regular),
                 width: max(right - textX - statusWidth, 1), maximumLines: 1, lineBreak: .byTruncatingTail,
                 selectable: false)
             let height = max(label.size.height, icon)
@@ -85,7 +94,12 @@
                     color: .textSecondary, rotation: 0))
             result.items.append(
                 .text(label, origin: CGPoint(x: textX, y: top + (height - label.size.height) / 2), clip: nil))
-            if let status {
+            if let sessionID = card.senderSessionID {
+                let frame = CGRect(x: left, y: top, width: textX + label.size.width - left, height: height)
+                result.hits.append(
+                    RowHit(frame, action: .command(openSenderCommand(sessionID)), label: card.header))
+            }
+            if let status = card.status {
                 let frame = CGRect(x: right - icon, y: top, width: icon, height: height)
                 if let item = statusItem(status, in: frame) { result.items.append(item) }
             }

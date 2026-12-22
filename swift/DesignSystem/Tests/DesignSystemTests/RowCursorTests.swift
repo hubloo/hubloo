@@ -114,6 +114,16 @@ import Testing
         #expect(canvas.cursor(at: CGPoint(x: text.origin.x + 2, y: text.origin.y + 4)) == .text)
     }
 
+    @Test func theSenderOfAMessageTakesAHandOnceItOpensItsSession() throws {
+        let card = ConversationLayouts.PeerMessageCard(header: "Sent by reviewer", senderSessionID: "ses_2")
+        let layout = ConversationLayouts.peerMessage(card, body: message("Look."), reply: nil, width: width)
+        let header = try #require(layout.texts.first { $0.block.text.string == "Sent by reviewer" })
+        let hit = try #require(layout.hits.first)
+        #expect(hit.action == .command(ConversationLayouts.openSenderCommand("ses_2")))
+        #expect(canvas(layout).cursor(at: CGPoint(x: header.origin.x + 2, y: header.origin.y + 4)) == .link)
+        #expect(hit.frame.maxX < width / 2, "the rest of the line opens nothing")
+    }
+
     @Test func theHeaderOfAFileTakesAHandAndItsLinesAnIBeam() throws {
         let file = FileDiff(path: "/src/a.swift", unified: "@@ -1,2 +1,2 @@\n let a = 1\n-let b = 2\n+let b = 3")
         let layout = ConversationLayouts.file(file, isExpanded: true, showsAllLines: true, width: width)
