@@ -14,36 +14,45 @@ import UniformTypeIdentifiers
 ///
 /// As the chat beside of ⌘D, it starts on the machine and in the folder of the chat it was opened
 /// beside, and its session takes its place in the group of that chat.
+///
+/// Asked for by a task, it is the same screen, in the folder of the task, on the machine that holds
+/// it, and its session is a chat of the task. As the small chat beside the page of a task, it fills
+/// the last column of the window, without the line of the machine and the folder.
+///
 /// Files dropped on it, or anywhere on the window for the new session of ⌘N, go with the first
 /// message (NewSessionDrop).
 public struct NewSessionView: View {
     let builder: SessionSettingsBuilder
     /// draft is the chat beside this view is, nil for the new session of ⌘N.
     let draft: ChatDraft?
-    @State private var model = NewSessionModel()
-    @State private var stage = SendChoreography.Stage.composing
+    /// smallChat is the small chat of a task this view is, nil for any other new session.
+    let smallChat: TaskChat?
+    /// start is how far the first message of the small chat has gone, for the column that holds it.
+    @Binding var start: SmallChatStart
+    @State var model = NewSessionModel()
+    @State var stage = SendChoreography.Stage.composing
     /// shownMessage is the message the movement carries. The view keeps its own copy, set as the
     /// message leaves, so the message is there from the first frame and stays while a refusal
     /// plays the movement back.
-    @State private var shownMessage: String?
+    @State var shownMessage: String?
     /// textFocus says the field holds the focus: it takes it as the screen shows and as the new
     /// session is asked for again, so the first message is typed at once; a chat beside, if active.
     @State private var textFocus = TextFocus()
     /// isImporting says the paperclip shows its file panel.
     @State private var isImporting = false
     @Namespace private var motion
-    @Environment(Store.self) private var store
-    @Environment(SettingsModel.self) private var settings
-    @Environment(Navigation.self) private var navigation
+    @Environment(Store.self) var store
+    @Environment(SettingsModel.self) var settings
+    @Environment(Navigation.self) var navigation
     /// connections tells which machine is this Mac; none in a view shown without the app.
-    @Environment(MachineConnections.self) private var connections: MachineConnections?
+    @Environment(MachineConnections.self) var connections: MachineConnections?
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// isActiveChat says the chat beside is the active chat of the window; the new session of ⌘N
     /// always is.
     @Environment(\.isActiveChat) private var isActiveChat
     /// The keys the machines must hold, for the secrets of the session.
-    @Environment(\.pinnedKeys) private var pinnedKeys
+    @Environment(\.pinnedKeys) var pinnedKeys
     /// The models the machine of the session serves, once it answered; the list of the app until then.
     @State private var servedModels: [ModelChoice] = []
     /// The model and the effort the machine of the session runs a session that names none with.
@@ -58,25 +67,36 @@ public struct NewSessionView: View {
     public init(secrets: any SecretStore, draft: ChatDraft? = nil) {
         builder = SessionSettingsBuilder(secrets: secrets)
         self.draft = draft
+        smallChat = nil
+        _start = .constant(.waiting)
+    }
+
+    /// NewSessionView is the small chat beside the page of a task before its first message, which tells
+    /// start how far that message has gone.
+    public init(secrets: any SecretStore, smallChat: TaskChat, start: Binding<SmallChatStart>) {
+        builder = SessionSettingsBuilder(secrets: secrets)
+        draft = nil
+        self.smallChat = smallChat
+        _start = start
     }
 
     public var body: some View {
         let sessions = store.sessions()
-        let machines = NewSessionChoices.machines(
-            in: store, entries: settings.settings.machines, localMachineID: connections?.knownLocalMachineID)
+        let machines = machines
+        let side = smallChat == nil ? Spacing.xl : Spacing.m
         VStack(spacing: 0) {
             if stage.showsWelcome {
                 Spacer(minLength: 0)
                 welcome(machines: machines, sessions: sessions)
                     .padding(.bottom, Spacing.m)
-                    .padding(.horizontal, Spacing.xl)
+                    .padding(.horizontal, side)
                     .transition(.move(edge: .top).combined(with: .opacity))
             } else {
                 conversation
             }
             composer
                 .frame(maxWidth: stage.isDocked ? Size.composer : Size.chat)
-                .padding(.horizontal, Spacing.xl)
+                .padding(.horizontal, side)
             if stage.showsWelcome {
                 Spacer(minLength: 0)
                 Spacer(minLength: 0)
@@ -85,24 +105,26 @@ public struct NewSessionView: View {
         .padding(.top, stage.showsWelcome ? Spacing.l : 0)
         .padding(.bottom, Spacing.l)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .modifier(NewSessionDrop(model: model, draft: draft, take: take))
+        .modifier(NewSessionDrop(model: model, takesWindow: isMain, take: take))
         .onAppear {
-            if isActiveChat { textFocus.isFocused = true }
+            // The page of a task keeps the keys as it opens: Escape goes back from it.
+            if isActiveChat, smallChat == nil { textFocus.isFocused = true }
             // A chat beside gets back what was written in it before it left the screen.
             if let draft, let text = navigation.draftTexts[draft.anchorSessionID] { model.text = text }
         }
         .onChange(of: model.text) { _, text in
             if let draft, !model.isSent { navigation.draftTexts[draft.anchorSessionID] = text }
         }
-        .onChange(of: navigation.newSessionFocusRequest) { if draft == nil { textFocus.isFocused = true } }
+        .onChange(of: navigation.newSessionFocusRequest) { if isMain { textFocus.isFocused = true } }
         .onChange(of: navigation.composerFocusRequest) { _, request in
             if let draft, request?.sessionID == draft.focusKey { textFocus.isFocused = true }
         }
+        .onChange(of: task, initial: true) { _, task in model.task = task }
         .onChange(of: machines, initial: true) { _, machines in
             model.follow(machines, sessions: sessions, beside: draft?.machineID)
         }
         .task(id: model.machineID) { await loadDefaults(on: model.machineID) }
-        .task(id: model.worksitesKey) { await model.askWorksites(in: store) }
+        .task(id: model.worksitesKey) { if smallChat == nil { await model.askWorksites(in: store) } }
         .task(id: BrowsingKey(machineID: model.machineID, isConnected: model.isMachineConnected)) {
             // The home of another machine, which "~" stands for and its folders are shown from.
             if case .service(let browser) = browsing(among: machines) { await browser.start() }
@@ -110,7 +132,7 @@ public struct NewSessionView: View {
         .onChange(of: model.machineID, initial: true) { old, new in
             servedModels = []
             model.isMachineConnected = machines.first { $0.id == new }?.isConnected ?? false
-            if let draft, draft.machineID == new, let folder = draft.folder {
+            if let folder = chosenFolder(on: new) {
                 model.folder = folder
                 return
             }
@@ -139,8 +161,11 @@ public struct NewSessionView: View {
         }
     }
 
+    /// isMain says this is the new session of ⌘N, which follows what is asked of the window.
+    private var isMain: Bool { draft == nil && smallChat == nil }
+
     /// animated says the settings and the Mac let the screen move.
-    private var animated: Bool {
+    var animated: Bool {
         settings.settings.appearance.animates(reduceMotion: reduceMotion)
     }
 
@@ -159,21 +184,25 @@ public struct NewSessionView: View {
         }
     }
 
-    private func welcome(machines: [MachineChoice], sessions: [Hubloo_V1_Session]) -> some View {
+    @ViewBuilder private func welcome(machines: [MachineChoice], sessions: [Hubloo_V1_Session]) -> some View {
         let folders = settings.settings.folders
         let browsing = browsing(among: machines)
         let home = browsing.home
         // The paths of another machine are shortened with its own home, none until it named it.
         let shortened = home ?? ""
-        return VStack(spacing: Spacing.sm) {
-            LocationLine(
-                model: model, machines: machines,
-                folders: NewSessionChoices.folders(on: model.machineID, folders: folders, home: shortened),
-                recents: NewSessionChoices.recents(
-                    on: model.machineID, sessions: sessions, folders: folders, home: shortened),
-                browsing: browsing, home: home)
-            Text("What are we working on?", bundle: #bundle)
-                .textStyle(.title)
+        if smallChat != nil {
+            Text("What do we change?", bundle: #bundle).textStyle(.sectionTitle)
+        } else {
+            VStack(spacing: Spacing.sm) {
+                LocationLine(
+                    model: model, machines: machines,
+                    folders: NewSessionChoices.folders(on: model.machineID, folders: folders, home: shortened),
+                    recents: NewSessionChoices.recents(
+                        on: model.machineID, sessions: sessions, folders: folders, home: shortened),
+                    browsing: browsing, home: home)
+                Text("What are we working on?", bundle: #bundle)
+                    .textStyle(.title)
+            }
         }
     }
 
@@ -275,7 +304,8 @@ public struct NewSessionView: View {
         #if canImport(AppKit)
             ComposerInput(
                 placeholder, text: $model.text, isFocused: textFocus.binding(asking: isActiveChat),
-                regainsFocus: isActiveChat, onKey: key, images: .attaching(to: model.attachments))
+                regainsFocus: isActiveChat && smallChat == nil, onKey: key,
+                images: .attaching(to: model.attachments))
         #else
             ComposerInput(
                 placeholder, text: $model.text, isFocused: textFocus.binding(asking: isActiveChat), onKey: key)
@@ -341,36 +371,6 @@ extension NewSessionView {
         }
     }
 
-    /// send takes the first stage of the movement in the same update as the press, then sends. Images
-    /// still being prepared are waited for first: the movement starts only for a message that leaves.
-    fileprivate func send() {
-        guard model.canSend, stage.showsWelcome else { return }
-        if model.attachments.preparing > 0 {
-            Task {
-                await model.attachments.prepared()
-                send()
-            }
-            return
-        }
-        let text = model.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        // A message of images alone has no text to carry: the chat shows its images once it opens.
-        shownMessage = text.isEmpty ? nil : text
-        if let first = SendChoreography.steps(isSent: true, animated: animated).first {
-            withAnimation(SendChoreography.animation(into: first.stage, animated: animated)) {
-                stage = first.stage
-            }
-        }
-        let pins = pinnedKeys
-        // A new chat brings its folder into the list of the user.
-        let keepFolder: @MainActor (String, String) async -> Void = { machineID, folder in
-            await FolderKeeper.add(folder, on: machineID, store: store, settings: settings)
-        }
-        Task {
-            await model.send(
-                in: store, settings: settings.settings, builder: builder, pins: pins, onCreated: keepFolder)
-        }
-    }
-
     /// browsing is how the menu of the folder browses the disk of the machine chosen among machines.
     private func browsing(among machines: [MachineChoice]) -> FolderBrowsing {
         FolderBrowsing.of(model.machineID, among: machines, in: store, keeper: browsers)
@@ -379,20 +379,5 @@ extension NewSessionView {
     /// placeholder invites the first message while the welcome shows.
     private var placeholder: String {
         stage.showsWelcome ? String(localized: "Write to Claude…", bundle: #bundle) : ""
-    }
-
-    /// appearedSessionID is the created session once the store holds it.
-    private var appearedSessionID: String? {
-        model.createdSessionID.flatMap { store.session($0)?.id }
-    }
-
-    /// open shows the session the first message created: in place of the new session, or, for the
-    /// chat beside, in the group of the chat it was opened beside.
-    fileprivate func open(_ sessionID: String) {
-        if let draft {
-            navigation.fillDraft(draft, with: sessionID)
-        } else if navigation.selection == .newSession {
-            navigation.open(sessionID)
-        }
     }
 }

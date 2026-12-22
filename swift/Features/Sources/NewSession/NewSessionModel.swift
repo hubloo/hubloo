@@ -35,6 +35,8 @@ public final class NewSessionModel {
     public private(set) var isMachinePicked = false
     /// folder is the folder the session will work in.
     public var folder: String?
+    /// task is the task the session will be a chat of, nil for an ordinary one.
+    public var task: TaskChat?
     /// model, effort and permissionMode override the defaults of the settings for this session; nil
     /// keeps the default.
     public var model: String?
@@ -81,7 +83,8 @@ public final class NewSessionModel {
         let folder: String
         let text: String
         let images: [UUID]
-        let clientMessageID: String
+        let task: SessionTask?
+        var clientMessageID = ""
     }
 
     /// NewSessionModel starts empty; now tells the time of the sending, and a service that has not
@@ -157,7 +160,7 @@ public final class NewSessionModel {
     /// onCreated the machine and the folder of the session created. A refusal puts the message back
     /// in the field, its images too; after a service that did not answer, sending the same message
     /// again carries the identifier of the first attempt. A machine whose keys fail their checks gets
-    /// nothing.
+    /// nothing. The small chat of a task works in its folder, never in a worksite.
     public func send(
         in store: Store, settings: AppSettings, builder: SessionSettingsBuilder, pins: any PinnedKeys,
         onCreated: (@MainActor (_ machineID: String, _ folder: String) async -> Void)? = nil
@@ -174,12 +177,11 @@ public final class NewSessionModel {
         attachments.remove(attached)
         failure = nil
         phase = .sending
-        let attempt = Attempt(
-            machineID: machineID, folder: folder, text: message, images: attached.map(\.id), clientMessageID: "")
-        let sent = Attempt(
-            machineID: machineID, folder: folder, text: message, images: attempt.images,
-            clientMessageID: Self.clientMessageID(of: attempt, after: unanswered, makeID: makeID))
+        var sent = Attempt(
+            machineID: machineID, folder: folder, text: message, images: attached.map(\.id), task: task?.task)
+        sent.clientMessageID = Self.clientMessageID(of: sent, after: unanswered, makeID: makeID)
         unanswered = nil
+        let worksite = task?.isSmall == true ? "" : worksite
         do {
             let built = try await builder.build(from: self.settings(over: settings)).choosing(worksite: worksite)
             let id = try await create(
@@ -211,7 +213,7 @@ public final class NewSessionModel {
                 let prepared = try await store.prepare(snapshot, for: attempt.machineID, pinnedKeyID: pinnedKeyID)
                 return try await store.createSession(
                     on: attempt.machineID, cwd: attempt.folder, snapshot: prepared, text: attempt.text,
-                    images: images, clientMessageID: attempt.clientMessageID)
+                    images: images, clientMessageID: attempt.clientMessageID, task: attempt.task)
             }
             group.addTask {
                 try await Task.sleep(for: timeout)
@@ -233,14 +235,14 @@ public final class NewSessionModel {
     }
 
     /// clientMessageID is the identifier of an attempt: the one of the unanswered attempt of the
-    /// same message, its text and its images, to the same place, else a new one.
+    /// same message, its text and its images, to the same place and for the same task, else a new one.
     private static func clientMessageID(of attempt: Attempt, after unanswered: Attempt?, makeID: () -> String)
         -> String
     {
-        guard let unanswered, unanswered.machineID == attempt.machineID, unanswered.folder == attempt.folder,
-            unanswered.text == attempt.text, unanswered.images == attempt.images
-        else { return makeID() }
-        return unanswered.clientMessageID
+        guard let unanswered else { return makeID() }
+        var same = attempt
+        same.clientMessageID = unanswered.clientMessageID
+        return same == unanswered ? unanswered.clientMessageID : makeID()
     }
 
     /// follow keeps the machine of the session as machines change: the machine beside, of the chat the
