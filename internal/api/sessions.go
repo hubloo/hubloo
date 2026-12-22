@@ -322,12 +322,18 @@ func (s sessionRoutes) decode(r *http.Request, msg proto.Message) error {
 
 // decodeWithin is decode for a body of at most limit bytes.
 func (s sessionRoutes) decodeWithin(r *http.Request, msg proto.Message, limit int) error {
+	return decodeBody(r, msg, limit, sessionservice.ErrInvalidArgument)
+}
+
+// decodeBody reads the body of r, of at most limit bytes, into msg, in protobuf when it says so and
+// in JSON otherwise; an empty body leaves msg empty. A body it cannot read wraps invalid.
+func decodeBody(r *http.Request, msg proto.Message, limit int, invalid error) error {
 	body, err := io.ReadAll(io.LimitReader(r.Body, int64(limit)+1))
 	if err != nil {
-		return fmt.Errorf("%w: the body cannot be read", sessionservice.ErrInvalidArgument)
+		return fmt.Errorf("%w: the body cannot be read", invalid)
 	}
 	if len(body) > limit {
-		return fmt.Errorf("%w: the body is too large", sessionservice.ErrInvalidArgument)
+		return fmt.Errorf("%w: the body is too large", invalid)
 	}
 	if len(body) == 0 {
 		return nil
@@ -338,7 +344,7 @@ func (s sessionRoutes) decodeWithin(r *http.Request, msg proto.Message, limit in
 		err = unmarshalJSON.Unmarshal(body, msg)
 	}
 	if err != nil {
-		return fmt.Errorf("%w: the body is not a valid message", sessionservice.ErrInvalidArgument)
+		return fmt.Errorf("%w: the body is not a valid message", invalid)
 	}
 	return nil
 }

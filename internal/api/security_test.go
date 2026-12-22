@@ -28,6 +28,7 @@ import (
 	searchmocks "github.com/hubloo/hubloo/internal/search/mocks"
 	sessionmocks "github.com/hubloo/hubloo/internal/sessionservice/mocks"
 	streammocks "github.com/hubloo/hubloo/internal/stream/mocks"
+	taskmocks "github.com/hubloo/hubloo/internal/taskservice/mocks"
 	toolmocks "github.com/hubloo/hubloo/internal/tool/mocks"
 	"github.com/hubloo/hubloo/internal/user"
 	usermocks "github.com/hubloo/hubloo/internal/user/mocks"
@@ -57,7 +58,7 @@ func signedNetwork(t *testing.T, pending bool, registered *signedtest.Signer) ht
 	routes := api.NewHandler(mocks.NewMachineService(t), toolmocks.NewTools(t), streammocks.NewStream(t), searchmocks.NewSearchIndex(t),
 		identity.Resolved(), projectmocks.NewProjectRepository(t), projectmocks.NewFolderInspector(t),
 		sessionmocks.NewSessionService(t), modulemocks.NewRunner(t), inspectormocks.NewInspector(t),
-		importermocks.NewService(t), directorymocks.NewDisk(t), usermocks.NewKeyRepository(t), cardmocks.NewRepository(t), zerolog.Nop())
+		importermocks.NewService(t), directorymocks.NewDisk(t), usermocks.NewKeyRepository(t), cardmocks.NewRepository(t), taskmocks.NewTaskService(t), zerolog.Nop())
 	return api.NewNetworkHandler(network, pairings, generations(t), routes, zerolog.Nop())
 }
 
