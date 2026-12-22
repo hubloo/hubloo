@@ -225,7 +225,7 @@ func serviceWithOpener(t *testing.T, db *sql.DB, opener serverkey.Opener) sessio
 	svc := sessionservice.NewSessionService(storesqlite.New(db, zerolog.Nop()), memory.New(memory.Buffer), sessionsqlite.New(db),
 		itemsqlite.New(db, zerolog.Nop()), usersqlite.New(db), executor.NewRegistry(nil), fakeMachine{}, opener,
 		&fakeWatcher{live: map[string]bool{}}, newFakeInspector(), newFakeTracker(), sessionservice.NewCompletions(),
-		card.NewWaits(), menusqlite.New(db), &fakeClaims{}, newFakeSites(), zerolog.Nop())
+		card.NewWaits(), menusqlite.New(db), &fakeClaims{}, newFakeSites(), &fakeTasks{}, zerolog.Nop())
 	t.Cleanup(func() { _ = svc.Shutdown(context.Background()) })
 	return svc
 }

@@ -66,7 +66,9 @@ type SessionService interface {
 	// the session, which its events tell. The secrets the app sealed for the service in its
 	// settings are opened and kept as those sent in clear are. Settings that carry secrets both
 	// sealed and in clear, sealed secrets that do not open, and secrets in clear on a request ctx
-	// does not mark local (identity.IsLocal) are refused with ErrInvalidArgument.
+	// does not mark local (identity.IsLocal) are refused with ErrInvalidArgument. A session may be a
+	// chat of a task, or its small chat, which works in the folder itself; any other role is refused
+	// with ErrInvalidArgument, and a task that does not exist with the error of the tasks.
 	Create(ctx context.Context, userID string, req *hubloov1.CreateSessionRequest) (*hubloov1.Session, error)
 	// List returns a page of the sessions of the user and the cursor of the stream.
 	List(ctx context.Context, userID string, req *hubloov1.ListSessionsRequest) (*hubloov1.ListSessionsResponse, error)
@@ -133,7 +135,8 @@ type SessionService interface {
 	// Archive archives a session and ends its agent.
 	Archive(ctx context.Context, userID string, req *hubloov1.ArchiveSessionRequest) error
 	// Duplicate creates a session in the folder and with the settings of a session, its title too,
-	// with an empty conversation and no agent: its first message starts one.
+	// with an empty conversation and no agent: its first message starts one. The duplicate of a
+	// session of a task is a chat of that task, as is a fork.
 	Duplicate(ctx context.Context, userID string, req *hubloov1.DuplicateSessionRequest) (*hubloov1.Session, error)
 	// Delete deletes a session for good, with its sub-agents, their items and what the journal kept
 	// of them, and ends its agent behind the answer; a session event marked deleted tells the
@@ -160,6 +163,12 @@ type SessionService interface {
 	// ListItems returns a page of the items of a session, of every agent or of the one its scope
 	// picks; it fails with ErrInvalidArgument for the scope of a sub-agent without one.
 	ListItems(ctx context.Context, userID string, req *hubloov1.ListItemsRequest) (*hubloov1.ListItemsResponse, error)
+	// Unlink makes the chats of the tasks taskIDs ordinary sessions, in the unit of work of tx, which
+	// deletes the tasks, and returns them with the session events it journaled there.
+	Unlink(ctx context.Context, tx store.Tx, userID string, taskIDs []string) (sessionIDs []string, events []*hubloov1.Event, err error)
+	// StopBehind stops the agents of sessions as Stop does, behind the answer of the request that
+	// asks it.
+	StopBehind(userID string, sessionIDs []string)
 	// Resume starts again the agents of the sessions that were working when the service stopped,
 	// and marks lost the cards left waiting, which no tool waits for any more. It returns once their
 	// state is right; the following of the sessions and the start of their agents run in the

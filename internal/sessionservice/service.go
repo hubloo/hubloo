@@ -63,6 +63,8 @@ type service struct {
 	tracker project.Tracker
 	// sites give each session the folder its agent works in.
 	sites worksite.Sites
+	// tasks are told of the sessions that are their chats.
+	tasks Tasks
 	log   zerolog.Logger
 
 	// mu guards runs, resumes and closing; a run is added and removed under it.
@@ -99,7 +101,7 @@ type service struct {
 	// loops counts the goroutines reading the updates of the runs.
 	loops sync.WaitGroup
 	// behind counts the work left behind the answer of a request: the start of the agent of a new
-	// session, the stop of the agent of a deleted one.
+	// session, the stop of the agent of a deleted one, or of one whose task was deleted.
 	behind sync.WaitGroup
 	// recoveries holds, by session, the recovery Resume left to the background that has not
 	// ended yet; guarded by mu.
@@ -126,19 +128,21 @@ type service struct {
 // kept is discarded when the user asks it from insp. The menus the agents give are kept in menus.
 // claims is told of the conversations the sessions record, once kept. sites give each session the
 // folder its agent works in: its own, or a worksite a provider prepares from it. A session stays
-// waiting while one of its cards waits in waits, which the tools of the cards share.
+// waiting while one of its cards waits in waits, which the tools of the cards share. tasks are told of
+// the sessions that are their chats.
 func NewSessionService(
 	s store.Store, b bus.Bus, sessions session.SessionRepository, items item.ItemRepository,
 	users user.UserRepository, executors executor.Registry, machines machine.MachineService, opener serverkey.Opener,
 	watcher history.Watcher, insp inspector.Inspector, tracker project.Tracker, completions *Completions,
-	waits *card.Waits, menus menu.MenuRepository, claims importer.Claims, sites worksite.Sites, log zerolog.Logger,
+	waits *card.Waits, menus menu.MenuRepository, claims importer.Claims, sites worksite.Sites, tasks Tasks,
+	log zerolog.Logger,
 ) SessionService {
 	backgroundCtx, stopBackground := context.WithCancel(context.Background())
 	svc := &service{
 		journal: journal{store: s, bus: b, claims: claims}, sessions: sessions, items: items, users: users, completions: completions,
 		waits:     waits,
 		executors: executors, machines: machines, opener: opener, watcher: watcher, inspector: insp, tracker: tracker,
-		sites: sites, placed: map[string]bool{}, preparing: map[string]*preparation{}, log: log,
+		sites: sites, placed: map[string]bool{}, preparing: map[string]*preparation{}, tasks: tasks, log: log,
 		runs: map[string]*liveRun{}, resumes: map[string]int{}, stopped: map[string]bool{}, exiting: map[string]bool{}, now: time.Now, every: every,
 		recoveries: map[string]*recovery{}, backgroundCtx: backgroundCtx, stopBackground: stopBackground,
 		followTimeout: FollowTimeout, recoverTimeout: RecoverTimeout, menus: newMenuCache(menus, log),
@@ -311,6 +315,13 @@ func (s *service) Create(ctx context.Context, userID string, req *hubloov1.Creat
 	if err != nil {
 		return nil, err
 	}
+	taskID, role, err := taskLink(req)
+	if err != nil {
+		return nil, err
+	}
+	if role == hubloov1.TaskRole_TASK_ROLE_PANEL {
+		settings = inFolder(settings)
+	}
 	kind := req.GetKind()
 	if kind == "" {
 		kind = DefaultKind
@@ -332,7 +343,7 @@ func (s *service) Create(ctx context.Context, userID string, req *hubloov1.Creat
 	created := &hubloov1.Session{
 		MachineId: m.GetId(), Kind: kind, Cwd: cwd,
 		State:    hubloov1.SessionState_SESSION_STATE_STARTING,
-		Settings: settings,
+		Settings: settings, TaskId: taskID, TaskRole: role,
 	}
 	err = s.journal.run(ctx, userID, func(w *work) error {
 		if err := w.tx.Sessions().Create(w.ctx, userID, created); err != nil {
@@ -348,8 +359,10 @@ func (s *service) Create(ctx context.Context, userID string, req *hubloov1.Creat
 		if err := w.claim(created.GetId(), agentSessionID, false); err != nil {
 			return err
 		}
-		_, err := w.session(created)
-		return err
+		if _, err := w.session(created); err != nil {
+			return err
+		}
+		return s.linked(w, taskID)
 	})
 	var r replayedError
 	if errors.As(err, &r) {
@@ -661,8 +674,12 @@ func (s *service) Send(ctx context.Context, userID string, req *hubloov1.SendMes
 		// none: any other message goes to the agent, queued behind its cards unless it is sent now.
 		if len(images) == 0 && len(req.GetAnswersCardIds()) > 0 {
 			answered, err := s.answerCards(ctx, userID, req.GetSessionId(), req.GetAnswersCardIds(), m)
-			if err != nil || answered {
+			if err != nil {
 				return err
+			}
+			if answered {
+				s.answered(ctx, userID, req.GetSessionId())
+				return nil
 			}
 		}
 		return s.deliver(ctx, userID, req.GetSessionId(), m, images, settings, req.GetNow())
@@ -703,6 +720,10 @@ func (s *service) deliver(
 	}
 	if ref := m.GetCardAction(); ref != nil {
 		lr.act(m.GetClientMessageId(), ref)
+	}
+	if m.GetSender() == nil {
+		// Before the agent has the message, so that a task it blocks again in answer stays blocked.
+		s.answered(ctx, userID, sessionID)
 	}
 	if now {
 		// The turn under way stops for the message, the cards that wait first, as for Interrupt.
@@ -1217,6 +1238,9 @@ func (s *service) Duplicate(ctx context.Context, userID string, req *hubloov1.Du
 		State: hubloov1.SessionState_SESSION_STATE_WAITING, Settings: proto.CloneOf(source.GetSettings()),
 	}
 	err = s.journal.run(ctx, userID, func(w *work) error {
+		if err := w.inherit(source, duplicate); err != nil {
+			return err
+		}
 		if err := w.tx.Sessions().Create(w.ctx, userID, duplicate); err != nil {
 			return err //nolint:wrapcheck // the error of the repository
 		}
@@ -1230,8 +1254,10 @@ func (s *service) Duplicate(ctx context.Context, userID string, req *hubloov1.Du
 		if err := w.claim(duplicate.GetId(), agentSessionID, false); err != nil {
 			return err
 		}
-		_, err := w.session(duplicate)
-		return err
+		if _, err := w.session(duplicate); err != nil {
+			return err
+		}
+		return s.linked(w, duplicate.GetTaskId())
 	})
 	var r replayedError
 	if errors.As(err, &r) {
@@ -1277,6 +1303,10 @@ func (s *service) Delete(ctx context.Context, userID string, req *hubloov1.Delet
 		if err := w.once(sessionID, commandID, ""); err != nil {
 			return err
 		}
+		current, err := w.get(sessionID)
+		if err != nil {
+			return err
+		}
 		ids, err := w.tx.Sessions().Delete(w.ctx, userID, sessionID)
 		if err != nil {
 			return err //nolint:wrapcheck // the error of the repository
@@ -1289,7 +1319,7 @@ func (s *service) Delete(ctx context.Context, userID string, req *hubloov1.Delet
 			}
 		}
 		deleted = ids
-		return nil
+		return s.linked(w, current.GetTaskId())
 	})
 	if err != nil && !replayed(err) && lr != nil {
 		// The session stays, its agent stopped as the user stops one.
