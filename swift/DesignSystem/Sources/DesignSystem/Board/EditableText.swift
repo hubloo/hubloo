@@ -22,7 +22,7 @@ public enum EditableTextRole: Sendable {
 /// EditableText is a text of a page the user edits where it stands: a click turns it into a field of
 /// the same style, Return, leaving the field or leaving the page keeps what was typed, Escape gives it
 /// up. A text that could not be kept comes back in its field. Left empty, it shows its placeholder in
-/// grey, which a click fills.
+/// grey, which a click fills, with the hover of a QuietButton; a text shows nothing under the pointer.
 public struct EditableText: View {
     let text: String
     let placeholder: String
@@ -38,8 +38,10 @@ public struct EditableText: View {
     /// takesFocus says the field takes the focus as it opens: not for a text that comes back, the
     /// user being elsewhere already.
     @State private var takesFocus = true
+    @State private var isHovered = false
     @FocusState private var isFocused: Bool
     @Environment(\.lineLimit) private var lineLimit
+    @Environment(\.theme) private var theme
 
     /// The given text, or placeholder while it is empty. startsEditing opens its field at once, its
     /// text selected; keepsEditing leaves the field open, and empty, after Return, for a list that
@@ -79,15 +81,26 @@ public struct EditableText: View {
                 .onDisappear { if isEditing { leave() } }
         } else {
             let text = keeping ?? text
+            let isPlaceholderHovered = text.isEmpty && isHovered
             Button(action: startEditing) {
                 Text(text.isEmpty ? placeholder : text)
-                    .textStyle(role.style, tone: text.isEmpty ? .secondary : .primary, weight: weight(of: text))
+                    .textStyle(
+                        role.style, tone: text.isEmpty && !isHovered ? .secondary : .primary, weight: weight(of: text)
+                    )
                     .lineLimit(wraps ? nil : 1)
                     .multilineTextAlignment(.leading)
+                    .background {
+                        // Around the text, which stays where the field opens.
+                        RoundedRectangle(cornerRadius: Radius.tight)
+                            .fill(isPlaceholderHovered ? theme.hoverFill : .clear)
+                            .padding(.horizontal, -Spacing.xs)
+                            .padding(.vertical, -Spacing.xxxs)
+                    }
                     .frame(maxWidth: fillsWidth ? .infinity : nil, alignment: .leading)
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
+            .tracksHover($isHovered)
         }
     }
 
@@ -108,6 +121,8 @@ public struct EditableText: View {
         draft = keeping ?? text
         takesFocus = true
         isEditing = true
+        // The field takes the place of the text without the pointer leaving it.
+        isHovered = false
     }
 
     private func submit() {

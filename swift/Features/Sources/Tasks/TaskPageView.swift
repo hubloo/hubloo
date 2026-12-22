@@ -154,13 +154,7 @@ struct AddLine: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            Text(title)
-                .textStyle(.text, tone: .secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
+        QuietButton(title, style: .text, fillsWidth: true, action: action)
     }
 }
 

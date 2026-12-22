@@ -27,7 +27,8 @@ public struct PagePath: View {
     }
 
     public var body: some View {
-        HStack(spacing: Spacing.xs) {
+        // Wide enough for the fill of a step under the pointer to clear the chevrons.
+        HStack(spacing: Spacing.s) {
             ForEach(steps) { step in
                 QuietButton(step.title, action: step.open)
                 Image(.chevronRight)
