@@ -40,8 +40,9 @@ public final class Navigation: SessionFocus {
     /// the group, it is closed, or ⌘D opens one beside another chat.
     public private(set) var draft: ChatDraft?
     /// draftTexts are what is written in the chat beside of each session, by the id of that session,
-    /// until it is sent or closed: a chat beside that leaves the screen, or that ⌘D opens again, gets
-    /// its text back, until the app quits.
+    /// until it is sent or closed, and in the small chat of each task before its first message, by the
+    /// id of the task: one that leaves the screen, or a chat beside that ⌘D opens again, gets its text
+    /// back, until the app quits.
     @ObservationIgnored public var draftTexts: [String: String] = [:]
     /// tasks is what the window shows of the tasks, which take the place of the chats while they show.
     public let tasks: TaskNavigation
@@ -152,8 +153,9 @@ public final class Navigation: SessionFocus {
         return columns
     }
 
-    /// activeColumn is the active chat among shownColumns.
+    /// activeColumn is the active chat among shownColumns, nil while the window shows none.
     public var activeColumn: ChatColumn? {
+        guard !tasks.isShown else { return nil }
         if isDraftActive, let draft { return .draft(draft) }
         return selectedSessionID.map(ChatColumn.session)
     }
@@ -318,7 +320,7 @@ public final class Navigation: SessionFocus {
     /// which it leaves, else to the most recent of the other sessions the sidebar lists, or to the
     /// new session when it lists no other. session gives the sessions the store holds: one it no
     /// longer holds, or holds archived, is passed over. The chat beside of the session goes with it,
-    /// and so does what was written in it and in the composer of the session.
+    /// and so does what was written in it and in the composer of the session. The tasks stay shown.
     public func leave(_ sessionID: String, session: (String) -> Hubloo_V1_Session?) {
         if draft?.anchorSessionID == sessionID { draft = nil }
         draftTexts[sessionID] = nil
@@ -331,6 +333,8 @@ public final class Navigation: SessionFocus {
         let others = visibleSessionIDs.filter { $0 != sessionID }
         if let next = Self.mostRecent(of: others, session: session) {
             selection = .session(next)
+        } else if tasks.isShown {
+            selection = .newSession
         } else {
             startNewSession()
         }
