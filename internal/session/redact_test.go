@@ -24,6 +24,7 @@ func full() *hubloov1.Session {
 		Worksite:   &hubloov1.Worksite{Provider: "colony", Name: "ses-1", Dir: "/colony/envs/ses-1"},
 		TaskId:     "tsk_1",
 		TaskRole:   hubloov1.TaskRole_TASK_ROLE_CHAT,
+		TaskStart:  hubloov1.TaskStart_TASK_START_INTENTION,
 		CreateTime: timestamppb.Now(), UpdateTime: timestamppb.Now(),
 		PendingPermissions: []*hubloov1.PermissionRequest{{RequestId: "per_1", ToolName: "Bash"}},
 		Failure:            &hubloov1.SessionFailure{Kind: hubloov1.NoticeKind_NOTICE_KIND_FAILED, Code: "AGENT_FAILED"},

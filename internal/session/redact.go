@@ -42,6 +42,7 @@ func Redact(s *hubloov1.Session) *hubloov1.Session {
 		Worksite:              proto.CloneOf(s.GetWorksite()),
 		TaskId:                s.GetTaskId(),
 		TaskRole:              s.GetTaskRole(),
+		TaskStart:             s.GetTaskStart(),
 	}
 }
 

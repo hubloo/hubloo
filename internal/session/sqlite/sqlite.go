@@ -29,7 +29,7 @@ var Module = fx.Module("session.sqlite", fx.Provide(New, NewReadCursors), fx.Inv
 
 const columns = `id, machine_id, kind, title, state, cwd, settings, archived,
 	parent_session_id, pending_permissions, summary, failure, effort_pending, created_at, updated_at, imported,
-	forked_from_session_id, archived_automatically, worksite, task_id, task_role`
+	forked_from_session_id, archived_automatically, worksite, task_id, task_role, task_start`
 
 // selected adds to the columns whether the session is unread, from the read cursor of its user.
 const selected = columns + `,
@@ -95,11 +95,12 @@ func (r *repository) Create(ctx context.Context, userID string, s *hubloov1.Sess
 			}
 		}
 		_, err := tx.ExecContext(ctx, `INSERT INTO sessions (user_id, `+columns+`)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			userID, sessionID, s.GetMachineId(), s.GetKind(), s.GetTitle(), int32(s.GetState()), s.GetCwd(),
 			settings, s.GetArchived(), nullable(s.GetParentSessionId()), pending, s.GetSummary(), failure,
 			s.GetEffortPending(), s.GetCreateTime().AsTime().UnixNano(), s.GetUpdateTime().AsTime().UnixNano(),
-			s.GetImported(), s.GetForkedFromSessionId(), s.GetArchivedAutomatically(), worksite, s.GetTaskId(), s.GetTaskRole())
+			s.GetImported(), s.GetForkedFromSessionId(), s.GetArchivedAutomatically(), worksite, s.GetTaskId(), s.GetTaskRole(),
+			s.GetTaskStart())
 		if database.IsForeignKeyViolation(err) {
 			return fmt.Errorf("user %s: %w", userID, user.ErrNotFound)
 		}
@@ -279,11 +280,12 @@ func (r *repository) UpdateAt(ctx context.Context, userID string, s *hubloov1.Se
 	updated := timestamppb.New(at)
 	result, err := r.conn.ExecContext(ctx, `UPDATE sessions SET title = ?, state = ?, cwd = ?,
 		settings = ?, archived = ?, archived_automatically = ?, pending_permissions = ?, summary = ?, failure = ?,
-		effort_pending = ?, forked_from_session_id = ?, worksite = ?, task_id = ?, task_role = ?, updated_at = ?
+		effort_pending = ?, forked_from_session_id = ?, worksite = ?, task_id = ?, task_role = ?, task_start = ?,
+		updated_at = ?
 		WHERE id = ? AND user_id = ? AND deleted = 0`,
 		s.GetTitle(), int32(s.GetState()), s.GetCwd(), settings, s.GetArchived(), s.GetArchivedAutomatically(),
 		pending, s.GetSummary(), failure, s.GetEffortPending(), s.GetForkedFromSessionId(), worksite,
-		s.GetTaskId(), s.GetTaskRole(), updated.AsTime().UnixNano(), s.GetId(), userID)
+		s.GetTaskId(), s.GetTaskRole(), s.GetTaskStart(), updated.AsTime().UnixNano(), s.GetId(), userID)
 	if err := affected(result, err, "update the session"); err != nil {
 		return err
 	}
@@ -326,7 +328,8 @@ func (r *repository) Delete(ctx context.Context, userID, sessionID string) ([]st
 		// The title leaves the search index through its trigger.
 		rows, err := tx.QueryContext(ctx, tree+`UPDATE sessions SET deleted = 1, purge = 1, title = '', cwd = '',
 			settings = x'', pending_permissions = NULL, summary = '', failure = NULL, effort_pending = 0,
-			executor_session_id = NULL, forked_from_session_id = '', worksite = NULL, task_id = '', task_role = 0
+			executor_session_id = NULL, forked_from_session_id = '', worksite = NULL, task_id = '', task_role = 0,
+			task_start = 0
 			WHERE user_id = ? AND id IN (SELECT id FROM tree)
 			RETURNING id`, sessionID, userID, userID, userID)
 		if err != nil {
@@ -541,7 +544,8 @@ func scan(row func(dest ...any) error) (*hubloov1.Session, error) {
 	)
 	err := row(&s.Id, &s.MachineId, &s.Kind, &s.Title, &state, &s.Cwd, &settings, &s.Archived,
 		&parent, &pending, &s.Summary, &failure, &s.EffortPending, &created, &lastUpdated, &s.Imported,
-		&s.ForkedFromSessionId, &s.ArchivedAutomatically, &worksite, &s.TaskId, &s.TaskRole, &s.Unread)
+		&s.ForkedFromSessionId, &s.ArchivedAutomatically, &worksite, &s.TaskId, &s.TaskRole, &s.TaskStart,
+		&s.Unread)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, session.ErrNotFound
 	}
