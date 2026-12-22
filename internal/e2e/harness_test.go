@@ -118,6 +118,8 @@ type harness struct {
 	logs *syncBuffer
 	// seen is every body of the API and every frame of the stream the service answered.
 	seen *syncBuffer
+	// options are added to the modules of the service.
+	options []fx.Option
 }
 
 func newHarness(t *testing.T) *harness {
@@ -155,6 +157,7 @@ func (h *harness) start() {
 			opts.Wait = timeout
 			return opts
 		}),
+		fx.Options(h.options...),
 	)
 	ctx, cancel := context.WithTimeout(h.t.Context(), timeout)
 	defer cancel()
