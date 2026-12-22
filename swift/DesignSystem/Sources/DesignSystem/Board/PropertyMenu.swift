@@ -58,7 +58,8 @@ public struct PropertyMenu<Content: View>: View {
 }
 
 /// MenuPanel is the content of the popover of a menu: its entries, one under the other, as wide as the
-/// widest of them within bounds, past which a name is cut.
+/// widest of them within bounds, past which a name is cut, and as tall as they are down to a bound,
+/// past which they scroll.
 public struct MenuPanel<Content: View>: View {
     let content: Content
 
@@ -68,10 +69,18 @@ public struct MenuPanel<Content: View>: View {
     }
 
     public var body: some View {
+        ViewThatFits(in: .vertical) {
+            entries
+            ScrollView { entries }.scrollIndicators(.never)
+        }
+        .frame(maxHeight: Size.menuHeight)
+        .fixedSize()
+    }
+
+    private var entries: some View {
         VStack(alignment: .leading, spacing: 0) { content }
             .padding(Spacing.xxs)
             .frame(minWidth: Size.menu, maxWidth: Size.folderMenu, alignment: .leading)
-            .fixedSize()
     }
 }
 
