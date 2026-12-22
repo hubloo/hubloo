@@ -16,6 +16,11 @@ public enum Symbol: String, CaseIterable, Sendable {
     case taskPending = "square"
     case taskActive = "square.lefthalf.filled"
     case taskDone = "checkmark.square.fill"
+    case criterion = "checkmark.square"
+    case checklist
+    case columns = "rectangle.split.3x1"
+    case ellipsis
+    case link
     case chevronDown = "chevron.down"
     case chevronUp = "chevron.up"
     case chevronRight = "chevron.right"

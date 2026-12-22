@@ -10,18 +10,20 @@ public struct MenuItem: View {
     let isChecked: Bool
     let isSelected: Bool
     let badge: StateBadge?
+    let stage: Stage?
     let action: () -> Void
     @State private var isHovered = false
     @Environment(\.theme) private var theme
     @Environment(\.isEnabled) private var isEnabled
 
-    /// MenuItem runs action. The symbol leads the row; a checked entry shows a checkmark instead;
+    /// MenuItem runs action. The symbol, or the icon of stage, leads the row; a checked entry shows a
+    /// checkmark instead;
     /// a selected entry is highlighted as if under the pointer, for the arrow keys; badge ends the
     /// row with the state of what it names. A disabled entry fades but for its badge, which says why,
     /// and takes no highlight.
     public init(
         _ title: String, symbol: Symbol? = nil, detail: String? = nil, isChecked: Bool = false,
-        isSelected: Bool = false, badge: StateBadge? = nil, action: @escaping () -> Void
+        isSelected: Bool = false, badge: StateBadge? = nil, stage: Stage? = nil, action: @escaping () -> Void
     ) {
         self.symbol = symbol
         self.title = title
@@ -29,6 +31,7 @@ public struct MenuItem: View {
         self.isChecked = isChecked
         self.isSelected = isSelected
         self.badge = badge
+        self.stage = stage
         self.action = action
     }
 
@@ -48,6 +51,8 @@ public struct MenuItem: View {
             Image(.checkmark)
                 .iconSize(.small)
                 .foregroundStyle(isHighlighted ? theme.onAccent : theme.accent)
+        } else if let stage {
+            StageIcon(stage)
         } else if let symbol {
             Image(symbol)
                 .iconSize(.medium)

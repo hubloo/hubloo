@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// SidebarBackButton is the "‹ api" line above the sessions of a project, back to the list of the
-/// projects.
+/// SidebarBackButton is the "‹ api" line above what a place of the sidebar holds, the sessions of a
+/// project or the sub-tasks of a task, back to the list the place is in.
 public struct SidebarBackButton: View {
     let title: String
     let action: () -> Void
@@ -34,7 +34,8 @@ public struct SidebarBackButton: View {
         .onHover { hovering in
             withAnimation(Motion.quick) { isHovered = hovering }
         }
-        .accessibilityLabel(LocalizedStringResource("Back to projects", bundle: #bundle))
+        .accessibilityLabel(LocalizedStringResource("Back", bundle: #bundle))
+        .accessibilityValue(title)
     }
 }
 

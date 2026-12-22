@@ -702,12 +702,22 @@
         }
       }
     },
-    "Back to projects" : {
+    "Back" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Retour aux projets"
+            "value" : "Retour"
+          }
+        }
+      }
+    },
+    "Blocked" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bloquée"
           }
         }
       }
@@ -793,6 +803,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Commande"
+          }
+        }
+      }
+    },
+    "Complete" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fini"
           }
         }
       }
@@ -1110,6 +1130,16 @@
         }
       }
     },
+    "More" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plus"
+          }
+        }
+      }
+    },
     "Offline" : {
       "comment" : "The state of a machine: out of reach for a while.",
       "localizations" : {
@@ -1128,6 +1158,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Service pas à jour"
+          }
+        }
+      }
+    },
+    "To review" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "À valider"
           }
         }
       }
