@@ -100,12 +100,13 @@ struct SubtasksSection: View {
     private var namingCard: some View {
         EditableText(
             "", placeholder: String(localized: "New sub-task", bundle: #bundle), role: .name, startsEditing: true,
-            onEnd: { isNaming = false }
-        ) { title in
-            Task {
-                _ = try? await store.tasks.createTask(title: title, in: task.spaceID, parentID: task.id)
+            onEnd: { isNaming = false },
+            onCommit: { title in
+                Task {
+                    _ = try? await store.tasks.createTask(title: title, in: task.spaceID, parentID: task.id)
+                }
             }
-        }
+        )
         .padding(Spacing.m)
         .background(theme.surfaceSecondary, in: .rect(cornerRadius: Radius.well))
     }
