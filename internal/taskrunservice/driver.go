@@ -285,7 +285,7 @@ func (sc *scene) leftBy(taskID string) (string, error) {
 }
 
 // openReviewer opens the session that reviews a pull request, with the settings of the driver, and
-// keeps its first message.
+// keeps its first message. One whose folder no agent can work in is still to be reviewed.
 func (s *service) openReviewer(ctx context.Context, userID string, e *taskrun.Execution, url string) error {
 	it, err := s.shown(ctx, userID, e.TaskID)
 	if err != nil {
@@ -296,10 +296,12 @@ func (s *service) openReviewer(ctx context.Context, userID string, e *taskrun.Ex
 	if len(e.Sites) == 0 {
 		return taskrun.ErrNoFolder
 	}
+	dir := e.Sites[at].Folder
 	opened, err := s.sessions.OpenForTask(ctx, userID, sessionservice.TaskSession{
-		CommandID: e.ID + " " + url, TaskID: e.TaskID, Role: reviewer, Title: it.GetTitle(), Cwd: e.Sites[at].Folder, From: e.SessionID,
+		CommandID: e.ID + " " + url, TaskID: e.TaskID, Role: reviewer, Title: it.GetTitle(), Cwd: dir, From: e.SessionID,
 	})
-	if err != nil {
+	unusable := errors.Is(err, sessionservice.ErrInvalidArgument)
+	if err != nil && !unusable {
 		return err //nolint:wrapcheck // the error of the sessions
 	}
 	return s.engine.change(ctx, userID, func(w *work) error {
@@ -310,6 +312,14 @@ func (s *service) openReviewer(ctx context.Context, userID string, e *taskrun.Ex
 		r := sc.exec.Review(url)
 		if r == nil || r.SessionID != "" || r.State != taskrun.ReviewAsked {
 			return nil
+		}
+		if unusable {
+			r.State = taskrun.ReviewNone
+			news, err := sc.advance()
+			if err != nil {
+				return err
+			}
+			return sc.tell(joined(url+" could not be read: no agent can work in "+dir+". It is still to be reviewed.", news))
 		}
 		r.SessionID = opened.GetId()
 		if err := sc.save(sc.exec); err != nil {

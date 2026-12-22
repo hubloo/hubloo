@@ -479,6 +479,29 @@ func TestASubtaskNoAgentCanWorkInGoesBackToDo(t *testing.T) {
 	assert.Equal(t, todo, h.get(first).GetStatus())
 }
 
+func TestAPullRequestNoAgentCanReadIsStillToReview(t *testing.T) {
+	h := setUp(t)
+	top := h.create("", "Task", "/work/api")
+	h.create(top, "First", "")
+	driver := h.launch(top, agents)
+	url := h.records(top, "acme/api", 1)
+	h.sessions.mu.Lock()
+	h.sessions.openErr = sessionservice.ErrInvalidArgument
+	h.sessions.mu.Unlock()
+
+	_, err := h.agents.StartReview(t.Context(), h.owner, driver, url)
+	require.NoError(t, err)
+
+	h.hears(driver, url+" could not be read: no agent can work in /work/api.")
+	h.says(driver, waiting)
+	h.becomes(top, blocked)
+	h.sessions.mu.Lock()
+	h.sessions.openErr = nil
+	h.sessions.mu.Unlock()
+	_, err = h.agents.StartReview(t.Context(), h.owner, driver, url)
+	require.NoError(t, err, "it is asked again")
+}
+
 func TestTheSessionsOfAnExecutionAreArchivedTogether(t *testing.T) {
 	h := setUp(t)
 	top := h.create("", "Task", "")
