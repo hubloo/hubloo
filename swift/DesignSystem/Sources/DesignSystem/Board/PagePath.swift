@@ -29,7 +29,7 @@ public struct PagePath: View {
     public var body: some View {
         HStack(spacing: Spacing.xs) {
             ForEach(steps) { step in
-                PagePathStep(step: step)
+                QuietButton(step.title, action: step.open)
                 Image(.chevronRight)
                     .iconSize(.small)
                     .imageScale(.small)
@@ -38,22 +38,6 @@ public struct PagePath: View {
             }
             Text(current).textStyle(.heading).lineLimit(1)
         }
-    }
-}
-
-private struct PagePathStep: View {
-    let step: PageStep
-    @State private var isHovered = false
-
-    var body: some View {
-        Button(action: step.open) {
-            Text(step.title)
-                .textStyle(.heading, tone: isHovered ? .primary : .secondary, weight: .regular)
-                .lineLimit(1)
-                .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .onHover { isHovered = $0 }
     }
 }
 

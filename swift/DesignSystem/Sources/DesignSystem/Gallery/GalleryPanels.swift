@@ -133,9 +133,14 @@ struct GalleryBoards: View {
                     ],
                     selection: $mode)
                 HStack(spacing: Spacing.m) {
-                    FileTile("Share API.md", symbol: .fileText, version: 3)
+                    FileTile(
+                        "Share API.md", symbol: .fileText, look: .text("# Share API\n\nPOST /shares creates a share."),
+                        version: 3)
                     FileTile("figma.com", symbol: .link)
                 }
+                TextSwitcher(
+                    [MenuOption(0, title: "All"), MenuOption(1, title: "Images")], selection: $mode, fillsWidth: false)
+                QuietButton("See all") {}
                 LinkGraph(
                     nodes: [
                         .init(id: "1", title: "Model", stage: .done, column: 0, row: 0),

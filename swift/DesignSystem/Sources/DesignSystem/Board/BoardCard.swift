@@ -42,20 +42,26 @@ public struct BoardCard: View {
                     .textStyle(.heading, tone: .secondary, weight: .regular)
                     .lineLimit(2)
             }
-            ForEach(lines, id: \.self) { line in
-                HStack(spacing: Spacing.xxs) {
-                    Image(line.symbol)
-                        .iconSlot(.small)
-                        .foregroundStyle(theme.textSecondary)
-                        .accessibilityHidden(true)
-                    Text(line.text).textStyle(.subtitle).lineLimit(1)
+            if !lines.isEmpty {
+                VStack(alignment: .leading, spacing: Spacing.xxs) {
+                    ForEach(lines, id: \.self) { line in
+                        HStack(spacing: Spacing.xxs) {
+                            Image(line.symbol)
+                                .iconSlot(.small)
+                                .foregroundStyle(theme.textSecondary)
+                                .accessibilityHidden(true)
+                            Text(line.text).textStyle(.subtitle).lineLimit(1)
+                        }
+                        .frame(height: Size.sidebarLine)
+                    }
                 }
-                .frame(height: Size.sidebarLine)
+                .padding(.top, Spacing.xxs)
             }
             if let age {
                 Text(age)
                     .textStyle(.subtitle)
                     .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(.top, Spacing.xxs)
             }
         }
         .padding(Spacing.m)
