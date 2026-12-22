@@ -27,8 +27,16 @@ public struct TasksView: View {
                     StartPage(action: String(localized: "New space", bundle: #bundle)) {
                         await NewWork.space(in: board, navigation: place)
                     }
-                } else if let tree, let space = spaces.first(where: { $0.id == place.spaceID }) {
-                    page(of: place, space: space, tree: tree)
+                } else if let spaceID = place.spaceID {
+                    ArrivingPages(ShownPlace(spaceID: spaceID, place: place.place), first: .forward) { from, to in
+                        ShownPlace.slide(from: from, to: to, spaces: spaces.map(\.id), tree: tree)
+                    } content: { shown in
+                        if let tree = board.tree(of: shown.spaceID),
+                            let space = spaces.first(where: { $0.id == shown.spaceID })
+                        {
+                            page(of: shown.place, space: space, tree: tree)
+                        }
+                    }
                 }
             }
         }
@@ -54,23 +62,41 @@ public struct TasksView: View {
         .task(id: place.place) { await board.show(place.place.taskID, intention: place.place.isIntention) }
     }
 
-    @ViewBuilder private func page(of place: TaskNavigation, space: Hubloo_V1_Space, tree: TaskTree) -> some View {
-        switch place.place {
+    @ViewBuilder private func page(of place: TaskNavigation.Place, space: Hubloo_V1_Space, tree: TaskTree) -> some View
+    {
+        switch place {
         case .board:
-            SpacePage(space: space, tree: tree).id(space.id)
+            SpacePage(space: space, tree: tree)
         case .task(let id):
             if let task = tree.task(id) {
-                TaskPageView(task: task, space: space, tree: tree, builder: builder).id(id)
+                TaskPageView(task: task, space: space, tree: tree, builder: builder)
             }
         case .intention(let id):
             if let task = tree.task(id) {
-                IntentionPage(task: task, space: space, tree: tree).id(id)
+                IntentionPage(task: task, space: space, tree: tree)
             }
         case .artefacts(let id):
             if let task = tree.task(id) {
-                ArtefactsPage(task: task, space: space, tree: tree).id(id)
+                ArtefactsPage(task: task, space: space, tree: tree)
             }
         }
+    }
+}
+
+/// ShownPlace is what the centre shows: a place of a space.
+struct ShownPlace: Hashable {
+    let spaceID: String
+    let place: TaskNavigation.Place
+
+    /// slide is the way from a place to another: along the order of spaces from one space to another, else
+    /// back to what holds the place left, as its task or one above in tree, and on to anything else.
+    static func slide(from old: ShownPlace, to new: ShownPlace, spaces: [String], tree: TaskTree?) -> PageSlide {
+        if old.spaceID != new.spaceID {
+            let places = [old, new].map { spaces.firstIndex(of: $0.spaceID) ?? 0 }
+            return places[1] < places[0] ? .backward : .forward
+        }
+        if old.place.taskID == new.place.taskID, case .task = new.place { return .backward }
+        return TaskPresentation.slide(from: old.place.taskID, to: new.place.taskID, in: tree)
     }
 }
 
