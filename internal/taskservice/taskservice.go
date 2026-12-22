@@ -11,10 +11,12 @@ import (
 	"go.uber.org/fx"
 
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/store"
 )
 
-// Module provides the TaskService, which sweeps the files no artefact names as the service starts.
-var Module = fx.Module("taskservice", fx.Provide(New))
+// Module provides the TaskService, which sweeps the files no artefact names as the service starts, and
+// the Links, for the sessions.
+var Module = fx.Module("taskservice", fx.Provide(New, NewLinks))
 
 var (
 	// ErrInvalidArgument is returned for a request the app got wrong; its text says what.
@@ -51,7 +53,8 @@ type TaskService interface {
 	UpdateSpace(ctx context.Context, userID string, req *hubloov1.UpdateSpaceRequest) (*hubloov1.Space, error)
 	// PlaceSpace moves a space in the order of the user.
 	PlaceSpace(ctx context.Context, userID string, req *hubloov1.PlaceSpaceRequest) error
-	// DeleteSpace deletes a space for good, with its tasks and the files of their artefacts.
+	// DeleteSpace deletes a space for good, with its tasks and the files of their artefacts. The chats
+	// of its tasks stay, as those of a task DeleteTask deletes.
 	DeleteSpace(ctx context.Context, userID, spaceID string) error
 
 	// ListTasks returns every task of a space, those of one parent in their order.
@@ -59,6 +62,8 @@ type TaskService interface {
 	// GetTask returns a task with its comments and the artefacts of the task at its top, whose paths
 	// are those of this machine.
 	GetTask(ctx context.Context, userID, taskID string) (*hubloov1.GetTaskResponse, error)
+	// GetIntention returns the document of the intention of a task, empty without one.
+	GetIntention(ctx context.Context, userID, taskID string) (string, error)
 	// CreateTask creates a task to do. The tasks above it follow (task.Follow).
 	CreateTask(ctx context.Context, userID string, req *hubloov1.CreateTaskRequest) (*hubloov1.Task, error)
 	// UpdateTask changes what the request sets of a task. The tasks above one whose status changes
@@ -68,12 +73,13 @@ type TaskService interface {
 	// PlaceTask moves a task among those of its parent.
 	PlaceTask(ctx context.Context, userID string, req *hubloov1.PlaceTaskRequest) error
 	// DeleteTask deletes a task for good, with its sub-tasks, and the files of its artefacts when it
-	// is at the top. The tasks above it follow.
+	// is at the top. The tasks above it follow. The chats of the tasks deleted stay, as ordinary
+	// sessions, their agents stopped (Chats).
 	DeleteTask(ctx context.Context, userID, taskID string) error
 
 	// AddCriterion adds a criterion to a task.
 	AddCriterion(ctx context.Context, userID string, req *hubloov1.AddCriterionRequest) (*hubloov1.TaskCriterion, error)
-	// UpdateCriterion changes what the request sets of a criterion.
+	// UpdateCriterion changes what the request sets of a criterion. One no longer met loses its proof.
 	UpdateCriterion(ctx context.Context, userID string, req *hubloov1.UpdateCriterionRequest) (*hubloov1.TaskCriterion, error)
 	// DeleteCriterion removes a criterion of a task.
 	DeleteCriterion(ctx context.Context, userID, taskID, criterionID string) error
@@ -85,6 +91,28 @@ type TaskService interface {
 	// AddFile adds the file of upload, whose bytes it reads from r, to the artefacts of the task at
 	// the top of a task. It refuses a file past MaxFile with ErrFileTooLarge.
 	AddFile(ctx context.Context, userID string, upload Upload, r io.Reader) (*hubloov1.Artefact, error)
+}
+
+// Chats are the sessions that are chats of the tasks, which outlive them.
+type Chats interface {
+	// Unlink makes the chats of the tasks taskIDs ordinary sessions, in the unit of work of tx, and
+	// returns them with the events that tell it, journaled there.
+	Unlink(ctx context.Context, tx store.Tx, userID string, taskIDs []string) (sessionIDs []string, events []*hubloov1.Event, err error)
+	// StopBehind stops the agents of sessions, behind the answer: their next message starts them
+	// again, with neither the text nor the tools of a task.
+	StopBehind(userID string, sessionIDs []string)
+}
+
+// Links are what the sessions ask of the tasks they are chats of. Each call belongs to the unit of work
+// of tx, and returns the events it journaled there.
+type Links interface {
+	// Linked tells that a session became a chat of a task, or was one and is gone: the task shows
+	// another chat (Task.session_id). It fails with task.ErrNotFound.
+	Linked(ctx context.Context, tx store.Tx, userID, taskID string) ([]*hubloov1.Event, error)
+	// Answered tells that the user wrote in the chat of a task: a blocked one goes back to running,
+	// and the tasks above it follow. One blocked by a sub-task, whose question is in the chat of that
+	// one, and any other keep their status, which their agent changes.
+	Answered(ctx context.Context, tx store.Tx, userID, taskID string) ([]*hubloov1.Event, error)
 }
 
 // Upload is a file to add to the artefacts of a task.

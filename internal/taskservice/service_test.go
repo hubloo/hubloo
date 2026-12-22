@@ -2,6 +2,7 @@ package taskservice_test
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"errors"
 	"os"
@@ -20,6 +21,7 @@ import (
 	"github.com/hubloo/hubloo/internal/bus/memory"
 	"github.com/hubloo/hubloo/internal/database/sqlite/sqlitetest"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/store"
 	storesqlite "github.com/hubloo/hubloo/internal/store/sqlite"
 	"github.com/hubloo/hubloo/internal/task"
 	"github.com/hubloo/hubloo/internal/task/osfs"
@@ -40,11 +42,43 @@ type harness struct {
 	taskservice.TaskService
 	t      *testing.T
 	db     *sql.DB
+	store  store.Store
 	root   string
 	user   string
 	space  string
 	events bus.Subscription
+	bus    bus.Bus
+	chats  *fakeChats
 	logs   *bytes.Buffer
+}
+
+// fakeChats records the tasks whose chats it is asked to unlink, and answers that sessions were theirs.
+type fakeChats struct {
+	sessions          []string
+	err               error
+	unlinked, stopped []string
+}
+
+func (c *fakeChats) Unlink(
+	ctx context.Context, tx store.Tx, userID string, taskIDs []string,
+) ([]string, []*hubloov1.Event, error) {
+	if c.err != nil {
+		return nil, nil, c.err
+	}
+	c.unlinked = append(c.unlinked, taskIDs...)
+	var events []*hubloov1.Event
+	for _, id := range c.sessions {
+		e := &hubloov1.Event{Change: &hubloov1.Event_Session{Session: &hubloov1.Session{Id: id}}}
+		if _, err := tx.Events().Append(ctx, userID, e); err != nil {
+			return nil, nil, err
+		}
+		events = append(events, e)
+	}
+	return c.sessions, events, nil
+}
+
+func (c *fakeChats) StopBehind(_ string, sessionIDs []string) {
+	c.stopped = append(c.stopped, sessionIDs...)
 }
 
 func setUp(t *testing.T) *harness {
@@ -52,7 +86,7 @@ func setUp(t *testing.T) *harness {
 	db := sqlitetest.Open(t)
 	owner, err := usersqlite.New(db).EnsureDefault(t.Context())
 	require.NoError(t, err)
-	h := &harness{t: t, db: db, root: filepath.Join(t.TempDir(), "artefacts"), user: owner.ID, logs: &bytes.Buffer{}}
+	h := &harness{t: t, db: db, root: filepath.Join(t.TempDir(), "artefacts"), user: owner.ID, chats: &fakeChats{}, logs: &bytes.Buffer{}}
 	h.start()
 	space, err := h.CreateSpace(t.Context(), h.user, &hubloov1.CreateSpaceRequest{Name: "Home"})
 	require.NoError(t, err)
@@ -64,12 +98,13 @@ func setUp(t *testing.T) *harness {
 // start starts a service on the database and the folder, as a process that starts again does.
 func (h *harness) start() {
 	h.t.Helper()
-	events := memory.New(memory.Buffer)
+	h.bus = memory.New(memory.Buffer)
 	lc := fxtest.NewLifecycle(h.t)
 	log := zerolog.New(h.logs)
-	h.TaskService = taskservice.New(lc, storesqlite.New(h.db, log), events, osfs.New(h.root), log)
+	h.store = storesqlite.New(h.db, log)
+	h.TaskService = taskservice.New(lc, h.store, h.bus, osfs.New(h.root), h.chats, log)
 	lc.RequireStart()
-	h.events = events.Subscribe(h.user)
+	h.events = h.bus.Subscribe(h.user)
 	h.t.Cleanup(h.events.Close)
 }
 
