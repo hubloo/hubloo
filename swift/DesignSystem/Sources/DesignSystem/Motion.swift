@@ -6,9 +6,9 @@ import SwiftUI
 public enum Motion {
     /// Small state changes: a hover, a chevron that turns.
     public static let quick: Animation = .spring(duration: 0.2, bounce: 0)
-    /// Content that appears or moves: a list that grows, a menu, a pasted text that opens.
+    /// Content that appears or moves: a page that comes in, a column that slides, a list that grows.
     public static let standard: Animation = .spring(duration: 0.3, bounce: 0)
-    /// The large moves of a whole screen: a sent message that rises, an inspector that slides in.
+    /// The one large move of a whole screen: the first message of a session that rises.
     public static let ample: Animation = .spring(duration: 0.45, bounce: 0)
 
     /// The gap between two steps of a chained movement: short enough that the chain reads as one
