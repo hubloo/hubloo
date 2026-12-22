@@ -700,23 +700,42 @@ func (s *service) AddLink(ctx context.Context, userID string, req *hubloov1.AddL
 	if err != nil || address.Host == "" || address.Scheme != "http" && address.Scheme != "https" {
 		return nil, fmt.Errorf("%w: the address is not a web address", ErrInvalidArgument)
 	}
-	name := req.GetName()
-	if strings.TrimSpace(name) == "" {
-		name = address.Host
+	name, isNamed := req.GetName(), strings.TrimSpace(req.GetName()) != ""
+	if !isNamed {
+		name = strings.TrimPrefix(address.Host, "www.")
 	}
 	if name, err = checkName("name", name); err != nil {
 		return nil, err
 	}
-	added, _, err := s.addArtefact(ctx, userID, req.GetTaskId(), req.GetCommandId(), task.NewArtefact{
-		Kind: hubloov1.ArtefactKind_ARTEFACT_KIND_LINK, Name: name, URL: address.String(),
+	link := task.NewArtefact{Kind: hubloov1.ArtefactKind_ARTEFACT_KIND_LINK, Name: name, URL: address.String()}
+	added, _, err := s.addArtefact(ctx, userID, req.GetTaskId(), req.GetCommandId(), link, func(held []*hubloov1.Artefact) string {
+		if isNamed {
+			return name
+		}
+		return siteName(name, address, held)
 	})
 	return added, err
 }
 
+// siteName is the name of a link given without one: that of its site, or, when another page of the same
+// site has it already, its address, so that the link stands beside the other and is no version of it.
+func siteName(site string, address *url.URL, held []*hubloov1.Artefact) string {
+	taken := slices.ContainsFunc(held, func(a *hubloov1.Artefact) bool {
+		return a.GetKind() == hubloov1.ArtefactKind_ARTEFACT_KIND_LINK && a.GetName() == site && a.GetUrl() != address.String()
+	})
+	if !taken {
+		return site
+	}
+	_, whole, _ := strings.Cut(address.String(), "://")
+	name := []rune(strings.TrimSuffix(strings.TrimPrefix(whole, "www."), "/"))
+	return string(name[:min(len(name), MaxTitle)])
+}
+
 // addArtefact adds a to the artefacts of the task at the top of taskID, and tells whether it is kept:
-// a command given again answers the artefact it added the first time and keeps nothing of a.
+// a command given again answers the artefact it added the first time and keeps nothing of a. named, unless
+// it is nil, gives its name from the artefacts the task holds.
 func (s *service) addArtefact(
-	ctx context.Context, userID, taskID, commandID string, a task.NewArtefact,
+	ctx context.Context, userID, taskID, commandID string, a task.NewArtefact, named func(held []*hubloov1.Artefact) string,
 ) (added *hubloov1.Artefact, kept bool, err error) {
 	artefactID, repeated, err := s.create(ctx, userID, commandID, func(w *work) (string, error) {
 		tree, _, err := w.tree(taskID)
@@ -724,6 +743,13 @@ func (s *service) addArtefact(
 			return "", err
 		}
 		a.TaskID = tree.Top(taskID).GetId()
+		if named != nil {
+			held, err := w.tasks().Artefacts(w.ctx, userID, a.TaskID)
+			if err != nil {
+				return "", err //nolint:wrapcheck // the error of the repository
+			}
+			a.Name = named(held)
+		}
 		made, err := w.tasks().AddArtefact(w.ctx, userID, a)
 		if err != nil {
 			return "", err //nolint:wrapcheck // the error of the repository

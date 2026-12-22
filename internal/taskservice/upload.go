@@ -82,7 +82,7 @@ func (s *service) AddFile(ctx context.Context, userID string, upload Upload, r i
 	media := mediaType(name)
 	added, kept, err := s.addArtefact(ctx, userID, upload.TaskID, upload.CommandID, task.NewArtefact{
 		Kind: kindOf(media), Name: name, File: written.Name, MediaType: media, Size: written.Size,
-	})
+	}, nil)
 	if !kept {
 		s.discard(written)
 	}
