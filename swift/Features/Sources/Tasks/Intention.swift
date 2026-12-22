@@ -51,7 +51,8 @@ private struct IntentionLine: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Spacing.xs) {
             Image(point.isWanted ? .checkmark : .close)
-                .iconSlot(.small)
+                .iconSize(.small)
+                .frame(width: IconSize.medium.slot)
                 .foregroundStyle(point.isWanted ? theme.success : theme.textSecondary)
                 .accessibilityLabel(
                     point.isWanted

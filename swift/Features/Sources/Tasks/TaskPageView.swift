@@ -26,7 +26,7 @@ struct TaskPageView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Spacing.xl) {
                     VStack(alignment: .leading, spacing: Spacing.s) {
-                        HStack(spacing: Spacing.s) {
+                        PageTitleRow {
                             EditableText(
                                 task.title, placeholder: task.title, role: .title,
                                 startsEditing: place.namedID == task.id, onEnd: { place.endNaming() },

@@ -218,7 +218,7 @@ public struct ComposerView: View {
                 // The text is a view of AppKit: the scene carries its commands too, while it has the
                 // focus, in case the focus of SwiftUI does not reach into it.
                 .focusedSceneValue(\.chatKeyCommands, isFocused ? keyCommands : nil)
-            HStack(spacing: Spacing.xs) {
+            ComposerBar {
                 PlainIconButton(.paperclip, help: String(localized: "Attach", bundle: #bundle)) { isImporting = true }
                 ModelPicker(
                     model.selection.content, title: String(localized: "Model", bundle: #bundle),
@@ -228,10 +228,10 @@ public struct ComposerView: View {
                     SessionSettingsMenus.modeOptions,
                     selection: selection(model.mode.rawValue) { await model.selectMode($0) },
                     title: String(localized: "Mode", bundle: #bundle))
-                Spacer()
                 SendButton(isRunning: model.showsStop, isEnabled: model.canSend) {
                     Task { await model.pressRoundButton() }
                 }
+                .composerBarEnd()
             }
         }
         .fileImporter(

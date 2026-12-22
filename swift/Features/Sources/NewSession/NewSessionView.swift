@@ -260,10 +260,10 @@ public struct NewSessionView: View {
                             .allowsHitTesting(false)
                     }
                 }
-            HStack(spacing: Spacing.xs) {
+            let selection = selection
+            ComposerBar {
                 PlainIconButton(.paperclip, help: String(localized: "Attach", bundle: #bundle)) { isImporting = true }
                     .disabled(model.isSent)
-                let selection = selection
                 ModelPicker(
                     selection.content, title: String(localized: "Model", bundle: #bundle),
                     onOpen: {
@@ -280,15 +280,15 @@ public struct NewSessionView: View {
                     selection: Binding(
                         get: { model.permissionMode ?? settings.settings.sessions.permissionMode.rawValue },
                         set: { model.permissionMode = $0 }), title: String(localized: "Mode", bundle: #bundle))
-                Spacer(minLength: Spacing.s)
                 if model.phase == .failed {
                     Image(.alert)
                         .iconSize(.medium)
                         .foregroundStyle(theme.danger)
                         .help(model.failureText)
                         .accessibilityLabel(model.failureText)
+                        .composerBarEnd()
                 }
-                SendButton(isRunning: false, isEnabled: model.canSend, action: send)
+                SendButton(isRunning: false, isEnabled: model.canSend, action: send).composerBarEnd()
             }
         }
         .fileImporter(
