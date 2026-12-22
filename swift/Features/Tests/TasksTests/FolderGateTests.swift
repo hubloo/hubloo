@@ -183,7 +183,8 @@ private let listed = [folder("mobile-app"), folder("api"), folder("device")]
     @Test func aSubtaskTakesTheFolderAboveItWithoutASheet() async throws {
         let desk = await desk([task("ride", folders: ["api"]), task("link", under: "ride")])
         try ask("link", at: desk)
-        #expect(gate.question == nil)
+        try ask("link", at: desk)
+        #expect(gate.question == nil, "a second press before the folder is written asks for nothing more")
         await eventually("the chat") { navigation.newSessionTask != nil }
         #expect(navigation.newSessionTask?.folder == "/work/api")
         #expect(try written() == [[folder("api")]])

@@ -89,14 +89,24 @@ final class FolderGate {
     var question: FolderQuestion?
     @ObservationIgnored private var next: (@MainActor () -> Void)?
     @ObservationIgnored private var answer: FolderQuestion?
+    /// isWriting says the folder of the task above is being written on the task.
+    @ObservationIgnored private var isWriting = false
 
-    /// pass runs next in the folders of task: at once when it has some, else once they are written.
+    /// pass runs next in the folders of task: at once when it has some, else once they are written. A
+    /// second press meanwhile asks for the same, and runs nothing more.
     func pass(
         _ task: Hubloo_V1_Task, in tree: TaskTree, desk: FolderDesk, then next: @escaping @MainActor () -> Void
     ) {
+        guard !isWriting else { return }
         switch FolderStep(for: task, in: tree, folders: desk.listed) {
         case .ready: next()
-        case .take(let folder): desk.write([folder], on: task.id, then: next)
+        case .take(let folder):
+            isWriting = true
+            let writing = desk.write([folder], on: task.id, then: next)
+            Task {
+                await writing.value
+                isWriting = false
+            }
         case .ask(let question): (self.next, self.question) = (next, question)
         }
     }
