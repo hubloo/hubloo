@@ -83,7 +83,7 @@ func (f fixture) full(e *taskrun.Execution) {
 	}
 	e.Reviews = []*taskrun.Review{
 		{URL: "https://github.com/acme/web/pull/1", Repository: "acme/web", State: taskrun.ReviewApproved, SessionID: "ses_r", Merged: true},
-		{URL: "https://github.com/acme/api/pull/2", Repository: "acme/api"},
+		{URL: "https://github.com/acme/api/pull/2", Repository: "acme/api", SessionID: "ses_s", State: taskrun.ReviewAsked, Blocked: taskrun.CauseFailed},
 	}
 }
 

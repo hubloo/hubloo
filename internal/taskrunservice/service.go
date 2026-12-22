@@ -373,7 +373,7 @@ func (w *work) leave(tree *task.Tree, it *hubloov1.Task) ([]string, error) {
 	if p.State == taskrun.PartStarted {
 		left = append(left, p.SessionID)
 		if it.GetStatus() == blocked {
-			p.Blocked = taskrun.CauseAsked
+			p.Blocked = taskrun.CauseStopped
 		}
 	}
 	sc, err := w.scene(above)

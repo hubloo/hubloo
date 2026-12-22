@@ -93,8 +93,7 @@ type Cause int
 const (
 	// CauseNone is an agent that goes on.
 	CauseNone Cause = iota
-	// CauseAsked is an agent that asked a question, or that the user blocked: the next message of the
-	// user answers.
+	// CauseAsked is an agent that asked a question: the next message of the user answers.
 	CauseAsked
 	// CausePermission is an agent that waits for the user to allow a tool or to answer a card.
 	CausePermission
@@ -104,6 +103,9 @@ const (
 	CauseIdle
 	// CauseUnproven is an execution with everything done and a criterion of the task without proof.
 	CauseUnproven
+	// CauseStopped is an agent whose sub-task the user blocked: it asks nothing, and the next message of
+	// the user has it go on.
+	CauseStopped
 )
 
 // Fact is what the driver of an execution was told of a sub-task.
@@ -168,6 +170,8 @@ type Review struct {
 	State     ReviewState
 	// Merged tells that the pull request was merged.
 	Merged bool
+	// Blocked is why its reviewer cannot go on.
+	Blocked Cause
 }
 
 // Message is a message to a session of a task.
