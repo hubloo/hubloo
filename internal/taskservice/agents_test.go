@@ -17,8 +17,10 @@ import (
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/session"
 	sessionsqlite "github.com/hubloo/hubloo/internal/session/sqlite"
+	"github.com/hubloo/hubloo/internal/store"
 	"github.com/hubloo/hubloo/internal/task"
 	"github.com/hubloo/hubloo/internal/task/osfs"
+	"github.com/hubloo/hubloo/internal/taskrun"
 	"github.com/hubloo/hubloo/internal/taskservice"
 )
 
@@ -283,6 +285,19 @@ func TestAnAgentOfAnExecutionChangesOnlyWhatIsItsOwn(t *testing.T) {
 	refuses(t, err, "you do not set where your task stands")
 	_, err = h.agents.Update(t.Context(), chief, taskservice.Change{TaskID: h.dev, Status: done.Enum()})
 	refuses(t, err, "you do not set a task done")
+	execution := &taskrun.Execution{TaskID: h.top, State: hubloov1.TaskExecutionState_TASK_EXECUTION_STATE_RUNNING}
+	require.NoError(t, h.store.WithTx(t.Context(), func(ctx context.Context, tx store.Tx) error {
+		return tx.Executions().Create(ctx, h.user, execution)
+	}))
+	_, err = h.agents.Update(t.Context(), chief, taskservice.Change{TaskID: h.design, Status: running.Enum()})
+	refuses(t, err, "while the execution runs: start_subtasks")
+	assert.Equal(t, todo, h.status(h.design))
+	execution.State = hubloov1.TaskExecutionState_TASK_EXECUTION_STATE_ENDED
+	require.NoError(t, h.store.WithTx(t.Context(), func(ctx context.Context, tx store.Tx) error {
+		return tx.Executions().Save(ctx, h.user, execution)
+	}))
+	_, err = h.agents.Update(t.Context(), chief, taskservice.Change{TaskID: h.design, Status: running.Enum()})
+	require.NoError(t, err, "once it is over, it does what the user asks")
 
 	_, err = h.agents.WriteIntention(t.Context(), busy, taskservice.IntentionChange{
 		Revision: 1, Intention: task.Intention{Document: "Decided: one table"},
