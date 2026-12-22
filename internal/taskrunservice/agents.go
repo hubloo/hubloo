@@ -275,7 +275,13 @@ func (a *agents) MarkMerged(ctx context.Context, userID, sessionID, taskID strin
 					"record_pull_request, then call mark_merged again. When the sub-task changed nothing, say so with unchanged.",
 					repository, site.Worksite.Branch)
 			}
-			sc.exec.Changed(repository)
+		}
+		if !unchanged {
+			for _, r := range sc.exec.Reviews {
+				if feeds(sc.exec, site, r.Repository) {
+					sc.exec.Changed(r.Repository)
+				}
+			}
 		}
 		p.State, p.Told, p.Blocked = taskrun.PartMerged, taskrun.FactMerged, taskrun.CauseNone
 		if err := sc.set(it, done); err != nil {
@@ -306,16 +312,17 @@ func merged(e *taskrun.Execution, url string) bool {
 // toReview says which pull requests wait for a review, once nothing is left to gather for them; empty
 // for none.
 func (sc *scene) toReview() string {
-	left := map[string]bool{}
+	var left []taskrun.Site
 	for _, p := range sc.exec.Parts {
 		if p.State != taskrun.PartMerged && p.State != taskrun.PartHeld {
 			site, _ := sc.exec.Site(project(sc.it, sc.tree.Task(p.TaskID), sc.exec))
-			left[site.Worksite.Repository] = true
+			left = append(left, site)
 		}
 	}
 	var urls []string
 	for _, r := range sc.exec.Reviews {
-		if !r.Merged && !left[r.Repository] && (r.State == taskrun.ReviewNone || r.State == taskrun.ReviewChanges) {
+		waits := slices.ContainsFunc(left, func(site taskrun.Site) bool { return feeds(sc.exec, site, r.Repository) })
+		if !r.Merged && !waits && (r.State == taskrun.ReviewNone || r.State == taskrun.ReviewChanges) {
 			urls = append(urls, r.URL)
 		}
 	}
@@ -323,6 +330,12 @@ func (sc *scene) toReview() string {
 		return ""
 	}
 	return "Nothing is left to gather for " + strings.Join(urls, ", ") + ": mark it ready with gh, then call start_review."
+}
+
+// feeds tells whether the work of a site goes to the pull requests of a repository. That of any site may
+// when none is known to be of the repository, as for a folder without a remote, or a fork.
+func feeds(e *taskrun.Execution, site taskrun.Site, repository string) bool {
+	return of(site, repository) || !slices.ContainsFunc(e.Sites, func(s taskrun.Site) bool { return of(s, repository) })
 }
 
 // folder returns the folder a sub-task is about: its own, else the first of its parent; nil for none.

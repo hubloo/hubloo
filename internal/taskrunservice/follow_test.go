@@ -279,7 +279,7 @@ func TestWithoutColonyTheAgentsShareTheFolder(t *testing.T) {
 			url := h.records(top, "acme/notes", 2)
 			merged, err := h.agents.MarkMerged(t.Context(), h.owner, driver, second, false)
 			require.NoError(t, err)
-			assert.Contains(t, merged, url)
+			assert.Contains(t, merged, "Nothing is left to gather for "+url)
 			assert.Equal(t, running, h.get(top).GetStatus())
 			_, err = h.agents.StartReview(t.Context(), h.owner, driver, url)
 			require.NoError(t, err)
@@ -291,6 +291,56 @@ func TestWithoutColonyTheAgentsShareTheFolder(t *testing.T) {
 			h.hears(reader, "Review the pull request "+url)
 			_, err = h.agents.FinishReview(t.Context(), h.owner, reader, "")
 			require.NoError(t, err)
+			assert.Equal(t, review, h.get(top).GetStatus())
+		})
+	}
+}
+
+func TestWithoutColonyAPullRequestIsReviewedOnceAllItsWorkIsThere(t *testing.T) {
+	for name, c := range map[string]struct{ remote, repository string }{
+		"the repository of the folder": {remote: "github.com/acme/notes", repository: "acme/notes"},
+		"a folder without a remote":    {repository: "acme/notes"},
+		"a fork":                       {remote: "github.com/lina/notes", repository: "acme/notes"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := setUp(t)
+			h.colony.mu.Lock()
+			h.colony.served = ""
+			h.colony.mu.Unlock()
+			top := h.create("", "Task", "/work/notes")
+			_, err := h.tasks.UpdateTask(t.Context(), h.owner, &hubloov1.UpdateTaskRequest{TaskId: top, Folders: &hubloov1.TaskFolders{
+				Folders: []*hubloov1.TaskFolder{{Name: "notes", Path: "/work/notes", Remote: c.remote}},
+			}})
+			require.NoError(t, err)
+			first, second := h.create(top, "First", ""), h.create(top, "Second", "")
+			driver := h.launch(top, inChat)
+			url := h.records(top, c.repository, 1)
+			does := func(taskID string) string {
+				t.Helper()
+				_, err := h.agents.StartSubtasks(t.Context(), h.owner, driver, []runtools.Start{{TaskID: taskID}})
+				require.NoError(t, err)
+				merged, err := h.agents.MarkMerged(t.Context(), h.owner, driver, taskID, false)
+				require.NoError(t, err)
+				return merged
+			}
+			approves := func() {
+				t.Helper()
+				_, err := h.agents.StartReview(t.Context(), h.owner, driver, url)
+				require.NoError(t, err)
+				var reader string
+				require.Eventually(t, func() bool {
+					reader = h.executions(top)[0].Review(url).SessionID
+					return reader != ""
+				}, waitFor, time.Millisecond)
+				_, err = h.agents.FinishReview(t.Context(), h.owner, reader, "")
+				require.NoError(t, err)
+			}
+
+			assert.NotContains(t, does(first), "start_review", "another sub-task is left")
+			approves()
+			assert.Contains(t, does(second), "Nothing is left to gather for "+url, "it changed since it was approved")
+			assert.Equal(t, running, h.get(top).GetStatus())
+			approves()
 			assert.Equal(t, review, h.get(top).GetStatus())
 		})
 	}
