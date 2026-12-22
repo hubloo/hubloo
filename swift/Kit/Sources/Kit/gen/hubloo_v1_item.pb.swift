@@ -474,6 +474,11 @@ public nonisolated struct Hubloo_V1_UserMessage: Sendable {
   /// Clears the value of `sender`. Subsequent reads from it will return its default value.
   public mutating func clearSender() {self._sender = nil}
 
+  /// Whether it is for the agent alone, as the message of the service that starts it on what its user
+  /// asked without a word (Session.task_start): an app shows it nowhere, and the search never finds
+  /// it. An app that does not know the mark shows it as any message of its sender.
+  public var hidden: Bool = false
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -907,7 +912,7 @@ nonisolated extension Hubloo_V1_Item: SwiftProtobuf.Message, SwiftProtobuf._Mess
 
 nonisolated extension Hubloo_V1_UserMessage: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".UserMessage"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}client_message_id\0\u{1}text\0\u{1}queued\0\u{1}unacknowledged\0\u{1}images\0\u{3}card_action\0\u{1}sender\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}client_message_id\0\u{1}text\0\u{1}queued\0\u{1}unacknowledged\0\u{1}images\0\u{3}card_action\0\u{1}sender\0\u{1}hidden\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -922,6 +927,7 @@ nonisolated extension Hubloo_V1_UserMessage: SwiftProtobuf.Message, SwiftProtobu
       case 5: try { try decoder.decodeRepeatedMessageField(value: &self.images) }()
       case 6: try { try decoder.decodeSingularMessageField(value: &self._cardAction) }()
       case 7: try { try decoder.decodeSingularMessageField(value: &self._sender) }()
+      case 8: try { try decoder.decodeSingularBoolField(value: &self.hidden) }()
       default: break
       }
     }
@@ -953,6 +959,9 @@ nonisolated extension Hubloo_V1_UserMessage: SwiftProtobuf.Message, SwiftProtobu
     try { if let v = self._sender {
       try visitor.visitSingularMessageField(value: v, fieldNumber: 7)
     } }()
+    if self.hidden != false {
+      try visitor.visitSingularBoolField(value: self.hidden, fieldNumber: 8)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -964,6 +973,7 @@ nonisolated extension Hubloo_V1_UserMessage: SwiftProtobuf.Message, SwiftProtobu
     if lhs.images != rhs.images {return false}
     if lhs._cardAction != rhs._cardAction {return false}
     if lhs._sender != rhs._sender {return false}
+    if lhs.hidden != rhs.hidden {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

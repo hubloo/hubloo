@@ -2412,6 +2412,20 @@ components:
           type: integer
           description: CHAT or PANEL with a task_id, CHAT when unspecified; the service gives the other roles itself.
           format: enum
+        task_start:
+          type: integer
+          description: |-
+            What the agent of a CHAT starts on without a word of the user: the service then writes the first
+             message itself, so a text or images are refused with INVALID_ARGUMENT, and so are a start this
+             service does not know and one of any other session. An older service leaves the session waiting
+             for its first message.
+          format: enum
+        language:
+          type: string
+          description: |-
+            The language of the app of the user as a BCP 47 tag, such as fr, which the agent speaks after a
+             task_start, since no message of the user tells it; empty leaves it that of the task.
+             INVALID_ARGUMENT for anything else.
     hubloo.v1.CreateSessionResponse:
       type: object
       properties:
@@ -4368,6 +4382,12 @@ components:
           type: integer
           description: What the session does for its task; unspecified without one.
           format: enum
+        task_start:
+          type: integer
+          description: |-
+            What the service started the agent on when the user opened the chat without a word; unspecified
+             for a session that waits for its user to write first.
+          format: enum
       description: Session is an agent session of the user on this machine.
     hubloo.v1.SessionFailure:
       type: object
@@ -5188,6 +5208,12 @@ components:
           description: |-
             Who wrote the message when it is not the user: the agent of another session, or the service for
              the execution of a task; unset for a message of the user.
+        hidden:
+          type: boolean
+          description: |-
+            Whether it is for the agent alone, as the message of the service that starts it on what its user
+             asked without a word (Session.task_start): an app shows it nowhere, and the search never finds
+             it. An app that does not know the mark shows it as any message of its sender.
       description: UserMessage is a message of the user.
     hubloo.v1.View:
       type: object

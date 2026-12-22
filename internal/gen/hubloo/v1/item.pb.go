@@ -517,7 +517,11 @@ type UserMessage struct {
 	CardAction *CardActionRef `protobuf:"bytes,6,opt,name=card_action,json=cardAction,proto3" json:"card_action,omitempty"`
 	// Who wrote the message when it is not the user: the agent of another session, or the service for
 	// the execution of a task; unset for a message of the user.
-	Sender        *MessageSender `protobuf:"bytes,7,opt,name=sender,proto3" json:"sender,omitempty"`
+	Sender *MessageSender `protobuf:"bytes,7,opt,name=sender,proto3" json:"sender,omitempty"`
+	// Whether it is for the agent alone, as the message of the service that starts it on what its user
+	// asked without a word (Session.task_start): an app shows it nowhere, and the search never finds
+	// it. An app that does not know the mark shows it as any message of its sender.
+	Hidden        bool `protobuf:"varint,8,opt,name=hidden,proto3" json:"hidden,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -599,6 +603,13 @@ func (x *UserMessage) GetSender() *MessageSender {
 		return x.Sender
 	}
 	return nil
+}
+
+func (x *UserMessage) GetHidden() bool {
+	if x != nil {
+		return x.Hidden
+	}
+	return false
 }
 
 // MessageSender is who wrote a message given to an agent in place of the user.
@@ -1173,7 +1184,7 @@ const file_hubloo_v1_item_proto_rawDesc = "" +
 	"turn_ended\x18\x0e \x01(\v2\x14.hubloo.v1.TurnEndedH\x00R\tturnEnded\x12+\n" +
 	"\x06notice\x18\x0f \x01(\v2\x11.hubloo.v1.NoticeH\x00R\x06notice\x12%\n" +
 	"\x04card\x18\x10 \x01(\v2\x0f.hubloo.v1.CardH\x00R\x04cardB\t\n" +
-	"\acontent\"\xab\x02\n" +
+	"\acontent\"\xc3\x02\n" +
 	"\vUserMessage\x12*\n" +
 	"\x11client_message_id\x18\x01 \x01(\tR\x0fclientMessageId\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x12\x16\n" +
@@ -1182,7 +1193,8 @@ const file_hubloo_v1_item_proto_rawDesc = "" +
 	"\x06images\x18\x05 \x03(\v2\x17.hubloo.v1.ImagePreviewR\x06images\x129\n" +
 	"\vcard_action\x18\x06 \x01(\v2\x18.hubloo.v1.CardActionRefR\n" +
 	"cardAction\x120\n" +
-	"\x06sender\x18\a \x01(\v2\x18.hubloo.v1.MessageSenderR\x06sender\"B\n" +
+	"\x06sender\x18\a \x01(\v2\x18.hubloo.v1.MessageSenderR\x06sender\x12\x16\n" +
+	"\x06hidden\x18\b \x01(\bR\x06hidden\"B\n" +
 	"\rMessageSender\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x12\n" +
