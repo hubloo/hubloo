@@ -33,7 +33,8 @@ func (w *work) underWay(taskID string) (*taskrun.Execution, error) {
 	return held[0], nil
 }
 
-// showExecutions gives tasks of one space the latest execution of each.
+// showExecutions gives tasks of one space the latest execution of each, and those that are blocked the
+// agents that block them.
 func (w *work) showExecutions(tasks ...*hubloov1.Task) error {
 	if len(tasks) == 0 {
 		return nil
@@ -42,8 +43,21 @@ func (w *work) showExecutions(tasks ...*hubloov1.Task) error {
 	if err != nil {
 		return err //nolint:wrapcheck // the error of the repository
 	}
+	open, err := w.tx.Executions().Open(w.ctx, w.userID)
+	if err != nil {
+		return err //nolint:wrapcheck // the error of the repository
+	}
+	agents := map[string][]*hubloov1.TaskBlockedAgent{}
+	for _, e := range open {
+		for taskID, blocked := range e.BlockedAgents() {
+			agents[taskID] = append(agents[taskID], blocked...)
+		}
+	}
 	for _, it := range tasks {
 		it.Execution = latest[it.GetId()]
+		if it.GetStatus() == hubloov1.TaskStatus_TASK_STATUS_BLOCKED {
+			it.BlockedAgents = agents[it.GetId()]
+		}
 	}
 	return nil
 }

@@ -25,6 +25,7 @@ import (
 	storesqlite "github.com/hubloo/hubloo/internal/store/sqlite"
 	"github.com/hubloo/hubloo/internal/task"
 	"github.com/hubloo/hubloo/internal/task/osfs"
+	"github.com/hubloo/hubloo/internal/taskrun"
 	"github.com/hubloo/hubloo/internal/taskservice"
 	usersqlite "github.com/hubloo/hubloo/internal/user/sqlite"
 )
@@ -324,6 +325,53 @@ func TestAStatusSetByHandHoldsUntilASubtaskMoves(t *testing.T) {
 
 	h.set(sub, done)
 	assert.Equal(t, review, h.status(top))
+}
+
+func TestTheUserMaySayWhatBlocksATask(t *testing.T) {
+	h := setUp(t)
+	top := h.create("", "Share a ride")
+	update := func(req *hubloov1.UpdateTaskRequest) *hubloov1.Task {
+		req.TaskId = top
+		updated, err := h.UpdateTask(t.Context(), h.user, req)
+		require.NoError(t, err)
+		return updated
+	}
+
+	assert.Empty(t, update(&hubloov1.UpdateTaskRequest{Status: blocked.Enum()}).GetBlockedReason(), "nobody has to say")
+	assert.Equal(t, "No key yet", update(&hubloov1.UpdateTaskRequest{BlockedReason: proto.String(" No key yet ")}).GetBlockedReason())
+	assert.Equal(t, "No key yet", update(&hubloov1.UpdateTaskRequest{Title: proto.String("Share")}).GetBlockedReason())
+	assert.Empty(t, update(&hubloov1.UpdateTaskRequest{BlockedReason: proto.String("")}).GetBlockedReason())
+	assert.Empty(t, update(&hubloov1.UpdateTaskRequest{Status: todo.Enum(), BlockedReason: proto.String("Late")}).GetBlockedReason())
+	_, err := h.UpdateTask(t.Context(), h.user, &hubloov1.UpdateTaskRequest{
+		TaskId: top, BlockedReason: proto.String(strings.Repeat("é", taskservice.MaxTitle+1)),
+	})
+	require.ErrorIs(t, err, taskservice.ErrInvalidArgument)
+}
+
+func TestABlockedTaskShowsTheAgentsThatWait(t *testing.T) {
+	h := setUp(t)
+	top := h.create("", "Share a ride")
+	dev, design := h.create(top, "Dev"), h.create(top, "Design")
+	e := &taskrun.Execution{TaskID: top, State: hubloov1.TaskExecutionState_TASK_EXECUTION_STATE_RUNNING}
+	require.NoError(t, h.store.WithTx(t.Context(), func(ctx context.Context, tx store.Tx) error {
+		if err := tx.Executions().Create(ctx, h.user, e); err != nil {
+			return err
+		}
+		e.SessionID = "ses_o"
+		e.Parts = []*taskrun.Part{
+			{TaskID: dev, State: taskrun.PartStarted, SessionID: "ses_dev", Blocked: taskrun.CauseAsked},
+			{TaskID: design, State: taskrun.PartStarted, SessionID: "ses_design", Blocked: taskrun.CauseFailed},
+		}
+		return tx.Executions().Save(ctx, h.user, e)
+	}))
+	h.set(dev, blocked)
+
+	assert.Equal(t, "ses_dev", h.page(dev).GetTask().GetBlockedAgents()[0].GetSessionId())
+	listed, err := h.ListTasks(t.Context(), h.user, h.space)
+	require.NoError(t, err)
+	for _, it := range listed {
+		assert.Len(t, it.GetBlockedAgents(), map[string]int{dev: 1}[it.GetId()], "%s is shown as it stands", it.GetTitle())
+	}
 }
 
 func TestWhatATaskIsAbout(t *testing.T) {
