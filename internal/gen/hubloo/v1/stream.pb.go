@@ -481,6 +481,7 @@ type Event struct {
 	//	*Event_Module
 	//	*Event_Git
 	//	*Event_Project
+	//	*Event_TaskChanged
 	Change isEvent_Change `protobuf_oneof:"change"`
 	// Set on a session event when the items of the session changed in bulk, as an import writes
 	// them, without an event per item: a client holding items of the session reloads its latest
@@ -586,6 +587,15 @@ func (x *Event) GetProject() *Project {
 	return nil
 }
 
+func (x *Event) GetTaskChanged() *TaskChanged {
+	if x != nil {
+		if x, ok := x.Change.(*Event_TaskChanged); ok {
+			return x.TaskChanged
+		}
+	}
+	return nil
+}
+
 func (x *Event) GetItemsReset() bool {
 	if x != nil {
 		return x.ItemsReset
@@ -622,6 +632,11 @@ type Event_Project struct {
 	Project *Project `protobuf:"bytes,14,opt,name=project,proto3,oneof"`
 }
 
+type Event_TaskChanged struct {
+	// A space of tasks changed, or something it holds.
+	TaskChanged *TaskChanged `protobuf:"bytes,15,opt,name=task_changed,json=taskChanged,proto3,oneof"`
+}
+
 func (*Event_Session) isEvent_Change() {}
 
 func (*Event_Item) isEvent_Change() {}
@@ -631,6 +646,8 @@ func (*Event_Module) isEvent_Change() {}
 func (*Event_Git) isEvent_Change() {}
 
 func (*Event_Project) isEvent_Change() {}
+
+func (*Event_TaskChanged) isEvent_Change() {}
 
 // LiveEvent is a passing state, never journaled: the text the agent writes word by word, what it
 // is doing right now. The durable events of the item follow, while it is in progress and once it is
@@ -1149,7 +1166,7 @@ var File_hubloo_v1_stream_proto protoreflect.FileDescriptor
 
 const file_hubloo_v1_stream_proto_rawDesc = "" +
 	"\n" +
-	"\x16hubloo/v1/stream.proto\x12\thubloo.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x14hubloo/v1/item.proto\x1a\x17hubloo/v1/machine.proto\x1a\x16hubloo/v1/module.proto\x1a\x17hubloo/v1/project.proto\x1a\x17hubloo/v1/session.proto\"s\n" +
+	"\x16hubloo/v1/stream.proto\x12\thubloo.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x14hubloo/v1/item.proto\x1a\x17hubloo/v1/machine.proto\x1a\x16hubloo/v1/module.proto\x1a\x17hubloo/v1/project.proto\x1a\x17hubloo/v1/session.proto\x1a\x14hubloo/v1/task.proto\"s\n" +
 	"\vClientFrame\x124\n" +
 	"\tsubscribe\x18\x01 \x01(\v2\x14.hubloo.v1.SubscribeH\x00R\tsubscribe\x12%\n" +
 	"\x04ping\x18\x02 \x01(\v2\x0f.hubloo.v1.PingH\x00R\x04pingB\a\n" +
@@ -1169,7 +1186,7 @@ const file_hubloo_v1_stream_proto_rawDesc = "" +
 	"\x05Hello\x12,\n" +
 	"\amachine\x18\x01 \x01(\v2\x12.hubloo.v1.MachineR\amachine\x12\x16\n" +
 	"\x06cursor\x18\x02 \x01(\x03R\x06cursor\x12!\n" +
-	"\fserver_proof\x18\x03 \x01(\fR\vserverProof\"\xd6\x02\n" +
+	"\fserver_proof\x18\x03 \x01(\fR\vserverProof\"\x93\x03\n" +
 	"\x05Event\x12\x10\n" +
 	"\x03seq\x18\x01 \x01(\x03R\x03seq\x12.\n" +
 	"\x04time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\x12.\n" +
@@ -1178,7 +1195,8 @@ const file_hubloo_v1_stream_proto_rawDesc = "" +
 	"\x04item\x18\v \x01(\v2\x0f.hubloo.v1.ItemH\x00R\x04item\x120\n" +
 	"\x06module\x18\f \x01(\v2\x16.hubloo.v1.ModuleStateH\x00R\x06module\x12'\n" +
 	"\x03git\x18\r \x01(\v2\x13.hubloo.v1.GitStateH\x00R\x03git\x12.\n" +
-	"\aproject\x18\x0e \x01(\v2\x12.hubloo.v1.ProjectH\x00R\aproject\x12\x1f\n" +
+	"\aproject\x18\x0e \x01(\v2\x12.hubloo.v1.ProjectH\x00R\aproject\x12;\n" +
+	"\ftask_changed\x18\x0f \x01(\v2\x16.hubloo.v1.TaskChangedH\x00R\vtaskChanged\x12\x1f\n" +
 	"\vitems_reset\x18\x03 \x01(\bR\n" +
 	"itemsResetB\b\n" +
 	"\x06change\"\x9e\x01\n" +
@@ -1267,8 +1285,9 @@ var file_hubloo_v1_stream_proto_goTypes = []any{
 	(*ModuleState)(nil),           // 18: hubloo.v1.ModuleState
 	(*GitState)(nil),              // 19: hubloo.v1.GitState
 	(*Project)(nil),               // 20: hubloo.v1.Project
-	(ApiErrorKind)(0),             // 21: hubloo.v1.ApiErrorKind
-	(*durationpb.Duration)(nil),   // 22: google.protobuf.Duration
+	(*TaskChanged)(nil),           // 21: hubloo.v1.TaskChanged
+	(ApiErrorKind)(0),             // 22: hubloo.v1.ApiErrorKind
+	(*durationpb.Duration)(nil),   // 23: google.protobuf.Duration
 }
 var file_hubloo_v1_stream_proto_depIdxs = []int32{
 	2,  // 0: hubloo.v1.ClientFrame.subscribe:type_name -> hubloo.v1.Subscribe
@@ -1285,20 +1304,21 @@ var file_hubloo_v1_stream_proto_depIdxs = []int32{
 	18, // 11: hubloo.v1.Event.module:type_name -> hubloo.v1.ModuleState
 	19, // 12: hubloo.v1.Event.git:type_name -> hubloo.v1.GitState
 	20, // 13: hubloo.v1.Event.project:type_name -> hubloo.v1.Project
-	8,  // 14: hubloo.v1.LiveEvent.text_delta:type_name -> hubloo.v1.TextDelta
-	9,  // 15: hubloo.v1.LiveEvent.activity:type_name -> hubloo.v1.Activity
-	0,  // 16: hubloo.v1.Activity.phase:type_name -> hubloo.v1.ActivityPhase
-	15, // 17: hubloo.v1.Activity.since:type_name -> google.protobuf.Timestamp
-	10, // 18: hubloo.v1.Activity.retry:type_name -> hubloo.v1.ApiRetry
-	21, // 19: hubloo.v1.ApiRetry.kind:type_name -> hubloo.v1.ApiErrorKind
-	15, // 20: hubloo.v1.ApiRetry.retry_time:type_name -> google.protobuf.Timestamp
-	22, // 21: hubloo.v1.ApiRetry.no_response_after:type_name -> google.protobuf.Duration
-	13, // 22: hubloo.v1.Pong.fingerprint:type_name -> hubloo.v1.StateFingerprint
-	23, // [23:23] is the sub-list for method output_type
-	23, // [23:23] is the sub-list for method input_type
-	23, // [23:23] is the sub-list for extension type_name
-	23, // [23:23] is the sub-list for extension extendee
-	0,  // [0:23] is the sub-list for field type_name
+	21, // 14: hubloo.v1.Event.task_changed:type_name -> hubloo.v1.TaskChanged
+	8,  // 15: hubloo.v1.LiveEvent.text_delta:type_name -> hubloo.v1.TextDelta
+	9,  // 16: hubloo.v1.LiveEvent.activity:type_name -> hubloo.v1.Activity
+	0,  // 17: hubloo.v1.Activity.phase:type_name -> hubloo.v1.ActivityPhase
+	15, // 18: hubloo.v1.Activity.since:type_name -> google.protobuf.Timestamp
+	10, // 19: hubloo.v1.Activity.retry:type_name -> hubloo.v1.ApiRetry
+	22, // 20: hubloo.v1.ApiRetry.kind:type_name -> hubloo.v1.ApiErrorKind
+	15, // 21: hubloo.v1.ApiRetry.retry_time:type_name -> google.protobuf.Timestamp
+	23, // 22: hubloo.v1.ApiRetry.no_response_after:type_name -> google.protobuf.Duration
+	13, // 23: hubloo.v1.Pong.fingerprint:type_name -> hubloo.v1.StateFingerprint
+	24, // [24:24] is the sub-list for method output_type
+	24, // [24:24] is the sub-list for method input_type
+	24, // [24:24] is the sub-list for extension type_name
+	24, // [24:24] is the sub-list for extension extendee
+	0,  // [0:24] is the sub-list for field type_name
 }
 
 func init() { file_hubloo_v1_stream_proto_init() }
@@ -1311,6 +1331,7 @@ func file_hubloo_v1_stream_proto_init() {
 	file_hubloo_v1_module_proto_init()
 	file_hubloo_v1_project_proto_init()
 	file_hubloo_v1_session_proto_init()
+	file_hubloo_v1_task_proto_init()
 	file_hubloo_v1_stream_proto_msgTypes[0].OneofWrappers = []any{
 		(*ClientFrame_Subscribe)(nil),
 		(*ClientFrame_Ping)(nil),
@@ -1328,6 +1349,7 @@ func file_hubloo_v1_stream_proto_init() {
 		(*Event_Module)(nil),
 		(*Event_Git)(nil),
 		(*Event_Project)(nil),
+		(*Event_TaskChanged)(nil),
 	}
 	file_hubloo_v1_stream_proto_msgTypes[6].OneofWrappers = []any{
 		(*LiveEvent_TextDelta)(nil),

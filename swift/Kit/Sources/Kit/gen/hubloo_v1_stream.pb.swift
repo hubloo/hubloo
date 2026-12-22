@@ -306,6 +306,15 @@ public nonisolated struct Hubloo_V1_Event: Sendable {
     set {change = .project(newValue)}
   }
 
+  /// A space of tasks changed, or something it holds.
+  public var taskChanged: Hubloo_V1_TaskChanged {
+    get {
+      if case .taskChanged(let v)? = change {return v}
+      return Hubloo_V1_TaskChanged()
+    }
+    set {change = .taskChanged(newValue)}
+  }
+
   /// Set on a session event when the items of the session changed in bulk, as an import writes
   /// them, without an event per item: a client holding items of the session reloads its latest
   /// page.
@@ -324,6 +333,8 @@ public nonisolated struct Hubloo_V1_Event: Sendable {
     case git(Hubloo_V1_GitState)
     /// A project was found or changed.
     case project(Hubloo_V1_Project)
+    /// A space of tasks changed, or something it holds.
+    case taskChanged(Hubloo_V1_TaskChanged)
 
   }
 
@@ -856,7 +867,7 @@ nonisolated extension Hubloo_V1_Hello: SwiftProtobuf.Message, SwiftProtobuf._Mes
 
 nonisolated extension Hubloo_V1_Event: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Event"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}seq\0\u{1}time\0\u{3}items_reset\0\u{2}\u{7}session\0\u{1}item\0\u{1}module\0\u{1}git\0\u{1}project\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}seq\0\u{1}time\0\u{3}items_reset\0\u{2}\u{7}session\0\u{1}item\0\u{1}module\0\u{1}git\0\u{1}project\0\u{3}task_changed\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -932,6 +943,19 @@ nonisolated extension Hubloo_V1_Event: SwiftProtobuf.Message, SwiftProtobuf._Mes
           self.change = .project(v)
         }
       }()
+      case 15: try {
+        var v: Hubloo_V1_TaskChanged?
+        var hadOneofValue = false
+        if let current = self.change {
+          hadOneofValue = true
+          if case .taskChanged(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.change = .taskChanged(v)
+        }
+      }()
       default: break
       }
     }
@@ -971,6 +995,10 @@ nonisolated extension Hubloo_V1_Event: SwiftProtobuf.Message, SwiftProtobuf._Mes
     case .project?: try {
       guard case .project(let v)? = self.change else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 14)
+    }()
+    case .taskChanged?: try {
+      guard case .taskChanged(let v)? = self.change else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 15)
     }()
     case nil: break
     }
