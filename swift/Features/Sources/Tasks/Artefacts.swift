@@ -17,6 +17,14 @@ final class ArtefactFiles {
     /// preview is what Quick Look shows, nil for nothing.
     var preview: ArtefactPreview?
 
+    /// ask opens the panel that picks files, or the sheet that takes an address.
+    func ask(for source: ArtefactSource) {
+        switch source {
+        case .file: isImporting = true
+        case .link: isLinking = true
+        }
+    }
+
     /// add adds files to the artefacts a task sees, one after the other.
     func add(_ urls: [URL], to taskID: String, in board: TaskBoard) async {
         for url in urls {
@@ -79,7 +87,7 @@ struct ArtefactsSection: View {
             AddArtefactButton(files: files)
         } content: {
             if artefacts.isEmpty {
-                AddLine(title: String(localized: "Add an artefact…", bundle: #bundle)) { files.isImporting = true }
+                AddArtefactLine(files: files)
             } else {
                 ArtefactGrid(artefacts: Array(artefacts.prefix(Self.shownCount)), among: artefacts, files: files)
             }
@@ -95,17 +103,57 @@ struct AddArtefactButton: View {
     var body: some View {
         PlainIconButton(.plus, help: String(localized: "Add an artefact", bundle: #bundle)) { isPresented.toggle() }
             .popover(isPresented: $isPresented, arrowEdge: .bottom) {
-                MenuPanel {
-                    MenuItem(String(localized: "File…", bundle: #bundle)) {
-                        isPresented = false
-                        files.isImporting = true
+                AddArtefactMenu(files: files, isPresented: $isPresented)
+            }
+    }
+}
+
+/// AddArtefactLine is the grey line of a task that sees no artefact, which offers what the "+" does.
+struct AddArtefactLine: View {
+    let files: ArtefactFiles
+    @State private var isPresented = false
+
+    var body: some View {
+        let title = String(localized: "Add an artefact…", bundle: #bundle)
+        AddLine(title: title) { isPresented.toggle() }
+            .background(alignment: .leading) {
+                // The menu points at the words rather than at the middle of their line.
+                Text(title).textStyle(.text).hidden()
+                    .popover(isPresented: $isPresented, arrowEdge: .bottom) {
+                        AddArtefactMenu(files: files, isPresented: $isPresented)
                     }
-                    MenuItem(String(localized: "Link…", bundle: #bundle)) {
-                        isPresented = false
-                        files.isLinking = true
-                    }
+            }
+    }
+}
+
+/// ArtefactSource is what an artefact is added from: a file, or a link.
+enum ArtefactSource: CaseIterable {
+    case file
+    case link
+
+    /// title is its entry in the menu.
+    var title: String {
+        switch self {
+        case .file: String(localized: "File…", bundle: #bundle)
+        case .link: String(localized: "Link…", bundle: #bundle)
+        }
+    }
+}
+
+/// AddArtefactMenu offers what an artefact is added from.
+struct AddArtefactMenu: View {
+    let files: ArtefactFiles
+    @Binding var isPresented: Bool
+
+    var body: some View {
+        MenuPanel {
+            ForEach(ArtefactSource.allCases, id: \.self) { source in
+                MenuItem(source.title) {
+                    isPresented = false
+                    files.ask(for: source)
                 }
             }
+        }
     }
 }
 
