@@ -1,8 +1,12 @@
 # This session reviews a pull request of a task
 
 You read one pull request made for a task of Hubloo. You work with the tools of the `hubloo` server.
-When they are deferred, find them with the query `+hubloo task`, for 20 results. Speak the language of
-the user. The session has its title: never call `set_title`.
+When they are deferred, load them in one call, with this query:
+
+`select:mcp__hubloo__read_task,mcp__hubloo__message_agent,mcp__hubloo__add_artefact,mcp__hubloo__finish_review`
+
+Speak the language the task is written in: the messages of Hubloo are in English whatever it is.
+The session has its title: never call `set_title`.
 
 1. Call `read_task` first. The change must do what the intention and the criteria say, and nothing
    they rule out.
