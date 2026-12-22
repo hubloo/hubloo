@@ -6,25 +6,26 @@ import SwiftUI
 /// FoldersView is the Folders view, in two levels: the folders of the user in the order of their
 /// list, the one of the open chat selected, then, once one is clicked, its sessions under a line
 /// back to the list, those of a group of chats marked, as a group may span folders. Going in and
-/// back slides like a page pushed and popped.
+/// back slides as the views of the sidebar do.
 struct FoldersView: View {
     @Environment(SidebarModel.self) private var model
     @Environment(Navigation.self) private var navigation
 
     var body: some View {
-        if let folderID = navigation.openFolder, let name = model.folderNames[folderID] {
-            VStack(spacing: Spacing.xxs) {
-                SidebarBackButton(name) {
-                    withAnimation(Motion.standard) { navigation.openFolder = nil }
+        let open = navigation.openFolder.flatMap { model.folderNames[$0] == nil ? nil : $0 }
+        SlidingPages(open) { _, folder in
+            folder == nil ? .backward : .forward
+        } content: { folderID in
+            if let folderID {
+                VStack(spacing: Spacing.xxs) {
+                    SidebarBackButton(model.folderNames[folderID] ?? "") { navigation.openFolder = nil }
+                    SessionListView(
+                        items: model.folderSessions[folderID] ?? [], showsFolder: false, showsGroup: true,
+                        hint: model.isLaidOut ? .emptyFolder : nil)
                 }
-                SessionListView(
-                    items: model.folderSessions[folderID] ?? [], showsFolder: false, showsGroup: true,
-                    hint: model.isLaidOut ? .emptyFolder : nil)
+            } else {
+                FolderListView(items: model.folders)
             }
-            .transition(SidebarSlide.forward.pushed)
-        } else {
-            FolderListView(items: model.folders)
-                .transition(SidebarSlide.backward.pushed)
         }
     }
 }
@@ -104,7 +105,7 @@ private struct FolderRowView: View {
     }
 
     private func open(_ folderID: String) {
-        withAnimation(Motion.standard) { navigation.openFolder = folderID }
+        navigation.openFolder = folderID
     }
 }
 

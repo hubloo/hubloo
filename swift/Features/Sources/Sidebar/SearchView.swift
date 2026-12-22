@@ -62,12 +62,7 @@ struct SearchView: View {
     }
 
     private func open(_ row: SearchHitRow?) {
-        // The Folders view slides in; a chat opens at once.
-        if case .folder = row?.target {
-            withAnimation(Motion.standard) { model.open(row, in: navigation) }
-        } else {
-            model.open(row, in: navigation)
-        }
+        model.open(row, in: navigation)
     }
 }
 

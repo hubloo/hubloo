@@ -16,32 +16,21 @@ public struct TaskSidebar: View {
     public var body: some View {
         let (board, place) = (store.tasks, navigation.tasks)
         let tree = place.spaceID.flatMap(board.tree)
-        Group {
-            if let tree, let level = place.level(in: tree), let task = tree.task(level) {
+        SlidingPages(tree.flatMap(place.level)) { from, to in
+            TaskPresentation.slide(from: from, to: to, in: tree)
+        } content: { level in
+            if let level, let tree, let task = tree.task(level) {
                 VStack(spacing: Spacing.xxs) {
-                    SidebarBackButton(task.title) {
-                        withAnimation(Motion.standard) { place.up(from: level, in: tree) }
-                    }
+                    SidebarBackButton(task.title) { place.up(from: level, in: tree) }
                     SubtaskList(tasks: tree.subtasks(of: level), tree: tree) { deleting = $0 }
                 }
-                .id(level)
-                .transition(.sidebarLevel(from: .trailing))
             } else if let spaces = board.spaces {
                 SpaceList(spaces: spaces) { deleting = $0 }
-                    .transition(.sidebarLevel(from: .leading))
             }
         }
-        .frame(maxHeight: .infinity, alignment: .top)
         .confirmation(deleting?.confirmation, subject: $deleting) { deletion in
             Task { await deletion.perform(in: board, navigation: place) }
         }
-    }
-}
-
-extension AnyTransition {
-    /// sidebarLevel slides a level of the sidebar in and out by edge, as a page pushed and popped.
-    fileprivate static func sidebarLevel(from edge: Edge) -> AnyTransition {
-        .move(edge: edge).combined(with: .opacity)
     }
 }
 
@@ -190,7 +179,7 @@ private struct SubtaskRow: View {
     }
 
     private func open() {
-        withAnimation(Motion.standard) { navigation.tasks.open(id, remembering: false) }
+        navigation.tasks.open(id, remembering: false)
     }
 }
 
