@@ -27,6 +27,7 @@ import type {
 } from '@anthropic-ai/claude-agent-sdk';
 import { create, type MessageInitShape } from '@bufbuild/protobuf';
 
+import { editsUnder } from './folders.js';
 import {
   type Event,
   type ModelInfoSchema,
@@ -1629,8 +1630,14 @@ export class AgentSession {
       // The service names the new session before it starts, so that no one claims it first.
       options.sessionId = start.sessionId;
     }
-    if (start.additionalDirectories.length > 0) {
-      options.additionalDirectories = start.additionalDirectories;
+    const folders = [...start.additionalDirectories, ...start.readOnlyDirectories];
+    if (folders.length > 0) {
+      options.additionalDirectories = folders;
+    }
+    if (start.readOnlyDirectories.length > 0) {
+      // A rule that denies comes before the mode, the rules that allow and the callback: it holds in
+      // bypass too, and whatever the mode becomes.
+      options.disallowedTools = start.readOnlyDirectories.map((folder) => editsUnder(folder));
     }
     if (start.model !== '') {
       options.model = start.model;
