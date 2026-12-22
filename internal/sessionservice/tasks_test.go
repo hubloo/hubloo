@@ -49,13 +49,13 @@ func (f *fakeTasks) Linked(ctx context.Context, tx store.Tx, userID, taskID stri
 	return tell(ctx, tx, userID, taskID)
 }
 
-func (f *fakeTasks) Answered(ctx context.Context, tx store.Tx, userID, taskID string) ([]*hubloov1.Event, error) {
+func (f *fakeTasks) Answered(ctx context.Context, tx store.Tx, userID, sessionID, taskID string) ([]*hubloov1.Event, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.answerErr != nil {
 		return nil, f.answerErr
 	}
-	f.answered = append(f.answered, taskID)
+	f.answered = append(f.answered, taskID+" in "+sessionID)
 	return tell(ctx, tx, userID, taskID)
 }
 
@@ -218,7 +218,7 @@ func TestDeletingASessionOfATaskTellsTheTask(t *testing.T) {
 
 func TestAMessageOfTheUserAnswersTheTaskOfItsChat(t *testing.T) {
 	for role, want := range map[hubloov1.TaskRole][]string{
-		chat: {"tsk_1"}, orchestrator: {"tsk_1"}, worker: {"tsk_1"}, panel: nil, reviewer: nil,
+		chat: {"tsk_1 in "}, orchestrator: {"tsk_1 in "}, worker: {"tsk_1 in "}, panel: nil, reviewer: nil,
 	} {
 		t.Run(role.String(), func(t *testing.T) {
 			e := newEnv(t)
@@ -229,6 +229,9 @@ func TestAMessageOfTheUserAnswersTheTaskOfItsChat(t *testing.T) {
 			require.NoError(t, e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{SessionId: s.GetId(), Text: "the second one"}))
 
 			_, answered := e.tasks.told()
+			for i := range want {
+				want[i] += s.GetId()
+			}
 			assert.Equal(t, want, answered)
 			assert.Equal(t, "the second one", run.messages()[1].text)
 		})
@@ -259,7 +262,7 @@ func TestAMessageThatAnswersACardAnswersTheTaskToo(t *testing.T) {
 	}))
 
 	_, answered := e.tasks.told()
-	assert.Equal(t, []string{"tsk_1"}, answered)
+	assert.Equal(t, []string{"tsk_1 in " + s.GetId()}, answered)
 }
 
 // deleteTasks has the chats of tasks leave them as the tasks are deleted, and returns those chats with the

@@ -5,6 +5,7 @@ import (
 
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/store"
+	"github.com/hubloo/hubloo/internal/taskrun"
 )
 
 // Follow gives a task the status its sub-tasks call for, then the tasks above it in turn, as a command on
@@ -19,8 +20,17 @@ func Follow(ctx context.Context, tx store.Tx, userID, taskID string) ([]*hubloov
 // executed tells whether an execution of a task is under way: it gives the task its status then, by
 // rules of its own.
 func (w *work) executed(taskID string) (bool, error) {
+	e, err := w.underWay(taskID)
+	return e != nil, err
+}
+
+// underWay returns the execution of a task under way, nil without one.
+func (w *work) underWay(taskID string) (*taskrun.Execution, error) {
 	held, err := w.tx.Executions().OfTask(w.ctx, w.userID, taskID)
-	return len(held) > 0 && held[0].State != hubloov1.TaskExecutionState_TASK_EXECUTION_STATE_ENDED, err //nolint:wrapcheck // the error of the repository
+	if err != nil || len(held) == 0 || held[0].State == hubloov1.TaskExecutionState_TASK_EXECUTION_STATE_ENDED {
+		return nil, err //nolint:wrapcheck // the error of the repository
+	}
+	return held[0], nil
 }
 
 // showExecutions gives tasks of one space the latest execution of each.

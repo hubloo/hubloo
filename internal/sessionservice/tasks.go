@@ -18,9 +18,9 @@ type Tasks interface {
 	// Linked tells that a session became a chat of a task, or was one and is gone. It fails, with the
 	// error of the tasks, for a task that does not exist for the user.
 	Linked(ctx context.Context, tx store.Tx, userID, taskID string) ([]*hubloov1.Event, error)
-	// Answered tells that the user wrote in the chat of a task, which waited for it when it is
-	// blocked.
-	Answered(ctx context.Context, tx store.Tx, userID, taskID string) ([]*hubloov1.Event, error)
+	// Answered tells that the user wrote in the session sessionID, a chat of a task, which waited for
+	// it when it is blocked.
+	Answered(ctx context.Context, tx store.Tx, userID, sessionID, taskID string) ([]*hubloov1.Event, error)
 }
 
 // taskLink returns the task a new session is a chat of and what it does for it, as the app asks: only
@@ -92,7 +92,7 @@ func (s *service) answered(ctx context.Context, userID, sessionID string) {
 			if err != nil || current.GetTaskId() == "" {
 				return err
 			}
-			events, err := s.tasks.Answered(w.ctx, w.tx, userID, current.GetTaskId())
+			events, err := s.tasks.Answered(w.ctx, w.tx, userID, sessionID, current.GetTaskId())
 			w.events = append(w.events, events...)
 			return err //nolint:wrapcheck // logged below
 		})

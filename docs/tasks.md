@@ -90,9 +90,10 @@ instructions of Hubloo, and the tools it has. An ordinary session has neither.
 - `Task.session_id`, which "open the chat" shows, is the latest session created for the task, the
   small chat and the reviewers left out.
 - A message of the user in the chat of a blocked task puts it back in progress, unless a sub-task is
-  what blocks it: the question is in the chat of that one. Neither the first message of a new chat,
-  nor the small chat, nor a reviewer answers a task. A message changes no other status: the agent
-  says with `update_task` that it works on the task, or that it is to review.
+  what blocks it: the question is in the chat of that one. In the one chat of an execution, it is the
+  sub-task the chat does that goes on. Neither the first message of a new chat, nor the small chat,
+  nor a reviewer answers a task. A message changes no other status: the agent says with `update_task`
+  that it works on the task, or that it is to review.
 - Deleting a task, or a space, makes its chats ordinary sessions in the same unit of work, each told
   by its session event and left where it stands in the lists. Their agents then stop behind the
   answer: the next message starts one with neither the text nor the tools. The small chat alone is
