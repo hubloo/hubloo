@@ -105,6 +105,25 @@ describe.concurrent('AgentSession', () => {
     });
   });
 
+  it('gives the agent the folders it works in besides its own, when it has any', async ({
+    expect,
+  }) => {
+    const several = setup();
+    several.session.stop();
+    await several.session.run(
+      create(StartSchema, { cwd: '/work/api', additionalDirectories: ['/work/app', '/work/site'] }),
+    );
+    const one = setup();
+    one.session.stop();
+    await one.session.run(create(StartSchema, { cwd: '/work/api' }));
+
+    expect(several.agent.options).toMatchObject({
+      cwd: '/work/api',
+      additionalDirectories: ['/work/app', '/work/site'],
+    });
+    expect(one.agent.options).not.toHaveProperty('additionalDirectories');
+  });
+
   it('names a new session with the identifier of the service, and resumes by its own', async ({
     expect,
   }) => {

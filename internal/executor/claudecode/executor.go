@@ -219,16 +219,17 @@ func (c *claudeCode) start(ctx context.Context, spec executor.Spec) (*runnerv1.S
 		return nil, err
 	}
 	return &runnerv1.Start{
-		Cwd:                cwd,
-		Resume:             resume,
-		SessionId:          newID,
-		Model:              settings.GetModel(),
-		Effort:             settings.GetEffort(),
-		PermissionMode:     settings.GetPermissionMode(),
-		Env:                settings.GetEnv(),
-		SystemPromptAppend: prompt,
-		ClaudeSettingsJson: settings.GetClaudeSettingsJson(),
-		Tools:              tools,
+		Cwd:                   cwd,
+		AdditionalDirectories: spec.AdditionalDirectories,
+		Resume:                resume,
+		SessionId:             newID,
+		Model:                 settings.GetModel(),
+		Effort:                settings.GetEffort(),
+		PermissionMode:        settings.GetPermissionMode(),
+		Env:                   settings.GetEnv(),
+		SystemPromptAppend:    prompt,
+		ClaudeSettingsJson:    settings.GetClaudeSettingsJson(),
+		Tools:                 tools,
 	}, nil
 }
 
