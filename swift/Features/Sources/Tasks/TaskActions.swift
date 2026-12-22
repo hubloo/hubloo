@@ -123,6 +123,8 @@ struct TaskActionBar: View {
     let task: Hubloo_V1_Task
     let tree: TaskTree
     let builder: SessionSettingsBuilder
+    /// work runs what works on the task, once it has its folders.
+    let work: (@escaping @MainActor () -> Void) -> Void
     let delete: () -> Void
     @Environment(Store.self) private var store
     @Environment(SettingsModel.self) private var settings
@@ -149,7 +151,7 @@ struct TaskActionBar: View {
                 }
             }
             ActionButton(String(localized: "New chat", bundle: #bundle)) {
-                navigation.startNewChat(of: task.id, in: store.tasks)
+                work { navigation.startNewChat(of: task.id, in: store.tasks) }
             }
             if actions.approves {
                 ActionButton(String(localized: "Approve", bundle: #bundle), style: .primary) {
@@ -162,11 +164,11 @@ struct TaskActionBar: View {
                 ) { close in
                     MenuItem(String(localized: "In a chat", bundle: #bundle)) {
                         close()
-                        start(.chat)
+                        work { start(.chat) }
                     }
                     MenuItem(String(localized: "With agents", bundle: #bundle)) {
                         close()
-                        start(.agents)
+                        work { start(.agents) }
                     }
                 }
             }
@@ -204,8 +206,7 @@ extension TaskNavigation {
 }
 
 extension Navigation {
-    /// startNewChat shows the new session of ⌘N for the task taskID of board: its first message makes
-    /// it a chat of the task.
+    /// startNewChat opens a new chat of the task taskID of board, which its first message creates.
     func startNewChat(of taskID: String, in board: TaskBoard) {
         guard let chat = TaskChat.new(of: taskID, in: board) else { return }
         startNewSession(for: chat)

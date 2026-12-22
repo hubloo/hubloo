@@ -127,10 +127,10 @@
   (`FolderList`, in `Kit`), never folders gathered from the sessions: a folder knows its path on
   each machine, and a session belongs to the folder whose path on its machine is the folder it
   was created in. Only what the user does changes the list. A new chat, a duplicate or a fork adds
-  its folder (`FolderKeeper`): the machine first tells where the path lies in git
-  (`InspectFolder`), and the path joins a folder without a path on that machine of the same
-  remote and the same place in the repository, or of the same name outside git; a linked worktree
-  joins none. A machine that cannot tell is asked again, and the folder left out when it never
+  its folder, and so does the choice of the folders of a task one picked on the disk (`FolderKeeper`):
+  the machine first tells where the path lies in git (`InspectFolder`), and the path joins a folder
+  without a path on that machine of the same remote and the same place in the repository, or of the
+  same name outside git; a linked worktree joins none. A machine that cannot tell is asked again, and the folder left out when it never
   can: only a service too old for the question makes a folder outside git. Removing a folder takes it off every machine and leaves its sessions and the disk
   as they are; its paths are remembered, so the one-time filling of the list from the chats made
   in Hubloo, once per device and machine, never brings it back, but a new chat in it does. An
@@ -300,6 +300,9 @@
   at once.
 - A text of a page is edited where it stands (`EditableText`), and what is chosen among a few things
   is a word under the title that opens a menu (`PropertyMenu`).
+- What must be chosen before something opens is asked by a sheet over the page, never in what opens:
+  a line of text by a `PromptSheet`, one or several things by a `CheckSheet`, whose action waits for a
+  box to be ticked.
 - A long title of a page goes on under itself, read or edited, its buttons at the end of its first
   line, or under it where they would leave it less than half the page (`PageTitleRow`). The
   chips of a composer take a line of their own where they lack room, as in the small chat of a task

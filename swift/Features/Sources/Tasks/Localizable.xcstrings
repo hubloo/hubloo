@@ -231,6 +231,16 @@
         }
       }
     },
+    "Another folder…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un autre dossier…"
+          }
+        }
+      }
+    },
     "Approve" : {
       "localizations" : {
         "fr" : {
@@ -277,6 +287,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Commenter…"
+          }
+        }
+      }
+    },
+    "Continue" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continuer"
           }
         }
       }
@@ -822,6 +842,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Par quoi on commence ?"
+          }
+        }
+      }
+    },
+    "Which folder do we work in?" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dans quel dossier on travaille ?"
+          }
+        }
+      }
+    },
+    "Which folders do we work in?" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dans quels dossiers on travaille ?"
           }
         }
       }
