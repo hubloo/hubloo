@@ -113,7 +113,12 @@ public struct TranscriptBuilder: Sendable {
         rows.append(contentsOf: assembled.rows[next...])
         rows.append(.streaming)
         for user in pending { rows.append(.user(user)) }
-        for message in queued { rows.append(.queued(message)) }
+        for message in queued {
+            rows.append(
+                message.sender.map {
+                    .received(ReceivedMessage(id: message.id, text: message.text, sender: $0, isQueued: true))
+                } ?? .queued(message))
+        }
     }
 
     /// The index of the first message of the user among the items, and that of its row: the rows
@@ -192,6 +197,9 @@ public struct TranscriptBuilder: Sendable {
 
     private func add(_ item: Hubloo_V1_Item, to assembly: inout Assembly) {
         switch item.content {
+        case .userMessage(let message) where message.hasSender:
+            assembly.append(
+                .received(ReceivedMessage(id: item.id, text: message.text, sender: message.sender, isQueued: false)))
         case .userMessage(let message):
             assembly.addUser(
                 UserRow(

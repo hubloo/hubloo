@@ -22,7 +22,7 @@ import Testing
             case .plan(_, let text, _): "plan:\(PlanOutline(markdown: text).steps.count)"
             case .notice(_, let text): "notice:\(text)"
             case .card(let entry): "card:\(entry.card.title)"
-            case .queued, .streaming, .compaction, .agentPrompt, .peerMessage: nil
+            case .queued, .streaming, .compaction, .agentPrompt, .peerMessage, .received: nil
             }
         }
     }

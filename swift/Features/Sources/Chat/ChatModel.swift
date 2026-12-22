@@ -58,6 +58,8 @@ public final class ChatModel {
     public private(set) var loadFailed = false
     /// What opens a session forked from a message.
     @ObservationIgnored public var onFork: (@MainActor (String) -> Void)?
+    /// What opens the session whose agent sent a message of the chat.
+    @ObservationIgnored public var onOpenSender: (@MainActor (String) -> Void)?
     /// What the conversation does once a detail opened or closed: it lays out the row of the entry,
     /// which stays under the pointer.
     @ObservationIgnored var didToggleDetail: (@MainActor (String) -> Void)?
@@ -149,6 +151,11 @@ public final class ChatModel {
     /// showsToolsAndEdits tells whether the chat shows the work of the agent, as the settings of the
     /// app say: its tools, the files it changes, its sub-agents and its messages to them.
     var showsToolsAndEdits: Bool { settings?.settings.appearance.showToolsAndEdits ?? true }
+
+    /// Whether the app holds the session whose agent sent a message; a message of the service has none.
+    func holdsSender(of message: ReceivedMessage) -> Bool {
+        !message.sender.sessionID.isEmpty && store.session(message.sender.sessionID) != nil
+    }
 
     /// The rows of the open chat: the session's, or the sub-agent's without the messages of the user
     /// waiting or pending. They are built again only when the items, the pending or queued messages,

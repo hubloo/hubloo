@@ -558,6 +558,17 @@
         }
       }
     },
+    "Sent by %@" : {
+      "comment" : "The header of a message another agent sent the agent of the session, named by its task, or that Hubloo sent it.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Envoyé par %@"
+          }
+        }
+      }
+    },
     "Sent by the main agent" : {
       "comment" : "The header of the prompt at the top of the chat of a sub-agent.",
       "localizations" : {
@@ -565,6 +576,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Envoyé par l’agent principal"
+          }
+        }
+      }
+    },
+    "Sent by the orchestrator" : {
+      "comment" : "The header of a message the agent that drives the execution of a task sent the agent of the session.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Envoyé par le chef d’orchestre"
           }
         }
       }
