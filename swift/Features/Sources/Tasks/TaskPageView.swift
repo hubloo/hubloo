@@ -180,16 +180,7 @@ struct TaskProperties: View {
     /// listed are the folders of the user on the machine of the tasks.
     private var listed: [Hubloo_V1_TaskFolder] {
         guard let machineID = store.tasks.machineID else { return [] }
-        return settings.settings.folders.folders.compactMap { folder in
-            folder.paths[machineID].map { path in
-                .with {
-                    $0.name = folder.name
-                    $0.path = path
-                    $0.remote = folder.remote
-                    $0.place = folder.place
-                }
-            }
-        }
+        return settings.settings.folders.taskFolders(on: machineID)
     }
 
     @ViewBuilder private var waits: some View {
