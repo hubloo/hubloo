@@ -24,8 +24,13 @@ for the user of the app: nothing is shared, and no other machine holds them.
   sub-task changes status, comes or goes, its parent takes the first that applies: blocked when one
   is, in progress when one is, to review when all are done; one that was blocked, to review or done
   goes back to in progress when a sub-task is to review, or when it was blocked and a sub-task is
-  done, else to do; any other keeps its status (`task.Follow`). The parents follow in turn. A status set by hand holds until then. A task being
-  executed takes its status from its execution instead (below).
+  done, else to do; any other keeps its status (`task.Follow`). The parents follow in turn. A status set
+  by hand holds until then. A task being executed takes its status from its execution instead (below).
+- **What blocks a task** is `Task.blocked_reason`, one line in the words of whoever blocked it. The user
+  may leave it out; an agent has to give it, with `update_task` as with `block_task`, or nothing is
+  blocked. The repository lets go of it as the task leaves blocked. The agents of an execution that
+  cannot go on without the user are in `Task.blocked_agents`, with why and with their session
+  (`Execution.BlockedAgents`), read as the task is shown and never kept with it.
 - **Approving** a task to review sets it done, and with it the tasks under it that are to review.
 - **Waiting.** A task may wait for its siblings and for those of the tasks above it, never for one
   that cannot be done before it: the service says which (`Task.can_wait_for_ids`), and the app offers
@@ -258,6 +263,9 @@ sessions hold is let go with the last.
   the page keeps the text, Escape gives it up. A text the service refuses, or cannot be asked to keep,
   comes back in its field. A comment written and not sent waits for its page to show again, until the
   app quits, and so does what is written in the small chat. A menu entry is a label alone, and no text explains the page.
+- A blocked task says first what blocks it (`BlockersSection`): what is written of it, or its agents that
+  wait, each with a button to its chat, then the blocked tasks under it, whatever their depth, each with
+  what blocks it. A task above never repeats it as its own. The cards and the sidebar say nothing of it.
 - A change of the status, the folders or the waits, a tick or a drag the service refuses says so in an
   alert (`TaskNavigation.send`), and the page shows what the service holds.
 - The card of a sub-task, on the board as in the graph, opens the chat that does it once there is one,
