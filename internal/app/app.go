@@ -83,6 +83,7 @@ import (
 	"github.com/hubloo/hubloo/internal/stream"
 	taskosfs "github.com/hubloo/hubloo/internal/task/osfs"
 	"github.com/hubloo/hubloo/internal/taskservice"
+	"github.com/hubloo/hubloo/internal/taskservice/tasktools"
 	"github.com/hubloo/hubloo/internal/tool"
 	"github.com/hubloo/hubloo/internal/transport"
 	"github.com/hubloo/hubloo/internal/transport/unixsocket"
@@ -123,6 +124,7 @@ func Modules(cfg config.Config, log zerolog.Logger) fx.Option {
 		cardsqlite.Module,
 		taskosfs.Module,
 		taskservice.Module,
+		tasktools.Module,
 		machine.Module,
 		agenttools.Module,
 		agenttoolsbuiltin.Module,
