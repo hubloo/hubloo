@@ -159,6 +159,54 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 		assert.Equal(t, source.GetId(), updated.GetForkedFromSessionId())
 	})
 
+	t.Run("knows the sessions of the tasks, the latest created first", func(t *testing.T) {
+		repos, owner := setUp(t, open)
+		other, err := repos.Users.Create(t.Context(), "other")
+		require.NoError(t, err)
+		at := time.Now().Add(-time.Hour)
+		chat := func(userID, taskID string, role hubloov1.TaskRole) *hubloov1.Session {
+			at = at.Add(time.Minute)
+			s := Full()
+			s.TaskId, s.TaskRole, s.CreateTime = taskID, role, timestamppb.New(at)
+			require.NoError(t, repos.Sessions.Create(t.Context(), userID, s))
+			return s
+		}
+		first := chat(owner, "tsk_1", hubloov1.TaskRole_TASK_ROLE_CHAT)
+		panel := chat(owner, "tsk_1", hubloov1.TaskRole_TASK_ROLE_PANEL)
+		second := chat(owner, "tsk_2", hubloov1.TaskRole_TASK_ROLE_WORKER)
+		deleted := chat(owner, "tsk_1", hubloov1.TaskRole_TASK_ROLE_CHAT)
+		chat(owner, "", hubloov1.TaskRole_TASK_ROLE_UNSPECIFIED)
+		chat(owner, "tsk_3", hubloov1.TaskRole_TASK_ROLE_CHAT)
+		chat(other.ID, "tsk_1", hubloov1.TaskRole_TASK_ROLE_CHAT)
+		_, err = repos.Sessions.Delete(t.Context(), owner, deleted.GetId())
+		require.NoError(t, err)
+		first.Archived = true
+		require.NoError(t, repos.Sessions.Update(t.Context(), owner, first))
+
+		got, err := repos.Sessions.OfTasks(t.Context(), owner, []string{"tsk_1", "tsk_2", ""})
+
+		require.NoError(t, err)
+		assert.Equal(t, []session.TaskSession{
+			{ID: second.GetId(), TaskID: "tsk_2", Role: hubloov1.TaskRole_TASK_ROLE_WORKER},
+			{ID: panel.GetId(), TaskID: "tsk_1", Role: hubloov1.TaskRole_TASK_ROLE_PANEL},
+			{ID: first.GetId(), TaskID: "tsk_1", Role: hubloov1.TaskRole_TASK_ROLE_CHAT},
+		}, got)
+		read, err := repos.Sessions.Get(t.Context(), owner, first.GetId())
+		require.NoError(t, err)
+		Equal(t, first, read)
+
+		// A session leaves its task.
+		first.TaskId, first.TaskRole = "", hubloov1.TaskRole_TASK_ROLE_UNSPECIFIED
+		require.NoError(t, repos.Sessions.Update(t.Context(), owner, first))
+		got, err = repos.Sessions.OfTasks(t.Context(), owner, []string{"tsk_1"})
+		require.NoError(t, err)
+		require.Len(t, got, 1)
+		assert.Equal(t, panel.GetId(), got[0].ID)
+		none, err := repos.Sessions.OfTasks(t.Context(), owner, nil)
+		require.NoError(t, err)
+		assert.Empty(t, none)
+	})
+
 	t.Run("refuses an unknown parent", func(t *testing.T) {
 		repos, owner := setUp(t, open)
 		child := Full()

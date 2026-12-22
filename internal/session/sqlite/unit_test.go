@@ -31,6 +31,8 @@ func TestTheRepositoryOutsideAUnitOfWorkRefusesItsContext(t *testing.T) {
 	require.ErrorIs(t, err, store.ErrNested)
 	_, err = repo.ConversationHeldByOthers(ctx, owner, "x")
 	require.ErrorIs(t, err, store.ErrNested)
+	_, err = repo.OfTasks(ctx, owner, []string{"tsk_1"})
+	require.ErrorIs(t, err, store.ErrNested)
 }
 
 func TestTheReadCursorsOutsideAUnitOfWorkRefuseTheirContext(t *testing.T) {

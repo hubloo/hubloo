@@ -135,6 +135,8 @@ func TestFailuresOfTheDatabaseAreReturned(t *testing.T) {
 	require.Error(t, err)
 	_, err = repo.ConversationHeldByOthers(t.Context(), owner, "x")
 	require.ErrorContains(t, err, "look up the conversations of the other users")
+	_, err = repo.OfTasks(t.Context(), owner, []string{"tsk_1"})
+	require.ErrorContains(t, err, "list the sessions of the tasks")
 	require.ErrorContains(t, sqlite.NewReadCursors(db).Read(t.Context(), owner, s.GetId(), 1), "move the read cursor")
 }
 
