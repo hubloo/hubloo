@@ -122,6 +122,26 @@ describe.concurrent('AgentSession', () => {
       additionalDirectories: ['/work/app', '/work/site'],
     });
     expect(one.agent.options).not.toHaveProperty('additionalDirectories');
+    expect(several.agent.options).not.toHaveProperty('disallowedTools');
+  });
+
+  it('denies the edits in the folders the agent only reads, in bypass too', async ({ expect }) => {
+    const { session, agent } = setup();
+    session.stop();
+    await session.run(
+      create(StartSchema, {
+        cwd: '/work/api',
+        permissionMode: 'bypassPermissions',
+        additionalDirectories: ['/envs/app'],
+        readOnlyDirectories: ['/work/My site', '/work/app'],
+      }),
+    );
+
+    expect(agent.options).toMatchObject({
+      permissionMode: 'bypassPermissions',
+      additionalDirectories: ['/envs/app', '/work/My site', '/work/app'],
+      disallowedTools: ['Edit(//work/My site/**)', 'Edit(//work/app/**)'],
+    });
   });
 
   it('names a new session with the identifier of the service, and resumes by its own', async ({
