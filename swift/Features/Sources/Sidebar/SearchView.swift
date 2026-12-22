@@ -29,7 +29,6 @@ struct SearchView: View {
                         .accessibilityLabel(LocalizedStringResource("Search failed", bundle: #bundle))
                 }
             }
-            .padding(.horizontal, Spacing.xxxs)
             if model.results.isEmpty {
                 if let hint = model.hint {
                     hint.view.padding(.top, Spacing.xs)

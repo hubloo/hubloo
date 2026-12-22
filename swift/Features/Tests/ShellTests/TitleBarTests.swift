@@ -134,6 +134,21 @@ import Testing
         #expect(abs(switcher.minY - plus.maxY - Spacing.m) <= 0.5, "+ \(plus), switcher \(switcher)")
     }
 
+    @Test func theSidebarHasOneEdgeOnEachSide() async throws {
+        let window = try await TitleBarWindow.laidOut()
+        func table(in view: NSView) -> NSTableView? {
+            (view as? NSTableView) ?? view.subviews.lazy.compactMap(table).first
+        }
+        let list = try #require(window.window.contentView.flatMap(table))
+        let rows = list.convert(list.bounds, to: nil)
+        let plus = try #require(window.marks[.newSession])
+        let switcher = try #require(window.marks[.viewSwitcher])
+        #expect(abs(switcher.minX - Spacing.sm) < 0.5, "switcher \(switcher)")
+        #expect(abs(rows.minX - switcher.minX) < 0.5, "rows \(rows), switcher \(switcher)")
+        #expect(abs(rows.maxX - switcher.maxX) < 0.5, "rows \(rows), switcher \(switcher)")
+        #expect(abs(rows.maxX - plus.maxX) < 0.5, "rows \(rows), + \(plus)")
+    }
+
     @Test func sessionAndTheButtonOfTheInspectorMirrorTheNameAndThePlus() async throws {
         let window = try await TitleBarWindow.laidOut()
         let lights = try window.trafficLights()

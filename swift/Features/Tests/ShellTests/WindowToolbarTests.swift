@@ -23,7 +23,7 @@ import Testing
         // As AppKit moves the window into full screen and out of it: its style, then a notification.
         window.window.isInFullScreen = true
         NotificationCenter.default.post(name: NSWindow.willEnterFullScreenNotification, object: window.window)
-        try await window.settle { abs(($0.marks[.appName]?.minX ?? 0) - Spacing.m) < 0.5 }
+        try await window.settle { abs(($0.marks[.appName]?.minX ?? 0) - Spacing.sm) < 0.5 }
         #expect(!toolbar.isVisible, "the band of the toolbar would take the clicks of the row")
         #expect(window.window.toolbar === toolbar)
         for mark in [LayoutMark.newSession, .inspectorToggle, .chatTitle, .inspectorTitle] {
@@ -56,7 +56,7 @@ import Testing
         let toolbar = try #require(window.window.toolbar)
         window.window.isInFullScreen = true
         NotificationCenter.default.post(name: NSWindow.willEnterFullScreenNotification, object: window.window)
-        try await window.settle { abs(($0.marks[.appName]?.minX ?? 0) - Spacing.m) < 0.5 }
+        try await window.settle { abs(($0.marks[.appName]?.minX ?? 0) - Spacing.sm) < 0.5 }
 
         // The move fails: no notification says the window left full screen, its frame comes back.
         window.window.isInFullScreen = false
