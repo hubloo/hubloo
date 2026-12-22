@@ -67,6 +67,27 @@ func TestTheBestOfTheMostRecentItemsAreRanked(t *testing.T) {
 	}
 }
 
+// The titles are ranked a few hundred at most: those of the small chats of the tasks, however many and
+// however relevant, never take the place of the title of a session that shows.
+func TestTheSmallChatsOfTheTasksTakeNoPlaceAmongTheTitles(t *testing.T) {
+	db := sqlitetest.Open(t)
+	owner, err := usersqlite.New(db).EnsureDefault(t.Context())
+	require.NoError(t, err)
+	s := &hubloov1.Session{Kind: "claude_code", Title: "A needle lost among the many other words of a long title"}
+	require.NoError(t, sessionsqlite.New(db).Create(t.Context(), owner.ID, s))
+	_, err = db.ExecContext(t.Context(), `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
+		INSERT INTO sessions (id, user_id, machine_id, kind, title, state, cwd, settings, archived, created_at, updated_at, task_id, task_role)
+		SELECT 'ses_' || i, ?, '', 'claude_code', 'needle', 0, '', x'', 0, i, i, 'tsk_1', ? FROM n`,
+		sqlite.Candidates+1, owner.ID, hubloov1.TaskRole_TASK_ROLE_PANEL)
+	require.NoError(t, err)
+
+	hits, err := sqlite.New(db).Search(t.Context(), owner.ID, "needle", search.MaxLimit)
+
+	require.NoError(t, err)
+	require.Len(t, hits, 1)
+	assert.Equal(t, s.GetId(), hits[0].GetSession().GetSessionId())
+}
+
 // Before the backfill of the agents reaches a session, its items all hold the session's own agent
 // in agent_id: the agents of those of its sub-agents are read from their content, so that they
 // neither match nor take the place of the items of its own agent, then and once it has run. A

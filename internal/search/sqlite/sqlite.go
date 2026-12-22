@@ -64,19 +64,24 @@ const (
 // its own agent. The agent of an item is in agent_id, but in a session the backfill of the agents
 // has not finished, whose older items may leave it empty whatever their agent, item_agent reads it
 // from the encoded item. A CASE, which SQLite evaluates in order where it may not an OR, keeps
-// item_agent off the items of the other sessions, whose content it would read for nothing.
+// item_agent off the items of the other sessions, whose content it would read for nothing. The small
+// chats of the tasks, whose task_role is :panel, are left out where the candidates are picked, so that
+// they never take the place of a session that shows; task_id <> ” reads them from their index.
 const query = `WITH
 	pending AS MATERIALIZED (SELECT session_id FROM items_agent_pending WHERE user_id = :user),
+	small_chats AS MATERIALIZED (
+		SELECT rid FROM sessions WHERE task_id <> '' AND task_role = :panel AND user_id = :user),
 	title_candidates AS MATERIALIZED (
 		SELECT rowid AS rid, rank FROM sessions_search
-		WHERE sessions_search MATCH :match AND user_id = :user ORDER BY rank LIMIT :candidates),
+		WHERE sessions_search MATCH :match AND user_id = :user AND +rowid NOT IN small_chats
+		ORDER BY rank LIMIT :candidates),
 	path_candidates AS MATERIALIZED (
 		SELECT DISTINCT p.session_id AS session_id
 		FROM (SELECT rowid AS rid FROM session_paths_search
 			WHERE session_paths_search MATCH :match AND user_id = :user ORDER BY rowid DESC) m
 			CROSS JOIN session_paths p ON p.rid = m.rid
 			CROSS JOIN sessions s ON s.id = p.session_id
-		WHERE s.deleted = 0 AND NOT EXISTS (SELECT 1 FROM cleared_paths c WHERE c.rid = p.rid)
+		WHERE s.deleted = 0 AND s.task_role <> :panel AND NOT EXISTS (SELECT 1 FROM cleared_paths c WHERE c.rid = p.rid)
 		LIMIT :others),
 	project_candidates AS MATERIALIZED (
 		SELECT project_id, rank FROM projects_search
@@ -86,7 +91,7 @@ const query = `WITH
 			SELECT m.rowid AS rid, m.rank AS rank FROM items_search m
 				CROSS JOIN items i ON i.rid = m.rowid
 				CROSS JOIN sessions s ON s.id = i.session_id
-			WHERE items_search MATCH :match AND i.user_id = :user AND s.deleted = 0
+			WHERE items_search MATCH :match AND i.user_id = :user AND s.deleted = 0 AND s.task_role <> :panel
 				AND i.position >= s.items_from AND i.agent_id = ''
 				AND CASE WHEN NOT EXISTS (SELECT 1 FROM pending) THEN 1
 					WHEN i.session_id NOT IN pending THEN 1
@@ -107,7 +112,7 @@ const query = `WITH
 			CROSS JOIN sessions s ON s.user_id = p.user_id
 				AND s.cwd >= p.folder AND s.cwd < p.folder || '0'
 				AND (s.cwd = p.folder OR substr(s.cwd, 1, length(p.folder) + 1) = p.folder || '/')
-		WHERE p.user_id = :user AND p.folder <> '' AND s.deleted = 0),
+		WHERE p.user_id = :user AND p.folder <> '' AND s.deleted = 0 AND s.task_role <> :panel),
 	hits AS (
 		SELECT s.id AS session_id, s.title AS title, NULL AS item_rid, NULL AS item_id,
 			max(m.relevance) * (1.0 + 1.0 / (1.0 + max(:now - s.updated_at, 0) / :decay)) AS score,
@@ -161,6 +166,7 @@ func (x *index) Search(ctx context.Context, userID, text string, limit int) ([]*
 	rows, err := x.db.QueryContext(ctx, query,
 		sql.Named("match", match),
 		sql.Named("user", userID),
+		sql.Named("panel", hubloov1.TaskRole_TASK_ROLE_PANEL),
 		sql.Named("candidates", candidates),
 		sql.Named("others", others),
 		sql.Named("recent", recentItems),
