@@ -98,6 +98,23 @@ private func session(_ id: String, _ role: Hubloo_V1_TaskRole = .unspecified, of
         try await app.settle { $0.lastColumn == 520 }
     }
 
+    @Test func aMessageTakesTheWholeWidthOfTheSmallChatAlone() async throws {
+        let app = await TaskWindow(sessions: [session("small", .panel, of: "dev"), session("s1")], message: Self.long)
+        app.navigation.tasks.open("dev")
+        try await app.settle { $0.bubble != nil }
+        let small = try #require(app.bubble)
+        #expect(small.frame.width <= small.row + 0.5)
+        #expect(small.frame.width > Size.bubble(in: small.row) + 0.5, "no gap is kept on its left: \(small)")
+
+        app.navigation.open("s1")
+        try await app.settle { $0.bubble.map { $0.row != small.row } == true }
+        let chat = try #require(app.bubble)
+        #expect(chat.frame.width <= Size.bubble(in: chat.row) + 0.5, "a chat of the centre keeps it: \(chat)")
+    }
+
+    /// A message of the user of several lines.
+    private static let long = String(repeating: "Say what the page does before how it does it. ", count: 12)
+
     @Test func aWindowWithoutRoomForTheSmallChatLeavesItToThePage() async throws {
         let app = await TaskWindow(sessions: [session("s1")], width: 960)
         app.navigation.tasks.open("dev")
@@ -186,7 +203,10 @@ private func session(_ id: String, _ role: Hubloo_V1_TaskRole = .unspecified, of
         override var canBecomeKey: Bool { true }
     }
 
-    init(sessions: [Hubloo_V1_Session] = [], width: CGFloat = 1300, inspectorWidth: Double? = nil) async {
+    init(
+        sessions: [Hubloo_V1_Session] = [], width: CGFloat = 1300, inspectorWidth: Double? = nil,
+        message: String? = nil
+    ) async {
         storage = UserDefaults(suiteName: storageName) ?? .standard
         if let inspectorWidth { storage.set(inspectorWidth, forKey: "hubloo.window.inspectorWidth") }
         let machineID = PreviewFixtures.machineID
@@ -207,7 +227,7 @@ private func session(_ id: String, _ role: Hubloo_V1_TaskRole = .unspecified, of
         }
         transport.on("GET", "/v1/machine", answer: Hubloo_V1_GetMachineResponse.with { $0.machine.id = machineID })
         transport.on("GET", "/v1/sessions", answer: Hubloo_V1_ListSessionsResponse.with { $0.sessions = sessions })
-        let store = Store(snapshot: StoreSnapshot(machines: [machineID: .init(sessions: sessions)]))
+        let store = Self.store(holding: sessions, message: message, answering: transport)
         self.store = store
         // The machine is live: a session starts only on such a one.
         await store.connect(
@@ -242,6 +262,31 @@ private func session(_ id: String, _ role: Hubloo_V1_TaskRole = .unspecified, of
 
     deinit { UserDefaults.standard.removePersistentDomain(forName: storageName) }
 
+    /// A store holding sessions, each with message when there is one, as transport answers for them.
+    private static func store(
+        holding sessions: [Hubloo_V1_Session], message: String?, answering transport: FakeTransport
+    ) -> Store {
+        var held: [String: [Hubloo_V1_Item]] = [:]
+        for session in sessions {
+            guard let message else { break }
+            let item = Hubloo_V1_Item.with {
+                $0.id = "itm_\(session.id)"
+                $0.sessionID = session.id
+                $0.position = 1
+                $0.userMessage.text = message
+            }
+            held[session.id] = [item]
+            transport.on(
+                "GET", "/v1/sessions/\(session.id)/items",
+                answer: Hubloo_V1_ListItemsResponse.with { $0.items = [item] })
+        }
+        return Store(
+            snapshot: StoreSnapshot(machines: [
+                PreviewFixtures.machineID: .init(
+                    sessions: sessions, items: held, itemScopes: held.mapValues { _ in .main })
+            ]))
+    }
+
     /// How wide the last column is: the small chat of the session "small", its card and the gap after
     /// it, while the tasks show, the inspector otherwise.
     var lastColumn: CGFloat? {
@@ -260,6 +305,16 @@ private func session(_ id: String, _ role: Hubloo_V1_TaskRole = .unspecified, of
     var created: [Hubloo_V1_CreateSessionRequest] {
         transport.requests.filter { $0.method == "POST" && $0.path == "/v1/sessions" }
             .compactMap { try? Hubloo_V1_CreateSessionRequest(serializedBytes: $0.body) }
+    }
+
+    /// The bubble of the message of the user in the conversation the window shows, and the width of its
+    /// row, once laid out at the width of its view.
+    var bubble: (frame: CGRect, row: CGFloat)? {
+        let canvases = views { $0 as? RowCanvas }.filter { !$0.isHidden }
+        for canvas in canvases where canvas.rowLayout.width + Spacing.chatSide * 2 == canvas.superview?.frame.width {
+            for case .bubble(let frame, _) in canvas.rowLayout.items { return (frame, canvas.rowLayout.width) }
+        }
+        return nil
     }
 
     private func views<Found>(_ match: (NSView) -> Found?) -> [Found] {

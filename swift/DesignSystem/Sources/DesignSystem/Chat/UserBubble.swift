@@ -35,18 +35,20 @@ public enum UserMessageAction: CaseIterable, Sendable, Hashable {
 /// appear below it, in a space kept for them so the conversation never jumps.
 public struct UserBubble: View {
     let text: String
+    let span: BubbleSpan
     let actions: [UserMessageAction]
     let onAction: ((UserMessageAction) -> Void)?
     private var match: BubbleMatch?
     @State private var isHovered = false
 
-    /// The bubble of the given message, with the icons of actions; without an action handler, no
-    /// icons are shown.
+    /// The bubble of the given message, as wide as span lets it, with the icons of actions; without an
+    /// action handler, no icons are shown.
     public init(
-        _ text: String, actions: [UserMessageAction] = UserMessageAction.allCases,
+        _ text: String, span: BubbleSpan = .share, actions: [UserMessageAction] = UserMessageAction.allCases,
         onAction: ((UserMessageAction) -> Void)? = nil
     ) {
         self.text = text
+        self.span = span
         self.actions = actions
         self.onAction = onAction
     }
@@ -61,7 +63,7 @@ public struct UserBubble: View {
 
     public var body: some View {
         VStack(alignment: .trailing, spacing: Spacing.xxs) {
-            BubbleRow {
+            BubbleRow(span: span) {
                 if let match {
                     BubbleText(text: text)
                         .matchedGeometryEffect(id: match.id, in: match.namespace)
@@ -119,19 +121,23 @@ struct BubbleText: View {
 }
 
 /// BubbleRow takes the whole width it is offered and lays its bubble on the right, at the width the
-/// bubble needs, never wider than `Size.bubble(in:)` of that width: as the conversation lays out
+/// bubble needs, never wider than `Size.bubble(in:span:)` of that width: as the conversation lays out
 /// the bubble of a message. Offered no bound, it is as wide as its bubble.
 struct BubbleRow: Layout {
+    var span = BubbleSpan.share
+
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         guard let bubble = subviews.first else { return .zero }
-        let size = bubble.sizeThatFits(ProposedViewSize(width: proposal.width.map(Size.bubble(in:)), height: nil))
+        let widest = proposal.width.map { Size.bubble(in: $0, span: span) }
+        let size = bubble.sizeThatFits(ProposedViewSize(width: widest, height: nil))
         guard let width = proposal.width, width.isFinite else { return size }
         return CGSize(width: width, height: size.height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         guard let bubble = subviews.first else { return }
-        let size = bubble.sizeThatFits(ProposedViewSize(width: Size.bubble(in: bounds.width), height: nil))
+        let size = bubble.sizeThatFits(
+            ProposedViewSize(width: Size.bubble(in: bounds.width, span: span), height: nil))
         bubble.place(
             at: CGPoint(x: bounds.maxX, y: bounds.minY), anchor: .topTrailing, proposal: ProposedViewSize(size))
     }

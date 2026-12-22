@@ -22,7 +22,8 @@ struct TranscriptTable: NSViewRepresentable {
 
     func updateNSView(_ view: NSScrollView, context: Context) {
         context.coordinator.configure(
-            readingSize: context.environment.readingSize, zoom: context.environment.zoom, bottomInset: bottomInset)
+            readingSize: context.environment.readingSize, zoom: context.environment.zoom,
+            bubbleSpan: context.environment.bubbleSpan, bottomInset: bottomInset)
     }
 
     static func dismantleNSView(_ view: NSScrollView, coordinator: TranscriptTableController) {
@@ -62,8 +63,8 @@ final class TranscriptTableController: NSObject {
     /// What each row shown was laid out from, and its height: every row has one, few keep their
     /// layout.
     var infos: [String: RowInfo] = [:]
-    /// The rows laid out at another width, reading size or zoom than the conversation's, which the
-    /// background lays out again.
+    /// The rows laid out at another width, reading size, zoom or span of the bubbles than the
+    /// conversation's, which the background lays out again.
     var staleIDs: Set<String> = []
     /// Whether rows went stale that staleIDs does not name yet: a new width makes every row stale,
     /// which the background names once it reaches them, rather than on each frame of a resize.
@@ -75,6 +76,8 @@ final class TranscriptTableController: NSObject {
     var readingSize: ReadingSize = .medium
     /// The zoom every row is laid out at, the zoom of the app.
     var zoom = Zoom.actualSize
+    /// How far across the conversation the messages of the user may run.
+    var bubbleSpan = BubbleSpan.share
     /// The gap each row keeps under it, at the zoom of the rows: read for every row as they are
     /// placed, it is kept rather than computed again.
     var rowGap = Zoom.with(.actualSize) { Spacing.l }
@@ -138,14 +141,15 @@ final class TranscriptTableController: NSObject {
     /// What each view a card hosts was made from, by the key of its slot.
     var hostedCards: [String: HostedCard] = [:]
 
-    /// RowInfo is what a row was laid out from: its content and state, the width, the reading size
-    /// and the zoom, and the height the layout took.
+    /// RowInfo is what a row was laid out from: its content and state, the width, the reading size,
+    /// the zoom and the span of the bubbles, and the height the layout took.
     struct RowInfo: Sendable {
         let row: TranscriptRow
         let state: RowState
         let width: CGFloat
         let readingSize: ReadingSize
         let zoom: Zoom
+        let bubbleSpan: BubbleSpan
         let height: CGFloat
         let version: Int
     }
@@ -166,6 +170,7 @@ final class TranscriptTableController: NSObject {
         let width: CGFloat
         let readingSize: ReadingSize
         let zoom: Zoom
+        let bubbleSpan: BubbleSpan
         let height: CGFloat
     }
 

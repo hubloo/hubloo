@@ -22,18 +22,19 @@
         public static let expandPastedCommand = "user/expand"
 
         /// A message of the user: the thumbnails of its images on the right, a grey bubble under
-        /// them, both no wider than `Size.bubble(in:)`, its actions under it while the pointer is
-        /// over it, in a room kept for them. A pasted text shows as a pill under what was typed.
+        /// them, both no wider than `Size.bubble(in:span:)`, its actions under it while the pointer
+        /// is over it, in a room kept for them. A pasted text shows as a pill under what was typed.
         public static func userMessage(
             text: String, images: [RowImage] = [], pastedLineCount: Int?, actions: [UserMessageAction],
-            showsActions: Bool, width: CGFloat
+            showsActions: Bool, width: CGFloat, span: BubbleSpan = .share
         ) -> RowLayout {
             var result = RowLayout(width: width, height: 0)
             var top: CGFloat = 0
             let padding = CGSize(width: Spacing.m, height: Spacing.s)
-            let maximum = max(Size.bubble(in: width) - padding.width * 2, 1)
+            let widest = Size.bubble(in: width, span: span)
+            let maximum = max(widest - padding.width * 2, 1)
             if !images.isEmpty {
-                let thumbnails = messageImages(images, right: width, maximum: Size.bubble(in: width))
+                let thumbnails = messageImages(images, right: width, maximum: widest)
                 result.append(thumbnails)
                 top = thumbnails.height
             }

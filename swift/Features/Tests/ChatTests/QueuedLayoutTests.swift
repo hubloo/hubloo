@@ -20,10 +20,14 @@ import Testing
         "And the tests too",
     ]
 
-    /// A conversation in a view of 900 points, whose agent works with the texts waiting in its queue.
-    private func conversation() -> TranscriptTableController {
+    /// The message the agent works on, longer than a line of the conversation.
+    static let sent = "Make the list of what I said, please. " + String(repeating: "With every point of it. ", count: 9)
+
+    /// A conversation in a view of the given width, whose agent works with the texts waiting in its
+    /// queue.
+    private func conversation(width: CGFloat = 900) -> TranscriptTableController {
         var builder = ItemBuilder()
-        builder.user("Make the list")
+        builder.user(Self.sent)
         builder.text("I look at the notes.")
         for text in Self.texts { builder.user(text, queued: true) }
         let session = PreviewFixtures.session(ChatPreviewData.sessionID, "Liste", cwd: "/repo", state: .working)
@@ -37,15 +41,15 @@ import Testing
             flushInterval: .zero)
         let model = ChatModel(sessionID: session.id, store: store, commands: NoCommands())
         let controller = TranscriptTableController(model: model)
-        controller.scrollView.frame = CGRect(x: 0, y: 0, width: 900, height: 900)
+        controller.scrollView.frame = CGRect(x: 0, y: 0, width: width, height: 900)
         controller.frameDidChange()
         controller.document.tile()
         return controller
     }
 
     /// The height SwiftUI gives a bubble of text in width.
-    private func bubbleHeight(_ text: String, width: CGFloat) -> CGFloat {
-        let bubble = QueuedMessageBubble(text, onSendNow: {}, onEdit: {}, onRemove: {})
+    private func bubbleHeight(_ text: String, width: CGFloat, span: BubbleSpan = .share) -> CGFloat {
+        let bubble = QueuedMessageBubble(text, span: span, onSendNow: {}, onEdit: {}, onRemove: {})
         let fitting = NSHostingController(rootView: bubble).sizeThatFits(
             in: CGSize(width: width, height: .greatestFiniteMagnitude))
         return ceil(fitting.height)
@@ -70,6 +74,36 @@ import Testing
             heights.append(frame.height)
         }
         #expect(heights[1] > heights[0], "the long message wraps over several lines")
+    }
+
+    @Test func theMessagesOfTheUserTakeTheSpanOfTheConversationAtOnce() throws {
+        let controller = conversation(width: Size.taskChat)
+        let width = controller.width
+        /// The bubble of the message sent, as the conversation shows it, and the heights of those waiting.
+        func shown() throws -> (sent: CGRect, waiting: [CGFloat]) {
+            controller.document.tile()
+            let index = try #require(controller.rows.firstIndex { if case .user = $0 { true } else { false } })
+            let layout = try #require(controller.layout(of: controller.rows[index].id))
+            let bubble = layout.items.compactMap { item -> CGRect? in
+                if case .bubble(let rect, _) = item { rect } else { nil }
+            }.first
+            let waiting = controller.rows.filter { $0.id.hasPrefix("queued:") }
+            return (try #require(bubble), waiting.compactMap { controller.infos[$0.id]?.height })
+        }
+        let share = try shown()
+        #expect(share.sent.width <= Size.bubble(in: width) + 0.5)
+        #expect(share.waiting == Self.texts.map { bubbleHeight($0, width: width) })
+
+        controller.configure(readingSize: .medium, zoom: .actualSize, bubbleSpan: .whole, bottomInset: 0)
+
+        let whole = try shown()
+        #expect(whole.sent.width > Size.bubble(in: width) + 0.5)
+        #expect(whole.sent.width <= width + 0.5)
+        #expect(whole.waiting == Self.texts.map { bubbleHeight($0, width: width, span: .whole) })
+        #expect(whole.waiting[1] < share.waiting[1], "the long message wraps over fewer lines")
+
+        controller.configure(readingSize: .medium, zoom: .actualSize, bubbleSpan: .share, bottomInset: 0)
+        #expect(try shown() == share)
     }
 
     @Test func aViewOfItsOwnTakesTheHeightSwiftUIGivesIt() {

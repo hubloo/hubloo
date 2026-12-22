@@ -2,7 +2,7 @@ import AppKit
 import DesignSystem
 
 extension TranscriptTableController {
-    /// Lays every row out again for a new reading size or zoom: those in view on the spot, the
+    /// Lays every row out again for a new reading size, zoom or span of the bubbles: those in view on the spot, the
     /// others in the background, the reader kept on the row they read, or on the anchor taken before
     /// the change. A new zoom keeps them at the same share of that row, as its text scales; the rows
     /// a zoom out brings into view are laid out on the spot too.
@@ -68,11 +68,13 @@ extension TranscriptTableController {
         let messages = model.renderCache.renderedMessages
         let results = LayoutResults(count: jobs.count)
         let shown = jobs.map { Job(row: $0.info.row, state: $0.info.state) }
-        let (width, readingSize, zoom) = (width, readingSize, zoom)
+        let (width, readingSize, zoom, bubbleSpan) = (width, readingSize, zoom, bubbleSpan)
         let threads = max(1, min(shown.count, ProcessInfo.processInfo.activeProcessorCount))
         DispatchQueue.concurrentPerform(iterations: threads) { thread in
             for offset in stride(from: thread, to: shown.count, by: threads) {
-                let context = RowContext(width: width, readingSize: readingSize, zoom: zoom) { text, id, isStreaming in
+                let context = RowContext(
+                    width: width, readingSize: readingSize, zoom: zoom, bubbleSpan: bubbleSpan
+                ) { text, id, isStreaming in
                     if !isStreaming, let rendered = messages.markdown(text, id: id) { return rendered }
                     results.miss(at: offset)
                     return nil
@@ -91,8 +93,8 @@ extension TranscriptTableController {
         }
     }
 
-    /// Whether a row in view is still laid out at another reading size or zoom. One laid out at
-    /// another width alone is not: as a resize goes on, the rows in view wait for the background.
+    /// Whether a row in view is still laid out at another reading size, zoom or span of the bubbles.
+    /// One laid out at another width alone is not: as a resize goes on, the rows in view wait for the background.
     var hasRowInViewAtAnotherScale: Bool {
         document.indices(in: scrollView.contentView.bounds).contains { index in
             rows.indices.contains(index) && infos[rows[index].id].map(isAtAnotherScale) == true
@@ -108,13 +110,15 @@ extension TranscriptTableController {
         return Anchor(id: anchor.id, offset: anchor.offset * height / oldHeight)
     }
 
-    /// Whether a row was laid out at another width, reading size or zoom than the conversation's.
+    /// Whether a row was laid out at another width, reading size, zoom or span of the bubbles than the
+    /// conversation's.
     func isStale(_ info: RowInfo) -> Bool {
         info.width != width || isAtAnotherScale(info)
     }
 
-    /// Whether a row was laid out at another reading size or zoom than the conversation's.
+    /// Whether a row was laid out at another reading size, zoom or span of the bubbles than the
+    /// conversation's.
     func isAtAnotherScale(_ info: RowInfo) -> Bool {
-        info.readingSize != readingSize || info.zoom != zoom
+        info.readingSize != readingSize || info.zoom != zoom || info.bubbleSpan != bubbleSpan
     }
 }

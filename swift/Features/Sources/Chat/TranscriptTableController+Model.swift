@@ -7,9 +7,11 @@ import SwiftUI
 extension TranscriptTableController {
     // MARK: - Configuration
 
-    /// Takes what SwiftUI gives the conversation: the reading size, the zoom and the room of the
-    /// composer.
-    func configure(readingSize: ReadingSize, zoom: Zoom, bottomInset: CGFloat) {
+    /// Takes what SwiftUI gives the conversation: the reading size, the zoom, how far the bubbles of
+    /// the user run and the room of the composer.
+    func configure(
+        readingSize: ReadingSize, zoom: Zoom, bubbleSpan: BubbleSpan = .share, bottomInset: CGFloat
+    ) {
         if zoom != self.zoom { zoomChanged(to: zoom) }
         if bottomInset != self.bottomInset {
             self.bottomInset = bottomInset
@@ -24,6 +26,12 @@ extension TranscriptTableController {
             giveCardsTheReadingSize()
             relayoutForNewSize()
         }
+        if bubbleSpan != self.bubbleSpan {
+            self.bubbleSpan = bubbleSpan
+            relayoutForNewSize()
+            // The messages waiting, views of their own, are measured again.
+            apply()
+        }
     }
 
     /// Hands every card its context at the reading size of the conversation, which its element lays
@@ -35,7 +43,7 @@ extension TranscriptTableController {
             state.cardContext = model.cardContext(for: entry, readingSize: readingSize)
             infos[id] = RowInfo(
                 row: info.row, state: state, width: info.width, readingSize: info.readingSize, zoom: info.zoom,
-                height: info.height, version: info.version)
+                bubbleSpan: info.bubbleSpan, height: info.height, version: info.version)
         }
     }
 

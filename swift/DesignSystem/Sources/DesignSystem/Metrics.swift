@@ -192,10 +192,22 @@ public enum Size {
     public static var modelPicker: CGFloat { Zoom.current.points(196) }
 
     /// The widest a bubble grows in a conversation width wide: `bubbleShare` of it, leaving at
-    /// least `bubbleIndent` on its left.
-    public static func bubble(in width: CGFloat) -> CGFloat {
-        max(min(width - bubbleIndent, width * bubbleShare), 1)
+    /// least `bubbleIndent` on its left, or all of it where span says so.
+    public static func bubble(in width: CGFloat, span: BubbleSpan = .share) -> CGFloat {
+        switch span {
+        case .share: max(min(width - bubbleIndent, width * bubbleShare), 1)
+        case .whole: max(width, 1)
+        }
     }
+}
+
+/// How far across a conversation the bubble of a message of the user may run. A short message stays
+/// as wide as its text, on the right, either way.
+public enum BubbleSpan: Hashable, Sendable {
+    /// Its share of the width, a gap kept on its left.
+    case share
+    /// The whole width, in a conversation too narrow to keep a gap.
+    case whole
 }
 
 /// The opacities of the app, for what fades rather than changes color.

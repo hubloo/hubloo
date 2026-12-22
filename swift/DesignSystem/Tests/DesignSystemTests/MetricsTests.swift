@@ -25,6 +25,11 @@ import Testing
         }
     }
 
+    @Test func aBubbleOfWholeSpanTakesTheConversation() {
+        for width: CGFloat in [200, 288, 720] { #expect(Size.bubble(in: width, span: .whole) == width) }
+        #expect(Size.bubble(in: 0, span: .whole) == 1)
+    }
+
     @Test func iconSlotsGrowWithTheirIcons() {
         let slots = IconSize.allCases.map(\.slot)
         #expect(slots == slots.sorted())

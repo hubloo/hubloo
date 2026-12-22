@@ -13,7 +13,7 @@ extension TranscriptTableController {
     func layOutOnMain(_ row: TranscriptRow, state: RowState) -> RowInfo {
         let cache = model.renderCache
         let context = RowContext(
-            width: width, readingSize: readingSize, zoom: zoom,
+            width: width, readingSize: readingSize, zoom: zoom, bubbleSpan: bubbleSpan,
             markdown: { [weak self] text, id, isStreaming in
                 // A layout on the main thread reads the cache of the main thread.
                 MainActor.assumeIsolated {
@@ -30,8 +30,8 @@ extension TranscriptTableController {
         return keep(layout, of: row, state: state)
     }
 
-    /// Keeps what a row was laid out from, at the reading size and zoom of the conversation and at
-    /// its width, or at the width given, and its layout in the cache unless far from the view.
+    /// Keeps what a row was laid out from, at the reading size, zoom and span of the bubbles of the
+    /// conversation and at its width, or at the width given, and its layout in the cache unless far from the view.
     @discardableResult
     func keep(
         _ layout: RowLayout, of row: TranscriptRow, state: RowState, width laidWidth: CGFloat? = nil,
@@ -40,7 +40,7 @@ extension TranscriptTableController {
         version += 1
         let info = RowInfo(
             row: row, state: state, width: laidWidth ?? width, readingSize: readingSize, zoom: zoom,
-            height: layout.height, version: version)
+            bubbleSpan: bubbleSpan, height: layout.height, version: version)
         infos[row.id] = info
         // A row laid out at a width the conversation left since stays stale.
         if !isStale(info) { staleIDs.remove(row.id) }
@@ -55,8 +55,8 @@ extension TranscriptTableController {
         let lines = CGFloat(estimatedLines(of: row))
         let height = lines * Self.estimatedLineHeight * zoom.factor
         infos[row.id] = RowInfo(
-            row: row, state: state, width: width, readingSize: readingSize, zoom: zoom, height: height,
-            version: version)
+            row: row, state: state, width: width, readingSize: readingSize, zoom: zoom, bubbleSpan: bubbleSpan,
+            height: height, version: version)
         staleIDs.insert(row.id)
         wake()
     }
@@ -227,19 +227,20 @@ extension TranscriptTableController {
         case near
         /// The last of the hidden rows.
         case hidden
-        /// Rows laid out at another width, reading size or zoom, or given a height to come, away from
-        /// the view.
+        /// Rows laid out at another width, reading size, zoom or span of the bubbles, or given a height
+        /// to come, away from the view.
         case stale
     }
 
-    /// Batch is rows to lay out in the background, at a width, a reading size and a zoom, with the
-    /// count of new widths it was made at.
+    /// Batch is rows to lay out in the background, at a width, a reading size, a zoom and a span of the
+    /// bubbles, with the count of new widths it was made at.
     struct Batch: Sendable {
         let kind: BatchKind
         let jobs: [Job]
         let width: CGFloat
         let readingSize: ReadingSize
         let zoom: Zoom
+        let bubbleSpan: BubbleSpan
         let widthChange: Int
     }
 
@@ -283,7 +284,7 @@ extension TranscriptTableController {
             Job(row: row, state: infos[row.id]?.state ?? state(for: row, snapshot: snapshot))
         }
         return Batch(
-            kind: kind, jobs: jobs, width: width, readingSize: readingSize, zoom: zoom,
+            kind: kind, jobs: jobs, width: width, readingSize: readingSize, zoom: zoom, bubbleSpan: bubbleSpan,
             widthChange: widthChanges.current)
     }
 
@@ -315,7 +316,8 @@ extension TranscriptTableController {
     /// layouts nothing to stand for: nil.
     nonisolated static func layOut(_ batch: Batch, widthChanges: WidthChanges) -> [RowLayout]? {
         let results = LayoutResults(count: batch.jobs.count)
-        let context = RowContext.background(width: batch.width, readingSize: batch.readingSize, zoom: batch.zoom)
+        let context = RowContext.background(
+            width: batch.width, readingSize: batch.readingSize, zoom: batch.zoom, bubbleSpan: batch.bubbleSpan)
         let cores = ProcessInfo.processInfo.activeProcessorCount
         let threads = max(1, min(batch.jobs.count, batch.kind == .near ? cores / 2 : 2))
         let isInterrupted: @Sendable () -> Bool = { batch.kind != .near && widthChanges.current != batch.widthChange }
@@ -333,9 +335,9 @@ extension TranscriptTableController {
     /// view in the cache; the hidden rows come above, the reader kept on their row. Rows near the
     /// view take a layout at a width the conversation left since, rather than none, as a resize
     /// goes on: they stay stale, and the background lays them out again. A batch laid out at a
-    /// reading size or a zoom the conversation left is let go whole.
+    /// reading size, a zoom or a span of the bubbles the conversation left is let go whole.
     func deliver(_ layouts: [RowLayout], of batch: Batch) {
-        guard !isStopped, batch.readingSize == readingSize, batch.zoom == zoom,
+        guard !isStopped, batch.readingSize == readingSize, batch.zoom == zoom, batch.bubbleSpan == bubbleSpan,
             batch.width == width || batch.kind == .near
         else { return }
         let anchor = followsBottom ? nil : captureAnchor()

@@ -574,8 +574,12 @@ conversation do (`RowSnapshot`), in the color scheme of its environment.
   of the chrome every card copies.
 - The conversation runs the whole width of the card of the chat, however wide the window, less
   `Spacing.chatSide` on each side: its text, its code, its diffs and its cards take all of it. A
-  message of the user stays on the right, its bubble never wider than `Size.bubble(in:)` of that
-  width (three quarters of it, the indent left at least). The composer keeps its own width
+  message of the user stays on the right, its bubble never wider than `Size.bubble(in:span:)` of that
+  width: three quarters of it, the indent left at least (`BubbleSpan.share`), but in the small chat of a
+  task, too narrow to keep a gap, where it may take all of it (`BubbleSpan.whole`, which
+  `\.bubbleSpan` gives). A row is laid out for a span as for a width, a reading size and a zoom
+  (`RowContext`), so no layout of one serves the other, and the messages waiting and the one that rises
+  as a new chat is sent take the same. The composer keeps its own width
   (`Size.composer`), centred under the conversation, which runs under it. The lines it pins above
   its bubble, the lost connection of its machine, the activity of the agent and the failure of a
   send, each stand on a capsule of Liquid Glass of their own, over the start of the bubble
