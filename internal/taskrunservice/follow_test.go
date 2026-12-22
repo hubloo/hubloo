@@ -263,7 +263,8 @@ func TestWithoutColonyTheAgentsShareTheFolder(t *testing.T) {
 
 			driver := h.launch(top, agents)
 
-			h.hears(driver, "- github.com/acme/notes: /work/notes, the folder of the user, without a branch for the task. Its agents work there at the same time")
+			h.hears(driver, "- github.com/acme/notes: /work/notes, the folder of the user, without a branch for the task.",
+				"leave the branch it is on, and what they did not commit, as they are.", "Its agents start there at the same time")
 			sessions := h.does(driver, first, second)
 			for _, sessionID := range sessions {
 				order := h.hears(sessionID, "Other agents work in this folder at the same time as you")
@@ -289,7 +290,7 @@ func TestWithoutColonyTheAgentsShareTheFolder(t *testing.T) {
 				reader = h.executions(top)[0].Review(url).SessionID
 				return reader != ""
 			}, waitFor, time.Millisecond)
-			h.hears(reader, "Review the pull request "+url)
+			h.hears(reader, "Review the pull request "+url, "which may be on another branch than the pull request")
 			_, err = h.agents.FinishReview(t.Context(), h.owner, reader, "")
 			require.NoError(t, err)
 			assert.Equal(t, review, h.get(top).GetStatus())
