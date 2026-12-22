@@ -45,6 +45,7 @@ implementations behind it.
 | Tool        | a program of the machine the service relies on    | Colony, Remember          | others            |
 | Module      | a block of information about a session            | built in                  | installable       |
 | Card        | a block of native content the agent shows         | the 19 kinds of cards     | installable kinds |
+| Task        | something to do, cut into sub-tasks, in a space   | the tasks of this Mac     | shared spaces     |
 | AgentTools  | the tools the agent may call                      | complete, title, cards    | installable tools |
 
 A card is declared once in proto, built once in Go and drawn once in Swift; docs/cards.md says how

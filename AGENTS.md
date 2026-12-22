@@ -31,6 +31,7 @@ change.
 | Tools of a machine: the doctor, the settings    | [docs/tools.md](docs/tools.md)                                         |
 | Remember: the memory of agents, per user        | [docs/remember.md](docs/remember.md)                                   |
 | Cards: what the agent shows, adding an element  | [docs/cards.md](docs/cards.md)                                         |
+| Tasks: spaces, tasks, artefacts, their screens  | [docs/tasks.md](docs/tasks.md)                                         |
 
 ## Layout
 
@@ -67,7 +68,8 @@ English in the code and translated in the String Catalog of their target (docs/c
 - Mention Claude or any AI in commits, PR titles, PR descriptions or code comments.
 - Commit anything under `docs/superpowers/` or `.superpowers/`.
 - Read the environment outside `pkg/kit/config`.
-- Log, store in clear or return a prompt, a response, a key or a token. The one exception is the
-  developer file of `HUBLOO_DEBUG_RUNNER`, outside the logs (docs/conventions/config.md).
+- Log, store in clear or return a prompt, a response, a key or a token. The two exceptions are the
+  developer file of `HUBLOO_DEBUG_RUNNER`, outside the logs (docs/conventions/config.md), and the
+  files of the artefacts of the tasks (docs/tasks.md).
 - Edit generated code by hand.
 - Write a color, a font or a spacing outside `swift/DesignSystem`.
