@@ -357,6 +357,9 @@ func TestAnAgentColonyFailsForSharesTheFolder(t *testing.T) {
 
 	one := h.does(driver, first)[0]
 
+	order := h.hears(one, "Do the sub-task")
+	assert.Contains(t, order.text, "Other agents work in this folder")
+	assert.NotContains(t, order.text, "a branch of your own", "it would rebase the checkout of the user")
 	h.sessions.mu.Lock()
 	defer h.sessions.mu.Unlock()
 	assert.Contains(t, h.sessions.instructions[one], "Other agents work in this folder")
