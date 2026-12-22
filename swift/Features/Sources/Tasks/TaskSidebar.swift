@@ -102,7 +102,8 @@ private struct SpaceList: View {
 
     private func move(_ offsets: IndexSet, _ destination: Int) {
         guard let move = ListMove(offsets, to: destination, in: spaces.map(\.id)) else { return }
-        Task { try? await store.tasks.placeSpace(move.id, before: move.before) }
+        let board = store.tasks
+        navigation.tasks.sendOrder { try await board.placeSpace(move.id, before: move.before) }
     }
 
     private func swipeActions(_ id: String) -> [TableListAction] {
@@ -155,7 +156,8 @@ private struct SubtaskList: View {
 
     private func move(_ offsets: IndexSet, _ destination: Int) {
         guard let move = ListMove(offsets, to: destination, in: tasks.map(\.id)) else { return }
-        Task { try? await store.tasks.placeTask(move.id, before: move.before) }
+        let board = store.tasks
+        navigation.tasks.sendOrder { try await board.placeTask(move.id, before: move.before) }
     }
 
     private func swipeActions(_ id: String) -> [TableListAction] {

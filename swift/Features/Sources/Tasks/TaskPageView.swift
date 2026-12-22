@@ -136,6 +136,7 @@ struct TaskProperties: View {
     let task: Hubloo_V1_Task
     let tree: TaskTree
     @Environment(Store.self) private var store
+    @Environment(Navigation.self) private var navigation
     @Environment(SettingsModel.self) private var settings
 
     var body: some View {
@@ -145,7 +146,7 @@ struct TaskProperties: View {
                 ForEach(Stage.allCases.filter { $0 != stage }, id: \.self) { other in
                     MenuItem(other.title, stage: other) {
                         close()
-                        update { $0.status = TaskPresentation.status(other) }
+                        navigation.tasks.sendStatus(TaskPresentation.status(other), of: task.id, to: store.tasks)
                     }
                 }
             }
@@ -166,7 +167,9 @@ struct TaskProperties: View {
                 ForEach(choices.all, id: \.path) { folder in
                     MenuItem(folder.name, symbol: .folder, isChecked: choices.isChosen(folder)) {
                         if choices.isSingle { close() }
-                        update { $0.folders.folders = choices.toggling(folder) }
+                        update(String(localized: "The folders could not be changed", bundle: #bundle)) {
+                            $0.folders.folders = choices.toggling(folder)
+                        }
                     }
                     .disabled(choices.isInherited(folder))
                 }
@@ -204,15 +207,18 @@ struct TaskProperties: View {
                     let isChosen = task.waitsForIds.contains(other.id)
                     MenuItem(other.title, isChecked: isChosen, stage: TaskPresentation.stage(other.status)) {
                         let chosen = task.waitsForIds.filter { $0 != other.id }
-                        update { $0.waits.taskIds = isChosen ? chosen : chosen + [other.id] }
+                        update(String(localized: "What the task waits for could not be changed", bundle: #bundle)) {
+                            $0.waits.taskIds = isChosen ? chosen : chosen + [other.id]
+                        }
                     }
                 }
             }
         }
     }
 
-    private func update(_ change: @escaping (inout Hubloo_V1_UpdateTaskRequest) -> Void) {
-        Task { try? await store.tasks.updateTask(task.id, change) }
+    /// update changes the task, and says message when the change does not go through.
+    private func update(_ message: String, _ change: @escaping (inout Hubloo_V1_UpdateTaskRequest) -> Void) {
+        navigation.tasks.send(message) { try await store.tasks.updateTask(task.id, change) }
     }
 }
 

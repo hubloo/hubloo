@@ -190,11 +190,19 @@ extension TaskBoard {
         if let index = spaces?.firstIndex(where: { $0.id == spaceID }) { spaces?[index] = space }
     }
 
-    /// placeSpace moves a space right before another, or last.
+    /// placeSpace moves a space right before another, or last; the spaces take their order back when the
+    /// service does not write it.
     public func placeSpace(_ spaceID: String, before otherID: String?) async throws {
         commandedSpaces.insert(spaceID)
-        if let spaces { self.spaces = Self.placing(spaces, spaceID, before: otherID) { $0.id } }
-        try await command { client, _ in try await client.placeSpace(spaceID, before: otherID) }
+        let former = spaces
+        let placed = former.map { Self.placing($0, spaceID, before: otherID) { $0.id } }
+        spaces = placed
+        do {
+            try await command { client, _ in try await client.placeSpace(spaceID, before: otherID) }
+        } catch {
+            if spaces == placed { spaces = former }
+            throw error
+        }
     }
 
     /// deleteSpace deletes a space with its tasks.
@@ -243,16 +251,25 @@ extension TaskBoard {
         hold(try await command { client, _ in try await client.updateTask(sent) })
     }
 
-    /// placeTask moves a task right before another of its parent, or last.
+    /// placeTask moves a task right before another of its parent, or last; the tasks take their order
+    /// back when the service does not write it.
     public func placeTask(_ taskID: String, before otherID: String?) async throws {
-        if let spaceID = spaceID(of: taskID), let tree = trees[spaceID] {
-            let parentID = tree.task(taskID)?.parentID
-            var siblings = Self.placing(
-                tree.tasks.filter { $0.parentID == parentID }, taskID, before: otherID
-            ) { $0.id }
-            show(TaskTree(tree.tasks.map { $0.parentID == parentID ? siblings.removeFirst() : $0 }), in: spaceID)
+        let spaceID = spaceID(of: taskID) ?? ""
+        let former = trees[spaceID]
+        let placed = former.map { Self.placing(taskID, before: otherID, in: $0) }
+        if let placed { show(placed, in: spaceID) }
+        do {
+            try await command { client, _ in try await client.placeTask(taskID, before: otherID) }
+        } catch {
+            if let former, trees[spaceID] == placed { show(former, in: spaceID) }
+            throw error
         }
-        try await command { client, _ in try await client.placeTask(taskID, before: otherID) }
+    }
+
+    private static func placing(_ taskID: String, before otherID: String?, in tree: TaskTree) -> TaskTree {
+        let parentID = tree.task(taskID)?.parentID
+        var siblings = placing(tree.tasks.filter { $0.parentID == parentID }, taskID, before: otherID) { $0.id }
+        return TaskTree(tree.tasks.map { $0.parentID == parentID ? siblings.removeFirst() : $0 })
     }
 
     /// deleteTask deletes a task with its sub-tasks.

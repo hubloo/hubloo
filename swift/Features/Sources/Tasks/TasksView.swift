@@ -20,7 +20,8 @@ public struct TasksView: View {
     }
 
     public var body: some View {
-        let (board, place) = (store.tasks, navigation.tasks)
+        let board = store.tasks
+        @Bindable var place = navigation.tasks
         let tree = place.spaceID.flatMap(board.tree)
         // A stack, unlike a group, stands while it is empty: what moves to the first space runs in it.
         ZStack {
@@ -52,6 +53,7 @@ public struct TasksView: View {
         .onChange(of: place.isGone(from: tree)) {
             if let ids = board.spaces?.map(\.id) { place.settle(spaces: ids, tree: tree) }
         }
+        .confirmation(place.failure.map { .alert($0) }, subject: $place.failure) { _ in }
         .task(id: place.place) { await board.show(place.place.taskID, intention: place.place.isIntention) }
         .task(id: board.spaces == nil) { await NewWork.firstSpace(in: board, defaults: defaults) }
     }
