@@ -211,8 +211,8 @@ func (w *work) scene(e *taskrun.Execution) (*scene, error) {
 	return sc, err
 }
 
-// byHand returns the chats that did a sub-task by hand on a branch of their own no execution of the
-// task gathered yet, by sub-task.
+// byHand returns the chats that did a sub-task the user set done on a branch of their own no execution of
+// the task gathered yet, by sub-task: one the user opened, or that of an agent of an execution stopped.
 func (sc *scene) byHand() (map[string]string, error) {
 	var ids []string
 	for _, sub := range sc.tree.Subtasks(sc.it.GetId()) {
@@ -231,20 +231,24 @@ func (sc *scene) byHand() (map[string]string, error) {
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the error of the repository
 	}
-	chats := map[string]string{}
+	chats, told := map[string]string{}, map[string]bool{}
 	for _, one := range opened {
-		gathered := slices.ContainsFunc(earlier, func(e *taskrun.Execution) bool {
-			p := e.Part(one.TaskID)
-			return p != nil && p.SessionID == one.ID && p.State == taskrun.PartMerged
-		})
-		if one.Role != chat || chats[one.TaskID] != "" || gathered {
+		// The latest with a branch tells: the work of those before it was left, or gathered.
+		if told[one.TaskID] || one.Role != chat && one.Role != worker {
 			continue
 		}
 		sess, err := sc.tx.Sessions().Get(sc.ctx, sc.userID, one.ID)
 		if err != nil {
 			return nil, err //nolint:wrapcheck // the error of the repository
 		}
-		if sess.GetWorksite().GetBranch() != "" {
+		if sess.GetWorksite().GetBranch() == "" {
+			continue
+		}
+		told[one.TaskID] = true
+		if !slices.ContainsFunc(earlier, func(e *taskrun.Execution) bool {
+			p := e.Part(one.TaskID)
+			return p != nil && p.SessionID == one.ID && p.State == taskrun.PartMerged
+		}) {
 			chats[one.TaskID], sc.sessions[one.ID] = one.ID, sess
 		}
 	}

@@ -400,6 +400,32 @@ func TestAChatOnASubtaskStartsFromTheBranchOfTheTaskAndIsGathered(t *testing.T) 
 	assert.Equal(t, opened, h.executions(top)[0].Part(hand).SessionID)
 }
 
+func TestABranchLeftForAnotherIsNeverGathered(t *testing.T) {
+	h := setUp(t)
+	top := h.create("", "Task", "/work/api")
+	hand, first := h.create(top, "By hand", ""), h.create(top, "First", "")
+	h.chat(hand, chat, "colony/discussed")
+	h.chat(hand, chat, "colony/done")
+	h.set(hand, done)
+	driver := h.launch(top, agents)
+	h.hears(driver, "“By hand” ("+hand+") is finished on the branch colony/done")
+	_, err := h.agents.MarkMerged(t.Context(), h.owner, driver, hand, true)
+	require.NoError(t, err)
+
+	// The user sets done what an agent began, and stops the execution before its work is gathered.
+	one := h.does(driver, first)[0]
+	h.set(first, done)
+	h.hears(driver, "“First” ("+first+") is finished on the branch colony/"+one)
+	h.set(top, todo)
+	h.create(top, "Added", "")
+
+	again := h.launch(top, agents)
+
+	said := h.hears(again, "The user launched the execution").text
+	assert.NotContains(t, said, "“By hand”", "it is gathered already")
+	assert.Contains(t, said, "“First” ("+first+") is finished on the branch colony/"+one)
+}
+
 func TestTheDriverWorksInTheSiteOfEachProject(t *testing.T) {
 	h := setUp(t)
 	top := h.create("", "Task", "")
