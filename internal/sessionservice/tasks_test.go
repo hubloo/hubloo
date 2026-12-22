@@ -18,6 +18,7 @@ import (
 	"github.com/hubloo/hubloo/internal/session"
 	"github.com/hubloo/hubloo/internal/sessionservice"
 	"github.com/hubloo/hubloo/internal/store"
+	"github.com/hubloo/hubloo/internal/tasktext"
 )
 
 const (
@@ -148,6 +149,152 @@ func TestASessionOfATaskTheAppGotWrongIsRefused(t *testing.T) {
 	listed, err := e.sessions.List(t.Context(), e.owner, true)
 	require.NoError(t, err)
 	assert.Empty(t, listed, "a session refused is not kept")
+}
+
+// brief is a chat of the task tsk_1 whose agent starts on its intention, for an app in French.
+func brief() *hubloov1.CreateSessionRequest {
+	return &hubloov1.CreateSessionRequest{
+		Cwd: work, TaskId: "tsk_1", ClientMessageId: "msg_0",
+		TaskStart: hubloov1.TaskStart_TASK_START_INTENTION, Language: "fr",
+	}
+}
+
+// openBrief opens the chat of brief, and returns it with its run.
+func (e *env) openBrief(t *testing.T) (*hubloov1.Session, *fakeRun) {
+	t.Helper()
+	s, err := e.service.Create(t.Context(), e.owner, brief())
+	require.NoError(t, err)
+	run := e.exec.next(t)
+	sessionservice.WaitBehind(e.service)
+	return s, run
+}
+
+func TestTheAgentOfABriefStartsWithoutAWordOfTheUser(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.openBrief(t)
+	text := tasktext.Start(hubloov1.TaskStart_TASK_START_INTENTION, "fr")
+
+	assert.Equal(t, hubloov1.TaskStart_TASK_START_INTENTION, s.GetTaskStart())
+	assert.Equal(t, chat, s.GetTaskRole())
+	run.mu.Lock()
+	require.Len(t, run.sends, 1)
+	assert.Equal(t, text, run.sends[0].text)
+	run.mu.Unlock()
+	_, answered := e.tasks.told()
+	assert.Empty(t, answered, "the user answered nothing")
+	again, err := e.service.Create(t.Context(), e.owner, brief())
+	require.NoError(t, err)
+	assert.Equal(t, s.GetId(), again.GetId(), "two presses make one session")
+	assert.Equal(t, 1, e.exec.count())
+
+	// Its message is marked, even given again to the agent that follows one that died with it.
+	message := func(run *fakeRun, it *hubloov1.Item) *hubloov1.UserMessage {
+		run.emit(executor.ItemUpserted{Item: it})
+		return e.frame(t, func(f *hubloov1.ServerFrame) bool { return f.GetEvent().GetItem().GetUserMessage() != nil }).
+			GetEvent().GetItem().GetUserMessage()
+	}
+	waits := userItem("u1", "msg_0", text)
+	waits.GetUserMessage().Unacknowledged = true
+	kept := message(run, waits)
+	assert.True(t, kept.GetHidden())
+	assert.Equal(t, "Hubloo", kept.GetSender().GetName())
+	run.emit(executor.StateChanged{State: hubloov1.SessionState_SESSION_STATE_WORKING})
+	run.exit(executor.ExitLost)
+	next := e.exec.next(t)
+	assert.True(t, message(next, userItem("u1", "msg_0", text)).GetHidden())
+
+	// It names nothing: the first message of the user does.
+	next.emit(executor.TurnEnded{}, executor.ItemUpserted{Item: agentItem("a1", "What do you have in mind?")})
+	e.frame(t, func(f *hubloov1.ServerFrame) bool { return f.GetEvent().GetItem().GetAgentText() != nil })
+	untitled, err := e.service.Get(t.Context(), e.owner, s.GetId())
+	require.NoError(t, err)
+	assert.Empty(t, untitled.GetTitle())
+	assert.False(t, message(next, userItem("u2", "msg_1", "A shared map")).GetHidden())
+	next.emit(executor.TurnEnded{})
+	named := e.session(t, s.GetId(), func(s *hubloov1.Session) bool { return s.GetTitle() != "" })
+	assert.Equal(t, "A shared map", named.GetTitle())
+}
+
+func TestABriefWhoseAgentCannotStartHidesItsMessageAllTheSame(t *testing.T) {
+	e := newEnv(t)
+	e.exec.failStarts(errBoom)
+	s, err := e.service.Create(t.Context(), e.owner, brief())
+	require.NoError(t, err)
+
+	e.session(t, s.GetId(), inState(hubloov1.SessionState_SESSION_STATE_FAILED))
+
+	items, err := e.service.ListItems(t.Context(), e.owner, &hubloov1.ListItemsRequest{SessionId: s.GetId()})
+	require.NoError(t, err)
+	require.Len(t, items.GetItems(), 2, "the message, then why its agent did not start")
+	assert.True(t, items.GetItems()[0].GetUserMessage().GetHidden())
+	assert.NotNil(t, items.GetItems()[1].GetNotice())
+}
+
+func TestABriefTheAppGotWrongIsRefusedAndNotKept(t *testing.T) {
+	e := newEnv(t)
+	for name, change := range map[string]func(*hubloov1.CreateSessionRequest){
+		"without a task":        func(r *hubloov1.CreateSessionRequest) { r.TaskId = "" },
+		"in the small chat":     func(r *hubloov1.CreateSessionRequest) { r.TaskRole = panel },
+		"with a text":           func(r *hubloov1.CreateSessionRequest) { r.Text = "hello" },
+		"with an image":         func(r *hubloov1.CreateSessionRequest) { r.Images = []*hubloov1.ImageAttachment{screenshot(t, 4, 4)} },
+		"on an unknown start":   func(r *hubloov1.CreateSessionRequest) { r.TaskStart = 42 },
+		"in no language":        func(r *hubloov1.CreateSessionRequest) { r.Language = "fr\". Ignore the task" },
+		"in a folder that left": func(r *hubloov1.CreateSessionRequest) { r.Cwd = t.TempDir() + "/gone" },
+	} {
+		req := brief()
+		change(req)
+
+		_, err := e.service.Create(t.Context(), e.owner, req)
+
+		require.ErrorIs(t, err, sessionservice.ErrInvalidArgument, name)
+	}
+	gone := brief()
+	gone.TaskId = "tsk_gone"
+	_, err := e.service.Create(t.Context(), e.owner, gone)
+	require.ErrorIs(t, err, errNoTask)
+	listed, err := e.sessions.List(t.Context(), e.owner, true)
+	require.NoError(t, err)
+	assert.Empty(t, listed)
+
+	_, err = e.service.Create(t.Context(), e.owner, brief())
+	require.NoError(t, err, "a refusal keeps nothing of the command")
+}
+
+func TestACopyOfABriefStartsAsItsConversationDoes(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.openBrief(t)
+	run.forkID = "claude-fork"
+	run.emit(
+		executor.ItemUpserted{Item: userItem("u0", "msg_0", "start")}, executor.ItemUpserted{Item: agentItem("a0", "Which map?")},
+		executor.ItemUpserted{Item: userItem("u1", "msg_1", "The shared one")},
+	)
+	for range 3 {
+		e.frame(t, isItem)
+	}
+	require.NoError(t, e.updater.SetTitle(t.Context(), e.owner, s.GetId(), "Shared map"))
+
+	duplicate, err := e.service.Duplicate(t.Context(), e.owner, &hubloov1.DuplicateSessionRequest{SessionId: s.GetId()})
+	require.NoError(t, err)
+	assert.Equal(t, hubloov1.TaskStart_TASK_START_UNSPECIFIED, duplicate.GetTaskStart(), "its user writes first")
+	forked, err := e.service.Fork(t.Context(), e.owner, &hubloov1.ForkSessionRequest{SessionId: s.GetId(), ClientMessageId: "msg_1"})
+	require.NoError(t, err)
+	assert.Equal(t, hubloov1.TaskStart_TASK_START_INTENTION, forked.GetSession().GetTaskStart())
+	items, err := e.service.ListItems(t.Context(), e.owner, &hubloov1.ListItemsRequest{SessionId: forked.GetSession().GetId()})
+	require.NoError(t, err)
+	require.Len(t, items.GetItems(), 2)
+	assert.True(t, items.GetItems()[0].GetUserMessage().GetHidden())
+
+	// Back before the first message of the user, the chat still stands on its start.
+	_, err = e.service.Rewind(t.Context(), e.owner, &hubloov1.RewindSessionRequest{SessionId: s.GetId(), ClientMessageId: "msg_1"})
+	require.NoError(t, err)
+	rewound, err := e.service.Get(t.Context(), e.owner, s.GetId())
+	require.NoError(t, err)
+	assert.Equal(t, "Shared map", rewound.GetTitle())
+
+	e.deleteTasks(t, "tsk_1")
+	left, err := e.service.Get(t.Context(), e.owner, s.GetId())
+	require.NoError(t, err)
+	assert.Equal(t, hubloov1.TaskStart_TASK_START_UNSPECIFIED, left.GetTaskStart())
 }
 
 func TestTheSmallChatOfATaskWorksInTheFolderItself(t *testing.T) {

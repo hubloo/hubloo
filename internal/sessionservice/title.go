@@ -2,6 +2,7 @@ package sessionservice
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -38,14 +39,20 @@ func fallbackTitle(text string) string {
 }
 
 // firstMessage returns the text of the first message of the user that reached the conversation
-// among items, the oldest first; "" when there is none.
+// among items, the oldest first; "" when there is none. A message no app shows names nothing.
 func firstMessage(items []*hubloov1.Item) string {
 	for _, it := range items {
-		if m := it.GetUserMessage(); m != nil && !m.GetQueued() && strings.TrimSpace(m.GetText()) != "" {
+		if m := it.GetUserMessage(); m != nil && !m.GetQueued() && !m.GetHidden() && strings.TrimSpace(m.GetText()) != "" {
 			return m.GetText()
 		}
 	}
 	return ""
+}
+
+// startedByService tells whether items hold the message the service started the agent with, before the
+// user said anything.
+func startedByService(items []*hubloov1.Item) bool {
+	return slices.ContainsFunc(items, func(it *hubloov1.Item) bool { return it.GetUserMessage().GetHidden() })
 }
 
 // nameUntitled names after its first message a session whose agent ended a turn without naming

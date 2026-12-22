@@ -4,13 +4,22 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 
 	"google.golang.org/protobuf/proto"
 
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/session"
 	"github.com/hubloo/hubloo/internal/store"
+	"github.com/hubloo/hubloo/internal/tasktext"
 )
+
+// serviceName signs the messages of the service.
+const serviceName = "Hubloo"
+
+// languageTag matches a language as an app names it, a BCP 47 tag such as fr or pt-BR: it goes into
+// what the agent reads, so nothing else does.
+var languageTag = regexp.MustCompile(`^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8}){0,4}$`)
 
 // Tasks is what the sessions ask of the tasks they are chats of, which they know by their identifiers
 // alone. Each call belongs to the unit of work of tx, and returns the events it journaled there.
@@ -38,6 +47,36 @@ func taskLink(req *hubloov1.CreateSessionRequest) (string, hubloov1.TaskRole, er
 		return "", role, fmt.Errorf("%w: only the service gives this role", ErrInvalidArgument)
 	}
 	return taskID, role, nil
+}
+
+// firstOf returns the first message of a new session of role as req asks for it: the one of the user,
+// its images shown by previews, or the one of the service for an agent that starts before the user said
+// anything, which no app shows; nil for none.
+func firstOf(
+	req *hubloov1.CreateSessionRequest, role hubloov1.TaskRole, previews []*hubloov1.ImagePreview,
+) (*hubloov1.UserMessage, error) {
+	said := req.GetText() != "" || len(previews) > 0
+	if req.GetTaskStart() == hubloov1.TaskStart_TASK_START_UNSPECIFIED {
+		if !said {
+			return nil, nil //nolint:nilnil // a session without a first message is no error
+		}
+		return &hubloov1.UserMessage{ClientMessageId: req.GetClientMessageId(), Text: req.GetText(), Images: previews}, nil
+	}
+	text := tasktext.Start(req.GetTaskStart(), req.GetLanguage())
+	switch {
+	case role != hubloov1.TaskRole_TASK_ROLE_CHAT:
+		return nil, fmt.Errorf("%w: only a chat of a task starts without a word of the user", ErrInvalidArgument)
+	case text == "":
+		return nil, fmt.Errorf("%w: unknown start of a chat of a task", ErrInvalidArgument)
+	case said:
+		return nil, fmt.Errorf("%w: a chat that starts without a word of the user has no message", ErrInvalidArgument)
+	case req.GetLanguage() != "" && !languageTag.MatchString(req.GetLanguage()):
+		return nil, fmt.Errorf("%w: malformed language", ErrInvalidArgument)
+	}
+	return &hubloov1.UserMessage{
+		ClientMessageId: req.GetClientMessageId(), Text: text, Hidden: true,
+		Sender: &hubloov1.MessageSender{Name: serviceName},
+	}, nil
 }
 
 // inFolder returns the settings of the small chat of a task, whose agent works in the folder itself: it
@@ -68,7 +107,7 @@ func (w *work) inherit(source, copied *hubloov1.Session) error {
 	if err != nil {
 		return err
 	}
-	copied.TaskId, copied.TaskRole = current.GetTaskId(), current.GetTaskRole()
+	copied.TaskId, copied.TaskRole, copied.TaskStart = current.GetTaskId(), current.GetTaskRole(), current.GetTaskStart()
 	if copied.GetTaskId() != "" && copied.GetTaskRole() != hubloov1.TaskRole_TASK_ROLE_PANEL {
 		copied.TaskRole = hubloov1.TaskRole_TASK_ROLE_CHAT
 	}
@@ -124,6 +163,7 @@ func (s *service) Unlink(
 			return nil, nil, err
 		}
 		sess.TaskId, sess.TaskRole = "", hubloov1.TaskRole_TASK_ROLE_UNSPECIFIED
+		sess.TaskStart = hubloov1.TaskStart_TASK_START_UNSPECIFIED
 		if err := tx.Sessions().UpdateAt(ctx, userID, sess, sess.GetUpdateTime().AsTime()); err != nil {
 			return nil, nil, err //nolint:wrapcheck // the error of the repository
 		}
