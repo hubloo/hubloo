@@ -324,6 +324,10 @@ func (s *service) Create(ctx context.Context, userID string, req *hubloov1.Creat
 	if err != nil {
 		return nil, err
 	}
+	first, err := firstOf(req, role, previews(images))
+	if err != nil {
+		return nil, err
+	}
 	if role == hubloov1.TaskRole_TASK_ROLE_PANEL {
 		settings = inFolder(settings)
 	}
@@ -348,7 +352,7 @@ func (s *service) Create(ctx context.Context, userID string, req *hubloov1.Creat
 	created := &hubloov1.Session{
 		MachineId: m.GetId(), Kind: kind, Cwd: cwd,
 		State:    hubloov1.SessionState_SESSION_STATE_STARTING,
-		Settings: settings, TaskId: taskID, TaskRole: role,
+		Settings: settings, TaskId: taskID, TaskRole: role, TaskStart: req.GetTaskStart(),
 	}
 	err = s.journal.run(ctx, userID, func(w *work) error {
 		if err := w.tx.Sessions().Create(w.ctx, userID, created); err != nil {
@@ -375,12 +379,6 @@ func (s *service) Create(ctx context.Context, userID string, req *hubloov1.Creat
 	}
 	if err != nil {
 		return nil, fmt.Errorf("create the session: %w", err)
-	}
-	var first *hubloov1.UserMessage
-	if req.GetText() != "" || len(images) > 0 {
-		first = &hubloov1.UserMessage{
-			ClientMessageId: req.GetClientMessageId(), Text: req.GetText(), Images: previews(images),
-		}
 	}
 	// The session answers starting: its agent starts behind the answer.
 	s.startBehind(userID, created.GetId(), first, images)
@@ -740,8 +738,8 @@ func (s *service) deliver(
 	if ref := m.GetCardAction(); ref != nil {
 		lr.act(m.GetClientMessageId(), ref)
 	}
-	if from := m.GetSender(); from != nil {
-		lr.sentBy(m.GetClientMessageId(), from)
+	if m.GetSender() != nil {
+		lr.sign(m)
 	} else {
 		// Before the agent has the message, so that a task it blocks again in answer stays blocked.
 		s.answered(ctx, userID, sessionID)
@@ -1262,6 +1260,8 @@ func (s *service) Duplicate(ctx context.Context, userID string, req *hubloov1.Du
 		if err := w.inherit(source, duplicate); err != nil {
 			return err
 		}
+		// Its conversation is empty and nothing starts its agent: its user writes first.
+		duplicate.TaskStart = hubloov1.TaskStart_TASK_START_UNSPECIFIED
 		if err := w.tx.Sessions().Create(w.ctx, userID, duplicate); err != nil {
 			return err //nolint:wrapcheck // the error of the repository
 		}

@@ -104,9 +104,10 @@ type liveRun struct {
 	// them. A command writes it under actionsMu, under which the loop of the run reads it.
 	actionsMu sync.Mutex
 	actions   map[string]*hubloov1.CardActionRef
-	// senders holds who wrote the messages given to the agent in place of the user, by the identifier
-	// each message was given, as actions holds their buttons; guarded by actionsMu.
-	senders map[string]*hubloov1.MessageSender
+	// signatures holds what the items of the messages the user did not write say of them, who wrote each
+	// and whether it is hidden, by the identifier it was given, as actions holds the buttons; guarded by
+	// actionsMu.
+	signatures map[string]signature
 	// rewinding holds, by the message of the user a rewind goes back to, the channel that gets the
 	// outcome of the withdrawal of the items the rewind dropped; guarded by rewindMu.
 	rewindMu  sync.Mutex
@@ -217,18 +218,28 @@ func (lr *liveRun) action(clientMessageID string) *hubloov1.CardActionRef {
 	return lr.actions[clientMessageID]
 }
 
-// sentBy records who wrote the message clientMessageID, about to be given to the agent.
-func (lr *liveRun) sentBy(clientMessageID string, from *hubloov1.MessageSender) {
-	lr.actionsMu.Lock()
-	defer lr.actionsMu.Unlock()
-	lr.senders[clientMessageID] = from
+// signature is what the item of a message says of it when the user did not write it: who did, nil for
+// the user, and whether no app shows it.
+type signature struct {
+	sender *hubloov1.MessageSender
+	hidden bool
 }
 
-// sender returns who wrote the message clientMessageID, nil for the user.
-func (lr *liveRun) sender(clientMessageID string) *hubloov1.MessageSender {
+// sign records the signature of the message m, about to be given to the agent.
+func (lr *liveRun) sign(m *hubloov1.UserMessage) {
+	if m.GetSender() == nil {
+		return
+	}
 	lr.actionsMu.Lock()
 	defer lr.actionsMu.Unlock()
-	return lr.senders[clientMessageID]
+	lr.signatures[m.GetClientMessageId()] = signature{sender: m.GetSender(), hidden: m.GetHidden()}
+}
+
+// signature returns the signature of the message clientMessageID.
+func (lr *liveRun) signature(clientMessageID string) signature {
+	lr.actionsMu.Lock()
+	defer lr.actionsMu.Unlock()
+	return lr.signatures[clientMessageID]
 }
 
 // give gives the agent of a run a message of the user and its images, counted for the restarts.
@@ -332,7 +343,7 @@ func (s *service) start(
 				items: map[string]string{}, streamed: map[string]*streamedText{}, queued: map[string]string{},
 				withdrawn: map[string]bool{}, givenAgain: map[string]bool{},
 				rewinding: map[string]chan rewindOutcome{}, actions: map[string]*hubloov1.CardActionRef{},
-				senders: map[string]*hubloov1.MessageSender{}, folders: folders,
+				signatures: map[string]signature{}, folders: folders,
 			}
 			s.mu.Lock()
 			if s.closing {
@@ -509,6 +520,7 @@ func (s *service) startFirst(
 	if first == nil {
 		return
 	}
+	lr.sign(first)
 	if err := lr.give(ctx, first.GetClientMessageId(), first.GetText(), images, false); err != nil {
 		log.Warn().Err(err).Msg("give the first message to the agent")
 		s.keep(context.WithoutCancel(ctx), userID, sessionID, first)
@@ -670,7 +682,8 @@ func (s *service) upsert(ctx context.Context, lr *liveRun, it *hubloov1.Item) er
 		if ref := lr.action(m.GetClientMessageId()); ref != nil {
 			m.CardAction = proto.CloneOf(ref)
 		}
-		m.Sender = proto.CloneOf(lr.sender(m.GetClientMessageId()))
+		signed := lr.signature(m.GetClientMessageId())
+		m.Sender, m.Hidden = proto.CloneOf(signed.sender), signed.hidden
 	}
 	// A message of the user leaving the queue takes its place in the conversation when the agent
 	// takes it, after what the agent wrote meanwhile: its item queued is withdrawn for a new one.
@@ -792,8 +805,8 @@ func (s *service) rewound(ctx context.Context, lr *liveRun, rewound executor.Rew
 			return err
 		}
 		// Back before the first message, the conversation starts again: so does its title, which
-		// the next turn gives anew.
-		if len(from) > 0 && firstMessage(before) == "" {
+		// the next turn gives anew. One the service started stands before that message already.
+		if len(from) > 0 && firstMessage(before) == "" && !startedByService(before) {
 			if err := w.untitle(lr.sessionID); err != nil {
 				return err
 			}
@@ -866,9 +879,10 @@ func (s *service) untaken(ctx context.Context, lr *liveRun, u executor.Untaken) 
 	if err := s.withdrawn(ctx, lr, u.ItemID); err != nil {
 		return err
 	}
+	signed := lr.signature(u.ClientMessageID)
 	undelivered := &hubloov1.UserMessage{
 		ClientMessageId: u.ClientMessageID, Text: u.Text, Images: u.Images, CardAction: lr.action(u.ClientMessageID),
-		Sender: lr.sender(u.ClientMessageID),
+		Sender: signed.sender, Hidden: signed.hidden,
 	}
 	if lr.givenAgain[u.ClientMessageID] {
 		lr.log.Warn().Msg("the agent let a message given again go: it stays undelivered")
@@ -1491,9 +1505,7 @@ func (s *service) giveQueued(
 		if ref := m.GetCardAction(); ref != nil {
 			lr.act(m.GetClientMessageId(), ref)
 		}
-		if from := m.GetSender(); from != nil {
-			lr.sentBy(m.GetClientMessageId(), from)
-		}
+		lr.sign(m)
 		if err := lr.giveAgain(ctx, m.GetClientMessageId(), m.GetText(), fromPreviews(m.GetImages())); err != nil {
 			log.Warn().Err(err).Msg("give a queued message to the agent started again")
 			s.keep(ctx, userID, sessionID, m)
