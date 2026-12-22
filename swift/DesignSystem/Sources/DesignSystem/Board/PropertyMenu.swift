@@ -103,7 +103,7 @@ public struct OverflowMenu<Content: View>: View {
                 .foregroundStyle(isHovered || isPresented ? theme.textPrimary : theme.textSecondary)
                 .frame(width: Size.iconButton, height: Size.iconButton)
                 .background(
-                    isHovered || isPresented ? theme.solidFill : theme.surfaceSecondary,
+                    isHovered || isPresented ? theme.surfaceSecondaryHover : theme.surfaceSecondary,
                     in: .rect(cornerRadius: Radius.small)
                 )
                 .contentShape(.rect)

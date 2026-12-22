@@ -100,7 +100,26 @@ private struct Ground {
             ContrastPair(
                 name: "textPrimary on a button of a card", text: palette.textPrimary,
                 background: palette.surfaceSecondary, fill: palette.fill),
+            // The filled buttons and the grey cards under the pointer.
+            ContrastPair(
+                name: "inverse on textPrimaryHover", text: palette.surface, background: palette.textPrimaryHover,
+                fill: nil),
+            ContrastPair(
+                name: "onAccent on accentFillHover", text: palette.onAccent, background: palette.accentFillHover,
+                fill: nil),
+            ContrastPair(
+                name: "onAccent on dangerFillHover", text: palette.onAccent, background: palette.dangerFillHover,
+                fill: nil),
         ]
+        for (textName, text) in [
+            ("textPrimary", palette.textPrimary), ("textSecondary", palette.textSecondary),
+            ("removal", palette.removal),
+        ] {
+            pairs.append(
+                ContrastPair(
+                    name: "\(textName) on surfaceSecondaryHover", text: text,
+                    background: palette.surfaceSecondaryHover, fill: nil))
+        }
         return pairs
     }()
 
@@ -145,6 +164,24 @@ private struct Ground {
         #expect(hoveredOnCard.contrast(with: solid) >= 1.2, "strongFill against solidFill, \(mode)")
         let hoveredOnBackground = color(palette.segmentSelected).contrast(with: color(palette.background))
         #expect(hoveredOnBackground >= 1.05, "segmentSelected on the background, \(mode)")
+    }
+
+    /// Every filled button is seen to change under the pointer, in both appearances: the strong ones by a
+    /// clear step, the grey one by a smaller step, since the grey text of a card stays readable on it.
+    @Test(arguments: [false, true])
+    func filledButtonsAreSeenToAnswerThePointer(dark: Bool) {
+        let palette = Palette.standard
+        func color(_ swatch: Swatch) -> RGBA { dark ? swatch.dark : swatch.light }
+        for (name, rest, hovered, step) in [
+            ("textPrimary", palette.textPrimary, palette.textPrimaryHover, 1.2),
+            ("accentFill", palette.accentFill, palette.accentFillHover, 1.2),
+            ("dangerFill", palette.dangerFill, palette.dangerFillHover, 1.2),
+            ("surfaceSecondary", palette.surfaceSecondary, palette.surfaceSecondaryHover, 1.1),
+            ("surface", palette.surface, palette.surfaceSecondaryHover, 1.1),
+        ] {
+            let seen = color(hovered).contrast(with: color(rest))
+            #expect(seen >= step, "\(name) \(dark ? "dark" : "light"): \(seen) for \(step)")
+        }
     }
 
     /// The grey group of a card, drawn by AppKit, is the theme's secondary surface, in each
