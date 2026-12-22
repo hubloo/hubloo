@@ -209,6 +209,35 @@ message Task {
   // The session "open the chat" shows: the latest of the task, its small chat and its reviewers left
   // out; empty without any.
   string session_id = 18;
+  // What blocks it, in the words of whoever blocked it: a question of an agent, or what is missing.
+  // Empty when nobody said, and once the task is blocked no longer.
+  string blocked_reason = 19;
+  // The agents of an execution that cannot go on without the user and so block it: the one that does it
+  // as a sub-task, or those that drive its own execution and review its pull requests. What blocks its
+  // sub-tasks is theirs.
+  repeated TaskBlockedAgent blocked_agents = 20;
+}
+
+// TaskBlockCause is why an agent cannot go on.
+enum TaskBlockCause {
+  TASK_BLOCK_CAUSE_UNSPECIFIED = 0;
+  // It asked a question, which the blocked_reason of the task holds.
+  TASK_BLOCK_CAUSE_QUESTION = 1;
+  // It waits for the user to allow a tool, or to answer a card.
+  TASK_BLOCK_CAUSE_PERMISSION = 2;
+  // It failed.
+  TASK_BLOCK_CAUSE_FAILURE = 3;
+  // It stopped without a word on where the work stands.
+  TASK_BLOCK_CAUSE_SILENCE = 4;
+  // Everything is done and a criterion of the task has no proof.
+  TASK_BLOCK_CAUSE_PROOF = 5;
+}
+
+// TaskBlockedAgent is an agent that cannot go on without the user.
+message TaskBlockedAgent {
+  TaskBlockCause cause = 1;
+  // Its session, where the user has it go on.
+  string session_id = 2;
 }
 
 // TaskPullRequest is a pull request made for a task, a link and nothing of its state.
@@ -414,6 +443,8 @@ message UpdateTaskRequest {
   TaskFolders folders = 5;
   // Replaces what it waits for, each a task of can_wait_for_ids.
   TaskWaits waits = 6;
+  // What blocks it; nothing is kept of it for a task that is not blocked.
+  optional string blocked_reason = 7;
 }
 
 message UpdateTaskResponse {
