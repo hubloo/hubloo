@@ -153,7 +153,7 @@ struct TaskActionBar: View {
             }
             if actions.approves {
                 ActionButton(String(localized: "Approve", bundle: #bundle), style: .primary) {
-                    Task { try? await store.tasks.updateTask(task.id) { $0.status = .done } }
+                    navigation.tasks.sendStatus(.done, of: task.id, to: store.tasks)
                 }
             }
             if actions.execution == .start {
@@ -184,6 +184,22 @@ struct TaskActionBar: View {
     private func start(_ mode: Hubloo_V1_TaskExecutionMode) {
         let settings = ExecutionSettings(settings: settings.settings, builder: builder, pins: pinnedKeys)
         Task { await control.start(task.id, mode: mode, in: store, settings: settings) }
+    }
+}
+
+extension TaskNavigation {
+    /// sendStatus sets the status of the task taskID of board, from its menu, its card or its button.
+    @discardableResult
+    func sendStatus(_ status: Hubloo_V1_TaskStatus, of taskID: String, to board: TaskBoard) -> Task<Void, Never> {
+        send(String(localized: "The status could not be changed", bundle: #bundle)) {
+            try await board.updateTask(taskID) { $0.status = status }
+        }
+    }
+
+    /// sendOrder runs place, which moves a row dragged in the sidebar.
+    @discardableResult
+    func sendOrder(_ place: @escaping @MainActor () async throws -> Void) -> Task<Void, Never> {
+        send(String(localized: "The order could not be changed", bundle: #bundle), place)
     }
 }
 

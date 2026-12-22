@@ -179,7 +179,7 @@ private struct TaskColumn<Card: View, Lead: View>: View {
             of: [TaskDrag.type],
             delegate: TaskDropDelegate(held: tasks.map(\.id), place: place, isTargeted: $isTargeted) { id in
                 let status = TaskPresentation.status(stage)
-                Task { try? await store.tasks.updateTask(id) { $0.status = status } }
+                place.sendStatus(status, of: id, to: store.tasks)
             })
     }
 }

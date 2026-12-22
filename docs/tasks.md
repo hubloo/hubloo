@@ -230,6 +230,8 @@ sessions hold is let go with the last.
   the page keeps the text, Escape gives it up. A text the service refuses, or cannot be asked to keep,
   comes back in its field. A comment written and not sent waits for its page to show again, until the
   app quits, and so does what is written in the small chat. A menu entry is a label alone, and no text explains the page.
+- A change of the status, the folders or the waits, a tick or a drag the service refuses says so in an
+  alert (`TaskNavigation.send`), and the page shows what the service holds.
 - The card of a sub-task, on the board as in the graph, opens the chat that does it once there is one,
   else its page (`Navigation.openWork`), which the sidebar opens either way.
 - Escape goes back: to where a card or the path was followed from, else to the place above. In a chat

@@ -665,6 +665,16 @@
         }
       }
     },
+    "The criterion could not be changed" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le critère n’a pas pu être changé"
+          }
+        }
+      }
+    },
     "The execution could not be paused" : {
       "localizations" : {
         "fr" : {
@@ -711,6 +721,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "L’exécution est terminée"
+          }
+        }
+      }
+    },
+    "The folders could not be changed" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les dossiers n’ont pas pu être changés"
+          }
+        }
+      }
+    },
+    "The order could not be changed" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’ordre n’a pas pu être changé"
+          }
+        }
+      }
+    },
+    "The status could not be changed" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le statut n’a pas pu être changé"
           }
         }
       }
@@ -762,6 +802,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Voulu"
+          }
+        }
+      }
+    },
+    "What the task waits for could not be changed" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce que la tâche attend n’a pas pu être changé"
           }
         }
       }

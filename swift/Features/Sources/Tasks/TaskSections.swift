@@ -12,6 +12,7 @@ struct CriteriaSection: View {
     let artefacts: [Hubloo_V1_Artefact]
     let files: ArtefactFiles
     @Environment(Store.self) private var store
+    @Environment(Navigation.self) private var navigation
     @Environment(\.theme) private var theme
 
     var body: some View {
@@ -31,7 +32,9 @@ struct CriteriaSection: View {
         let proof = TaskPresentation.proof(of: criterion, among: artefacts)
         return HStack(alignment: .firstTextBaseline, spacing: Spacing.xxs) {
             Button {
-                Task { try? await store.tasks.updateCriterion(criterion.id, of: task.id, done: !criterion.done) }
+                navigation.tasks.send(String(localized: "The criterion could not be changed", bundle: #bundle)) {
+                    try await store.tasks.updateCriterion(criterion.id, of: task.id, done: !criterion.done)
+                }
             } label: {
                 // On the edge of the page, as the titles.
                 Image(criterion.done ? .taskDone : .taskPending)

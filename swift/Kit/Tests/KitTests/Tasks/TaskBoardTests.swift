@@ -242,6 +242,16 @@ private func changed(_ seq: Int64, _ spaceID: String) -> SyncUpdate {
         #expect(store.tasks.spaces?.map(\.id) == ["spc_1"])
     }
 
+    @Test func anOrderTheServiceRefusesGoesBack() async throws {
+        lists([space("spc_1", "Home"), space("spc_2", "Work")], tasks: ["spc_1": [task("a", "A"), task("b", "B")]])
+        await follow()
+
+        await #expect(throws: APIError.self) { try await store.tasks.placeTask("b", before: "a") }
+        #expect(store.tasks.tree(of: "spc_1")?.top.map(\.id) == ["a", "b"])
+        await #expect(throws: APIError.self) { try await store.tasks.placeSpace("spc_2", before: "spc_1") }
+        #expect(store.tasks.spaces?.map(\.id) == ["spc_1", "spc_2"])
+    }
+
     @Test func sendsWhatATaskHolds() async throws {
         lists([space("spc_1", "Home")], tasks: ["spc_1": [task("tsk_1", "Task")]])
         await follow()

@@ -127,6 +127,21 @@ import Testing
         try await screen.settle { $0.field("Half a thought") != nil }
     }
 
+    @Test func aCommandTheServiceRefusesSaysSoAndChangesNothing() async throws {
+        let screen = await TaskScreen([task("a"), task("b", criteria: [false])])
+        let board = screen.store.tasks
+        screen.transport.on("PATCH", "/v1/tasks/a", failWith: "INTERNAL", status: 500)
+        screen.transport.on("POST", "/v1/tasks/b/place", failWith: "INTERNAL", status: 500)
+
+        await screen.place.sendStatus(.running, of: "a", to: board).value
+        #expect(screen.place.failure == "The status could not be changed")
+        #expect(board.tree(of: "spc_1")?.task("a")?.status == .todo)
+
+        await screen.place.sendOrder { try await board.placeTask("b", before: "a") }.value
+        #expect(screen.place.failure == "The order could not be changed")
+        #expect(board.tree(of: "spc_1")?.top.map(\.id) == ["a", "b"], "back where they stood")
+    }
+
     @Test func deletingATaskShowsWhatIsAboveItFirst() async throws {
         let screen = await TaskScreen([task("share"), task("dev", under: "share"), task("model", under: "dev")])
         let board = screen.store.tasks
