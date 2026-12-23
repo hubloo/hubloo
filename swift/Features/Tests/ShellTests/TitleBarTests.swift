@@ -160,7 +160,7 @@ import Testing
         #expect(abs(letters.midY - lights.midY) <= 1, "letters \(letters), traffic lights \(lights)")
         #expect(abs(toggle.midY - lights.midY) <= 0.5, "toggle \(toggle), traffic lights \(lights)")
         #expect(toggle.size == CGSize(width: Size.profileBlock, height: Size.profileBlock))
-        #expect(abs(window.size.width - toggle.maxX - ShellLayout.inspectorToggleInset) < 0.5, "toggle \(toggle)")
+        #expect(abs(window.size.width - toggle.maxX - Spacing.m) < 0.5, "over its blocks: toggle \(toggle)")
         let inspector = window.size.width - ColumnLayout.inspectorDefault
         #expect(abs(title.minX - inspector - Spacing.m) < 0.5, "Session \(title)")
     }
@@ -179,16 +179,18 @@ import Testing
         let shown = try #require(window.marks[.inspectorToggle])
 
         window.navigation.toggleInspector()
-        try await window.settle { $0.marks[.inspectorTitle] == nil }
+        try await window.settle { $0.marks[.inspectorToggle]?.width == Size.iconButton }
 
-        #expect(window.marks[.inspectorToggle] == shown)
+        // Under the pointer that hid the inspector, in the corner of the card.
+        let hidden = try #require(window.marks[.inspectorToggle])
+        #expect(shown.contains(hidden), "hidden \(hidden), shown \(shown)")
+        #expect(hidden.midY == shown.midY)
         // The chat takes the room of the inspector: its card runs under the button.
         let title = try #require(window.marks[.chatTitle])
         #expect(title.maxX <= shown.minX - Spacing.s, "chat title \(title), toggle \(shown)")
 
         window.navigation.toggleInspector()
-        try await window.settle { $0.marks[.inspectorTitle] != nil }
-        #expect(window.marks[.inspectorToggle] == shown)
+        try await window.settle { $0.marks[.inspectorToggle] == shown }
     }
 
     @Test func theTitleOfALongChatStopsBeforeTheButtonOfTheHiddenInspector() async throws {
@@ -251,8 +253,8 @@ import Testing
 
     @Test func theChatLeavesTheRoomOfTheButtonOverItsCard() {
         // From the trailing edge of the card, the gutter inside the window: the button and a gap.
-        let button = ShellLayout.inspectorToggleInset + Size.profileBlock - ShellLayout.gutter
-        #expect(ShellLayout.hiddenInspectorHeaderInset == button + Spacing.s)
+        let corner = ShellLayout.inspectorToggleInset(isOnCard: true) - ShellLayout.gutter
+        #expect(ShellLayout.hiddenInspectorHeaderInset == corner + Size.iconButton + Spacing.s)
         #expect(ShellLayout.hiddenInspectorHeaderInset > Spacing.xl)
     }
 }

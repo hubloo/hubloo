@@ -27,6 +27,8 @@ public enum LayoutMark: Hashable, Sendable {
     /// inspectorToggle is the button that hides and shows the inspector, at the end of the header
     /// row.
     case inspectorToggle
+    /// The button in the corner of the card of a page: the "…" of a space.
+    case pageCorner
 }
 
 /// LayoutMarks gathers the bounds of the marked views; nothing reads it in the app.

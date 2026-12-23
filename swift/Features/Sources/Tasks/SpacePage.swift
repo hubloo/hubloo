@@ -27,6 +27,7 @@ struct SpacePage: View {
                     }
                 )
                 .lineLimit(1)
+            } corner: {
                 OverflowMenu { close in
                     MenuItem(String(localized: "Delete", bundle: #bundle)) {
                         close()

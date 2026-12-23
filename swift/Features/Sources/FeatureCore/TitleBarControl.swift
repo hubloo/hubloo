@@ -49,6 +49,9 @@ extension EnvironmentValues {
     /// centred on the traffic lights. By default, the card lies a gutter s under the top of the
     /// window, as the window lays it.
     @Entry public var titleBarTopInset: CGFloat = Size.titleBarInset - Spacing.s
+    /// cardCornerInset is the gap from the trailing edge of a card to the button in its corner, centred on
+    /// the header row: the gap above it, so the button stands as far from the two edges.
+    public var cardCornerInset: CGFloat { titleBarTopInset + Size.cardIconInset }
     /// titleBarTrailingInset is the room, from the trailing edge of the card of a chat or a page, that a
     /// control of the window lies over in the header row, such as the button of the inspector while
     /// the inspector is hidden: the header of the card leaves it free.

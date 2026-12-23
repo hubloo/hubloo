@@ -88,8 +88,6 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
                     inspectorFits = fits
                 }
                 .overlay(alignment: .topTrailing) {
-                    // Over the header of the inspector, or over the card of the last chat once the
-                    // inspector is hidden: at the same place either way.
                     if navigation.canToggleInspector {
                         InspectorToggle(
                             isShown: isInspectorVisible, isEnabled: canToggleInspector(chats: chats),
@@ -98,8 +96,6 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
                             toggleInspector(chats: chats)
                         }
                         .arriving()
-                        .padding(.top, Size.titleBarInset)
-                        .padding(.trailing, ShellLayout.inspectorToggleInset)
                     }
                 }
             }

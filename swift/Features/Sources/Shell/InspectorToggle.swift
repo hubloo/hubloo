@@ -3,11 +3,11 @@ import FeatureCore
 import SwiftUI
 
 /// InspectorToggle is the button at the end of the header row that hides the inspector and shows it
-/// again: the twin of the "+" at the other end of the row. It stays where it is either way, so the
-/// click that hid the inspector brings it back, and looks the same either way: once the inspector is
-/// hidden, the filled button lies over the corner of the card of the chat. Where chats side by side
-/// leave the inspector no room, which the screen cannot give it, the button is disabled and says why.
-/// Beside the page of a task, it hides and shows its small chat, whose card it lies on.
+/// again. It stays under the pointer either way, so the click that hid the inspector brings it back. Over
+/// the inspector, it is the twin of the "+" at the other end of the row; once the inspector is hidden, it
+/// stands in the corner of the card of the chat, as the "…" of a page does in its own. Where chats side by
+/// side leave the inspector no room, which the screen cannot give it, the button is disabled and says why.
+/// Beside the page of a task, it hides and shows its small chat, in the corner of whose card it stands.
 struct InspectorToggle: View {
     let isShown: Bool
     var isEnabled = true
@@ -15,13 +15,18 @@ struct InspectorToggle: View {
     let toggle: () -> Void
 
     var body: some View {
+        let isOnCard = !isShown || isTaskChat
         SquareIconButton(
             .inspector, help: Self.help(isShown: isShown, isEnabled: isEnabled, isTaskChat: isTaskChat),
-            isOnCard: !isShown || isTaskChat, action: toggle
+            isOnCard: isOnCard, action: toggle
         )
         .disabled(!isEnabled)
         .titleBarControl()
         .layoutMark(.inspectorToggle)
+        .frame(height: Size.profileBlock)
+        .padding(.top, Size.titleBarInset)
+        .padding(.trailing, ShellLayout.inspectorToggleInset(isOnCard: isOnCard))
+        .animation(Motion.standard, value: isOnCard)
     }
 
     /// help is the tooltip and the accessibility label of the button: what a click does, with its

@@ -26,6 +26,23 @@ private func session(_ id: String, _ role: Hubloo_V1_TaskRole = .unspecified, of
         #expect(app.navigation.tasks.place == .task("dev"))
     }
 
+    @Test func theCornerOfACardHoldsOneButtonAtOnePlace() async throws {
+        let app = await TaskWindow()
+        // As far from the top of the card as from its end.
+        let inset = ShellLayout.gutter + ShellLayout.cardCornerInset
+        let corner = CGRect(
+            x: app.window.frame.width - inset - Size.iconButton, y: inset, width: Size.iconButton,
+            height: Size.iconButton)
+        try await app.settle { $0.marks[.pageCorner] == corner }
+
+        // The button of the small chat, over the card of the page, then over its own.
+        app.navigation.tasks.open("dev")
+        app.navigation.toggleInspector()
+        try await app.settle { $0.marks[.inspectorToggle] == corner && $0.marks[.pageCorner] == nil }
+        app.navigation.toggleInspector()
+        try await app.settle { $0.fields.count == 1 && $0.marks[.inspectorToggle] == corner }
+    }
+
     @Test func theFirstMessageMakesTheSmallChatOfTheTask() async throws {
         let app = await TaskWindow()
         app.transport.on(
