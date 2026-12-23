@@ -77,12 +77,13 @@ enum TaskPresentation {
         return lines
     }
 
-    /// summary is the block of a space in the sidebar at now.
+    /// summary is the block of a space in the sidebar at now: how many of its tasks are done. Where each
+    /// stands shows on its board.
     static func summary(of space: Hubloo_V1_Space, now: Date) -> WorkSummary {
         guard space.taskCount > 0 else { return WorkSummary(id: space.id, name: space.name) }
         return WorkSummary(
             id: space.id, name: space.name, meta: [MetaLine(.checklist, "\(space.doneCount)/\(space.taskCount)")],
-            age: Format.age(of: space.updateTime.date, now: now), stage: stage(space.status))
+            age: Format.age(of: space.updateTime.date, now: now))
     }
 
     /// summary is the block of a task in the sidebar at now: its folder, or how many of the tasks
