@@ -60,6 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var keepingOrder: Task<Void, Never>?
     private var keepingGroups: Task<Void, Never>?
     private var keepingFolders: Task<Void, Never>?
+    private var followingTaskFolders: Task<Void, Never>?
     private var notifying: Task<Void, Never>?
     private var terminationAllowed = false
 
@@ -102,6 +103,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         keepingFolders = Task { [services] in
             await FolderKeeper.run(store: services.store, settings: services.settings)
+        }
+        followingTaskFolders = Task { [services] in
+            await FolderKeeper.followTasks(store: services.store, settings: services.settings)
         }
         if scratch == nil {
             notifying = Task { [services] in await services.notifications.run() }
@@ -146,6 +150,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         keepingOrder?.cancel()
         keepingGroups?.cancel()
         keepingFolders?.cancel()
+        followingTaskFolders?.cancel()
         notifying?.cancel()
         // The one copy in clear of the assets the cards showed goes with the app.
         services.store.eraseAssetFiles()
