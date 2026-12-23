@@ -371,7 +371,10 @@ func (s *service) Create(ctx context.Context, userID string, req *hubloov1.Creat
 		if _, err := w.session(created); err != nil {
 			return err
 		}
-		return s.linked(w, taskID)
+		if err := s.linked(w, taskID); err != nil {
+			return err
+		}
+		return s.startOn(w, first, req)
 	})
 	var r replayedError
 	if errors.As(err, &r) {

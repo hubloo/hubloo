@@ -49,13 +49,10 @@ type ItemRepository interface {
 }
 
 // SearchText returns what the search indexes of an item: the text of the user and of the agent,
-// the plans and the files the agent touched; never the output of a tool, nor a message no app shows.
+// the plans and the files the agent touched; never the output of a tool.
 func SearchText(it *hubloov1.Item) string {
 	switch content := it.GetContent().(type) {
 	case *hubloov1.Item_UserMessage:
-		if content.UserMessage.GetHidden() {
-			return ""
-		}
 		return content.UserMessage.GetText()
 	case *hubloov1.Item_AgentText:
 		return content.AgentText.GetText()

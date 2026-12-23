@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/hubloo/hubloo/internal/executor/claudecode"
 	runnerv1 "github.com/hubloo/hubloo/internal/gen/hubloo/runner/v1"
@@ -200,6 +201,9 @@ func TestAChatOfATaskWritesItsIntentionAndCutsIt(t *testing.T) {
 	h.stop()
 }
 
+// briefLanguage is the language of the app whose user opens the brief of a task.
+const briefLanguage = "fr"
+
 func TestTheBriefOfATaskStartsWithoutAWordOfTheUser(t *testing.T) {
 	h := newHarness(t)
 	h.start()
@@ -222,7 +226,7 @@ func TestTheBriefOfATaskStartsWithoutAWordOfTheUser(t *testing.T) {
 	assert.Equal(t, c.id, press().GetId(), "two presses make one session")
 	assert.Contains(t, c.returned(), "# Share a ride\n\n- Task: "+taskID, "the agent reads the task on its own")
 
-	// Nothing shows what started it: neither its item, nor the title, nor the search.
+	// Its item shows what started it and the search finds it, as in an execution, but it names nothing.
 	kept := func() (*hubloov1.UserMessage, *hubloov1.Session) {
 		items := &hubloov1.ListItemsResponse{}
 		h.call(http.MethodGet, "/v1/sessions/"+c.id+"/items", nil, items)
@@ -232,16 +236,17 @@ func TestTheBriefOfATaskStartsWithoutAWordOfTheUser(t *testing.T) {
 		return items.GetItems()[0].GetUserMessage(), read.GetSession()
 	}
 	first, sess := kept()
-	assert.True(t, first.GetHidden())
-	assert.Equal(t, "Hubloo", first.GetSender().GetName(), "an older app draws it as a message of the service")
-	assert.Equal(t, tasktext.Start(hubloov1.TaskStart_TASK_START_INTENTION, briefLanguage), first.GetText())
+	start := tasktext.Start(hubloov1.TaskStart_TASK_START_INTENTION, tasktext.Name("Share a ride", taskID), briefLanguage)
+	assert.True(t, proto.Equal(&hubloov1.UserMessage{
+		ClientMessageId: "brief-1", Text: start, Sender: &hubloov1.MessageSender{Name: "Hubloo"},
+	}, first), first)
 	assert.Empty(t, sess.GetTitle())
 	found := func(query string) int {
 		hits := &hubloov1.SearchResponse{}
 		h.call(http.MethodGet, "/v1/search?query="+query, nil, hits)
 		return len(hits.GetHits())
 	}
-	assert.Zero(t, found("nothing+more+yet"))
+	assert.Positive(t, found("nothing+more+yet"))
 	assert.Positive(t, found("revision"), "what the agent says is found")
 
 	// The user goes on as in any chat, whose first message names it.
@@ -251,7 +256,7 @@ func TestTheBriefOfATaskStartsWithoutAWordOfTheUser(t *testing.T) {
 	h.stop()
 	h.start()
 	first, sess = kept()
-	assert.True(t, first.GetHidden())
+	assert.Equal(t, "Hubloo", first.GetSender().GetName())
 	assert.Equal(t, hubloov1.TaskStart_TASK_START_INTENTION, sess.GetTaskStart())
 	h.stop()
 }

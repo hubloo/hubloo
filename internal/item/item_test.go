@@ -18,9 +18,11 @@ func TestSearchTextKeepsWhatTheUserReads(t *testing.T) {
 			&hubloov1.Item{Content: &hubloov1.Item_UserMessage{UserMessage: &hubloov1.UserMessage{Text: "hello"}}},
 			"hello",
 		},
-		"hidden message": {
-			&hubloov1.Item{Content: &hubloov1.Item_UserMessage{UserMessage: &hubloov1.UserMessage{Text: "start", Hidden: true}}},
-			"",
+		"message of the service": {
+			&hubloov1.Item{Content: &hubloov1.Item_UserMessage{UserMessage: &hubloov1.UserMessage{
+				Text: "start", Sender: &hubloov1.MessageSender{Name: "Hubloo"},
+			}}},
+			"start",
 		},
 		"agent text": {
 			&hubloov1.Item{Content: &hubloov1.Item_AgentText{AgentText: &hubloov1.AgentText{Text: "done"}}},

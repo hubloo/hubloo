@@ -24,6 +24,8 @@ var languageTag = regexp.MustCompile(`^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8}){0,4}$`)
 // Tasks is what the sessions ask of the tasks they are chats of, which they know by their identifiers
 // alone. Each call belongs to the unit of work of tx, and returns the events it journaled there.
 type Tasks interface {
+	// Title returns the title of a task. It fails as Linked does.
+	Title(ctx context.Context, tx store.Tx, userID, taskID string) (string, error)
 	// Linked tells that a session became a chat of a task, or was one and is gone. It fails, with the
 	// error of the tasks, for a task that does not exist for the user.
 	Linked(ctx context.Context, tx store.Tx, userID, taskID string) ([]*hubloov1.Event, error)
@@ -51,7 +53,7 @@ func taskLink(req *hubloov1.CreateSessionRequest) (string, hubloov1.TaskRole, er
 
 // firstOf returns the first message of a new session of role as req asks for it: the one of the user,
 // its images shown by previews, or the one of the service for an agent that starts before the user said
-// anything, which no app shows; nil for none.
+// anything, which startOn writes once the task is known; nil for none.
 func firstOf(
 	req *hubloov1.CreateSessionRequest, role hubloov1.TaskRole, previews []*hubloov1.ImagePreview,
 ) (*hubloov1.UserMessage, error) {
@@ -62,11 +64,10 @@ func firstOf(
 		}
 		return &hubloov1.UserMessage{ClientMessageId: req.GetClientMessageId(), Text: req.GetText(), Images: previews}, nil
 	}
-	text := tasktext.Start(req.GetTaskStart(), req.GetLanguage())
 	switch {
 	case role != hubloov1.TaskRole_TASK_ROLE_CHAT:
 		return nil, fmt.Errorf("%w: only a chat of a task starts without a word of the user", ErrInvalidArgument)
-	case text == "":
+	case req.GetTaskStart() != hubloov1.TaskStart_TASK_START_INTENTION:
 		return nil, fmt.Errorf("%w: unknown start of a chat of a task", ErrInvalidArgument)
 	case said:
 		return nil, fmt.Errorf("%w: a chat that starts without a word of the user has no message", ErrInvalidArgument)
@@ -74,9 +75,22 @@ func firstOf(
 		return nil, fmt.Errorf("%w: malformed language", ErrInvalidArgument)
 	}
 	return &hubloov1.UserMessage{
-		ClientMessageId: req.GetClientMessageId(), Text: text, Hidden: true,
-		Sender: &hubloov1.MessageSender{Name: serviceName},
+		ClientMessageId: req.GetClientMessageId(), Sender: &hubloov1.MessageSender{Name: serviceName},
 	}, nil
+}
+
+// startOn writes in first, the message of the service that starts the agent of a chat, what req asks of
+// that agent, in the unit of work that creates the session; it leaves the message of the user as it is.
+func (s *service) startOn(w *work, first *hubloov1.UserMessage, req *hubloov1.CreateSessionRequest) error {
+	if req.GetTaskStart() == hubloov1.TaskStart_TASK_START_UNSPECIFIED {
+		return nil
+	}
+	title, err := s.tasks.Title(w.ctx, w.tx, w.userID, req.GetTaskId())
+	if err != nil {
+		return err //nolint:wrapcheck // the error of the tasks, which the app is told
+	}
+	first.Text = tasktext.Start(req.GetTaskStart(), tasktext.Name(title, req.GetTaskId()), req.GetLanguage())
+	return nil
 }
 
 // inFolder returns the settings of the small chat of a task, whose agent works in the folder itself: it

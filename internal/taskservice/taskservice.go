@@ -106,6 +106,9 @@ type Chats interface {
 // Links are what the sessions ask of the tasks they are chats of. Each call belongs to the unit of work
 // of tx, and returns the events it journaled there.
 type Links interface {
+	// Title returns the title of a task, for what the service says of it to an agent. It fails with
+	// task.ErrNotFound.
+	Title(ctx context.Context, tx store.Tx, userID, taskID string) (string, error)
 	// Linked tells that a session became a chat of a task, or was one and is gone: the task shows
 	// another chat (Task.session_id). It fails with task.ErrNotFound.
 	Linked(ctx context.Context, tx store.Tx, userID, taskID string) ([]*hubloov1.Event, error)
