@@ -2,10 +2,10 @@ import Foundation
 import Kit
 import OSLog
 
-/// FolderKeeper adds to the folders of the user those their new chats start in, or that they pick on
-/// the disk for a task, and fills the list once per device and machine with the folders of the chats
-/// made in Hubloo before it existed. Nothing else changes the list: no import, no session archived or
-/// deleted.
+/// FolderKeeper adds to the folders of the user those their new chats start in, those they pick on the
+/// disk for a task and those the tasks touch, and fills the list once per device and machine with the
+/// folders of the chats made in Hubloo before it existed. Nothing else changes the list: no import, no
+/// session archived or deleted.
 @MainActor
 public enum FolderKeeper {
     /// seededKey keeps, in the defaults of the device, the machines whose chats filled the list.
@@ -19,8 +19,9 @@ public enum FolderKeeper {
 
     /// Inspection is what a machine told of a path.
     enum Inspection: Equatable {
-        /// found is the path through its links, where it lies in git, and whether it exists.
-        case found(path: String, identity: FolderIdentity, exists: Bool)
+        /// found is the path through its links, where it lies in git, whether that is in a repository at
+        /// all, which the identity of one without a remote does not tell, and whether it exists.
+        case found(path: String, identity: FolderIdentity, isRepo: Bool, exists: Bool)
         /// failed says the machine could not tell, for now.
         case failed
     }
@@ -41,7 +42,7 @@ public enum FolderKeeper {
         if settings.settings.folders.folder(at: key, on: machineID) != nil { return true }
         for delay in [Duration.zero] + retryDelays {
             if delay > .zero, (try? await Task.sleep(for: delay)) == nil { return false }
-            if case .found(let resolved, let identity, _) = await inspect(key, on: machineID, store: store) {
+            if case .found(let resolved, let identity, _, _) = await inspect(key, on: machineID, store: store) {
                 return save(in: settings) { $0.add(resolved, on: machineID, identity: identity, now: now) }
             }
         }
@@ -89,7 +90,7 @@ public enum FolderKeeper {
         var complete = true
         for path in paths {
             switch await inspect(path, on: machineID, store: store) {
-            case .found(let resolved, let identity, let exists):
+            case .found(let resolved, let identity, _, let exists):
                 if exists { found.append((resolved, identity)) }
             case .failed:
                 complete = false
@@ -157,9 +158,9 @@ public enum FolderKeeper {
             let inspected = try await store.inspectFolder(path, on: machineID)
             return .found(
                 path: inspected.path.isEmpty ? path : FolderPath.key(inspected.path),
-                identity: FolderIdentity(inspected), exists: inspected.exists)
+                identity: FolderIdentity(inspected), isRepo: inspected.isRepo, exists: inspected.exists)
         } catch let error as APIError where error.status == 404 && error.code == "NOT_FOUND" {
-            return .found(path: path, identity: .none, exists: true)
+            return .found(path: path, identity: .none, isRepo: false, exists: true)
         } catch {
             return .failed
         }
@@ -169,7 +170,7 @@ public enum FolderKeeper {
     /// past what iCloud keeps for it forgets its oldest removed paths, and changes nothing when that
     /// is not enough. It tells whether the change was saved.
     @discardableResult
-    private static func save(in settings: SettingsModel, _ change: (inout FolderList) -> Void) -> Bool {
+    static func save(in settings: SettingsModel, _ change: (inout FolderList) -> Void) -> Bool {
         var fits = true
         do {
             try settings.update { current in
