@@ -1,10 +1,11 @@
 import DesignSystem
 import FeatureCore
+import FeatureTesting
 import Foundation
-import Kit
 import Testing
 
 @testable import Composer
+@testable import Kit
 
 @Suite struct PermissionPromptTests {
     private func prompt(_ tool: String, _ input: String) -> PermissionPrompt {
@@ -72,6 +73,79 @@ import Testing
 
     @Test func anMCPToolIsNamedWithItsServer() {
         #expect(prompt("mcp__github__create_pull_request", "{}").question == "Use github · create_pull_request?")
+    }
+
+    private func folders(_ input: String, of taskID: String = "tsk_page") -> PermissionPrompt {
+        var request = Hubloo_V1_PermissionRequest()
+        request.toolName = "mcp__hubloo__add_folders"
+        request.inputJson = input
+        return PermissionPrompt(request, of: taskID) { ["tsk_page": "Migration", "tsk_other": "Refonte"][$0] }
+    }
+
+    @Test func foldersToAddAreAllNamedUnderTheFolderThatHoldsThem() {
+        let home = NSHomeDirectory()
+        let prompt = folders(
+            #"{"folders":["\#(home)/dev/api","/srv/api/","\#(home)/dev/app","/srv/api","/srv/web"]}"#)
+
+        #expect(prompt.kind == .tool, "allowed, always allowed or refused as any tool")
+        #expect(prompt.question == "Add 4 folders to the task?")
+        #expect(
+            prompt.folders == [
+                DockGroup("~/dev", items: ["api", "app"]), DockGroup("/srv", items: ["api", "web"]),
+            ], "two clones of one name each under their own folder, one named twice said once")
+        #expect(prompt.subject == nil)
+    }
+
+    @Test func oneFolderAloneIsNamedToo() {
+        let prompt = folders(#"{"folders":["/srv/old/api"]}"#)
+        #expect(prompt.folders == [DockGroup("/srv/old", items: ["api"])])
+    }
+
+    @Test func foldersForAnotherTaskThanThatOfTheChatNameIt() {
+        let paths = #""folders":["/srv/api","/srv/web"]"#
+        #expect(folders("{\(paths)}").question == "Add 2 folders to the task?")
+        #expect(folders(#"{"task_id":"",\#(paths)}"#).question == "Add 2 folders to the task?")
+        #expect(folders(#"{"task_id":"tsk_page",\#(paths)}"#).question == "Add 2 folders to the task?")
+        #expect(folders(#"{"task_id":"tsk_other",\#(paths)}"#).question == "Add 2 folders to “Refonte”?")
+        #expect(
+            folders(#"{"task_id":"tsk_gone",\#(paths)}"#).question == "Add 2 folders to “tsk_gone”?",
+            "one the app does not know is never taken for that of the page")
+    }
+
+    @MainActor @Test func theComposerNamesTheOtherTaskAsTheAppHoldsIt() async {
+        let transport = FakeTransport()
+        transport.on(
+            "GET", "/v1/spaces", answer: Hubloo_V1_ListSpacesResponse.with { $0.spaces = [.with { $0.id = "spc_1" }] })
+        let tasks = ["tsk_page": "Migration", "tsk_other": "Refonte"].map { id, title in
+            Hubloo_V1_Task.with { ($0.id, $0.title, $0.spaceID) = (id, title, "spc_1") }
+        }
+        transport.on("GET", "/v1/spaces/spc_1/tasks", answer: Hubloo_V1_ListTasksResponse.with { $0.tasks = tasks })
+        var session = PreviewFixtures.session("small", "Small", cwd: "/work", state: .waiting)
+        (session.machineID, session.taskID, session.taskRole) = ("m", "tsk_page", .panel)
+        session.pendingPermissions = ["tsk_other", "tsk_page"].map { taskID in
+            .with {
+                $0.requestID = taskID
+                $0.toolName = "mcp__hubloo__add_folders"
+                $0.inputJson = #"{"task_id":"\#(taskID)","folders":["/srv/api","/srv/web"]}"#
+            }
+        }
+        let store = await Store.connected(machine: "m", transport: transport, sessions: [session])
+        store.followTasks(of: "m")
+        await eventually("the tasks") { store.tasks.tree(of: "spc_1") != nil }
+
+        let model = ComposerModel(sessionID: "small", store: store)
+        #expect(model.prompt?.question == "Add 2 folders to “Refonte”?")
+        session.pendingPermissions.removeFirst()
+        store.apply(.event(.with { $0.session = session }), from: "m")
+        #expect(model.prompt?.question == "Add 2 folders to the task?")
+        await store.disconnect(machine: "m")
+    }
+
+    @Test(arguments: ["{}", "not json", #"{"folders":[]}"#, #"{"folders":"/srv/api"}"#, #"{"folders":["/srv/api",3]}"#])
+    func foldersThatCannotBeReadAskForTheToolAlone(input: String) {
+        let prompt = folders(input)
+        #expect(prompt.question == "Use hubloo · add_folders?")
+        #expect(prompt.folders.isEmpty, "never a part of the list for the whole")
     }
 
     @Test func aMalformedInputAsksWithoutSubject() {

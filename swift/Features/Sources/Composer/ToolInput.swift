@@ -47,6 +47,17 @@ public struct ToolInput: Sendable {
         }
     }
 
+    /// The texts of the list key, nil when it is no list or holds anything else.
+    public func strings(_ key: String) -> [String]? {
+        guard case .array(let items) = values[key] else { return nil }
+        var texts: [String] = []
+        for item in items {
+            guard case .string(let text) = item else { return nil }
+            texts.append(text)
+        }
+        return texts
+    }
+
     /// The object under key.
     public func object(_ key: String) -> ToolInput? {
         if case .object(let values) = values[key] { return ToolInput(values: values) }

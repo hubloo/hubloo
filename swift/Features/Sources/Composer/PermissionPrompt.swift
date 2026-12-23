@@ -1,4 +1,5 @@
 import DesignSystem
+import FeatureCore
 import Foundation
 import Kit
 
@@ -25,10 +26,17 @@ public struct PermissionPrompt: Sendable, Equatable {
     public let subject: String?
     /// Whether the subject is code, set in the monospaced style.
     public let isCode: Bool
+    /// The folders it is about, each under the folder that holds it, so that two of one name are told
+    /// apart; empty when it asks for no folder.
+    public let folders: [DockGroup]
 
-    /// The prompt of the given request. A service that does not say what the request asks for is
-    /// read from the name of its tool.
-    public init(_ request: Hubloo_V1_PermissionRequest) {
+    /// The prompt of the given request, made in a chat of the task taskID, if any; titleOfTask tells the
+    /// title of a task of an id, nil when the app does not know it. A service that does not say what the
+    /// request asks for is read from the name of its tool.
+    public init(
+        _ request: Hubloo_V1_PermissionRequest, of taskID: String = "",
+        titleOfTask: (String) -> String? = { _ in nil }
+    ) {
         requestID = request.requestID
         let input = ToolInput(request.inputJson)
         let reading: Reading
@@ -39,12 +47,15 @@ public struct PermissionPrompt: Sendable, Equatable {
         case .plan:
             reading = Self.plan(request.plan.isEmpty ? input.string("plan") ?? "" : request.plan)
         case .tool, .unspecified, .UNRECOGNIZED:
-            reading = Self.read(tool: request.toolName, input: input)
+            reading =
+                Self.folders(tool: request.toolName, input: input, taskID: taskID, titleOfTask: titleOfTask)
+                ?? Self.read(tool: request.toolName, input: input)
         }
         kind = reading.kind
         question = reading.question
         subject = reading.subject
         isCode = reading.isCode
+        folders = reading.folders
     }
 
     private struct Reading {
@@ -52,6 +63,38 @@ public struct PermissionPrompt: Sendable, Equatable {
         var question: String
         var subject: String?
         var isCode = true
+        var folders: [DockGroup] = []
+    }
+
+    /// The folders the small chat of the task taskID asks to add to a task, named when it is another;
+    /// nil for any other tool, and for an input whose folders cannot all be shown.
+    private static func folders(
+        tool: String, input: ToolInput, taskID: String, titleOfTask: (String) -> String?
+    ) -> Reading? {
+        guard tool == "mcp__hubloo__add_folders", let named = input.strings("folders"), !named.isEmpty else {
+            return nil
+        }
+        var seen: Set<String> = []
+        let paths = named.map(FolderPath.key).filter { seen.insert($0).inserted }
+        var groups: [DockGroup] = []
+        for path in paths {
+            let holder = PathDisplay.parent(of: path)
+            let name = FolderPath.name(of: path) ?? path
+            if let index = groups.firstIndex(where: { $0.title == holder }) {
+                groups[index].items.append(name)
+            } else {
+                groups.append(DockGroup(holder, items: [name]))
+            }
+        }
+        let count = paths.count
+        let target = input.string("task_id") ?? ""
+        let question =
+            if target.isEmpty || target == taskID {
+                String(localized: "Add \(count) folders to the task?", bundle: #bundle)
+            } else {
+                String(localized: "Add \(count) folders to “\(titleOfTask(target) ?? target)”?", bundle: #bundle)
+            }
+        return Reading(question: question, folders: groups)
     }
 
     private static func read(tool: String, input: ToolInput) -> Reading {
@@ -106,6 +149,17 @@ public struct PermissionPrompt: Sendable, Equatable {
                     DockQuestion.Option(label: $0.string("label") ?? "", description: $0.string("description") ?? "")
                 },
                 isMultiSelect: question.bool("multiSelect") ?? false)
+        }
+    }
+}
+
+extension PermissionPrompt {
+    /// The prompt of the given request, made in a chat of the task taskID, if any, which names the other
+    /// tasks as board holds them.
+    @MainActor
+    init(_ request: Hubloo_V1_PermissionRequest, of taskID: String, in board: TaskBoard) {
+        self.init(request, of: taskID) { id in
+            board.spaceID(of: id).flatMap(board.tree)?.task(id)?.title
         }
     }
 }
