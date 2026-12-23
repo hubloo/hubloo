@@ -131,8 +131,12 @@ struct SidebarFollower: View {
     }
 
     /// visibleSessionIDs are the sessions ⌘↑ and ⌘↓ step through: those listed, or those of En cours
-    /// when the view lists none, a group standing for its active chat, which a step opens it on.
+    /// when the view lists none, a group standing for its active chat, which a step opens it on, and an
+    /// execution for the chat of its agent that is open, else of the one that drives it.
     private var visibleSessionIDs: [String] {
+        if let taskID = model.openExecution(in: navigation.sidebarMode, navigation: navigation) {
+            return model.executionRow(SidebarRowID.execution(taskID))?.row.sessionIDs ?? []
+        }
         let rows: [TableListItem<String>] =
             switch navigation.sidebarMode {
             case .recents: model.recents
@@ -140,7 +144,12 @@ struct SidebarFollower: View {
                 model.folderSessions[navigation.openFolder ?? ""] ?? []
             default: model.inProgress
             }
-        return Self.sessionIDs(of: rows.map(\.id), groups: navigation.groups)
+        let agents = rows.map(\.id).map { row in
+            guard SidebarRowID.isExecution(row) else { return row }
+            let sessionIDs = model.executionRow(row)?.row.sessionIDs ?? []
+            return sessionIDs.first { $0 == navigation.selectedSessionID } ?? sessionIDs.first ?? row
+        }
+        return Self.sessionIDs(of: agents, groups: navigation.groups)
     }
 
     /// sessionIDs are the sessions rows stand for: a session its own, a group its active chat.
@@ -158,15 +167,20 @@ struct SidebarPage: View {
     let mode: SidebarMode
     @Environment(SidebarModel.self) private var model
     @Environment(SettingsModel.self) private var settings
+    @Environment(Navigation.self) private var navigation
 
     var body: some View {
         switch mode {
         case .inProgress:
-            SessionListView(items: model.inProgress, onMove: moveSession, hint: hint(for: .inProgress))
+            ExecutionLevels(mode: mode) {
+                SessionListView(items: model.inProgress, mode: mode, onMove: moveSession, hint: hint(for: mode))
+            }
         case .folders:
-            FoldersView()
+            ExecutionLevels(mode: mode) { FoldersView() }
         case .recents:
-            SessionListView(items: model.recents, hint: hint(for: .recents))
+            ExecutionLevels(mode: mode) {
+                SessionListView(items: model.recents, mode: mode, hint: hint(for: mode))
+            }
         case .search:
             SearchView()
         }
@@ -178,13 +192,17 @@ struct SidebarPage: View {
         model.isLaidOut ? SidebarHint.hint(for: mode) : nil
     }
 
-    /// moveSession keeps the order of a drag, a group moving its sessions together.
+    /// moveSession keeps the order of a drag, a group or an execution moving its sessions together.
     private func moveSession(_ offsets: IndexSet, _ destination: Int) {
         let order = ManualOrdering.moving(
             model.inProgress.map(\.id), fromOffsets: offsets, toOffset: destination,
             order: settings.settings.order.sessions
         ) { row in
-            SidebarRowID.groupID(of: row) == nil ? [row] : model.groupRow(row)?.row.sessionIDs ?? []
+            if SidebarRowID.isExecution(row) {
+                let agents = model.executionRow(row)?.row.sessionIDs ?? []
+                return agents.filter { navigation.groups.group(of: $0) == nil }
+            }
+            return SidebarRowID.groupID(of: row) == nil ? [row] : model.groupRow(row)?.row.sessionIDs ?? []
         }
         try? settings.update { $0.order.sessions = order }
     }

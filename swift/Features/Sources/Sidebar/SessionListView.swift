@@ -8,14 +8,18 @@ import SwiftUI
 #endif
 
 /// SessionListView lists sessions as blocks, a group of chats as one block holding those of its
-/// sessions: a click opens a session, on its group when it has one, or a group as it was left; a
+/// sessions, the agents of an execution as one block that opens their list: a click opens a session, on its group when it has one, or a group as it was left; a
 /// swipe to the left or a right click shows the actions of a session, or "Ungroup" for a group;
 /// and, when onMove is given, a drag reorders the list. An empty list shows its hint. The list holds
 /// ids only: each block reads the row of its session or its group from the SidebarModel, so a
 /// session that changes redraws its block alone.
 struct SessionListView: View {
     let items: [TableListItem<String>]
+    /// mode is the view of the sidebar the list is in.
+    let mode: SidebarMode
     var showsFolder = true
+    /// showsPlace is false where the task and the folder of the sessions show above the list already.
+    var showsPlace = true
     /// showsGroup marks the blocks of the sessions of a group, which the list shows apart from it.
     var showsGroup = false
     var onMove: ((IndexSet, Int) -> Void)?
@@ -48,17 +52,25 @@ struct SessionListView: View {
                         .environment(navigation)
                         .animationsFollowing(settings)
                 }
+            } else if SidebarRowID.isExecution(id) {
+                if let box = model.executionRow(id) {
+                    ExecutionRowView(box: box, mode: mode) { archiveAgents(id) }
+                        .environment(navigation)
+                        .animationsFollowing(settings)
+                }
             } else if let box = model.sessionRow(id) {
-                SessionRowView(box: box, showsFolder: showsFolder, showsGroup: showsGroup, perform: perform)
-                    .environment(navigation)
-                    .animationsFollowing(settings)
+                SessionRowView(
+                    box: box, showsFolder: showsFolder, showsPlace: showsPlace, showsGroup: showsGroup, perform: perform
+                )
+                .environment(navigation)
+                .animationsFollowing(settings)
             }
         }
     }
 
-    /// drag carries a session alone out of the list, onto a chat; a group stays in the list.
+    /// drag carries a session alone out of the list, onto a chat; a group and an execution stay in the list.
     private func drag(_ rowID: String) -> TableListDrag? {
-        guard SidebarRowID.groupID(of: rowID) == nil else { return nil }
+        guard SidebarRowID.groupID(of: rowID) == nil, !SidebarRowID.isExecution(rowID) else { return nil }
         navigation.draggedSessionID = rowID
         navigation.isDraggingTitle = false
         return TableListDrag(type: SessionDrag.typeIdentifier, value: rowID)
@@ -74,6 +86,15 @@ struct SessionListView: View {
                 ) { navigation.dissolveGroup(groupID) }
             ]
         }
+        if SidebarRowID.isExecution(rowID) {
+            let archive = SessionAction.archive
+            return [
+                TableListAction(
+                    id: archive.id, title: archive.title, symbol: archive.symbol, tint: tint(of: archive),
+                    isDestructive: archive.isDestructive
+                ) { archiveAgents(rowID) }
+            ]
+        }
         let sessionID = rowID
         return (model.sessionRow(sessionID)?.row.swiped ?? []).map { action in
             TableListAction(
@@ -83,6 +104,11 @@ struct SessionListView: View {
                 perform(action, on: sessionID)
             }
         }
+    }
+
+    /// archiveAgents archives the sessions of the execution of a row.
+    private func archiveAgents(_ rowID: String) {
+        for sessionID in model.executionRow(rowID)?.row.sessionIDs ?? [] { run(.archive, on: sessionID) }
     }
 
     private func tint(of action: SessionAction) -> Color {
@@ -124,6 +150,7 @@ private struct AskedAction {
 private struct SessionRowView: View {
     let box: SessionRowBox
     let showsFolder: Bool
+    var showsPlace = true
     var showsGroup = false
     let perform: (SessionAction, String) -> Void
     @Environment(Navigation.self) private var navigation
@@ -131,7 +158,8 @@ private struct SessionRowView: View {
     var body: some View {
         let row = box.row
         SessionBlock(
-            row.summary, isSelected: navigation.selectedSessionID == row.id, showsFolder: showsFolder,
+            showsPlace ? row.summary : row.summary.unplaced, isSelected: navigation.selectedSessionID == row.id,
+            showsFolder: showsFolder,
             showsGroup: showsGroup && row.groupID != nil
         )
         .onTapGesture { open(row.id) }
