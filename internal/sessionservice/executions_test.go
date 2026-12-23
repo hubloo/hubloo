@@ -3,6 +3,7 @@ package sessionservice_test
 import (
 	"context"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -122,6 +123,9 @@ func TestTheConversationSaysWhoWroteAMessageThatIsNotOfTheUser(t *testing.T) {
 	run.updates <- executor.StateChanged{State: hubloov1.SessionState_SESSION_STATE_WORKING}
 	run.exit(executor.ExitLost)
 	next := e.exec.next(t)
+	require.Eventually(t, func() bool {
+		return slices.ContainsFunc(next.messages(), func(m sent) bool { return m.id == "msg_1" })
+	}, waitFor, time.Millisecond)
 	next.updates <- executor.ItemUpserted{Item: &hubloov1.Item{Id: "itm_b", Content: &hubloov1.Item_UserMessage{
 		UserMessage: &hubloov1.UserMessage{ClientMessageId: "msg_1", Text: "Start."},
 	}}}
