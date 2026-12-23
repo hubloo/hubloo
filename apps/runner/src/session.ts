@@ -465,7 +465,7 @@ export class AgentSession {
   private exited = false;
   private mode = 'default';
   private requests = 0;
-  /** The qualified names of the tools of the service, allowed without asking. */
+  /** The qualified names of the tools of the service allowed without asking. */
   private serviceTools = new Set<string>();
 
   constructor(
@@ -1673,8 +1673,11 @@ export class AgentSession {
       options.mcpServers = { ...servers, hubloo: this.tools.server(start.tools) };
       // The tools of the service act only on the session: the user is never asked about them. The
       // allow rule lets them past every mode, auto included, before any check; the callback allows
-      // them too should a mode consult it first.
-      const names = start.tools.map((definition) => qualifiedToolName(definition.name));
+      // them too should a mode consult it first. Those that follow the mode get neither: Claude Code
+      // decides them as its own tools.
+      const names = start.tools
+        .filter((definition) => !definition.followsPermissionMode)
+        .map((definition) => qualifiedToolName(definition.name));
       options.allowedTools = names;
       this.serviceTools = new Set(names);
     }
