@@ -45,7 +45,8 @@ message Start {
   string claude_path = 7;
   // The text appended to the system prompt of the agent.
   string system_prompt_append = 8;
-  // The tools of the service the agent may call, without asking the user.
+  // The tools of the service the agent may call: without asking the user, but for those whose
+  // follows_permission_mode is set.
   repeated ToolDefinition tools = 9;
   // The settings.json of Claude Code the user wrote in the app, a JSON object laid over the
   // settings of the machine; empty for none. The runner refuses to start when it is not one.
@@ -89,6 +90,9 @@ message ToolDefinition {
   // Whether the tool waits for the user, such as a card that asks: its call may last as long as
   // the user takes, and the service answers it when the user does.
   bool waits_for_user = 4;
+  // Whether the permission mode of the session decides each call of the tool, as it does for the tools
+  // of the agent itself: the user is asked when the mode asks. The other tools run without asking.
+  bool follows_permission_mode = 5;
 }
 
 // Send gives the agent a message of the user. While the agent works, the message waits in its

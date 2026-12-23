@@ -276,7 +276,8 @@ message TaskExecution {
   string session_id = 3;
 }
 
-// TaskFolder is a folder a task is about, as the app knew it when the user chose it.
+// TaskFolder is a folder a task is about, as the app knew it when the user chose it, or as the
+// service read it when an agent named it.
 message TaskFolder {
   // The name shown.
   string name = 1;
