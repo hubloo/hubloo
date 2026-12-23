@@ -320,7 +320,21 @@ sessions hold is let go with the last.
   sheet asks for them, and what was asked opens once they are written on the task, or not at all. A
   sub-task that holds none takes one folder, that of the task above it without asking when it touches
   a single one. A folder picked on the disk joins the list of the user, as that of a new chat does. A
-  task that has its folders is never asked: its page changes them.
+  task that has its folders is never asked: its page changes them, and so does its small chat.
+- **The folders the small chat adds.** Where its mode asks the user first, the dock names every folder
+  of the call of `add_folders`, in full, under the path of the folder that holds it, so that two clones
+  of one name are told apart (`PermissionPrompt`); it names the task too when it is another than that of
+  the page. A long list scrolls above its answers, which never leave the view.
+- **The folders of the tasks join the Dossiers view.** Nothing tells the app that a folder comes from an
+  agent, and in some modes it sees no request: so it follows the folders the tasks touch, on the machine
+  that holds them (`FolderKeeper.followTasks`). The top of a repository joins the list of the user
+  unless they removed it itself, whatever wider folder of the list, or removed, holds it. A place inside
+  a repository, as `apps/mac`, which agents name, stays out when that repository, or a folder of it
+  around the place, is in the list, removed or named by a task. A folder outside git, or in a linked
+  worktree, stays out when any folder around it is: the clone is what counts. Only the machine tells a
+  repository without a remote from a folder outside git, so it is asked before either joins, and one
+  gone from the disk never does. The request plays no part: the service may leave out a folder the user
+  accepted.
 - **The agents of an execution are one row** of the lists of the chats (`ExecutionRow`): the name of the
   task, how many of its sub-tasks are done, and what its agents have to say together, a question first. A
   click opens the chat of the one that drives it and lists them all under a line back
