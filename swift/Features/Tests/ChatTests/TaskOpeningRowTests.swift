@@ -139,36 +139,47 @@ import Testing
         return model
     }
 
-    /// What the app says at the top of that chat.
-    private let first = TaskOpening(title: "Share a ride", folders: ["api"], asks: false)
-
-    @Test func aChatItsAgentStartsAsksNothingAndNeverShowsWhatStartedIt() async throws {
+    /// A conversation the service opens, with one more message of its own in the queue; both marked as
+    /// older services did when marked.
+    private func opened(marked: Bool = false) -> [Hubloo_V1_Item] {
         var builder = ItemBuilder()
-        builder.received("Start now.", from: "Hubloo", hidden: true)
+        builder.received("Write the brief of the task **Share a ride**.", from: "Hubloo")
         builder.text("The app holds no map yet. What do you have in mind?")
         builder.user("A shared one")
-        builder.received("Start again.", from: "Hubloo", queued: true, hidden: true)
-        let model = await brief(builder.items)
+        builder.received("Go on.", from: "Hubloo", queued: true)
+        return builder.items.map { item in
+            var item = item
+            if marked, item.userMessage.hasSender { item.userMessage.hidden = true }
+            return item
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func aChatItsAgentStartsOpensOnTheMessageOfTheService(marked: Bool) async throws {
+        let model = await brief(opened(marked: marked))
         await model.load()
 
-        #expect(model.rows.map(\.id) == ["opening", "itm_2", "itm_3", "streaming"], "nor does it wait in the queue")
-        #expect(model.rows.first == .opening(first))
+        #expect(model.rows.map(\.id) == ["itm_1", "itm_2", "itm_3", "streaming", "queued:itm_4"])
         #expect(model.title == "Share a ride")
         #expect(model.rewindCandidates.map(\.id) == ["itm_3"])
         let controller = controller(model)
-        #expect(controller.accessibilityText(of: 0) == "We are on the task Share a ride, in api.")
-        controller.selectAllText()
-        #expect(controller.selectedText == "The app holds no map yet. What do you have in mind?\n\nA shared one")
+        #expect(controller.accessibilityText(of: 0)?.hasPrefix("Sent by Hubloo\nWrite the brief of the task") == true)
+        let worker = await self.model(.worker)
+        transport.on(
+            "GET", "/v1/sessions/\(worker.sessionID)/items",
+            answer: Hubloo_V1_ListItemsResponse.with { $0.items = opened() })
+        await worker.load()
+        #expect(Array(worker.rows) == Array(model.rows), "as the first message of a session of an execution")
     }
 
-    @Test func aChatItsAgentStartsOpensOnItsTaskBeforeTheAgentSaysAnything() async throws {
+    @Test func aChatItsAgentStartsHoldsNothingBeforeThatMessage() async throws {
         let model = await brief([])
         try await model.store.loadItems(for: model.sessionID, scope: .main)
 
         let opened = ChatModel(sessionID: model.sessionID, store: model.store, commands: NoCommands())
 
-        #expect(opened.rows.map(\.id) == ["opening", "streaming"], "read before it opens, it holds its first row")
-        #expect(opened.rows.first == .opening(first))
+        #expect(opened.rows.map(\.id) == ["streaming"])
+        #expect(opened.title == "Share a ride")
     }
 
     @Test func theChatHasTheNameOfTheTaskUntilItsAgentNamesIt() async {

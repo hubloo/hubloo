@@ -84,15 +84,11 @@ struct ItemBuilder {
     }
 
     /// received writes a message the agent of the session sessionID sent in place of the user, or the
-    /// service when it is empty; a queued one waits in the queue of the agent, a hidden one is for the
-    /// agent alone.
-    mutating func received(
-        _ text: String, from name: String, sessionID: String = "", queued: Bool = false, hidden: Bool = false
-    ) {
+    /// service when it is empty; a queued one waits in the queue of the agent.
+    mutating func received(_ text: String, from name: String, sessionID: String = "", queued: Bool = false) {
         var message = Hubloo_V1_UserMessage()
         message.text = text
         message.queued = queued
-        message.hidden = hidden
         message.clientMessageID = "msg_\(items.count + 1)"
         message.sender.sessionID = sessionID
         message.sender.name = name

@@ -99,6 +99,20 @@ private struct WrongPin: PinnedKeys {
         await store.disconnect(machine: "mac")
     }
 
+    @Test func itShowsTheNameOfTheTaskAlone() async throws {
+        let store = await store()
+        let chat = try #require(TaskChat.intention(of: "share", in: store.tasks, startID: "start_1"))
+        let top = try #require(TaskChatTop.Content(of: chat, in: store.tasks))
+        #expect(top.title == "Share a ride")
+        #expect(top.opening == nil, "the message of the service opens the chat")
+
+        let written = try #require(TaskChat.new(of: "share", in: store.tasks))
+        let asked = try #require(TaskChatTop.Content(of: written, in: store.tasks))
+        #expect(asked.title == "Share a ride")
+        #expect(asked.opening == TaskOpening(title: "Share a ride", folders: ["api"]))
+        await store.disconnect(machine: "mac")
+    }
+
     @Test func itCountsAsSentBeforeTheServiceAnswersAndIsSentOnce() async throws {
         let store = await store()
         let chat = try #require(TaskChat.intention(of: "share", in: store.tasks, startID: "start_1"))

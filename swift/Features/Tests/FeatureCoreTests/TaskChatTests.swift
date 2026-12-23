@@ -151,15 +151,14 @@ private let tasks = [
         }
     }
 
-    @Test func aChatWhoseAgentStartedOnItsOwnOpensWithoutAQuestion() async {
+    @Test func theAppSaysNothingInAChatWhoseAgentStartedOnItsOwn() async {
         let board = await board()
         let session = Hubloo_V1_Session.with {
             $0.taskID = "share"
             $0.taskRole = .chat
             $0.taskStart = .intention
         }
-        let brief = TaskOpening(title: "Title share", folders: ["app", "api"], asks: false)
-        #expect(TaskOpening(of: session, in: board) == brief)
+        #expect(TaskOpening(of: session, in: board) == nil, "the message of the service opens it")
     }
 
     @Test func twoPressesOnTheBriefAreOneChat() async throws {

@@ -19,7 +19,7 @@ extension NewSessionView {
         let text = model.text.trimmingCharacters(in: .whitespacesAndNewlines)
         // A message of images alone has no text to carry: the chat shows its images once it opens.
         shownMessage = text.isEmpty ? nil : text
-        sentOpening = opening
+        sentTop = top
         start = .sending
         if smallChat == nil, draft == nil { navigation.newSessionHandsOver = true }
         if let first = SendChoreography.steps(isSent: true, animated: animated).first {
@@ -39,7 +39,7 @@ extension NewSessionView {
                 in: store, settings: settings.settings, builder: builder, pins: pins, onCreated: keepFolder)
             if model.phase == .failed {
                 start = .waiting
-                sentOpening = nil
+                sentTop = nil
                 navigation.newSessionHandsOver = false
             } else if let smallChat {
                 navigation.draftTexts[smallChat.task.id] = nil
@@ -73,7 +73,7 @@ extension NewSessionView {
         let starting = model.start(
             chat, in: store, settings: settings.settings, builder: builder, pins: pinnedKeys)
         guard let starting else { return }
-        sentOpening = opening
+        sentTop = top
         stage = .settled
         navigation.newSessionHandsOver = true
         let (model, navigation) = (model, navigation)
@@ -84,7 +84,7 @@ extension NewSessionView {
             } catch {
                 // Without an answer, the service may have made the session: the next press asks for the same.
                 if error is APIError { navigation.endStart(of: chat) }
-                sentOpening = nil
+                sentTop = nil
                 navigation.refuseStart(of: chat, saying: model.failureText)
             }
         }
@@ -126,12 +126,12 @@ extension NewSessionView {
         smallChat ?? (draft == nil ? navigation.newSessionTask : nil)
     }
 
-    /// opening is what the app says at the top of a new chat of a task, nil for any other new session,
-    /// which shows its welcome.
-    var opening: TaskOpening? {
-        if let sentOpening { return sentOpening }
+    /// top is what the top of a new chat of a task shows, nil for any other new session, which shows its
+    /// welcome.
+    var top: TaskChatTop.Content? {
+        if let sentTop { return sentTop }
         guard smallChat == nil, let task else { return nil }
-        return TaskOpening(of: task.task.id, in: store.tasks, asks: task.startID == nil)
+        return TaskChatTop.Content(of: task, in: store.tasks)
     }
 
     /// machines are the machines the session may run on: a chat of a task runs on the one that holds

@@ -27,11 +27,6 @@ import Testing
         #expect(words(TaskOpening(title: "Share")) == "We are on the task Share.\nWhat do you want to do?")
     }
 
-    @Test func whereTheAgentSpeaksFirstItAsksNothing() {
-        let brief = TaskOpening(title: "Share a ride", folders: ["api", "mobile-app"], asks: false)
-        #expect(words(brief) == "We are on the task Share a ride, in api and mobile-app.")
-    }
-
     @Test func theNamesAreWrittenAsTheyAre() {
         let odd = TaskOpening(title: "Drop **all** `rm -rf` %@ [x](y)", folders: ["_api_"])
         #expect(words(odd).hasPrefix("We are on the task Drop **all** `rm -rf` %@ [x](y), in _api_."))
