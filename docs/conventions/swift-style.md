@@ -404,7 +404,9 @@
     one it replaces gone at once: two texts never lie over each other. Its card stays.
   - The last column slides in and out, the centre making room (`ColumnsView`). What it holds changes at
     once.
-  - A chat shows, scrolls and unfolds at once. The first message of a session alone flies to its place.
+  - A chat comes in as a page does (`chatArrival`), along the list of the sidebar, its composer staying
+    where it is. Within it, all shows, scrolls and unfolds at once: only the first message of a session
+    flies to its place, the chat then showing under it.
   - Within a page, what comes, goes or changes place moves what is around it (`Motion.standard`).
 
 ## Strings and languages

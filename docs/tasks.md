@@ -256,7 +256,8 @@ sessions hold is let go with the last.
   its task waits for the user alone (`WaitingTasks`): a sub-task in the name of its chat, the task in
   that of the one that leads it. A permission, a question card and a failure always notify. The orange
   dot of a chat in the lists follows the same rule.
-- The sidebar lists the spaces, or the sub-tasks of one task under a line back, one level at a time.
+- The sidebar lists the spaces, or the sub-tasks of one task under a line back, one level at a time. A
+  space says how many of its tasks are done and never where they stand, which its board shows.
   It follows the page (`TaskNavigation.level(in:)`): a task without sub-tasks leaves it as it is.
 - The board of a space has a column per status. A card dropped on another column takes its status.
 - The page of a task is edited where it stands (`EditableText`): Return, leaving the field or leaving
@@ -268,8 +269,8 @@ sessions hold is let go with the last.
   what blocks it. A task above never repeats it as its own. The cards and the sidebar say nothing of it.
 - A change of the status, the folders or the waits, a tick or a drag the service refuses says so in an
   alert (`TaskNavigation.send`), and the page shows what the service holds.
-- The card of a sub-task, on the board as in the graph, opens the chat that does it once there is one,
-  else its page (`Navigation.openWork`), which the sidebar opens either way.
+- The card of a sub-task, on the board as in the graph, opens its page, as the sidebar does. "Open the
+  chat" goes from there to the chat that does it, once there is one.
 - Escape goes back: to where a card or the path was followed from, else to the place above. In a chat
   opened from the tasks, by a card or "Open the chat", an Escape the chat has no use for goes back to
   them (`returnToTasks`): one that stops the agent, closes a list or finds something written does what
