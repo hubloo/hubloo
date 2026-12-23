@@ -43,6 +43,13 @@ type Agents interface {
 	// returns them. One that names no folder takes the only one of that task, and is refused when it has
 	// several.
 	AddSubtasks(ctx context.Context, by Agent, parentID string, subtasks []Subtask) ([]*hubloov1.Task, error)
+	// AddFolders adds the folders at paths to those of a task, which keeps the ones it has, and tells what
+	// became of each. It is the one way for an agent to give the tasks a folder the user did not choose, so
+	// its tool is given to the small chat alone and follows the permission mode of its session. A folder the
+	// tasks the agent reaches do not hold has to lie in a git repository, and not in a linked worktree; one
+	// left out keeps none of the others from the task. A sub-task without sub-tasks that would hold several
+	// is refused them all.
+	AddFolders(ctx context.Context, by Agent, taskID string, paths []string) (*FoldersAdded, error)
 	// AddArtefact adds a copy of a file of the machine, or a link, to the artefacts of the task at the
 	// top, or their next version.
 	AddArtefact(ctx context.Context, by Agent, add Addition) (*hubloov1.Artefact, error)
@@ -97,8 +104,8 @@ type Change struct {
 	Status             *hubloov1.TaskStatus
 	// BlockedReason is what blocks the task, needed to set it blocked.
 	BlockedReason *string
-	// Folders are the absolute paths of all its folders, each one the user chose for a task the agent
-	// reaches, the one its session works for, or a place inside one of them.
+	// Folders are the absolute paths of all its folders, each one a task the agent reaches holds, the one
+	// its session works for, or a place inside one of them.
 	Folders *[]string
 	// WaitsFor are the identifiers of all the tasks it waits for.
 	WaitsFor *[]string
@@ -140,6 +147,16 @@ type Subtask struct {
 	Folder string
 	// WaitsFor are the tasks it waits for: the keys of others added with it, or identifiers.
 	WaitsFor []string
+}
+
+// FoldersAdded is what became of the folders an agent asked to add to a task.
+type FoldersAdded struct {
+	// Task is the task, with the folders it holds now.
+	Task *hubloov1.Task
+	// Added are those it did not hold, Held those it held already.
+	Added, Held []*hubloov1.TaskFolder
+	// LeftOut says of each of the others, in words the agent can act on, why it was not added.
+	LeftOut []string
 }
 
 // Addition is an artefact an agent adds: the file at Path, or the link to URL.

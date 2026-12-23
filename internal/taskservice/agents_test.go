@@ -52,12 +52,14 @@ func plant(t *testing.T) *tree {
 	return &tree{
 		harness: h, top: top, dev: dev, model: h.create(dev, "Model"), design: h.create(top, "Design"), other: h.create("", "Other"),
 		agents: taskservice.NewAgents(h.store, h.bus, osfs.New(h.root), folders{
-			"/work/api":  {Path: "/work/api", Exists: true, Remote: "github.com/hubloo/api"},
-			"/work/link": {Path: "/work/api", Exists: true, Remote: "github.com/hubloo/api"},
+			"/work/api":  {Path: "/work/api", Exists: true, IsRepo: true, Remote: "github.com/hubloo/api"},
+			"/work/link": {Path: "/work/api", Exists: true, IsRepo: true, Remote: "github.com/hubloo/api"},
 			"/work/app/mac": {
-				Path: "/work/app/mac", Exists: true, Remote: "github.com/hubloo/app", Place: "mac",
+				Path: "/work/app/mac", Exists: true, IsRepo: true, Remote: "github.com/hubloo/app", Place: "mac",
 			},
-			"/work/app/web": {Path: "/work/app/web", Exists: true, Remote: "github.com/hubloo/app", Place: "web"},
+			"/work/app/web": {
+				Path: "/work/app/web", Exists: true, IsRepo: true, Remote: "github.com/hubloo/app", Place: "web",
+			},
 		}, zerolog.New(h.logs)),
 	}
 }
@@ -510,7 +512,7 @@ func TestAnAgentNamesOnlyTheFoldersTheUserGave(t *testing.T) {
 		"api/routes": "api/routes", "api-keys": "api-keys", "secret": "secret", "api/link": "secret", "home/notes": "home/notes",
 		"site/page": "site/page", "shown/page": "site/page", ".": ".",
 	} {
-		found[at(name)] = &hubloov1.InspectFolderResponse{Path: at(dir), Exists: true}
+		found[at(name)] = &hubloov1.InspectFolderResponse{Path: at(dir), Exists: true, IsRepo: true}
 	}
 	h := plant(t)
 	agents := taskservice.NewAgents(h.store, h.bus, osfs.New(h.root), found, zerolog.Nop())
@@ -543,7 +545,8 @@ func TestAnAgentNamesOnlyTheFoldersTheUserGave(t *testing.T) {
 	for _, sub := range h.read(user, "").Tree.Subtasks(h.top)[2:] {
 		h.gives(sub.GetId())
 	}
-	refuses(t, names(small, at("home/notes")), "ask them to add it on the page of the task")
+	refuses(t, names(small, at("home/notes")), "add it with add_folders first")
+	refuses(t, names(user, at("secret")), "ask them to add it on the page of the task, or in the small chat beside it")
 	for _, path := range []string{at("secret"), at("api-keys"), at("api/link"), root, "/", at("api") + "/../secret", at("nowhere")} {
 		for _, by := range []taskservice.Agent{user, small, in(orchestrator, at("api"))} {
 			refuses(t, names(by, path), "is no folder the user chose")
@@ -551,6 +554,14 @@ func TestAnAgentNamesOnlyTheFoldersTheUserGave(t *testing.T) {
 	}
 	refuses(t, names(user, at("api/gone")), "there is no folder at")
 	assert.Empty(t, h.page(h.top).GetTask().GetFolders())
+
+	added, err := agents.AddFolders(t.Context(), small, "", []string{at("secret"), at("api-keys")})
+	require.NoError(t, err)
+	assert.Empty(t, added.LeftOut)
+	assert.Equal(t, []string{at("secret"), at("api-keys")}, pathsOf(h.page(h.top).GetTask().GetFolders()))
+	require.NoError(t, names(small, at("api-keys")), "the tasks hold it now")
+	require.NoError(t, names(user, at("api-keys")), "and every agent may name it")
+	refuses(t, names(user, at("home")+"-gone"), "is no folder the user chose")
 }
 
 func TestWhatAnAgentGetsWrongIsSaid(t *testing.T) {
