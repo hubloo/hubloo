@@ -164,6 +164,12 @@ struct GalleryComposer: View {
                         DockAction(id: "always", title: "Always") {},
                         DockAction(id: "deny", title: "Deny", key: .escape) {},
                     ])
+                PermissionDock(
+                    "Add 3 folders to the task?", groups: DockGroup.samples,
+                    actions: [
+                        DockAction(id: "allow", title: "Allow", isPrimary: true, key: .return) {},
+                        DockAction(id: "deny", title: "Deny", key: .escape) {},
+                    ])
                 QuestionDockSample()
             }
         }
