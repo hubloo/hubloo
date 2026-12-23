@@ -30,6 +30,7 @@ func sampleSettings() -> AppSettings {
     ]
     settings.order.sessions = ["ses_2", "ses_1"]
     settings.order.projects = ["prj_1"]
+    settings.order.tasks = ["tsk_2", "tsk_1"]
     settings.integrations.gitHubLogin = "octocat"
     settings.folders = FolderList(
         folders: [
@@ -275,6 +276,7 @@ func sampleSettings() -> AppSettings {
         #expect(settings.order.sessions == ["ses_1"])
         #expect(settings.order.projects.isEmpty)
         #expect(settings.order.relaunches.isEmpty)
+        #expect(settings.order.tasks.isEmpty)
     }
 
     @Test func roundTripsTheRelaunches() throws {
@@ -336,4 +338,29 @@ private struct OlderMachineEntry: Decodable {
     let id: String
     let name: String
     let transport: Transport
+}
+
+/// The order the user gives to the tasks, kept with that of the sessions within the size of its section.
+@Suite struct TaskOrderSettingsTests {
+    @Test func prunesTheOrderOfTheTasks() {
+        var order = ManualOrder()
+        order.sessions = ["ses_1"]
+        order.tasks = (0...ManualOrder.maximumTasks).map { "tsk_\($0)" }
+        let pruned = order.pruned()
+        #expect(pruned.tasks == Array(order.tasks.prefix(ManualOrder.maximumTasks)))
+        #expect(pruned.sessions == ["ses_1"])
+    }
+
+    @Test func anOrderAtItsLargestFitsInItsSection() throws {
+        var settings = AppSettings()
+        let id = "01magq4m1vfe28v7c9a5wxam66"
+        settings.order.sessions = (0...ManualOrder.maximumSessions).map { _ in "ses_\(id)" }
+        settings.order.tasks = (0...ManualOrder.maximumTasks).map { _ in "tsk_\(id)" }
+        for index in 0...ManualOrder.maximumRelaunches {
+            settings.order.relaunches["ses_\(id)\(index)"] = Date(timeIntervalSinceReferenceDate: 1_000_000.123456)
+        }
+        settings.order = settings.order.pruned()
+        // What is left is for the projects.
+        #expect(try SettingsCodec.encode(.order, of: settings).count < SettingsSection.maximumSize * 3 / 4)
+    }
 }
