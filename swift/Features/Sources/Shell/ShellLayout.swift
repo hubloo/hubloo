@@ -16,14 +16,18 @@ public enum ShellLayout {
     /// the header row, which its header is centred on. The controls of a large zoom fill the header
     /// row: the header of the card then starts at the top of the card, never above it.
     public static var cardHeaderInset: CGFloat { max(Size.titleBarInset - gutter, 0) }
+    /// cardCornerInset is the gap from the edges of a card to the button in its corner, on the header row.
+    static var cardCornerInset: CGFloat { cardHeaderInset + Size.cardIconInset }
     /// inspectorToggleInset is the gap from the trailing edge of the window to the button of the
-    /// inspector: the margin of the blocks of the inspector under it.
-    public static var inspectorToggleInset: CGFloat { Spacing.m }
+    /// inspector: over the inspector, the margin of its blocks; over a card, in its corner.
+    static func inspectorToggleInset(isOnCard: Bool) -> CGFloat {
+        isOnCard ? gutter + cardCornerInset : Spacing.m
+    }
     /// hiddenInspectorHeaderInset is the room the header of the card of the chat leaves free at its
     /// trailing end while the inspector is hidden: the button of the inspector, from the edge of the
     /// card, and a gap. The small chat of a task, a card too, leaves it while it shows.
     public static var hiddenInspectorHeaderInset: CGFloat {
-        inspectorToggleInset + Size.profileBlock - gutter + Spacing.s
+        cardCornerInset + Size.iconButton + Spacing.s
     }
 }
 

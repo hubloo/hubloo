@@ -116,23 +116,42 @@ struct StartPage: View {
 }
 
 /// PageHeader is the header row of a page, on the line of the traffic lights, over what the page
-/// scrolls under it. It leaves the button of the last column its room once that column is hidden.
-struct PageHeader<Content: View>: View {
-    @ViewBuilder let content: Content
+/// scrolls under it. What acts on the whole page stands in the corner of the card, where the button of the
+/// last column stands on the pages that have one; a page has one or the other. The header leaves that
+/// button its room once the column is hidden.
+struct PageHeader<Content: View, Corner: View>: View {
+    private let content: Content
+    private let corner: Corner
     @Environment(\.titleBarTopInset) private var titleBarTopInset
     @Environment(\.titleBarTrailingInset) private var titleBarTrailingInset
+    @Environment(\.cardCornerInset) private var cardCornerInset
     @Environment(\.theme) private var theme
 
+    /// The header that holds content, with corner in the corner of the card.
+    init(@ViewBuilder content: () -> Content, @ViewBuilder corner: () -> Corner = { EmptyView() }) {
+        self.content = content()
+        self.corner = corner()
+    }
+
     var body: some View {
-        HStack(spacing: Spacing.s) { content }
-            .titleBarControl()
-            .frame(height: Size.profileBlock)
-            .padding(.leading, Spacing.chatSide)
-            .padding(.trailing, max(Spacing.chatSide, titleBarTrailingInset))
-            .padding(.vertical, titleBarTopInset)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(theme.surface)
-            .zIndex(1)
+        HStack(spacing: Spacing.s) {
+            HStack(spacing: Spacing.s) { content }
+                .titleBarControl()
+                .frame(maxWidth: .infinity, alignment: .leading)
+            corner.titleBarControl().layoutMark(.pageCorner)
+        }
+        .frame(height: Size.profileBlock)
+        .padding(.leading, Spacing.chatSide)
+        .padding(.trailing, trailing)
+        .padding(.vertical, titleBarTopInset)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.surface)
+        .zIndex(1)
+    }
+
+    /// trailing is the room past the header, up to the edge of the card.
+    private var trailing: CGFloat {
+        Corner.self == EmptyView.self ? max(Spacing.chatSide, titleBarTrailingInset) : cardCornerInset
     }
 }
 
