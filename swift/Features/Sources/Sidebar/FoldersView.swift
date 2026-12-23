@@ -20,8 +20,8 @@ struct FoldersView: View {
                 VStack(spacing: Spacing.xxs) {
                     SidebarBackButton(model.folderNames[folderID] ?? "") { navigation.openFolder = nil }
                     SessionListView(
-                        items: model.folderSessions[folderID] ?? [], showsFolder: false, showsGroup: true,
-                        hint: model.isLaidOut ? .emptyFolder : nil)
+                        items: model.folderSessions[folderID] ?? [], mode: .folders, showsFolder: false,
+                        showsGroup: true, hint: model.isLaidOut ? .emptyFolder : nil)
                 }
             } else {
                 FolderListView(items: model.folders)

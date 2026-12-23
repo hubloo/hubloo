@@ -58,12 +58,15 @@ public final class SidebarModel {
     public private(set) var folderNames: [String: String] = [:]
     /// folderOfSession is the folder of each session in one, by session id.
     public private(set) var folderOfSession: [String: String] = [:]
+    /// executions are the ids of the rows of the executions the lists hold.
+    public private(set) var executions: Set<String> = []
     /// isLaidOut says the views were laid out once since attach: until then, they list nothing.
     public private(set) var isLaidOut = false
 
     @ObservationIgnored private var sessionBoxes: [String: SessionRowBox] = [:]
     @ObservationIgnored private var folderBoxes: [String: FolderRowBox] = [:]
     @ObservationIgnored private var groupBoxes: [String: GroupRowBox] = [:]
+    @ObservationIgnored private var executionBoxes: [String: ExecutionRowBox] = [:]
     @ObservationIgnored private var snapshot = SidebarSnapshot()
     @ObservationIgnored private var store: Store?
     @ObservationIgnored private var settings: SettingsModel?
@@ -104,6 +107,17 @@ public final class SidebarModel {
     /// it.
     public func groupRow(_ id: String) -> GroupRowBox? {
         groupBoxes[id]
+    }
+
+    /// executionRow is the box of the row of the execution the row id names, nil when no list holds it.
+    public func executionRow(_ id: String) -> ExecutionRowBox? {
+        executionBoxes[id]
+    }
+
+    /// openExecution is the task whose agents the view mode lists, nil for its own rows: the one navigation
+    /// opened in it, while a list holds its row.
+    func openExecution(in mode: SidebarMode, navigation: Navigation) -> String? {
+        navigation.openExecutions[mode].flatMap { executions.contains(SidebarRowID.execution($0)) ? $0 : nil }
     }
 
     /// attach follows store, settings, whose folders it lists, and the groups of chats of navigation:
@@ -196,6 +210,9 @@ public final class SidebarModel {
             $0.row = $1
         }
         Self.update(&groupBoxes, ids: changes.groups, rows: next.groupRows, make: GroupRowBox.init) { $0.row = $1 }
+        Self.update(
+            &executionBoxes, ids: changes.executions, rows: next.executionRows, make: ExecutionRowBox.init
+        ) { $0.row = $1 }
         for list in changes.lists {
             switch list {
             case .inProgress: inProgress = next.inProgress
@@ -204,6 +221,7 @@ public final class SidebarModel {
             case .folderSessions: folderSessions = next.folderSessions
             case .folderNames: folderNames = next.folderNames
             case .folderOfSession: folderOfSession = next.folderOfSession
+            case .executions: executions = Set(next.executionRows.keys)
             }
         }
         snapshot = next

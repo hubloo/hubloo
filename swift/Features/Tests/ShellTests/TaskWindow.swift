@@ -32,12 +32,12 @@ import Testing
 
     init(
         sessions: [Hubloo_V1_Session] = [], width: CGFloat = 1300, inspectorWidth: Double? = nil,
-        message: String? = nil
+        message: String? = nil, executed: Bool = false
     ) async {
         storage = UserDefaults(suiteName: storageName) ?? .standard
         if let inspectorWidth { storage.set(inspectorWidth, forKey: "hubloo.window.inspectorWidth") }
         let machineID = PreviewFixtures.machineID
-        let tasks = Self.tasks
+        let tasks = Self.tasks(executed: executed)
         transport.on(
             "GET", "/v1/spaces", answer: Hubloo_V1_ListSpacesResponse.with { $0.spaces = [.with { $0.id = "spc_1" }] })
         transport.on("GET", "/v1/spaces/spc_1/tasks", answer: Hubloo_V1_ListTasksResponse.with { $0.tasks = tasks })
@@ -103,6 +103,15 @@ import Testing
                     }
                 ]
             }
+        }
+    }
+
+    /// The same tasks, agents doing the sub-task of "share" when it is executed.
+    private static func tasks(executed: Bool) -> [Hubloo_V1_Task] {
+        tasks.map { task in
+            var task = task
+            if executed, task.id == "share" { task.execution.mode = .agents }
+            return task
         }
     }
 

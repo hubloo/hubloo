@@ -162,6 +162,16 @@
         }
       }
     },
+    "Open the Task" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir la tâche"
+          }
+        }
+      }
+    },
     "Remove Folder" : {
       "localizations" : {
         "fr" : {

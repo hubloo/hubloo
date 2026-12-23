@@ -30,10 +30,11 @@ public struct GroupRow: Identifiable, Equatable, Sendable {
     public var sessionIDs: [String]
 }
 
-/// SidebarRowID names the rows of the lists of the sidebar: a session by its id, a group of chats
-/// by an id of its own, which no session bears.
+/// SidebarRowID names the rows of the lists of the sidebar: a session by its id, a group of chats and an
+/// execution by an id of its own, which no session bears.
 public enum SidebarRowID {
     private static let groupPrefix = "group:"
+    private static let executionPrefix = "execution:"
 
     /// group is the id of the row of the group groupID.
     public static func group(_ groupID: String) -> String {
@@ -43,6 +44,16 @@ public enum SidebarRowID {
     /// groupID is the group a row id names, nil for the row of a session.
     public static func groupID(of rowID: String) -> String? {
         rowID.hasPrefix(groupPrefix) ? String(rowID.dropFirst(groupPrefix.count)) : nil
+    }
+
+    /// execution is the id of the row of the execution of the task taskID.
+    public static func execution(_ taskID: String) -> String {
+        executionPrefix + taskID
+    }
+
+    /// isExecution says a row id names an execution.
+    public static func isExecution(_ rowID: String) -> Bool {
+        rowID.hasPrefix(executionPrefix)
     }
 }
 
@@ -108,13 +119,15 @@ public struct SidebarChanges: Sendable {
     public var folders: [String] = []
     /// groups are the ids of the rows of groups changed or new.
     public var groups: [String] = []
+    /// executions are the ids of the rows of executions changed or new.
+    public var executions: [String] = []
     /// lists are the lists that changed.
     public var lists: Set<SidebarList> = []
 }
 
 /// SidebarList names a list of a SidebarSnapshot.
 public enum SidebarList: Sendable, Hashable, CaseIterable {
-    case inProgress, recents, folders, folderSessions, folderNames, folderOfSession
+    case inProgress, recents, folders, folderSessions, folderNames, folderOfSession, executions
 }
 
 /// SidebarSnapshot is every view of the sidebar laid out at once from a SidebarInput: the ids of
@@ -125,9 +138,11 @@ public struct SidebarSnapshot: Equatable, Sendable {
     public var rows: [String: SessionRow] = [:]
     /// groupRows are the rows of the groups of chats, by row id.
     public var groupRows: [String: GroupRow] = [:]
-    /// inProgress is the En cours view, a group one row where its first session would stand.
+    /// executionRows are the rows of the executions, by row id.
+    public var executionRows: [String: ExecutionRow] = [:]
+    /// inProgress is the En cours view, a group or an execution one row where its first session would stand.
     public var inProgress: [TableListItem<String>] = []
-    /// recents is the Récents view, a group one row where its latest session would stand.
+    /// recents is the Récents view, a group or an execution one row where its latest session would stand.
     public var recents: [TableListItem<String>] = []
     /// folders is the Folders view, in the order of the list of the user.
     public var folders: [TableListItem<String>] = []
@@ -164,19 +179,49 @@ public struct SidebarSnapshot: Equatable, Sendable {
             let id = SidebarRowID.group(group.id)
             groupRows[id] = GroupRow(id: id, groupID: group.id, count: group.sessionIDs.count, sessionIDs: sessionIDs)
         }
-        inProgress = rowItems(inProgressSessions.map(\.id), groups: input.groups)
-        recents = rowItems(SidebarLists.recents(input.sessions).map(\.id), groups: input.groups)
+        let executionOf = gatherExecutions(of: inProgressSessions, input)
+        inProgress = rowItems(inProgressSessions.map(\.id), groups: input.groups, executionOf: executionOf)
+        recents = rowItems(
+            SidebarLists.recents(input.sessions).map(\.id), groups: input.groups, executionOf: executionOf)
         let groups = SidebarLists.folders(input.sessions, lookup: lookup)
         for group in groups {
             folderRows[group.id] = FolderRow(id: group.id, summary: group.summary(now: input.now, tasks: input.tasks))
             folderNames[group.id] = group.name
             folderSessions[group.id] = []
         }
+        var placed: Set<[String]> = []
         for session in inProgressSessions {
             guard let folderID = folderOfSession[session.id] else { continue }
-            folderSessions[folderID, default: []].append(item(for: session.id, showsFolder: false))
+            if let execution = executionOf[session.id].flatMap({ executionRows[$0] }) {
+                guard placed.insert([folderID, execution.id]).inserted else { continue }
+                folderSessions[folderID, default: []].append(Self.item(for: execution))
+            } else {
+                folderSessions[folderID, default: []].append(item(for: session.id, showsFolder: false))
+            }
         }
         folders = groups.map { TableListItem(id: $0.id, shape: folderRows[$0.id]?.summary.lineCount ?? 0) }
+    }
+
+    /// gatherExecutions makes the rows of the executions sessions work for, and returns the row of each of
+    /// those sessions.
+    private mutating func gatherExecutions(of sessions: [Hubloo_V1_Session], _ input: SidebarInput) -> [String: String]
+    {
+        var found: [String: (execution: TaskLookup.Execution, agents: [Hubloo_V1_Session])] = [:]
+        for session in sessions {
+            guard let execution = input.tasks.execution(of: session) else { continue }
+            found[execution.task.id, default: (execution, [])].agents.append(session)
+        }
+        var executionOf: [String: String] = [:]
+        for (execution, agents) in found.values {
+            guard let row = ExecutionRow(execution, agents: agents, rows: rows, now: input.now) else { continue }
+            executionRows[row.id] = row
+            for agent in agents { executionOf[agent.id] = row.id }
+        }
+        return executionOf
+    }
+
+    private static func item(for execution: ExecutionRow) -> TableListItem<String> {
+        TableListItem(id: execution.id, shape: execution.summary.lineCount())
     }
 
     private func item(for id: String, showsFolder: Bool) -> TableListItem<String> {
@@ -184,11 +229,19 @@ public struct SidebarSnapshot: Equatable, Sendable {
     }
 
     /// rowItems are the rows of a list of the sessions ids, in their order, the sessions of a group
-    /// gathered into the row of the group, where the first of them stands.
-    private func rowItems(_ ids: [String], groups: ChatGroups) -> [TableListItem<String>] {
+    /// gathered into the row of the group, and the agents of an execution, by executionOf, into its own,
+    /// where the first of them stands. The user made the group: it comes first.
+    private func rowItems(
+        _ ids: [String], groups: ChatGroups, executionOf: [String: String]
+    ) -> [TableListItem<String>] {
         var placed: Set<String> = []
         return ids.compactMap { id in
-            guard let group = groups.group(of: id) else { return item(for: id, showsFolder: true) }
+            guard let group = groups.group(of: id) else {
+                guard let execution = executionOf[id].flatMap({ executionRows[$0] }) else {
+                    return item(for: id, showsFolder: true)
+                }
+                return placed.insert(execution.id).inserted ? Self.item(for: execution) : nil
+            }
             let rowID = SidebarRowID.group(group.id)
             guard placed.insert(rowID).inserted, let row = groupRows[rowID] else { return nil }
             return TableListItem(id: rowID, shape: Self.shape(of: row.sessionIDs.map { rows[$0]?.summary }))
@@ -213,11 +266,13 @@ public struct SidebarSnapshot: Equatable, Sendable {
         changes.sessions = rows.compactMap { id, row in previous.rows[id] == row ? nil : id }
         changes.folders = folderRows.compactMap { id, row in previous.folderRows[id] == row ? nil : id }
         changes.groups = groupRows.compactMap { id, row in previous.groupRows[id] == row ? nil : id }
+        changes.executions = executionRows.compactMap { id, row in previous.executionRows[id] == row ? nil : id }
         let differs: [SidebarList: Bool] = [
             .inProgress: inProgress != previous.inProgress, .recents: recents != previous.recents,
             .folders: folders != previous.folders, .folderSessions: folderSessions != previous.folderSessions,
             .folderNames: folderNames != previous.folderNames,
             .folderOfSession: folderOfSession != previous.folderOfSession,
+            .executions: executionRows.keys != previous.executionRows.keys,
         ]
         changes.lists = Set(differs.filter(\.value).keys)
         return changes

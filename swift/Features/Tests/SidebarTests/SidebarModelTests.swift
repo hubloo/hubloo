@@ -87,7 +87,9 @@ private let listed = folders(["/dev/api", "/dev/landing", "/dev/sub", "/dev/empt
         #expect(changes.lists.isEmpty, "a row that changes leaves the lists as they are")
         #expect(after.changes(since: after).sessions.isEmpty)
         #expect(Set(after.changes(since: SidebarSnapshot()).sessions) == ["a", "b", "c"])
-        #expect(after.changes(since: SidebarSnapshot()).lists == Set(SidebarList.allCases))
+        #expect(
+            after.changes(since: SidebarSnapshot()).lists
+                == Set(SidebarList.allCases).subtracting([.executions]), "no agent executes a task")
     }
 }
 
