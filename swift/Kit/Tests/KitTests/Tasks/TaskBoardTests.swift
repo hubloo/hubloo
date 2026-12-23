@@ -226,28 +226,22 @@ private func changed(_ seq: Int64, _ spaceID: String) -> SyncUpdate {
             [space("spc_1", "Home"), space("spc_2", "Work")],
             tasks: ["spc_1": [task("a", "A"), task("b", "B"), task("c", "C"), task("d", "D", under: "a")]])
         await follow()
-        http.on("POST", "/v1/tasks/c/place", answer: Hubloo_V1_PlaceTaskResponse())
         http.on("POST", "/v1/spaces/spc_1/place", answer: Hubloo_V1_PlaceSpaceResponse())
         http.on("DELETE", "/v1/tasks/a", answer: Hubloo_V1_DeleteTaskResponse())
         http.on("DELETE", "/v1/spaces/spc_2", answer: Hubloo_V1_DeleteSpaceResponse())
 
-        try await store.tasks.placeTask("c", before: "a")
-        #expect(store.tasks.tree(of: "spc_1")?.top.map(\.id) == ["c", "a", "b"])
-        #expect(store.tasks.tree(of: "spc_1")?.subtasks(of: "a").map(\.id) == ["d"])
         try await store.tasks.placeSpace("spc_1", before: nil)
         #expect(store.tasks.spaces?.map(\.id) == ["spc_2", "spc_1"])
         try await store.tasks.deleteTask("a")
-        #expect(store.tasks.tree(of: "spc_1")?.tasks.map(\.id) == ["c", "b"])
+        #expect(store.tasks.tree(of: "spc_1")?.tasks.map(\.id) == ["b", "c"])
         try await store.tasks.deleteSpace("spc_2")
         #expect(store.tasks.spaces?.map(\.id) == ["spc_1"])
     }
 
     @Test func anOrderTheServiceRefusesGoesBack() async throws {
-        lists([space("spc_1", "Home"), space("spc_2", "Work")], tasks: ["spc_1": [task("a", "A"), task("b", "B")]])
+        lists([space("spc_1", "Home"), space("spc_2", "Work")])
         await follow()
 
-        await #expect(throws: APIError.self) { try await store.tasks.placeTask("b", before: "a") }
-        #expect(store.tasks.tree(of: "spc_1")?.top.map(\.id) == ["a", "b"])
         await #expect(throws: APIError.self) { try await store.tasks.placeSpace("spc_2", before: "spc_1") }
         #expect(store.tasks.spaces?.map(\.id) == ["spc_1", "spc_2"])
     }

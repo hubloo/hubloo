@@ -279,27 +279,6 @@ extension TaskBoard {
         return former
     }
 
-    /// placeTask moves a task right before another of its parent, or last; the tasks take their order
-    /// back when the service does not write it.
-    public func placeTask(_ taskID: String, before otherID: String?) async throws {
-        let spaceID = spaceID(of: taskID) ?? ""
-        let former = trees[spaceID]
-        let placed = former.map { Self.placing(taskID, before: otherID, in: $0) }
-        if let placed { show(placed, in: spaceID) }
-        do {
-            try await command { client, _ in try await client.placeTask(taskID, before: otherID) }
-        } catch {
-            if let former, trees[spaceID] == placed { show(former, in: spaceID) }
-            throw error
-        }
-    }
-
-    private static func placing(_ taskID: String, before otherID: String?, in tree: TaskTree) -> TaskTree {
-        let parentID = tree.task(taskID)?.parentID
-        var siblings = placing(tree.tasks.filter { $0.parentID == parentID }, taskID, before: otherID) { $0.id }
-        return TaskTree(tree.tasks.map { $0.parentID == parentID ? siblings.removeFirst() : $0 })
-    }
-
     /// deleteTask deletes a task with its sub-tasks.
     public func deleteTask(_ taskID: String) async throws {
         try await command { client, _ in try await client.deleteTask(taskID) }
