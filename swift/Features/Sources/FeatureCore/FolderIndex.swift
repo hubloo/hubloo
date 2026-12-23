@@ -44,7 +44,7 @@ public struct FolderGroup: Identifiable, Sendable, Equatable {
     /// failure, then work in progress, then a finished session.
     public func status(tasks: TaskLookup = TaskLookup()) -> ActivityStatus? {
         let statuses = Set(sessions.compactMap { SessionPresentation.status(of: $0, tasks: tasks) })
-        return [ActivityStatus.unread, .failed, .working, .done].first { statuses.contains($0) }
+        return SessionPresentation.leading(statuses)
     }
 
     /// summary is the block of the folder in the sidebar at now, its sessions being chats of tasks.
