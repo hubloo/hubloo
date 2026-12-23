@@ -144,6 +144,9 @@ public enum Size {
     /// The gap from the top of the window to the controls of the header row, as high as
     /// profileBlock: it centres them on the traffic lights.
     public static var titleBarInset: CGFloat { (titleBar - profileBlock) / 2 }
+    /// The gap from the line of the controls of the header row to an icon button of a card centred on it,
+    /// smaller than they are.
+    public static var cardIconInset: CGFloat { (profileBlock - iconButton) / 2 }
     /// The room the traffic lights take at the start of the header row, up to the title beside
     /// them: AppKit lays them from 19 to 79 points at every zoom, and the title stands a gap m after
     /// them.

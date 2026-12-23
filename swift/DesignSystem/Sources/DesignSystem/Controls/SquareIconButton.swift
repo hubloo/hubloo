@@ -2,9 +2,10 @@ import SwiftUI
 
 /// A square icon button on a light fill, which changes under the pointer with its icon: the gear of
 /// the settings at the bottom of the sidebar, the "+" of a new session at its top, the button of the
-/// inspector at the other end of the header row. Its fill is opaque, so the button looks the same on
-/// the background and on a card. Under the pointer the fill turns to the raised segment on the
-/// background; on a card, whose surface that segment would melt into, it darkens.
+/// inspector at the other end of the header row. On the background of the window it is as high as the
+/// header row, and its fill turns to the raised segment under the pointer. On a card it takes the form of
+/// the icon buttons of the cards, the one of the "…" of a page (CardIconFace), so the corner of a card
+/// looks the same whatever stands there.
 public struct SquareIconButton: View {
     let symbol: Symbol
     let help: String
@@ -24,22 +25,42 @@ public struct SquareIconButton: View {
 
     public var body: some View {
         Button(action: action) {
-            Image(symbol)
-                .iconSize(.large)
-                .foregroundStyle(isHovered ? theme.textPrimary : theme.textSecondary)
-                .frame(width: Size.profileBlock, height: Size.profileBlock)
-                .background(fill, in: .rect(cornerRadius: Radius.small))
-                .contentShape(.rect)
+            if isOnCard {
+                CardIconFace(symbol: symbol, isLit: isHovered)
+            } else {
+                Image(symbol)
+                    .iconSize(.large)
+                    .foregroundStyle(isHovered ? theme.textPrimary : theme.textSecondary)
+                    .frame(width: Size.profileBlock, height: Size.profileBlock)
+                    .background(
+                        isHovered ? theme.segmentSelected : theme.solidFill, in: .rect(cornerRadius: Radius.small)
+                    )
+                    .contentShape(.rect)
+            }
         }
         .buttonStyle(.plain)
         .tracksHover($isHovered)
         .help(help)
         .accessibilityLabel(help)
     }
+}
 
-    private var fill: Color {
-        guard isHovered else { return theme.solidFill }
-        return isOnCard ? theme.strongFill : theme.segmentSelected
+/// CardIconFace is what a filled icon button of a card shows: its symbol on the grey of the card, both one
+/// step darker once it is lit, under the pointer or while what it opens shows.
+struct CardIconFace: View {
+    let symbol: Symbol
+    let isLit: Bool
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Image(symbol)
+            .iconSize(.medium)
+            .foregroundStyle(isLit ? theme.textPrimary : theme.textSecondary)
+            .frame(width: Size.iconButton, height: Size.iconButton)
+            .background(
+                isLit ? theme.surfaceSecondaryHover : theme.surfaceSecondary, in: .rect(cornerRadius: Radius.tight)
+            )
+            .contentShape(.rect)
     }
 }
 

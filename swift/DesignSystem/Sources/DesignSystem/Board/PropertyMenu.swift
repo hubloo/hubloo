@@ -87,7 +87,6 @@ public struct OverflowMenu<Content: View>: View {
     let content: (@escaping () -> Void) -> Content
     @State private var isPresented = false
     @State private var isHovered = false
-    @Environment(\.theme) private var theme
 
     /// The menu whose entries content draws, given what closes it.
     public init(@ViewBuilder content: @escaping (_ close: @escaping () -> Void) -> Content) {
@@ -98,15 +97,7 @@ public struct OverflowMenu<Content: View>: View {
         Button {
             isPresented.toggle()
         } label: {
-            Image(.ellipsis)
-                .iconSize(.medium)
-                .foregroundStyle(isHovered || isPresented ? theme.textPrimary : theme.textSecondary)
-                .frame(width: Size.iconButton, height: Size.iconButton)
-                .background(
-                    isHovered || isPresented ? theme.surfaceSecondaryHover : theme.surfaceSecondary,
-                    in: .rect(cornerRadius: Radius.tight)
-                )
-                .contentShape(.rect)
+            CardIconFace(symbol: .ellipsis, isLit: isHovered || isPresented)
         }
         .buttonStyle(.plain)
         .tracksHover($isHovered)
