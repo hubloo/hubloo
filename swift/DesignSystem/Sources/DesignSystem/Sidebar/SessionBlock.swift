@@ -51,6 +51,14 @@ extension SessionSummary {
         return showsFolder ? folder.map { MetaLine(.folder, $0) } : nil
     }
 
+    /// unplaced is the same session where its place shows above it already, as in the list of the agents of
+    /// one task: neither its task nor its folder.
+    public var unplaced: SessionSummary {
+        var summary = self
+        (summary.task, summary.folder) = (nil, nil)
+        return summary
+    }
+
     /// lineCount is the number of lines of its block, which sets its height: the longer of its two
     /// columns, the line of the folder counting only when shown.
     public func lineCount(showsFolder: Bool = true) -> Int {
