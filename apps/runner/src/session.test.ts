@@ -41,6 +41,16 @@ const ask = {
   waitsForUser: true,
 };
 
+const addFolders = {
+  name: 'add_folders',
+  description: 'Adds folders to a task.',
+  inputSchemaJson: JSON.stringify({
+    type: 'object',
+    properties: { folders: { type: 'array', items: { type: 'string' } } },
+  }),
+  followsPermissionMode: true,
+};
+
 const invocations = (events: Event[]) =>
   events.flatMap((event) => (event.event.case === 'toolInvocation' ? [event.event.value] : []));
 
@@ -51,10 +61,10 @@ const cancellations = (events: Event[]) =>
 
 const send = (id: string, text: string) => create(SendSchema, { id, text });
 
-const requestIds = (events: Event[]) =>
-  events.flatMap((event) =>
-    event.event.case === 'permissionRequest' ? [event.event.value.requestId] : [],
-  );
+const requests = (events: Event[]) =>
+  events.flatMap((event) => (event.event.case === 'permissionRequest' ? [event.event.value] : []));
+
+const requestIds = (events: Event[]) => requests(events).map((request) => request.requestId);
 
 function waitFor(predicate: () => boolean): Promise<void> {
   return new Promise((resolve) => {
@@ -1012,6 +1022,83 @@ describe.concurrent('AgentSession', () => {
       event.event.case === 'permissionRequest' ? [event.event.value.toolName] : [],
     );
     expect(requests).toEqual(['mcp__other__set_title']);
+  });
+
+  it('runs a tool that follows the permission mode without asking in bypass alone', async ({
+    expect,
+  }) => {
+    const input = '{"folders":["/work/api","/work/app"]}';
+    const call = send('msg-1', `use:add_folders ${input}`);
+    const tools = [setTitle, addFolders];
+
+    const bypass = setup();
+    bypass.session.send(call);
+    const bypassing = bypass.session.run(
+      create(StartSchema, { permissionMode: 'bypassPermissions', tools }),
+    );
+    await waitFor(() => invocations(bypass.events).length === 1);
+    bypass.session.stop();
+    await bypassing;
+    expect(requests(bypass.events)).toEqual([]);
+    expect(invocations(bypass.events)).toMatchObject([{ name: 'add_folders', inputJson: input }]);
+
+    for (const permissionMode of ['default', 'acceptEdits', 'plan']) {
+      const { session, events } = setup();
+      session.send(call);
+      const running = session.run(create(StartSchema, { permissionMode, tools }));
+      await waitFor(() => requests(events).length === 1);
+      expect(requests(events), permissionMode).toMatchObject([
+        { toolName: 'mcp__hubloo__add_folders', inputJson: input },
+      ]);
+      expect(invocations(events), 'nothing runs before the answer').toEqual([]);
+      session.decide(
+        create(PermissionDecisionSchema, { requestId: requestIds(events)[0] ?? '', allow: true }),
+      );
+      await waitFor(() => invocations(events).length === 1);
+      session.stop();
+      await running;
+      expect(invocations(events), permissionMode).toMatchObject([
+        { name: 'add_folders', inputJson: input },
+      ]);
+    }
+  });
+
+  it('never runs a tool that follows the permission mode once the user refused it', async ({
+    expect,
+  }) => {
+    const { session, agent, events } = setup();
+    session.send(send('msg-1', 'use:add_folders {"folders":["/work/api"]}'));
+    const running = session.run(
+      create(StartSchema, { permissionMode: 'default', tools: [addFolders] }),
+    );
+    await waitFor(() => requests(events).length === 1);
+    session.decide(
+      create(PermissionDecisionSchema, { requestId: requestIds(events)[0] ?? '', allow: false }),
+    );
+    await waitFor(() => agent.toolResults.length === 1);
+    session.stop();
+    await running;
+
+    expect(agent.toolResults).toEqual([expect.stringMatching(/^refused: /)]);
+    expect(invocations(events)).toEqual([]);
+  });
+
+  it('leaves a tool that follows the permission mode to the checks of the auto mode', async ({
+    expect,
+  }) => {
+    const { session, agent } = setup();
+    session.stop();
+    await session.run(
+      create(StartSchema, { permissionMode: 'auto', tools: [setTitle, addFolders] }),
+    );
+    const alone = setup();
+    alone.session.stop();
+    await alone.session.run(create(StartSchema, { permissionMode: 'auto', tools: [addFolders] }));
+
+    expect(agent.options).toMatchObject({ permissionMode: 'auto' });
+    expect(agent.options?.allowedTools).toEqual(['mcp__hubloo__set_title']);
+    expect(alone.agent.options?.allowedTools ?? []).toEqual([]);
+    expect(alone.agent.options?.mcpServers).toHaveProperty('hubloo');
   });
 
   it('offers no server when Start gives no tool', async ({ expect }) => {

@@ -206,7 +206,8 @@ const defaultSuggestions: PermissionUpdate[] = [
  * Otherwise it asks to run the tool named by the message when it starts with "tool:" (with the
  * request already aborted when the name ends with "!", and aborted by an interrupt), or calls the
  * tool of the hubloo server named by the message when it reads "call:<name> <json input>" (aborting
- * the call as soon as it sent it when the message starts with "call!:"), or emits
+ * the call as soon as it sent it when the message starts with "call!:"), or calls it only once its
+ * permission mode lets it when it reads "use:<name> <json input>", or emits
  * a system message when it reads "system:<subtype>:<permission mode>", or streams the text in the
  * stream events of the API, a word every few milliseconds, each with the space before it, when it
  * reads "stream:<text>", then answers with an assistant message and ends the turn with a result, an
@@ -620,6 +621,13 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
           agent.toolAborts.push(abort);
           const call = text.slice(text.indexOf(':') + 1);
           agent.toolResults.push(await callTool(options, call, abort, text.startsWith('call!:')));
+        }
+        if (text.startsWith('use:')) {
+          const call = text.slice('use:'.length);
+          const refusal = await refusedUse(options, agent.modes.at(-1), call);
+          agent.toolResults.push(
+            refusal ?? (await callTool(options, call, new AbortController(), false)),
+          );
         }
         if (text === 'limits') {
           // As Claude Code sends it: the use of each window in unifiedWindows, which the typings
@@ -1088,6 +1096,32 @@ async function control(behaviour: FakeBehaviour): Promise<void> {
  * once.
  */
 const clients = new WeakMap<object, { client: Client; transport: InMemoryTransport }>();
+
+/**
+ * Decides a call of a tool of the hubloo server as Claude Code does outside of its auto mode: a rule
+ * that allows the tool or the bypass mode let it run, and anything else asks the callback. Returns
+ * why it was refused, undefined when it may run. mode is the one set since the agent started.
+ */
+async function refusedUse(
+  options: Options,
+  mode: string | undefined,
+  call: string,
+): Promise<string | undefined> {
+  const [name = '', ...input] = call.split(' ');
+  const toolName = `mcp__hubloo__${name}`;
+  if (
+    options.allowedTools?.includes(toolName) === true ||
+    (mode ?? options.permissionMode) === 'bypassPermissions'
+  ) {
+    return undefined;
+  }
+  const result = await options.canUseTool?.(
+    toolName,
+    JSON.parse(input.join(' ') || '{}') as Record<string, unknown>,
+    { signal: new AbortController().signal, toolUseID: 'toolu_1', requestId: 'req_1' },
+  );
+  return result?.behavior === 'allow' ? undefined : `refused: ${result?.message ?? ''}`;
+}
 
 /**
  * Calls a tool of the hubloo server of options, through an MCP client as the agent would: aborting
