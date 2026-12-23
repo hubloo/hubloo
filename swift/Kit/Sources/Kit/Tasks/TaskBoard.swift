@@ -251,6 +251,34 @@ extension TaskBoard {
         hold(try await command { client, _ in try await client.updateTask(sent) })
     }
 
+    /// moveTask gives a task the status of the column the user dropped its card on, shown at once; the
+    /// task takes its status back when the service does not write it.
+    public func moveTask(_ taskID: String, to status: Hubloo_V1_TaskStatus) async throws {
+        let former = show(status, of: taskID)
+        do {
+            try await updateTask(taskID) { $0.status = status }
+        } catch {
+            if let former, let spaceID = spaceID(of: taskID), trees[spaceID]?.task(taskID)?.status == status {
+                show(former, of: taskID)
+                // The service may have written it all the same, its answer lost.
+                changed(spaceID)
+            }
+            throw error
+        }
+    }
+
+    /// show shows a task under status, and returns the one it had, nil when the board holds no such task.
+    @discardableResult
+    private func show(_ status: Hubloo_V1_TaskStatus, of taskID: String) -> Hubloo_V1_TaskStatus? {
+        guard let spaceID = spaceID(of: taskID), let tree = trees[spaceID], var task = tree.task(taskID) else {
+            return nil
+        }
+        let former = task.status
+        task.status = status
+        show(tree.replacing(task), in: spaceID)
+        return former
+    }
+
     /// placeTask moves a task right before another of its parent, or last; the tasks take their order
     /// back when the service does not write it.
     public func placeTask(_ taskID: String, before otherID: String?) async throws {

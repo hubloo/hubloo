@@ -252,6 +252,38 @@ private func changed(_ seq: Int64, _ spaceID: String) -> SyncUpdate {
         #expect(store.tasks.spaces?.map(\.id) == ["spc_1", "spc_2"])
     }
 
+    @Test func aTaskMovedShowsItsStatusBeforeTheServiceAnswers() async throws {
+        lists([space("spc_1", "Home")], tasks: ["spc_1": [task("a", "A"), task("b", "B")]])
+        await follow()
+        var moved = task("a", "A")
+        moved.status = .running
+        let answer = try Hubloo_V1_UpdateTaskResponse.with { $0.task = moved }.serializedData()
+        let answered = DispatchSemaphore(value: 0)
+        http.on("PATCH", "/v1/tasks/a") { _ in
+            answered.wait()
+            return HTTPResponse(status: 200, headers: [:], body: answer)
+        }
+
+        let sending = Task { try await store.tasks.moveTask("a", to: .running) }
+        await eventually("the command") { sent("PATCH", "/v1/tasks/a") != nil }
+        #expect(store.tasks.tree(of: "spc_1")?.task("a")?.status == .running)
+        answered.signal()
+        try await sending.value
+
+        #expect(store.tasks.tree(of: "spc_1")?.task("a")?.status == .running)
+        #expect(store.tasks.tree(of: "spc_1")?.top.map(\.id) == ["a", "b"], "in the order of the service")
+    }
+
+    @Test func aStatusTheServiceRefusesGoesBack() async throws {
+        lists([space("spc_1", "Home")], tasks: ["spc_1": [task("a", "A"), task("b", "B")]])
+        await follow()
+
+        await #expect(throws: APIError.self) { try await store.tasks.moveTask("a", to: .done) }
+
+        #expect(store.tasks.tree(of: "spc_1")?.task("a")?.status == .unspecified)
+        #expect(store.tasks.tree(of: "spc_1")?.top.map(\.id) == ["a", "b"])
+    }
+
     @Test func sendsWhatATaskHolds() async throws {
         lists([space("spc_1", "Home")], tasks: ["spc_1": [task("tsk_1", "Task")]])
         await follow()
