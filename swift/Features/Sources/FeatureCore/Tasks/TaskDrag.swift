@@ -1,8 +1,8 @@
 import Foundation
 import UniformTypeIdentifiers
 
-/// TaskDrag is a card dragged on a board, onto the column whose status it takes. The drag carries the
-/// id of the task under a type of the app.
+/// TaskDrag is a card dragged on a board, to the place it takes in its column or in another. The drag
+/// carries the id of the task under a type of the app.
 public enum TaskDrag {
     /// typeIdentifier is the type of the pasteboard a card dragged goes under, which the app declares.
     public static let typeIdentifier = "com.hubloo.task"

@@ -131,15 +131,14 @@ import Testing
         let screen = await TaskScreen([task("a"), task("b", criteria: [false])])
         let board = screen.store.tasks
         screen.transport.on("PATCH", "/v1/tasks/a", failWith: "INTERNAL", status: 500)
-        screen.transport.on("POST", "/v1/tasks/b/place", failWith: "INTERNAL", status: 500)
+        screen.transport.on("POST", "/v1/spaces/spc_1/place", failWith: "INTERNAL", status: 500)
 
         await screen.place.sendStatus(.running, of: "a", to: board).value
         #expect(screen.place.failure == "The status could not be changed")
         #expect(board.tree(of: "spc_1")?.task("a")?.status == .todo)
 
-        await screen.place.sendOrder { try await board.placeTask("b", before: "a") }.value
+        await screen.place.sendOrder { try await board.placeSpace("spc_1", before: nil) }.value
         #expect(screen.place.failure == "The order could not be changed")
-        #expect(board.tree(of: "spc_1")?.top.map(\.id) == ["a", "b"], "back where they stood")
     }
 
     @Test func deletingATaskShowsWhatIsAboveItFirst() async throws {
@@ -148,11 +147,25 @@ import Testing
         let tree = try #require(board.tree(of: "spc_1"))
         screen.place.open("model")
         screen.transport.on("DELETE", "/v1/tasks/dev", answer: Hubloo_V1_DeleteTaskResponse())
+        try screen.settings.update { $0.order.tasks = ["model", "dev", "elsewhere", "share"] }
 
-        await TaskDeletion(try #require(tree.task("dev")), in: tree).perform(in: board, navigation: screen.place)
+        await TaskDeletion(try #require(tree.task("dev")), in: tree)
+            .perform(in: board, navigation: screen.place, settings: screen.settings)
 
         #expect(screen.place.place == .task("share"))
         #expect(board.tree(of: "spc_1")?.tasks.map(\.id) == ["share"], "with the tasks under it")
+        #expect(screen.settings.settings.order.tasks == ["elsewhere", "share"], "a task of another Mac stays")
+    }
+
+    @Test func aDeletionTheServiceRefusesKeepsTheOrder() async throws {
+        let screen = await TaskScreen([task("a"), task("b")])
+        try screen.settings.update { $0.order.tasks = ["b", "a"] }
+        let tree = try #require(screen.store.tasks.tree(of: "spc_1"))
+
+        await TaskDeletion(try #require(tree.task("a")), in: tree)
+            .perform(in: screen.store.tasks, navigation: screen.place, settings: screen.settings)
+
+        #expect(screen.settings.settings.order.tasks == ["b", "a"])
     }
 }
 
@@ -177,93 +190,5 @@ import Testing
         #expect(ListMove([1], to: 2, in: ids) == nil)
         #expect(ListMove([3], to: 0, in: ids) == nil, "the line that adds a space stays last")
         #expect(ListMove([], to: 0, in: ids) == nil)
-    }
-}
-
-/// TaskScreen is the centre of the window on the space spc_1, in a window off every screen, never
-/// ordered in, which says it takes the keys as the window in front does.
-@MainActor private final class TaskScreen {
-    let transport = FakeTransport()
-    let store: Store
-    let navigation = Navigation()
-    private let window: NSWindow
-    private let host: NSView
-
-    var place: TaskNavigation { navigation.tasks }
-
-    private final class KeyWindow: OffscreenWindow {
-        override var isKeyWindow: Bool { true }
-        override var canBecomeKey: Bool { true }
-    }
-
-    /// Shows tasks, those of spc_1, from spaceID; from no space when it is nil, as the app opens.
-    init(_ tasks: [Hubloo_V1_Task], in spaceID: String? = "spc_1") async {
-        let space = Hubloo_V1_Space.with {
-            $0.id = "spc_1"
-            $0.name = "Home"
-            $0.taskCount = Int32(tasks.count)
-        }
-        transport.on("GET", "/v1/spaces", answer: Hubloo_V1_ListSpacesResponse.with { $0.spaces = [space] })
-        transport.on("GET", "/v1/spaces/spc_1/tasks", answer: Hubloo_V1_ListTasksResponse.with { $0.tasks = tasks })
-        for task in tasks {
-            transport.on("GET", "/v1/tasks/\(task.id)", answer: Hubloo_V1_GetTaskResponse.with { $0.task = task })
-        }
-        let store = await Store.connected(machine: "mac", transport: transport)
-        self.store = store
-        store.followTasks(of: "mac")
-        await eventually("the tasks") { store.tasks.tree(of: "spc_1") != nil }
-        navigation.tasks.isShown = true
-        if let spaceID { navigation.tasks.openSpace(spaceID) }
-        window = KeyWindow(size: CGSize(width: 900, height: 700))
-        host = NSHostingView(
-            rootView: TasksView(secrets: InMemorySecretStore())
-                .previewEnvironment(
-                    .light, store: store, settings: PreviewFixtures.settingsModel(), navigation: navigation))
-        window.contentView = host
-    }
-
-    /// The text being edited, while a field has the focus.
-    var editor: NSTextView? { window.firstResponder as? NSTextView }
-
-    /// The field that holds a text, with the focus or not.
-    func field(_ text: String) -> NSTextField? {
-        fields.first { $0.stringValue == text || $0.currentEditor()?.string == text }
-    }
-
-    /// The field that shows a placeholder.
-    func field(placeholder: String) -> NSTextField? { fields.first { $0.placeholderString == placeholder } }
-
-    /// Gives a field the focus, as a click in it does.
-    func focus(_ field: NSTextField) { window.makeFirstResponder(field) }
-
-    private var fields: [NSTextField] {
-        func find(_ view: NSView) -> [NSTextField] {
-            ((view as? NSTextField).map { [$0] } ?? []) + view.subviews.flatMap(find)
-        }
-        return find(host)
-    }
-
-    /// Presses a key in the window, as the keyboard does: what the menus and the buttons take of it
-    /// first, then the view with the focus.
-    func press(_ characters: String, code: UInt16) throws {
-        let event = try #require(
-            NSEvent.keyEvent(
-                with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                windowNumber: window.windowNumber, context: nil, characters: characters,
-                charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code))
-        window.sendEvent(event)
-    }
-
-    /// Lays the window out, the tasks of the main actor running between the passes as in the app,
-    /// until done says so.
-    func settle(until done: (TaskScreen) -> Bool) async throws {
-        host.layoutSubtreeIfNeeded()
-        try await Task.sleep(for: .milliseconds(10))
-        await eventually("the window to settle") {
-            if done(self) { return true }
-            host.layoutSubtreeIfNeeded()
-            return false
-        }
-        try #require(done(self))
     }
 }

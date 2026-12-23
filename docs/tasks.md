@@ -37,8 +37,14 @@ for the user of the app: nothing is shared, and no other machine holds them.
   those alone. A wait ends once the other task is done.
 - **Folders.** A sub-task that holds none has one folder at most; any other task has several, and the
   app adds those of the tasks under it. A folder is kept as the app knew it, by its path on this Mac.
-- **Order.** A new task comes first in its space, a new sub-task last in its parent; a drag in the
-  sidebar moves it.
+- **Order.** A new task comes first in its space, a new sub-task last in its parent: that is the order of
+  the service. The one the user gives by dragging is theirs alone, in the settings of the app
+  (`ManualOrder.tasks`), never in the service: the boards and the sidebar show it (`TaskOrder`), and a
+  task it does not hold follows the order of the service. The columns of a board share it, so a task
+  keeps its rank as its status changes. No agent reads it: the waits alone say what comes first. It lets
+  go of the tasks the user deletes, and past a thousand of those moved longest ago; the ones this
+  service does not know stay, since the settings sync and another Mac may hold them. `PlaceTask`
+  still moves a task in the order of the service, which the app no longer asks for.
 - **Deleting** is for good: the rows go at once with everything under them, and no event ever held
   their content. Their chats stay, but for the small ones (below).
 
@@ -259,7 +265,13 @@ sessions hold is let go with the last.
 - The sidebar lists the spaces, or the sub-tasks of one task under a line back, one level at a time. A
   space says how many of its tasks are done and never where they stand, which its board shows.
   It follows the page (`TaskNavigation.level(in:)`): a task without sub-tasks leaves it as it is.
-- The board of a space has a column per status. A card dropped on another column takes its status.
+- The board of a space has a column per status, and so has that of the sub-tasks on the page of a task
+  (`TaskColumns`). A card dragged leaves its place, and the cards move apart where it would fall
+  (`CardDrag`); near an edge, the page scrolls under it (`EdgeScroller`). Dropped above or under
+  another, it takes that place; in another column, its status too. In its own column, no status is ever
+  sent: one set by hand may stop agents. Both show at once, the status on the board of the app
+  (`TaskBoard.moveTask`) and the place in the settings, and go back together when the service
+  refuses the status.
 - The page of a task is edited where it stands (`EditableText`): Return, leaving the field or leaving
   the page keeps the text, Escape gives it up. A text the service refuses, or cannot be asked to keep,
   comes back in its field. A comment written and not sent waits for its page to show again, until the
@@ -268,7 +280,8 @@ sessions hold is let go with the last.
   wait, each with a button to its chat, then the blocked tasks under it, whatever their depth, each with
   what blocks it. A task above never repeats it as its own. The cards and the sidebar say nothing of it.
 - A change of the status, the folders or the waits, a tick or a drag the service refuses says so in an
-  alert (`TaskNavigation.send`), and the page shows what the service holds.
+  alert (`TaskNavigation.send`), and the page shows what the service holds. So does an order the settings
+  cannot keep.
 - The card of a sub-task, on the board as in the graph, opens its page, as the sidebar does. "Open the
   chat" goes from there to the chat that does it, once there is one.
 - Escape goes back: to where a card or the path was followed from, else to the place above. In a chat

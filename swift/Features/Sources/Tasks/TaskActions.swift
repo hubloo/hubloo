@@ -190,7 +190,7 @@ struct TaskActionBar: View {
 }
 
 extension TaskNavigation {
-    /// sendStatus sets the status of the task taskID of board, from its menu, its card or its button.
+    /// sendStatus sets the status of the task taskID of board, from its menu or its button.
     @discardableResult
     func sendStatus(_ status: Hubloo_V1_TaskStatus, of taskID: String, to board: TaskBoard) -> Task<Void, Never> {
         send(String(localized: "The status could not be changed", bundle: #bundle)) {
@@ -198,10 +198,51 @@ extension TaskNavigation {
         }
     }
 
-    /// sendOrder runs place, which moves a row dragged in the sidebar.
+    /// sendOrder runs place, which moves a space dragged in the sidebar.
     @discardableResult
     func sendOrder(_ place: @escaping @MainActor () async throws -> Void) -> Task<Void, Never> {
         send(String(localized: "The order could not be changed", bundle: #bundle), place)
+    }
+
+    /// keepOrder writes ids, the tasks of one parent as the user ordered them, in settings, and returns
+    /// whether it could; when it could not, it says so and they keep the order they had.
+    @discardableResult
+    func keepOrder(_ ids: [String], in settings: SettingsModel) -> Bool {
+        do {
+            try settings.update { $0.order.tasks = TaskOrder.recording(ids, in: $0.order.tasks) }
+            return true
+        } catch {
+            failure = String(localized: "The order could not be changed", bundle: #bundle)
+            return false
+        }
+    }
+
+    /// dropCard puts the task taskID, dragged among cards, where its card fell: its place is written in
+    /// settings, and its status goes to the service when the column is another, never otherwise, since
+    /// one set by hand may stop agents. Both show at once, and go back together when the service refuses.
+    func dropCard(
+        _ taskID: String, in slot: CardSlot, among cards: BoardCards, on board: TaskBoard, settings: SettingsModel
+    ) {
+        guard let task = cards.tasks.first(where: { $0.id == taskID }) else { return }
+        let former = settings.settings.order.tasks
+        if let ids = cards.order(moving: taskID, to: slot), !keepOrder(ids, in: settings) { return }
+        guard TaskPresentation.stage(task.status) != slot.stage else { return }
+        let written = settings.settings.order.tasks
+        // At once: the card would show in its former column until the task started.
+        Task.immediate {
+            do {
+                try await board.moveTask(taskID, to: TaskPresentation.status(slot.stage))
+            } catch {
+                try? settings.update {
+                    let order = $0.order.tasks
+                    // What the user moved meanwhile stays.
+                    $0.order.tasks =
+                        order == written
+                        ? former : TaskOrder.returning(taskID, as: cards.tasks.map(\.id), in: order)
+                }
+                failure = String(localized: "The status could not be changed", bundle: #bundle)
+            }
+        }
     }
 }
 

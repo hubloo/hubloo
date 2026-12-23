@@ -9,6 +9,7 @@ import SwiftUI
 public struct TaskSidebar: View {
     @Environment(Store.self) private var store
     @Environment(Navigation.self) private var navigation
+    @Environment(SettingsModel.self) private var settings
     @State private var deleting: TaskDeletion?
 
     public init() {}
@@ -22,14 +23,17 @@ public struct TaskSidebar: View {
             if let level, let tree, let task = tree.task(level) {
                 VStack(spacing: Spacing.xxs) {
                     SidebarBackButton(task.title) { place.up(from: level, in: tree) }
-                    SubtaskList(tasks: tree.subtasks(of: level), tree: tree) { deleting = $0 }
+                    SubtaskList(
+                        tasks: TaskOrder.ordered(tree.subtasks(of: level), by: settings.settings.order.tasks),
+                        tree: tree
+                    ) { deleting = $0 }
                 }
             } else if let spaces = board.spaces {
                 SpaceList(spaces: spaces) { deleting = $0 }
             }
         }
         .confirmation(deleting?.confirmation, subject: $deleting) { deletion in
-            Task { await deletion.perform(in: board, navigation: place) }
+            Task { await deletion.perform(in: board, navigation: place, settings: settings) }
         }
     }
 }
@@ -41,8 +45,8 @@ private func deleteAction(tint: Color, _ perform: @escaping @MainActor () -> Voi
         isDestructive: true, perform: perform)
 }
 
-/// ListMove is what a drag in a list of the sidebar asks the service: a row to place right before
-/// another, or last.
+/// ListMove is what a drag in a list of the sidebar asks for: a row to place right before another, or
+/// last.
 struct ListMove: Equatable {
     let id: String
     /// before is the row it comes before, nil for the last place.
@@ -124,7 +128,8 @@ private struct SpaceRow: View {
     }
 }
 
-/// SubtaskList lists the sub-tasks of a task, reordered by dragging.
+/// SubtaskList lists the sub-tasks of a task in the order of the user, which a drag changes, on their
+/// board too.
 private struct SubtaskList: View {
     let tasks: [Hubloo_V1_Task]
     let tree: TaskTree
@@ -144,9 +149,9 @@ private struct SubtaskList: View {
     }
 
     private func move(_ offsets: IndexSet, _ destination: Int) {
-        guard let move = ListMove(offsets, to: destination, in: tasks.map(\.id)) else { return }
-        let board = store.tasks
-        navigation.tasks.sendOrder { try await board.placeTask(move.id, before: move.before) }
+        let ids = tasks.map(\.id)
+        guard let move = ListMove(offsets, to: destination, in: ids) else { return }
+        navigation.tasks.keepOrder(TaskOrder.placing(move.id, before: move.before, in: ids), in: settings)
     }
 
     private func swipeActions(_ id: String) -> [TableListAction] {
