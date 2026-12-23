@@ -85,6 +85,14 @@ type Waiting interface {
 	WaitsForUser() bool
 }
 
+// Guarded is implemented by a Tool whose calls the permission mode of the session may decide, as it does
+// those of the tools of the agent itself: the user is asked when the mode asks. The calls of any other
+// tool run without asking.
+type Guarded interface {
+	// FollowsPermissionMode tells whether the permission mode decides the calls of the tool.
+	FollowsPermissionMode() bool
+}
+
 // TaskTool is implemented by a Tool given only to the sessions of a task, and only to those that do
 // one of its roles for it.
 type TaskTool interface {
@@ -170,7 +178,8 @@ func (r *registry) Call(ctx context.Context, name string, inv Invocation) (Resul
 	return t.Call(ctx, inv)
 }
 
-// Definitions describes tools for a runner, marking those whose calls wait for the user (Waiting).
+// Definitions describes tools for a runner, marking those whose calls wait for the user (Waiting) and
+// those whose calls the permission mode decides (Guarded).
 // It fails on a tool whose input schema is not the JSON schema of an object, the only input the
 // agents take.
 func Definitions(tools []Tool) ([]*runnerv1.ToolDefinition, error) {
@@ -180,12 +189,14 @@ func Definitions(tools []Tool) ([]*runnerv1.ToolDefinition, error) {
 		if err := checkObjectSchema(schema); err != nil {
 			return nil, fmt.Errorf("%w: %s: %s", ErrInvalidInputSchema, t.Name(), err.Error())
 		}
-		waiting, ok := t.(Waiting)
+		waiting, waits := t.(Waiting)
+		guarded, guards := t.(Guarded)
 		definitions = append(definitions, &runnerv1.ToolDefinition{
-			Name:            t.Name(),
-			Description:     t.Description(),
-			InputSchemaJson: string(schema),
-			WaitsForUser:    ok && waiting.WaitsForUser(),
+			Name:                  t.Name(),
+			Description:           t.Description(),
+			InputSchemaJson:       string(schema),
+			WaitsForUser:          waits && waiting.WaitsForUser(),
+			FollowsPermissionMode: guards && guarded.FollowsPermissionMode(),
 		})
 	}
 	return definitions, nil

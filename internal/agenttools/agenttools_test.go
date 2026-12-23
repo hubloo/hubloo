@@ -165,6 +165,15 @@ func TestDefinitionsDescribeTheTools(t *testing.T) {
 	assert.JSONEq(t, `{"type":"object"}`, definitions[0].GetInputSchemaJson())
 }
 
+// described returns a tool named name that takes any object.
+func described(t *testing.T, name string) *mocks.Tool {
+	t.Helper()
+	tool := named(t, name)
+	tool.EXPECT().Description().Return("A tool.")
+	tool.EXPECT().InputSchema().Return(json.RawMessage(`{"type":"object"}`))
+	return tool
+}
+
 // waitingTool is a tool that says whether its calls wait for the user.
 type waitingTool struct {
 	agenttools.Tool
@@ -174,16 +183,10 @@ type waitingTool struct {
 func (w waitingTool) WaitsForUser() bool { return w.waits }
 
 func TestDefinitionsSayWhichToolsWaitForTheUser(t *testing.T) {
-	described := func(name string) *mocks.Tool {
-		tool := named(t, name)
-		tool.EXPECT().Description().Return("A tool.")
-		tool.EXPECT().InputSchema().Return(json.RawMessage(`{"type":"object"}`))
-		return tool
-	}
 	registry, err := agenttools.NewRegistryOf(
-		described("plain"),
-		waitingTool{Tool: described("asks"), waits: true},
-		waitingTool{Tool: described("shows"), waits: false},
+		described(t, "plain"),
+		waitingTool{Tool: described(t, "asks"), waits: true},
+		waitingTool{Tool: described(t, "shows"), waits: false},
 	)
 	require.NoError(t, err)
 
@@ -195,6 +198,32 @@ func TestDefinitionsSayWhichToolsWaitForTheUser(t *testing.T) {
 		waits[d.GetName()] = d.GetWaitsForUser()
 	}
 	assert.Equal(t, map[string]bool{"asks": true, "plain": false, "shows": false}, waits)
+}
+
+// guardedTool is a tool that says whether the permission mode decides its calls.
+type guardedTool struct {
+	agenttools.Tool
+	follows bool
+}
+
+func (g guardedTool) FollowsPermissionMode() bool { return g.follows }
+
+func TestDefinitionsSayWhichToolsFollowThePermissionMode(t *testing.T) {
+	registry, err := agenttools.NewRegistryOf(
+		described(t, "plain"),
+		guardedTool{Tool: described(t, "guarded"), follows: true},
+		guardedTool{Tool: described(t, "free"), follows: false},
+	)
+	require.NoError(t, err)
+
+	definitions, err := agenttools.Definitions(registry.Tools(ordinary))
+
+	require.NoError(t, err)
+	follows := map[string]bool{}
+	for _, d := range definitions {
+		follows[d.GetName()] = d.GetFollowsPermissionMode()
+	}
+	assert.Equal(t, map[string]bool{"guarded": true, "plain": false, "free": false}, follows)
 }
 
 func TestDefinitionsRefuseASchemaThatIsNotAnObject(t *testing.T) {
