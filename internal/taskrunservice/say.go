@@ -6,6 +6,7 @@ import (
 
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/taskrun"
+	"github.com/hubloo/hubloo/internal/tasktext"
 )
 
 // serviceName signs the messages of the service in the conversations.
@@ -18,8 +19,8 @@ const orchestratorName = "Orchestrator"
 // reviewerName is the title of a session that reviews a pull request, shown the same way.
 const reviewerName = "Reviewer"
 
-// quoted names a task for an agent: its title, and the identifier its tools take.
-func quoted(it *hubloov1.Task) string { return fmt.Sprintf("“%s” (%s)", it.GetTitle(), it.GetId()) }
+// quoted names a task for an agent.
+func quoted(it *hubloov1.Task) string { return tasktext.Name(it.GetTitle(), it.GetId()) }
 
 // name names a sub-task of the execution for an agent.
 func (sc *scene) name(taskID string) string { return quoted(sc.tree.Task(taskID)) }

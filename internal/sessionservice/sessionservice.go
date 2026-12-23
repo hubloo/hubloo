@@ -70,8 +70,8 @@ type SessionService interface {
 	// chat of a task, or its small chat, which works in the folder itself; any other role is refused
 	// with ErrInvalidArgument, and a task that does not exist with the error of the tasks. The agent of
 	// a chat of a task may start before its user said anything: the first message is then the one the
-	// service writes for that start (tasktext.Start), hidden, and a request with a message of its own is
-	// refused with ErrInvalidArgument.
+	// service writes and signs for that start (tasktext.Start), and a request with a message of its own
+	// is refused with ErrInvalidArgument.
 	Create(ctx context.Context, userID string, req *hubloov1.CreateSessionRequest) (*hubloov1.Session, error)
 	// List returns a page of the sessions of the user and the cursor of the stream.
 	List(ctx context.Context, userID string, req *hubloov1.ListSessionsRequest) (*hubloov1.ListSessionsResponse, error)

@@ -21,8 +21,8 @@ package e2e_test
 // "Choose" asks the user chosenQuestion with ask_choice, waits for the answer and says what the
 // tool returned. A message that starts with callText calls the tool of hubloo it names, offered or
 // not, with the input after the name, and says what it returned. A message of the service, which asks the agent to go on with a turn a restart cut
-// short, is answered with wentOn. The one that starts the brief of a task in briefLanguage calls
-// read_task and says what it returned. Stop, or the end of stdin, ends the session as the runner does
+// short, is answered with wentOn. The one that starts the brief of a task, which starts with briefText,
+// calls read_task and says what it returned. Stop, or the end of stdin, ends the session as the runner does
 // once the agent has stopped. The agents of the executions of the tasks have scripts of their own
 // (fakeexecution_test.go).
 
@@ -42,13 +42,8 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	runnerv1 "github.com/hubloo/hubloo/internal/gen/hubloo/runner/v1"
-	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
-	"github.com/hubloo/hubloo/internal/tasktext"
 	"github.com/hubloo/hubloo/pkg/kit/frame"
 )
-
-// briefLanguage is the language of the app whose user opens the brief of a task.
-const briefLanguage = "fr"
 
 // The script of the first turn of the fake agent.
 const (
@@ -67,6 +62,7 @@ const (
 	busyText     = "Busy"
 	chooseText   = "Choose"
 	callText     = "Call "
+	briefText    = "Write the brief of the task "
 	summary      = "Completed by the fake agent."
 )
 
@@ -214,7 +210,7 @@ func (a *fakeAgent) turn(send *runnerv1.Send) {
 		a.askTurn()
 	case send.GetText() == chooseText:
 		a.chooseTurn(send)
-	case send.GetText() == tasktext.Start(hubloov1.TaskStart_TASK_START_INTENTION, briefLanguage):
+	case strings.HasPrefix(send.GetText(), briefText):
 		a.callTurn(send, "read_task", `{}`)
 	case strings.HasPrefix(send.GetText(), callText):
 		name, input, _ := strings.Cut(strings.TrimPrefix(send.GetText(), callText), " ")

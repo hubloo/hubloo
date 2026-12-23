@@ -16,6 +16,11 @@ type links struct{}
 // given.
 func NewLinks() Links { return links{} }
 
+func (links) Title(ctx context.Context, tx store.Tx, userID, taskID string) (string, error) {
+	it, err := tx.Tasks().Get(ctx, userID, taskID)
+	return it.GetTitle(), err //nolint:wrapcheck // the error of the repository
+}
+
 func (links) Linked(ctx context.Context, tx store.Tx, userID, taskID string) ([]*hubloov1.Event, error) {
 	w := &work{ctx: ctx, tx: tx, userID: userID}
 	err := w.changedTask(taskID)

@@ -51,6 +51,16 @@ func (h *harness) told(
 	return changed, err
 }
 
+// titled returns the title the links give of a task.
+func (h *harness) titled(userID, taskID string) (title string, err error) {
+	h.t.Helper()
+	err = h.store.WithTx(h.t.Context(), func(ctx context.Context, tx store.Tx) error {
+		title, err = taskservice.NewLinks().Title(ctx, tx, userID, taskID)
+		return err
+	})
+	return title, err
+}
+
 // answered tells the links that the user wrote in a chat no execution opened.
 func answered(ctx context.Context, tx store.Tx, userID, taskID string) ([]*hubloov1.Event, error) {
 	return taskservice.NewLinks().Answered(ctx, tx, userID, "ses_chat", taskID)
@@ -94,7 +104,12 @@ func TestATaskIsToldOfItsChats(t *testing.T) {
 		require.ErrorIs(t, err, task.ErrNotFound, name)
 		_, err = h.told(answered, c.user, c.task)
 		require.ErrorIs(t, err, task.ErrNotFound, name)
+		_, err = h.titled(c.user, c.task)
+		require.ErrorIs(t, err, task.ErrNotFound, name)
 	}
+	title, err := h.titled(h.user, it)
+	require.NoError(t, err)
+	assert.Equal(t, "Task", title)
 }
 
 func TestAnAnswerPutsABlockedTaskBackToRunning(t *testing.T) {

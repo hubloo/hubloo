@@ -40,6 +40,13 @@ type fakeTasks struct {
 	answerErr        error
 }
 
+func (f *fakeTasks) Title(_ context.Context, _ store.Tx, _, taskID string) (string, error) {
+	if taskID == "tsk_gone" {
+		return "", errNoTask
+	}
+	return "Share a ride", nil
+}
+
 func (f *fakeTasks) Linked(ctx context.Context, tx store.Tx, userID, taskID string) ([]*hubloov1.Event, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -172,7 +179,7 @@ func (e *env) openBrief(t *testing.T) (*hubloov1.Session, *fakeRun) {
 func TestTheAgentOfABriefStartsWithoutAWordOfTheUser(t *testing.T) {
 	e := newEnv(t)
 	s, run := e.openBrief(t)
-	text := tasktext.Start(hubloov1.TaskStart_TASK_START_INTENTION, "fr")
+	text := tasktext.Start(hubloov1.TaskStart_TASK_START_INTENTION, "“Share a ride” (tsk_1)", "fr")
 
 	assert.Equal(t, hubloov1.TaskStart_TASK_START_INTENTION, s.GetTaskStart())
 	assert.Equal(t, chat, s.GetTaskRole())
@@ -187,7 +194,7 @@ func TestTheAgentOfABriefStartsWithoutAWordOfTheUser(t *testing.T) {
 	assert.Equal(t, s.GetId(), again.GetId(), "two presses make one session")
 	assert.Equal(t, 1, e.exec.count())
 
-	// Its message is marked, even given again to the agent that follows one that died with it.
+	// Its message is signed and shown, even given again to the agent that follows one that died with it.
 	message := func(run *fakeRun, it *hubloov1.Item) *hubloov1.UserMessage {
 		run.emit(executor.ItemUpserted{Item: it})
 		return e.frame(t, func(f *hubloov1.ServerFrame) bool { return f.GetEvent().GetItem().GetUserMessage() != nil }).
@@ -196,12 +203,11 @@ func TestTheAgentOfABriefStartsWithoutAWordOfTheUser(t *testing.T) {
 	waits := userItem("u1", "msg_0", text)
 	waits.GetUserMessage().Unacknowledged = true
 	kept := message(run, waits)
-	assert.True(t, kept.GetHidden())
 	assert.Equal(t, "Hubloo", kept.GetSender().GetName())
 	run.emit(executor.StateChanged{State: hubloov1.SessionState_SESSION_STATE_WORKING})
 	run.exit(executor.ExitLost)
 	next := e.exec.next(t)
-	assert.True(t, message(next, userItem("u1", "msg_0", text)).GetHidden())
+	assert.Equal(t, "Hubloo", message(next, userItem("u1", "msg_0", text)).GetSender().GetName())
 
 	// It names nothing: the first message of the user does.
 	next.emit(executor.TurnEnded{}, executor.ItemUpserted{Item: agentItem("a1", "What do you have in mind?")})
@@ -209,13 +215,13 @@ func TestTheAgentOfABriefStartsWithoutAWordOfTheUser(t *testing.T) {
 	untitled, err := e.service.Get(t.Context(), e.owner, s.GetId())
 	require.NoError(t, err)
 	assert.Empty(t, untitled.GetTitle())
-	assert.False(t, message(next, userItem("u2", "msg_1", "A shared map")).GetHidden())
+	assert.Nil(t, message(next, userItem("u2", "msg_1", "A shared map")).GetSender())
 	next.emit(executor.TurnEnded{})
 	named := e.session(t, s.GetId(), func(s *hubloov1.Session) bool { return s.GetTitle() != "" })
 	assert.Equal(t, "A shared map", named.GetTitle())
 }
 
-func TestABriefWhoseAgentCannotStartHidesItsMessageAllTheSame(t *testing.T) {
+func TestABriefWhoseAgentCannotStartKeepsTheMessageOfTheService(t *testing.T) {
 	e := newEnv(t)
 	e.exec.failStarts(errBoom)
 	s, err := e.service.Create(t.Context(), e.owner, brief())
@@ -226,7 +232,8 @@ func TestABriefWhoseAgentCannotStartHidesItsMessageAllTheSame(t *testing.T) {
 	items, err := e.service.ListItems(t.Context(), e.owner, &hubloov1.ListItemsRequest{SessionId: s.GetId()})
 	require.NoError(t, err)
 	require.Len(t, items.GetItems(), 2, "the message, then why its agent did not start")
-	assert.True(t, items.GetItems()[0].GetUserMessage().GetHidden())
+	assert.Equal(t, "Hubloo", items.GetItems()[0].GetUserMessage().GetSender().GetName())
+	assert.Contains(t, items.GetItems()[0].GetUserMessage().GetText(), "“Share a ride” (tsk_1)")
 	assert.NotNil(t, items.GetItems()[1].GetNotice())
 }
 
@@ -282,7 +289,7 @@ func TestACopyOfABriefStartsAsItsConversationDoes(t *testing.T) {
 	items, err := e.service.ListItems(t.Context(), e.owner, &hubloov1.ListItemsRequest{SessionId: forked.GetSession().GetId()})
 	require.NoError(t, err)
 	require.Len(t, items.GetItems(), 2)
-	assert.True(t, items.GetItems()[0].GetUserMessage().GetHidden())
+	assert.Equal(t, "Hubloo", items.GetItems()[0].GetUserMessage().GetSender().GetName())
 
 	// Back before the first message of the user, the chat still stands on its start.
 	_, err = e.service.Rewind(t.Context(), e.owner, &hubloov1.RewindSessionRequest{SessionId: s.GetId(), ClientMessageId: "msg_1"})

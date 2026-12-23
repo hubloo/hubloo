@@ -6,6 +6,7 @@ package tasktext
 import (
 	_ "embed"
 	"fmt"
+	"strings"
 
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 )
@@ -22,6 +23,7 @@ var (
 	//go:embed texts/reviewer.md
 	reviewer string
 	//go:embed texts/start_intention.md
+	// startIntention names the task, then says the language to speak.
 	startIntention string
 )
 
@@ -43,10 +45,14 @@ func Text(role hubloov1.TaskRole) string {
 	return ""
 }
 
-// Start returns the message that starts the agent of a chat on start before its user said anything,
-// empty for a start this service does not know. language is the tag of the language of their app, which
-// the agent speaks until they write in another; empty when it is not known.
-func Start(start hubloov1.TaskStart, language string) string {
+// Name names a task for an agent: its title, and the identifier its tools take.
+func Name(title, id string) string { return fmt.Sprintf("“%s” (%s)", title, id) }
+
+// Start returns the message that starts the agent of a chat of the task name (Name) on start before its
+// user said anything, empty for a start this service does not know. The user reads it at the top of the
+// chat. language is the tag of the language of their app, which the agent speaks until they write in
+// another; empty when it is not known.
+func Start(start hubloov1.TaskStart, name, language string) string {
 	if start != hubloov1.TaskStart_TASK_START_INTENTION {
 		return ""
 	}
@@ -54,5 +60,5 @@ func Start(start hubloov1.TaskStart, language string) string {
 	if language != "" {
 		speak = fmt.Sprintf("The app of the user is in the language %q: speak it, and write the task in it", language)
 	}
-	return startIntention + "\n" + speak + ", until they write in another.\n"
+	return strings.TrimSpace(fmt.Sprintf(startIntention, name, speak))
 }
