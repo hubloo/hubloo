@@ -372,7 +372,8 @@ type Start struct {
 	ClaudePath string `protobuf:"bytes,7,opt,name=claude_path,json=claudePath,proto3" json:"claude_path,omitempty"`
 	// The text appended to the system prompt of the agent.
 	SystemPromptAppend string `protobuf:"bytes,8,opt,name=system_prompt_append,json=systemPromptAppend,proto3" json:"system_prompt_append,omitempty"`
-	// The tools of the service the agent may call, without asking the user.
+	// The tools of the service the agent may call: without asking the user, but for those whose
+	// follows_permission_mode is set.
 	Tools []*ToolDefinition `protobuf:"bytes,9,rep,name=tools,proto3" json:"tools,omitempty"`
 	// The settings.json of Claude Code the user wrote in the app, a JSON object laid over the
 	// settings of the machine; empty for none. The runner refuses to start when it is not one.
@@ -593,9 +594,12 @@ type ToolDefinition struct {
 	InputSchemaJson string `protobuf:"bytes,3,opt,name=input_schema_json,json=inputSchemaJson,proto3" json:"input_schema_json,omitempty"`
 	// Whether the tool waits for the user, such as a card that asks: its call may last as long as
 	// the user takes, and the service answers it when the user does.
-	WaitsForUser  bool `protobuf:"varint,4,opt,name=waits_for_user,json=waitsForUser,proto3" json:"waits_for_user,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	WaitsForUser bool `protobuf:"varint,4,opt,name=waits_for_user,json=waitsForUser,proto3" json:"waits_for_user,omitempty"`
+	// Whether the permission mode of the session decides each call of the tool, as it does for the tools
+	// of the agent itself: the user is asked when the mode asks. The other tools run without asking.
+	FollowsPermissionMode bool `protobuf:"varint,5,opt,name=follows_permission_mode,json=followsPermissionMode,proto3" json:"follows_permission_mode,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *ToolDefinition) Reset() {
@@ -652,6 +656,13 @@ func (x *ToolDefinition) GetInputSchemaJson() string {
 func (x *ToolDefinition) GetWaitsForUser() bool {
 	if x != nil {
 		return x.WaitsForUser
+	}
+	return false
+}
+
+func (x *ToolDefinition) GetFollowsPermissionMode() bool {
+	if x != nil {
+		return x.FollowsPermissionMode
 	}
 	return false
 }
@@ -3051,12 +3062,13 @@ const file_hubloo_runner_v1_runner_proto_rawDesc = "" +
 	"\x04Plug\x12\x1d\n" +
 	"\n" +
 	"hooks_json\x18\x01 \x01(\tR\thooksJson\x12(\n" +
-	"\x10mcp_servers_json\x18\x02 \x01(\tR\x0emcpServersJson\"\x98\x01\n" +
+	"\x10mcp_servers_json\x18\x02 \x01(\tR\x0emcpServersJson\"\xd0\x01\n" +
 	"\x0eToolDefinition\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x12*\n" +
 	"\x11input_schema_json\x18\x03 \x01(\tR\x0finputSchemaJson\x12$\n" +
-	"\x0ewaits_for_user\x18\x04 \x01(\bR\fwaitsForUser\"\x8b\x01\n" +
+	"\x0ewaits_for_user\x18\x04 \x01(\bR\fwaitsForUser\x126\n" +
+	"\x17follows_permission_mode\x18\x05 \x01(\bR\x15followsPermissionMode\"\x8b\x01\n" +
 	"\x04Send\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x12\x10\n" +

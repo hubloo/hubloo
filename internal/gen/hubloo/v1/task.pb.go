@@ -818,7 +818,8 @@ func (x *TaskExecution) GetSessionId() string {
 	return ""
 }
 
-// TaskFolder is a folder a task is about, as the app knew it when the user chose it.
+// TaskFolder is a folder a task is about, as the app knew it when the user chose it, or as the
+// service read it when an agent named it.
 type TaskFolder struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The name shown.
