@@ -65,7 +65,7 @@ enum ScratchTasks {
         case "card":
             guard let task = board.spaceID(of: taskID).flatMap(board.tree)?.task(taskID) else { return }
             place.open(task.parentID)
-            navigation.openWork(on: task)
+            place.open(taskID)
         case "artefacts": place.openArtefacts(of: taskID)
         case "intention": place.openIntention(of: taskID)
         case "graph", "board": UserDefaults.standard.set(part == "graph", forKey: TaskNavigation.graphKey)
