@@ -297,7 +297,7 @@ enum TaskRole {
 }
 
 // TaskStart is what the agent of a chat of a task starts on before its user said anything: the
-// service writes its first message, which no app shows (UserMessage.hidden).
+// service writes and signs its first message (UserMessage.sender).
 enum TaskStart {
   TASK_START_UNSPECIFIED = 0;
   // The intention of the task, which it writes with the user.
