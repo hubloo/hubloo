@@ -119,7 +119,7 @@ func task(
         let summary = TaskPresentation.summary(of: busy, now: now)
         #expect(summary.meta == [MetaLine(.checklist, "1/4")])
         #expect(summary.age == "1h")
-        #expect(summary.stage == .blocked)
+        #expect(summary.stage == nil, "where its tasks stand shows on its board")
     }
 
     @Test func theFoldersOfASubtaskAreOne() throws {
