@@ -124,8 +124,8 @@ public final class ComposerModel {
     /// The oldest question the agent waits an answer for, which replaces the composer; the next one
     /// follows once it is answered.
     public var prompt: PermissionPrompt? {
-        guard let request = session?.pendingPermissions.first, !isRevisingPlan else { return nil }
-        return PermissionPrompt(request)
+        guard let session, let request = session.pendingPermissions.first, !isRevisingPlan else { return nil }
+        return PermissionPrompt(request, of: session.taskID, in: store.tasks)
     }
 
     /// Whether the settings of the app show the activity line.

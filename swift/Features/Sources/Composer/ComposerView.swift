@@ -132,7 +132,7 @@ public struct ComposerView: View {
                             isFailed: model.isFailed(prompt), actions: actions(for: prompt))
                     } else if let prompt = model.prompt {
                         PermissionDock(
-                            prompt.question, subject: prompt.subject, isCode: prompt.isCode,
+                            prompt.question, subject: prompt.subject, isCode: prompt.isCode, groups: prompt.folders,
                             actions: actions(for: prompt))
                     } else {
                         bubble
