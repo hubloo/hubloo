@@ -68,10 +68,14 @@ struct ChatContent: View {
     /// Whether the chat is the small one beside the page of a task: it shows what it is for in place of
     /// its title.
     @Environment(\.isSmallChat) private var isSmallChat
+    @Environment(\.chatArrival) private var arrival
 
     public var body: some View {
         VStack(spacing: 0) {
+            // The title and the conversation come in as a page does; the composer, the same from a chat to
+            // another, stays.
             header
+                .arriving(arrival, arrives: arrival != nil)
                 .layoutMark(.chatTitle)
                 .chatHeaderRow()
             if model.loadFailed {
@@ -83,6 +87,7 @@ struct ChatContent: View {
                 .padding(.bottom, Spacing.s)
             }
             TranscriptList(model: model)
+                .arriving(arrival, arrives: arrival != nil)
                 .layoutMark(.conversation)
                 // The composer reads Escape while it has the focus; anywhere else in the
                 // conversation, as in a selected text, Escape still stops the agent. A sheet, a

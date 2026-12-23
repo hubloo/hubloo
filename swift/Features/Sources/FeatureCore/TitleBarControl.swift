@@ -59,6 +59,9 @@ extension EnvironmentValues {
     /// isFullScreen says the window is in full screen, where the traffic lights hide: the header row
     /// starts from the edge of the window.
     @Entry public var isFullScreen = false
+    /// chatArrival is the way the chat comes in as it takes the place of another, or of the tasks; nil for
+    /// one that shows at once, as under the first message that opened it.
+    @Entry public var chatArrival: PageSlide?
     /// isActiveChat says the chat is the active one of the window, which the keys, the menus and
     /// the inspector follow: a chat alone is. Only the active chat takes the focus as it appears and
     /// offers the window the commands of its dock.

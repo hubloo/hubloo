@@ -42,6 +42,8 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
     @State private var isFullScreen = false
     /// inspectorFits says the window holds the inspector beside the chats shown.
     @State private var inspectorFits = true
+    /// trail is what the centre showed before.
+    @State private var trail = Trail<CenterPage>()
     /// room is the room the screen leaves the window.
     @State private var room = WindowRoom()
 
@@ -189,8 +191,9 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
     }
 
     /// center is the card of what the user looks at, or the cards of the chats. A page comes in on its card,
-    /// which stays; a chat shows at once.
+    /// which stays, and so does a chat.
     @ViewBuilder private func center(_ columns: [ChatColumn]) -> some View {
+        let arrival = trail.arrival(of: .shown(by: navigation)) { CenterPage.slide(from: $0, to: $1, in: navigation) }
         if navigation.tasks.isShown {
             TasksView(secrets: secrets)
                 .clipShape(.rect(cornerRadius: Radius.card))
@@ -211,7 +214,7 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
             let secrets = secrets
             ChatColumns(
                 columns: columns, active: navigation.activeColumn, isInspectorShown: isInspectorVisible,
-                fits: { room.fits(ColumnLayout.minimumWidth(chats: $0)) }, chat: chat,
+                arrival: arrival, fits: { room.fits(ColumnLayout.minimumWidth(chats: $0)) }, chat: chat,
                 draft: { NewSessionView(secrets: secrets, draft: $0) })
         }
     }
