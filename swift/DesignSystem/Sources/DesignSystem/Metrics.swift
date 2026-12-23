@@ -89,6 +89,8 @@ public enum Size {
     public static var boardColumn: CGFloat { Zoom.current.points(140) }
     /// The narrowest column of a board before the board scrolls.
     public static var boardColumnMinimum: CGFloat { Zoom.current.points(150) }
+    /// How near an edge of a page a drag scrolls it.
+    public static var dragScroll: CGFloat { Zoom.current.points(48) }
     /// The least room left on the left of a bubble.
     public static var bubbleIndent: CGFloat { Zoom.current.points(72) }
     /// The widest share of the width of the conversation a bubble takes, at every zoom.
