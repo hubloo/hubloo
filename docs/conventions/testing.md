@@ -74,6 +74,9 @@
   edits the text fields of all its windows with one field editor, which a field taking the focus
   takes from any other window: the tests that put the caret in a field of SwiftUI run one at a
   time (`.serialized`, as `FocusTests.Search`).
+- A test that drags something of the app over a window of a harness does it with `FakeDrag`
+  (`FeatureTesting`), which makes the calls of AppKit without a drag session: a real one shows on the
+  screen of the user and takes their pointer.
 - The Swift tests read the English of the code, but for the packages of `SWIFT_BUILD_PACKAGES`,
   built by Swift Build so their catalogs are compiled: their tests ask for each language with an
   explicit locale, never the locale of the Mac they run on (swift-style.md, Strings and languages).
