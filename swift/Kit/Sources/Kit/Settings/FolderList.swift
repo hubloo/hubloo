@@ -91,8 +91,9 @@ public struct FolderIdentity: Sendable, Equatable {
 }
 
 /// FolderList is the list of the folders of the user, in the order of the Folders view, synced by
-/// iCloud. It changes only by what the user does: a new chat adds its folder, the user removes one,
-/// and nothing else, so a folder outlives its sessions.
+/// iCloud. It changes only by what the user does and by the folders of their tasks: a new chat adds its
+/// folder, a task those it touches, the user removes one, and nothing else, so a folder outlives its
+/// sessions.
 public struct FolderList: Codable, Sendable, Equatable {
     /// maximumRemoved is how many removed paths the list remembers, the latest.
     public static let maximumRemoved = 500
@@ -100,8 +101,9 @@ public struct FolderList: Codable, Sendable, Equatable {
     /// folders are the folders, in the order the user gave them, a new one on top.
     public var folders: [Folder] = []
     /// removed are the paths of the folders the user removed, the latest last: the folders a
-    /// device fills the list with at its first launch leave them out, so a folder removed on one
-    /// device never comes back through another. A new chat in one of them adds it again.
+    /// device fills the list with at its first launch leave them out, and so do those of the tasks, so a
+    /// folder removed on one device never comes back through another. A new chat in one of them adds it
+    /// again.
     public var removed: [RemovedFolder] = []
 
     public init(folders: [Folder] = [], removed: [RemovedFolder] = []) {

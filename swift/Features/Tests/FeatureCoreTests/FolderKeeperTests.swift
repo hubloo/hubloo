@@ -35,7 +35,7 @@ private func inspected(_ path: String, remote: String = "", exists: Bool = true)
 
 /// PendingKeyValueStore syncs with iCloud and waits for its first sync until the test lets it
 /// end, which it tells the observers of the store.
-private final class PendingKeyValueStore: KeyValueStore {
+final class PendingKeyValueStore: KeyValueStore {
     private let state = Mutex<(waiting: Bool, handlers: [@Sendable (KeyValueChange) -> Void])>((true, []))
     private let memory = MemoryKeyValueStore()
 
@@ -65,6 +65,15 @@ private final class PendingKeyValueStore: KeyValueStore {
 /// defaults are user defaults of their own, which no other test reads.
 private func defaults() throws -> UserDefaults {
     try #require(UserDefaults(suiteName: "FolderKeeperTests.\(UUID().uuidString)"))
+}
+
+/// letRun lets the main actor run for turns of a millisecond, for a check that something does not
+/// happen.
+@MainActor func letRun(turns: Int) async {
+    for _ in 0..<turns {
+        await Task.yield()
+        try? await Task.sleep(for: .milliseconds(1))
+    }
 }
 
 @MainActor @Suite struct FolderKeeperTests {
@@ -275,14 +284,5 @@ private func defaults() throws -> UserDefaults {
         ]
 
         #expect(FolderKeeper.seedPaths(of: sessions, on: "m", folders: folders) == ["/work/new"])
-    }
-
-    /// letRun lets the main actor run for turns of a millisecond, for a check that something does not
-    /// happen.
-    private func letRun(turns: Int) async {
-        for _ in 0..<turns {
-            await Task.yield()
-            try? await Task.sleep(for: .milliseconds(1))
-        }
     }
 }
