@@ -128,17 +128,21 @@
   user coming back from another app opens the session they click, not the one left open.
 - The Dossiers view lists the folders of the user, a list of the settings iCloud syncs
   (`FolderList`, in `Kit`), never folders gathered from the sessions: a folder knows its path on
-  each machine, and a session belongs to the folder whose path on its machine is the folder it
-  was created in. Only what the user does changes the list. A new chat, a duplicate or a fork adds
-  its folder, and so does the choice of the folders of a task one picked on the disk (`FolderKeeper`):
-  the machine first tells where the path lies in git (`InspectFolder`), and the path joins a folder
-  without a path on that machine of the same remote and the same place in the repository, or of the
-  same name outside git; a linked worktree joins none. A machine that cannot tell is asked again, and the folder left out when it never
-  can: only a service too old for the question makes a folder outside git. Removing a folder takes it off every machine and leaves its sessions and the disk
-  as they are; its paths are remembered, so the one-time filling of the list from the chats made
-  in Hubloo, once per device and machine, never brings it back, but a new chat in it does. An
-  imported conversation adds nothing. A new chat whose machine changes takes the path of its
-  folder on the new one, or none, so the user browses to it.
+  each machine, and a session belongs to the folder whose path on its machine is the folder it was
+  created in. Only what the user does and the folders of their tasks change the list. A new chat, a
+  duplicate or a fork adds its folder, and so does the choice of the folders of a task one picked on
+  the disk (`FolderKeeper`). A folder a task touches joins it too, as the agent of its small chat
+  may add one (`FolderKeeper.followTasks`, docs/tasks.md), but never one the user removed nor a
+  place inside a repository of the list or removed. The machine first tells where the path lies in
+  git (`InspectFolder`), and the path joins a folder without a path on that machine of the same
+  remote and the same place in the repository, or of the same name outside git; a linked worktree
+  joins none. A machine that cannot tell is asked again, and the folder left out when it never can:
+  only a service too old for the question makes a folder outside git. Removing a folder takes it off
+  every machine and leaves its sessions and the disk as they are; its paths are remembered, so the
+  one-time filling of the list from the chats made in Hubloo, once per device and machine, and the
+  tasks that touch it never bring it back, but a new chat in it does. An imported conversation adds
+  nothing. A new chat whose machine changes takes the path of its folder on the new one, or none, so
+  the user browses to it.
 - The field of a search (`SearchField`, the search of the model picker) is a text field of AppKit
   edited by a field editor of its own, laid out by TextKit 1 (`SearchTextField`): the field editor
   of the window, laid out by TextKit 2, adds a view for its line at each key, which tells every
