@@ -157,23 +157,46 @@ public struct ArrivingPages<Page: Hashable, Content: View>: View {
     }
 }
 
+/// Trail remembers the page a view drew before the one it draws now, for pages that come in on their own as
+/// they appear, with no container between them. Drawing the same page again changes nothing.
+@MainActor
+public final class Trail<Page: Hashable> {
+    private var shown: Page?
+    private var slide: PageSlide?
+
+    public init() {}
+
+    /// The way page came in, as slide says from the one before; nil for the first page.
+    public func arrival(of page: Page, slide: (_ from: Page, _ to: Page) -> PageSlide?) -> PageSlide? {
+        if let shown, shown != page { self.slide = slide(shown, page) }
+        shown = page
+        return self.slide
+    }
+}
+
 extension View {
     /// Fades the view in as it appears, from a short way along slide, or in place without one: what takes
-    /// the place of something else on a card that stays.
-    public func arriving(_ slide: PageSlide? = nil) -> some View {
-        modifier(Arrival(slide: slide))
+    /// the place of something else on a card that stays. Where arrives is false, it shows at once.
+    public func arriving(_ slide: PageSlide? = nil, arrives: Bool = true) -> some View {
+        modifier(Arrival(slide: slide, arrives: arrives))
     }
 }
 
 private struct Arrival: ViewModifier {
     let slide: PageSlide?
-    @State private var hasArrived = false
+    @State private var hasArrived: Bool
+
+    init(slide: PageSlide?, arrives: Bool) {
+        self.slide = slide
+        _hasArrived = State(initialValue: !arrives)
+    }
 
     func body(content: Content) -> some View {
         content
             .opacity(hasArrived ? 1 : 0)
             .offset(x: hasArrived ? 0 : start)
             .onAppear {
+                guard !hasArrived else { return }
                 withAnimation(Motion.standard) { hasArrived = true }
             }
     }
