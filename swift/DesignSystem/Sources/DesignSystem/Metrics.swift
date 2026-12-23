@@ -187,6 +187,9 @@ public enum Size {
     /// The tallest the list of the things a sheet offers to tick runs before it scrolls: eight lines
     /// and a half, so that a line cut says that more follow.
     public static var checkList: CGFloat { Zoom.current.points(238) }
+    /// The tallest the list of the things a dock asks about runs before it scrolls, its answers always
+    /// in view: a dozen lines.
+    public static var dockList: CGFloat { Zoom.current.points(240) }
     /// The tallest a menu of a page runs before its entries scroll.
     public static var menuHeight: CGFloat { Zoom.current.points(400) }
     /// The menu of a popup of the settings.

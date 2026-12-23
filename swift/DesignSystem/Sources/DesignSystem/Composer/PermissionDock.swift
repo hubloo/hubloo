@@ -53,6 +53,21 @@ public struct DockAction: Identifiable {
     }
 }
 
+/// Things a dock asks about, under what they share: folders under the path of the folder that holds
+/// them.
+public struct DockGroup: Sendable, Equatable {
+    /// What they share.
+    public let title: String
+    /// The things, in their order.
+    public var items: [String]
+
+    /// The given things under title.
+    public init(_ title: String, items: [String]) {
+        self.title = title
+        self.items = items
+    }
+}
+
 /// What replaces the composer when the agent needs an answer (a permission, a question, a plan to
 /// validate): the question, what it is about, and the answers with their keys. The composer stays
 /// blocked until the answer, and no helper sentence is added.
@@ -60,14 +75,20 @@ public struct PermissionDock: View {
     let question: String
     let subject: String?
     let isCode: Bool
+    let groups: [DockGroup]
     let actions: [DockAction]
 
     /// The dock of the given question and subject; a subject that is code (a command) is set in the
-    /// monospaced style.
-    public init(_ question: String, subject: String? = nil, isCode: Bool = true, actions: [DockAction]) {
+    /// monospaced style. The things of groups, when it asks about several, are all listed, whole: a
+    /// long list scrolls above the answers.
+    public init(
+        _ question: String, subject: String? = nil, isCode: Bool = true, groups: [DockGroup] = [],
+        actions: [DockAction]
+    ) {
         self.question = question
         self.subject = subject
         self.isCode = isCode
+        self.groups = groups
         self.actions = actions
     }
 
@@ -82,12 +103,56 @@ public struct PermissionDock: View {
                         .textSelection(.enabled)
                 }
             }
+            if !groups.isEmpty { DockList(groups: groups) }
             HStack(spacing: Spacing.xs) {
                 ForEach(actions) { action in
                     DockButton(action: action)
                 }
             }
         }
+    }
+}
+
+/// The things of a dock, each group under its title, which scroll once they run too tall.
+private struct DockList: View {
+    let groups: [DockGroup]
+
+    var body: some View {
+        CappedHeight(cap: Size.dockList) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Spacing.s) {
+                    ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
+                        VStack(alignment: .leading, spacing: Spacing.xxxs) {
+                            Text(group.title).textStyle(.subtitle, tone: .secondary)
+                            ForEach(Array(group.items.enumerated()), id: \.offset) { _, item in
+                                Text(item).textStyle(.text)
+                            }
+                        }
+                    }
+                }
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollIndicatorsFlash(onAppear: true)
+        }
+    }
+}
+
+/// CappedHeight lays a view that scrolls as tall as what it holds, up to cap, and no taller than the
+/// room it is given: in a short window, the views under it keep theirs.
+private struct CappedHeight: Layout {
+    let cap: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let held = subviews.first?.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)) else {
+            return .zero
+        }
+        return CGSize(width: proposal.width ?? held.width, height: min(held.height, cap, proposal.height ?? cap))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
     }
 }
 
@@ -121,6 +186,14 @@ struct DockButton: View {
 
 // The previews show their samples as they are.
 // swiftlint:disable design_system_text
+extension DockGroup {
+    /// The folders of the previews and the gallery, two of one name among them.
+    static let samples = [
+        DockGroup("~/Documents/development", items: ["api", "mobile-app"]),
+        DockGroup("~/Documents/archive", items: ["api"]),
+    ]
+}
+
 private struct PermissionDockPreview: View {
     var body: some View {
         VStack(spacing: Spacing.l) {
@@ -136,6 +209,13 @@ private struct PermissionDockPreview: View {
                 actions: [
                     DockAction(id: "run", title: "Run", isPrimary: true, key: .return) {},
                     DockAction(id: "edit", title: "Edit") {},
+                    DockAction(id: "deny", title: "Deny", key: .escape) {},
+                ])
+            PermissionDock(
+                "Add 3 folders to the task?", groups: DockGroup.samples,
+                actions: [
+                    DockAction(id: "allow", title: "Allow", isPrimary: true, key: .return) {},
+                    DockAction(id: "always", title: "Always") {},
                     DockAction(id: "deny", title: "Deny", key: .escape) {},
                 ])
         }
