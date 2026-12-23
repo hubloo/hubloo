@@ -269,7 +269,7 @@ public enum MachineGate: String, Codable, Sendable, CaseIterable {
     case open
 }
 
-/// ManualOrder is the order the user gave to the sessions and the projects by dragging them.
+/// ManualOrder is the order the user gave to the sessions, the projects and the tasks by dragging them.
 public struct ManualOrder: Codable, Sendable, Equatable {
     /// maximumSessions is how many sessions the order keeps, from the top, so it stays small in iCloud;
     /// the sessions past it fall back to their natural place.
@@ -277,6 +277,9 @@ public struct ManualOrder: Codable, Sendable, Equatable {
     /// maximumRelaunches is how many relaunch times the order keeps, the latest, beside the
     /// sessions within the size of a section; an older relaunched session falls back to its creation.
     public static let maximumRelaunches = 200
+    /// maximumTasks is how many tasks the order keeps, from the top; those past it fall back to the
+    /// order of the service.
+    public static let maximumTasks = 1000
 
     public var sessions: [String] = []
     public var projects: [String] = []
@@ -284,11 +287,14 @@ public struct ManualOrder: Codable, Sendable, Equatable {
     /// id: a relaunched session comes on top as a new one would, at that fixed time, whatever its
     /// creation or its later changes.
     public var relaunches: [String: Date] = [:]
+    /// tasks are the tasks the user reordered, whatever their space and their parent, those of the
+    /// parent last reordered first: only the order of the tasks of one parent among themselves counts.
+    public var tasks: [String] = []
 
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
-        case sessions, projects, relaunches
+        case sessions, projects, relaunches, tasks
     }
 
     /// init(from:) reads a missing list as empty.
@@ -297,15 +303,17 @@ public struct ManualOrder: Codable, Sendable, Equatable {
         sessions = try container.decodeIfPresent([String].self, forKey: .sessions) ?? []
         projects = try container.decodeIfPresent([String].self, forKey: .projects) ?? []
         relaunches = try container.decodeIfPresent([String: Date].self, forKey: .relaunches) ?? [:]
+        tasks = try container.decodeIfPresent([String].self, forKey: .tasks) ?? []
     }
 
-    /// pruned returns the order with at most maximumSessions sessions and maximumRelaunches
-    /// relaunches, the latest kept.
+    /// pruned returns the order with at most maximumSessions sessions, maximumTasks tasks and
+    /// maximumRelaunches relaunches, the latest kept.
     public func pruned() -> ManualOrder {
         var order = self
         if order.sessions.count > Self.maximumSessions {
             order.sessions = Array(order.sessions.prefix(Self.maximumSessions))
         }
+        if order.tasks.count > Self.maximumTasks { order.tasks = Array(order.tasks.prefix(Self.maximumTasks)) }
         if order.relaunches.count > Self.maximumRelaunches {
             let kept = order.relaunches.sorted { $0.value > $1.value }.prefix(Self.maximumRelaunches)
             order.relaunches = Dictionary(uniqueKeysWithValues: kept.map { ($0.key, $0.value) })
