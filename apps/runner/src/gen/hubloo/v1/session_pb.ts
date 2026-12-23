@@ -2106,7 +2106,7 @@ export const TaskRoleSchema: GenEnum<TaskRole> = /*@__PURE__*/
 
 /**
  * TaskStart is what the agent of a chat of a task starts on before its user said anything: the
- * service writes its first message, which no app shows (UserMessage.hidden).
+ * service writes and signs its first message (UserMessage.sender).
  *
  * @generated from enum hubloo.v1.TaskStart
  */

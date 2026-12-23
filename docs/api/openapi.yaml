@@ -5237,9 +5237,9 @@ components:
         hidden:
           type: boolean
           description: |-
-            Whether it is for the agent alone, as the message of the service that starts it on what its user
-             asked without a word (Session.task_start): an app shows it nowhere, and the search never finds
-             it. An app that does not know the mark shows it as any message of its sender.
+            Nothing sets nor reads it: an app shows the message as any other of its sender. Older services
+             set it on the message that starts an agent on what its user asked without a word
+             (Session.task_start), for the apps of their time to show it nowhere.
       description: UserMessage is a message of the user.
     hubloo.v1.View:
       type: object
