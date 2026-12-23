@@ -22,9 +22,15 @@ import (
 	"github.com/hubloo/hubloo/internal/taskservice/tasktools"
 )
 
-const chat = hubloov1.TaskRole_TASK_ROLE_CHAT
+const (
+	chat  = hubloov1.TaskRole_TASK_ROLE_CHAT
+	panel = hubloov1.TaskRole_TASK_ROLE_PANEL
+)
 
-var by = taskservice.Agent{UserID: "usr_1", SessionID: "ses_1", TaskID: "tsk_1", Role: chat}
+var (
+	by    = taskservice.Agent{UserID: "usr_1", SessionID: "ses_1", TaskID: "tsk_1", Role: chat}
+	small = taskservice.Agent{UserID: "usr_1", SessionID: "ses_1", TaskID: "tsk_1", Role: panel}
+)
 
 // registry returns the tools of the module on agents, as the service provides them.
 func registry(t *testing.T, agents taskservice.Agents) agenttools.Registry {
@@ -38,8 +44,15 @@ func registry(t *testing.T, agents taskservice.Agents) agenttools.Registry {
 
 func call(t *testing.T, agents taskservice.Agents, name, input string) (agenttools.Result, error) {
 	t.Helper()
+	return callAs(t, agents, chat, name, input)
+}
+
+func callAs(
+	t *testing.T, agents taskservice.Agents, role hubloov1.TaskRole, name, input string,
+) (agenttools.Result, error) {
+	t.Helper()
 	return registry(t, agents).Call(t.Context(), name, agenttools.Invocation{
-		UserID: by.UserID, SessionID: by.SessionID, TaskID: by.TaskID, TaskRole: by.Role, Input: json.RawMessage(input),
+		UserID: by.UserID, SessionID: by.SessionID, TaskID: by.TaskID, TaskRole: role, Input: json.RawMessage(input),
 	})
 }
 
@@ -50,7 +63,7 @@ func TestEachRoleHasTheToolsOfTheDesign(t *testing.T) {
 		chat: {
 			"add_artefact", "add_subtasks", "prove_criterion", "read_task", "record_pull_request", "update_task", "write_brief",
 		},
-		hubloov1.TaskRole_TASK_ROLE_PANEL:        {"add_artefact", "add_subtasks", "read_task", "update_task"},
+		panel:                                    {"add_artefact", "add_folders", "add_subtasks", "read_task", "update_task"},
 		hubloov1.TaskRole_TASK_ROLE_ORCHESTRATOR: {"add_artefact", "prove_criterion", "read_task", "record_pull_request", "update_task"},
 		hubloov1.TaskRole_TASK_ROLE_WORKER:       {"add_artefact", "prove_criterion", "read_task", "update_task", "write_brief"},
 		hubloov1.TaskRole_TASK_ROLE_REVIEWER:     {"add_artefact", "read_task"},
@@ -62,6 +75,7 @@ func TestEachRoleHasTheToolsOfTheDesign(t *testing.T) {
 			names = append(names, d.GetName())
 			assert.NotEmpty(t, d.GetDescription())
 			assert.False(t, d.GetWaitsForUser())
+			assert.Equal(t, d.GetName() == "add_folders", d.GetFollowsPermissionMode(), d.GetName())
 		}
 		assert.Equal(t, want, names, role)
 	}
@@ -78,18 +92,21 @@ func TestTheInputsAreThoseOfTheirSchemas(t *testing.T) {
 	agents.EXPECT().ProveCriterion(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil, taskservice.ErrRefused).Maybe()
 	agents.EXPECT().RecordPullRequest(mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
 		Return(nil, taskservice.ErrRefused).Maybe()
-	for _, tool := range registry(t, agents).Tools(chat) {
-		var schema map[string]any
-		require.NoError(t, json.Unmarshal(tool.InputSchema(), &schema), tool.Name())
-		full, err := json.Marshal(sample(t, schema))
-		require.NoError(t, err)
+	agents.EXPECT().AddFolders(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil, taskservice.ErrRefused).Maybe()
+	for _, role := range []hubloov1.TaskRole{chat, panel} {
+		for _, tool := range registry(t, agents).Tools(role) {
+			var schema map[string]any
+			require.NoError(t, json.Unmarshal(tool.InputSchema(), &schema), tool.Name())
+			full, err := json.Marshal(sample(t, schema))
+			require.NoError(t, err)
 
-		res, err := call(t, agents, tool.Name(), string(full))
+			res, err := callAs(t, agents, role, tool.Name(), string(full))
 
-		require.NoError(t, err, "%s refuses %s", tool.Name(), full)
-		assert.True(t, res.IsError)
-		_, err = call(t, agents, tool.Name(), `{"unknown":1}`)
-		require.ErrorIs(t, err, agenttools.ErrInvalidInput, tool.Name())
+			require.NoError(t, err, "%s refuses %s", tool.Name(), full)
+			assert.True(t, res.IsError)
+			_, err = callAs(t, agents, role, tool.Name(), `{"unknown":1}`)
+			require.ErrorIs(t, err, agenttools.ErrInvalidInput, tool.Name())
+		}
 	}
 }
 
@@ -345,6 +362,54 @@ func TestTheToolsWriteWhatTheAgentGives(t *testing.T) {
 			assert.False(t, res.IsError)
 			assert.Equal(t, c.want, res.Output)
 		})
+	}
+}
+
+func TestAddFoldersSaysWhatBecameOfEachFolder(t *testing.T) {
+	const input = `{"task_id":"tsk_2","folders":["/work/api"]}`
+	it := &hubloov1.Task{Id: "tsk_2", Title: "Migration"}
+	api, app := &hubloov1.TaskFolder{Name: "api", Path: "/work/api"}, &hubloov1.TaskFolder{Name: "app", Path: "/work/app"}
+	for name, c := range map[string]struct {
+		added *taskservice.FoldersAdded
+		want  string
+	}{
+		"all added": {
+			&taskservice.FoldersAdded{Task: it, Added: []*hubloov1.TaskFolder{api, app}},
+			"Added to \"Migration\":\n- api (/work/api)\n- app (/work/app)\n",
+		},
+		"some left out": {
+			&taskservice.FoldersAdded{
+				Task: it, Added: []*hubloov1.TaskFolder{api}, Held: []*hubloov1.TaskFolder{app},
+				LeftOut: []string{`there is no folder at "/gone"`, `"/notes" is in no git repository`},
+			},
+			"Added to \"Migration\":\n- api (/work/api)\nIt had already:\n- app (/work/app)\n" +
+				"Left out:\n- there is no folder at \"/gone\"\n- \"/notes\" is in no git repository\n",
+		},
+		"none added": {
+			&taskservice.FoldersAdded{Task: it, LeftOut: []string{`there is no folder at "/gone"`}},
+			"Nothing was added to \"Migration\".\nLeft out:\n- there is no folder at \"/gone\"\n",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			agents := mocks.NewAgents(t)
+			agents.EXPECT().AddFolders(mock.Anything, small, "tsk_2", []string{"/work/api"}).Return(c.added, nil)
+
+			res, err := callAs(t, agents, panel, "add_folders", input)
+
+			require.NoError(t, err)
+			assert.False(t, res.IsError)
+			assert.Equal(t, c.want, res.Output)
+		})
+	}
+}
+
+func TestTheSmallChatAloneMayAddFolders(t *testing.T) {
+	for role := range hubloov1.TaskRole_name {
+		if hubloov1.TaskRole(role) == panel {
+			continue
+		}
+		_, err := callAs(t, mocks.NewAgents(t), hubloov1.TaskRole(role), "add_folders", `{"folders":["/work/api"]}`)
+		require.ErrorIs(t, err, agenttools.ErrUnknownTool, hubloov1.TaskRole(role))
 	}
 }
 

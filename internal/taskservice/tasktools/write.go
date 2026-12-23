@@ -162,6 +162,56 @@ func NewAddSubtasks(agents taskservice.Agents) agenttools.Tool {
 	}
 }
 
+type addFolders struct {
+	TaskID  string   `json:"task_id"`
+	Folders []string `json:"folders"`
+}
+
+// NewAddFolders returns the tool add_folders, which adds to a task folders the user did not choose. The
+// permission mode of the session decides its calls, since every agent of the task is given its folders.
+func NewAddFolders(agents taskservice.Agents) agenttools.Tool {
+	return &tool[addFolders]{
+		name: "add_folders", roles: []hubloov1.TaskRole{panel}, guarded: true,
+		description: "Adds folders of this Mac to a task, besides those it has: it removes none. Each lies in a git repository already on " +
+			"this Mac, and in the clone itself, never in a linked worktree. The user may be asked to approve the whole list at once: check " +
+			"every path first, then give them all in one call. One that cannot be added is left out with the reason, and the others are added.",
+		properties: taskID + `,"folders":{"type":"array","minItems":1,"items":{"type":"string"},"description":"The absolute paths of the folders ` +
+			`to add, through no symbolic link. A sub-task without sub-tasks holds one at most: add several to the task above it."}`,
+		required: []string{"folders"},
+		run: func(ctx context.Context, by taskservice.Agent, in addFolders) (string, error) {
+			added, err := agents.AddFolders(ctx, by, in.TaskID, in.Folders)
+			if err != nil {
+				return "", err //nolint:wrapcheck // the error of the tasks, told or kept by Call
+			}
+			return became(added), nil
+		},
+	}
+}
+
+// became writes what became of the folders an agent asked to add.
+func became(added *taskservice.FoldersAdded) string {
+	var out strings.Builder
+	if title := added.Task.GetTitle(); len(added.Added) == 0 {
+		fmt.Fprintf(&out, "Nothing was added to %q.\n", title)
+	} else {
+		fmt.Fprintf(&out, "Added to %q:\n", title)
+	}
+	list := func(folders []*hubloov1.TaskFolder) {
+		for _, f := range folders {
+			fmt.Fprintf(&out, "- %s (%s)\n", f.GetName(), f.GetPath())
+		}
+	}
+	list(added.Added)
+	if len(added.Held) > 0 {
+		out.WriteString("It had already:\n")
+		list(added.Held)
+	}
+	if len(added.LeftOut) > 0 {
+		fmt.Fprintf(&out, "Left out:\n- %s\n", strings.Join(added.LeftOut, "\n- "))
+	}
+	return out.String()
+}
+
 type addArtefact struct {
 	Path string `json:"path"`
 	URL  string `json:"url"`

@@ -481,22 +481,18 @@ func about(s Subtask, err error) error {
 
 // place returns the folders of the machine at the absolute paths, nil for an empty one, each as the tasks
 // the agent reaches already know it, or as folders finds it. A path in the worksite of the session,
-// which goes with it, is the one of the folder of the user it was prepared from. The user alone chooses the
-// folders of a task, which its agents are given: one that lies in none of those they chose is refused.
+// which goes with it, is the one of the folder of the user it was prepared from. The agents of a task are
+// given its folders: one that lies in none of those the tasks hold is refused, and joins them through
+// AddFolders or on the page of the task alone.
 func (a *agents) place(ctx context.Context, by Agent, paths []string) ([]*hubloov1.TaskFolder, error) {
 	var sess *hubloov1.Session
-	known := map[string]*hubloov1.TaskFolder{}
+	var known map[string]*hubloov1.TaskFolder
 	err := a.tasks.read(ctx, by.UserID, func(w *work) error {
 		tree, own, err := w.reach(by, "")
 		if err != nil {
 			return err
 		}
-		top := tree.Top(own.GetId())
-		for _, it := range append(tree.Under(top.GetId()), top) {
-			for _, f := range it.GetFolders() {
-				known[f.GetPath()] = f
-			}
-		}
+		known = foldersHeld(tree, own)
 		sess, err = w.tx.Sessions().Get(w.ctx, w.userID, by.SessionID)
 		return err //nolint:wrapcheck // the error of the repository
 	})
@@ -526,23 +522,46 @@ func (a *agents) place(ctx context.Context, by Agent, paths []string) ([]*hubloo
 		// What takes too long to follow its links, as a mount that sleeps, comes back as it was named.
 		dir, followed := session.ResolveFolderWithin(ctx, found.GetPath(), session.FolderTimeout)
 		if !followed || !slices.ContainsFunc(given, func(folder string) bool { return within(folder, dir) }) {
-			return nil, refused("%q is no folder the user chose for these tasks, nor a place inside one: ask them to add it "+
-				"on the page of the task, which only they can do", path)
+			return nil, refused("%q is no folder the user chose for these tasks, nor a place inside one: %s", path, wayIn(by))
 		}
 		if !found.GetExists() {
 			return nil, refused("there is no folder at %q", path)
 		}
 		if folders[i] = known[found.GetPath()]; folders[i] == nil {
-			folders[i] = &hubloov1.TaskFolder{
-				Name: filepath.Base(found.GetPath()), Path: found.GetPath(), Remote: found.GetRemote(), Place: found.GetPlace(),
-			}
+			folders[i] = folderOf(found)
 		}
 	}
 	return folders, nil
 }
 
-// chosen returns the folders the user chose for the tasks an agent reaches, through their symbolic links:
-// those the tasks hold, and the one the session works for. The small chat works in the home folder when its
+// foldersHeld returns the folders of all the tasks of the tree of it, by their path.
+func foldersHeld(tree *task.Tree, it *hubloov1.Task) map[string]*hubloov1.TaskFolder {
+	folders := map[string]*hubloov1.TaskFolder{}
+	top := tree.Top(it.GetId())
+	for _, one := range append(tree.Under(top.GetId()), top) {
+		for _, f := range one.GetFolders() {
+			folders[f.GetPath()] = f
+		}
+	}
+	return folders
+}
+
+func folderOf(found *hubloov1.InspectFolderResponse) *hubloov1.TaskFolder {
+	return &hubloov1.TaskFolder{
+		Name: filepath.Base(found.GetPath()), Path: found.GetPath(), Remote: found.GetRemote(), Place: found.GetPlace(),
+	}
+}
+
+// wayIn says how a folder the tasks of an agent do not hold joins them.
+func wayIn(by Agent) string {
+	if by.Role == hubloov1.TaskRole_TASK_ROLE_PANEL {
+		return "add it with add_folders first"
+	}
+	return "ask them to add it on the page of the task, or in the small chat beside it"
+}
+
+// chosen returns the folders an agent may name, through their symbolic links: those the tasks it
+// reaches hold, and the one the session works for. The small chat works in the home folder when its
 // task has none, which nobody chose: its own tells nothing.
 func chosen(ctx context.Context, held map[string]*hubloov1.TaskFolder, sess *hubloov1.Session) []string {
 	paths := slices.Collect(maps.Keys(held))

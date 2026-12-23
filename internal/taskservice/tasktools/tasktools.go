@@ -20,6 +20,7 @@ var Module = fx.Module("tasktools", fx.Provide(
 	agenttools.AsTool(NewUpdateTask),
 	agenttools.AsTool(NewWriteIntention),
 	agenttools.AsTool(NewAddSubtasks),
+	agenttools.AsTool(NewAddFolders),
 	agenttools.AsTool(NewAddArtefact),
 	agenttools.AsTool(NewProveCriterion),
 	agenttools.AsTool(NewRecordPullRequest),
@@ -42,6 +43,8 @@ type tool[In any] struct {
 	// properties and required are those of the schema of the input.
 	properties string
 	required   []string
+	// guarded says that the permission mode of the session decides the calls (agenttools.Guarded).
+	guarded bool
 	// run does what the agent asks, and returns what it reads.
 	run func(ctx context.Context, by taskservice.Agent, in In) (string, error)
 }
@@ -51,6 +54,8 @@ func (t *tool[In]) Name() string { return t.name }
 func (t *tool[In]) Roles() []hubloov1.TaskRole { return t.roles }
 
 func (t *tool[In]) Description() string { return t.description }
+
+func (t *tool[In]) FollowsPermissionMode() bool { return t.guarded }
 
 func (t *tool[In]) InputSchema() json.RawMessage {
 	required := ""
@@ -83,8 +88,8 @@ const (
 	taskID = `"task_id":{"type":"string","description":"The task, such as tsk_01…; the one of this session when left out."}`
 
 	// folder says which folders an agent may name.
-	folder = `one the user chose for a task of this tree, the one this session works for, or a place inside one of them. Only the user ` +
-		`adds another, on the page of the task.`
+	folder = `one a task of this tree holds, the one this session works for, or a place inside one of them. Any other is added first, by ` +
+		`the user on the page of the task or by the small chat beside it, with add_folders.`
 
 	revision = `"revision":{"type":"integer","description":"The revision read_task showed, or the one the last write of yours answered. ` +
 		`The write is refused when a text of the task changed since."}`
