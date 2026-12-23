@@ -291,6 +291,12 @@ sessions hold is let go with the last.
   sub-task that holds none takes one folder, that of the task above it without asking when it touches
   a single one. A folder picked on the disk joins the list of the user, as that of a new chat does. A
   task that has its folders is never asked: its page changes them.
+- **The agents of an execution are one row** of the lists of the chats (`ExecutionRow`): the name of the
+  task, how many of its sub-tasks are done, and what its agents have to say together, a question first. A
+  click opens the chat of the one that drives it and lists them all under a line back
+  (`ExecutionLevels`): the driver, the agents of the sub-tasks in their order, the reviewers. Each view of
+  the sidebar keeps the one opened in it. A chat the user opened from a task is a row of its own, and so is
+  the one chat that does the sub-tasks alone; a session of a group of chats shows in its group.
 - **A chat of a task is an ordinary session.** Its sidebar and its inspector know nothing of the task:
   never add a panel, a banner nor a header to it. "New chat" opens it before its session exists
   (`Navigation.newSessionTask`), on the machine that holds the task alone and in its first folder: the
