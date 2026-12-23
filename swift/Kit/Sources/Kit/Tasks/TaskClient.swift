@@ -60,12 +60,6 @@ extension ServiceClient {
         return response.task
     }
 
-    /// placeTask moves a task right before another of its parent, or last.
-    func placeTask(_ taskID: String, before otherID: String?) async throws {
-        let request = Hubloo_V1_PlaceTaskRequest.with { $0.beforeTaskID = otherID ?? "" }
-        let _: Hubloo_V1_PlaceTaskResponse = try await call("POST", "/v1/tasks/\(taskID)/place", body: request)
-    }
-
     /// deleteTask deletes a task with its sub-tasks.
     func deleteTask(_ taskID: String) async throws {
         let _: Hubloo_V1_DeleteTaskResponse = try await call("DELETE", "/v1/tasks/\(taskID)")
