@@ -321,7 +321,8 @@ export const TaskExecutionSchema: GenMessage<TaskExecution> = /*@__PURE__*/
   messageDesc(file_hubloo_v1_task, 4);
 
 /**
- * TaskFolder is a folder a task is about, as the app knew it when the user chose it.
+ * TaskFolder is a folder a task is about, as the app knew it when the user chose it, or as the
+ * service read it when an agent named it.
  *
  * @generated from message hubloo.v1.TaskFolder
  */

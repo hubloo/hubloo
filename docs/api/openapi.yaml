@@ -4878,7 +4878,9 @@ components:
         place:
           type: string
           description: Where it lies in its repository, such as apps/mac; empty at the top and outside git.
-      description: TaskFolder is a folder a task is about, as the app knew it when the user chose it.
+      description: |-
+        TaskFolder is a folder a task is about, as the app knew it when the user chose it, or as the
+         service read it when an agent named it.
     hubloo.v1.TaskFolders:
       type: object
       properties:
