@@ -272,7 +272,7 @@ func TestAnOrdinarySessionHasNoneOfTheToolsOfTheTasks(t *testing.T) {
 
 	assert.Equal(t, "UNKNOWN_TOOL: read_task", read)
 	for _, tool := range []string{
-		"update_task", "write_brief", "add_subtasks", "add_artefact", "prove_criterion", "record_pull_request",
+		"update_task", "write_brief", "add_subtasks", "add_folders", "add_artefact", "prove_criterion", "record_pull_request",
 	} {
 		assert.Equal(t, "UNKNOWN_TOOL: "+tool, c.call(tool, `{}`))
 	}
