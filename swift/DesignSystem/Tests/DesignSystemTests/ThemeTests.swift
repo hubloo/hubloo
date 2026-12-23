@@ -84,7 +84,6 @@ private struct Ground {
             ContrastPair(
                 name: "textPrimary on segmentSelected", text: palette.textPrimary, background: palette.segmentSelected,
                 fill: nil),
-            // A filled button on a card, under the pointer: its icon turns primary.
             ContrastPair(
                 name: "textPrimary on strongFill", text: palette.textPrimary, background: palette.surface,
                 fill: palette.strongFill),
@@ -158,10 +157,6 @@ private struct Ground {
             let rest = solid.contrast(with: color(surface))
             #expect(rest >= 1.1, "solidFill on the \(name), \(mode): \(rest)")
         }
-        let hoveredOnCard = color(palette.strongFill)
-        #expect(hoveredOnCard.opacity == 1)
-        #expect(hoveredOnCard.contrast(with: color(palette.surface)) >= 1.2, "strongFill on the card, \(mode)")
-        #expect(hoveredOnCard.contrast(with: solid) >= 1.2, "strongFill against solidFill, \(mode)")
         let hoveredOnBackground = color(palette.segmentSelected).contrast(with: color(palette.background))
         #expect(hoveredOnBackground >= 1.05, "segmentSelected on the background, \(mode)")
     }

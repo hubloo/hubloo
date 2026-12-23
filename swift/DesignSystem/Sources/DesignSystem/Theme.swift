@@ -68,8 +68,8 @@ public struct Theme: Sendable {
     /// The light fill as it shows on the background, opaque: a filled button looks the same on the
     /// background and on a card.
     public var solidFill: Color
-    /// The darker fill of a filled button under the pointer when it lies on a card, whose surface
-    /// segmentSelected would melt into.
+    /// A darker opaque grey, for what is drawn in a card: a track, the zero line of a chart, a step not
+    /// reached.
     public var strongFill: Color
     /// The selected segment of a segmented control, raised above its track.
     public var segmentSelected: Color
