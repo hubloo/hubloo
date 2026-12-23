@@ -57,16 +57,16 @@ func TestTheMessageThatStartsABriefSaysWhatToDoBeforeAWordOfTheUser(t *testing.T
 }
 
 // loaded is the query a text gives to load the tools of the tasks.
-var loaded = regexp.MustCompile("`select:([^`]+)`")
+var loaded = regexp.MustCompile("[`\"]select:([^`\"]+)[`\"]")
 
-func TestTheAgentsOfAnExecutionLoadTheToolsOfTheirRole(t *testing.T) {
+func TestTheAgentsLoadTheToolsOfTheirRole(t *testing.T) {
 	var tools agenttools.Registry
 	fxtest.New(t, agenttools.Module, tasktools.Module, runtools.Module, fx.Provide(
 		func() taskservice.Agents { return mocks.NewAgents(t) },
 		func() runtools.Execution { return runmocks.NewExecution(t) },
 	), fx.Populate(&tools)).RequireStart().RequireStop()
 	for _, role := range []hubloov1.TaskRole{
-		hubloov1.TaskRole_TASK_ROLE_ORCHESTRATOR, hubloov1.TaskRole_TASK_ROLE_WORKER, hubloov1.TaskRole_TASK_ROLE_REVIEWER,
+		hubloov1.TaskRole_TASK_ROLE_PANEL, hubloov1.TaskRole_TASK_ROLE_ORCHESTRATOR, hubloov1.TaskRole_TASK_ROLE_WORKER, hubloov1.TaskRole_TASK_ROLE_REVIEWER,
 	} {
 		var want []string
 		for _, tool := range tools.Tools(role) {
