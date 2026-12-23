@@ -43,15 +43,21 @@ enum TaskDeletion: Equatable {
         }
     }
 
-    /// perform deletes it, the window moving off it first. A refused deletion leaves it listed.
+    /// perform deletes it, the window moving off it first, and the order of the user in settings lets go
+    /// of its tasks. A refused deletion leaves it listed, where it stood.
     @MainActor
-    func perform(in board: TaskBoard, navigation: TaskNavigation) async {
+    func perform(in board: TaskBoard, navigation: TaskNavigation, settings: SettingsModel) async {
+        let gone: [String]
         switch self {
         case .space(let id, _, _):
-            try? await board.deleteSpace(id)
+            gone = board.tree(of: id)?.tasks.map(\.id) ?? []
+            guard (try? await board.deleteSpace(id)) != nil else { return }
         case .task(let id, _, _):
-            if let tree = board.spaceID(of: id).flatMap(board.tree) { navigation.leave(id, in: tree) }
-            try? await board.deleteTask(id)
+            let tree = board.spaceID(of: id).flatMap(board.tree)
+            if let tree { navigation.leave(id, in: tree) }
+            gone = [id] + (tree?.under(id).map(\.id) ?? [])
+            guard (try? await board.deleteTask(id)) != nil else { return }
         }
+        try? settings.update { $0.order.tasks.removeAll(where: gone.contains) }
     }
 }

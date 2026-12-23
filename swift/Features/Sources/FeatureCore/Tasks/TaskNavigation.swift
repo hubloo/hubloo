@@ -72,7 +72,7 @@ public final class TaskNavigation {
     /// id of the task, until the app quits: a page that leaves the screen finds it again.
     public var commentTexts: [String: String] = [:]
     /// draggedTaskID is the task whose card the last drag within the window carried (TaskDrag): the
-    /// column it hovers reads it to say whether it takes it. Nothing draws from it.
+    /// board it hovers reads it to say whether it takes it. Nothing draws from it.
     @ObservationIgnored public var draggedTaskID: String?
     /// history are the places a link or a card led away from, the last one last.
     @ObservationIgnored private var history: [Place] = []

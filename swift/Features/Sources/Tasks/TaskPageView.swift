@@ -67,7 +67,7 @@ struct TaskPageView: View {
         }
         .modifier(ArtefactDrop(taskID: task.id, files: files))
         .confirmation(deleting?.confirmation, subject: $deleting) { deletion in
-            Task { await deletion.perform(in: board, navigation: place) }
+            Task { await deletion.perform(in: board, navigation: place, settings: settings) }
         }
         .sheet(
             item: $gate.question, onDismiss: { gate.closed(desk: desk) },
