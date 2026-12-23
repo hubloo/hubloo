@@ -474,9 +474,11 @@ public nonisolated struct Hubloo_V1_UserMessage: Sendable {
   /// Clears the value of `sender`. Subsequent reads from it will return its default value.
   public mutating func clearSender() {self._sender = nil}
 
-  /// Whether it is for the agent alone, as the message of the service that starts it on what its user
-  /// asked without a word (Session.task_start): an app shows it nowhere, and the search never finds
-  /// it. An app that does not know the mark shows it as any message of its sender.
+  /// Nothing sets nor reads it: an app shows the message as any other of its sender. Older services
+  /// set it on the message that starts an agent on what its user asked without a word
+  /// (Session.task_start), for the apps of their time to show it nowhere.
+  ///
+  /// NOTE: This field was marked as deprecated in the .proto file.
   public var hidden: Bool = false
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()

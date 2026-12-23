@@ -157,7 +157,7 @@ func (TaskRole) EnumDescriptor() ([]byte, []int) {
 }
 
 // TaskStart is what the agent of a chat of a task starts on before its user said anything: the
-// service writes its first message, which no app shows (UserMessage.hidden).
+// service writes and signs its first message (UserMessage.sender).
 type TaskStart int32
 
 const (

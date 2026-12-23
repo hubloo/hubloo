@@ -155,7 +155,7 @@ public nonisolated enum Hubloo_V1_TaskRole: SwiftProtobuf.Enum, Swift.CaseIterab
 }
 
 /// TaskStart is what the agent of a chat of a task starts on before its user said anything: the
-/// service writes its first message, which no app shows (UserMessage.hidden).
+/// service writes and signs its first message (UserMessage.sender).
 public nonisolated enum Hubloo_V1_TaskStart: SwiftProtobuf.Enum, Swift.CaseIterable {
   public typealias RawValue = Int
   case unspecified // = 0
