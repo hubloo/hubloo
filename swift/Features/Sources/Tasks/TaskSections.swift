@@ -109,21 +109,15 @@ struct SubtasksSection: View {
                 ArrivingPages(showsGraph) { _, showsGraph in
                     showsGraph ? .forward : .backward
                 } content: { showsGraph in
-                    if showsGraph { graph(of: subtasks) } else { board(of: subtasks) }
+                    if showsGraph { graph } else { board(of: subtasks) }
                 }
             }
         }
     }
 
-    private func graph(of subtasks: [Hubloo_V1_Task]) -> some View {
+    private var graph: some View {
         let graph = TaskGraph(of: task.id, in: tree)
-        return LinkGraph(nodes: graph.nodes, links: graph.links) { id in
-            if let subtask = subtasks.first(where: { $0.id == id }) {
-                navigation.openWork(on: subtask)
-            } else {
-                navigation.tasks.open(id)
-            }
-        }
+        return LinkGraph(nodes: graph.nodes, links: graph.links) { navigation.tasks.open($0) }
     }
 
     private func board(of subtasks: [Hubloo_V1_Task]) -> some View {
@@ -134,7 +128,7 @@ struct SubtasksSection: View {
         } lead: {
             if isNaming { namingCard }
         } open: {
-            navigation.openWork(on: $0)
+            navigation.tasks.open($0.id)
         } delete: {
             delete($0)
         }

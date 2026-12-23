@@ -48,16 +48,6 @@ extension Navigation {
         tasks.openedChatID = sessionID
     }
 
-    /// openWork shows the work on a sub-task, as its card does: the chat that does it once there is one,
-    /// else its page, which the sidebar opens either way.
-    public func openWork(on subtask: Hubloo_V1_Task) {
-        if subtask.sessionID.isEmpty {
-            tasks.open(subtask.id)
-        } else {
-            openFromTasks(subtask.sessionID)
-        }
-    }
-
     /// returnToTasks takes an Escape the chat of the session sessionID had no use for: it shows the
     /// tasks again where they were, when that chat was opened from them, once pause went without a
     /// second press, which starts the rewind. It says whether it took the key.
