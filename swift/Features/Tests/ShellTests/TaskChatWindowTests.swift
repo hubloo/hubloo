@@ -255,23 +255,22 @@ private func session(_ id: String, _ role: Hubloo_V1_TaskRole = .unspecified, of
         var opened = session("chat", .chat, of: "dev")
         (opened.title, opened.state, opened.taskStart) = ("", .starting, .intention)
         app.stream.connection.pushSession(opened, seq: 1)
-        try await app.settle { $0.conversations == 1 && $0.fields.count == 1 && $0.rows.count == 1 }
-        #expect(app.rows == ["We are on the task Title dev, in app."])
+        try await app.settle { $0.conversations == 1 && $0.fields.count == 1 }
+        #expect(app.rows.isEmpty)
         let after = try #require(app.marks[.chatTitle])
         #expect(abs(after.minX - title.minX) <= 0.5)
         #expect(abs(after.midY - title.midY) <= 0.5)
         #expect(app.fieldFrame == field)
         #expect(app.marks[.composerLines] != nil, "the line of the activity runs on while the agent starts")
 
-        // What started the agent never shows, and what it says comes under the first line.
+        // The message that started the agent opens the conversation, and what it says comes under it.
         app.stream.connection.pushItem(
             .with {
                 $0.id = "itm_1"
                 $0.sessionID = "chat"
                 $0.position = 1
-                $0.userMessage.text = "Start now."
+                $0.userMessage.text = "Write the brief."
                 $0.userMessage.sender.name = "Hubloo"
-                $0.userMessage.hidden = true
             }, seq: 2)
         app.stream.connection.pushItem(
             .with {
@@ -281,7 +280,9 @@ private func session(_ id: String, _ role: Hubloo_V1_TaskRole = .unspecified, of
                 $0.agentText.text = "The app holds no map yet."
             }, seq: 3)
         try await app.settle { $0.rows.count == 2 }
-        #expect(app.rows == ["We are on the task Title dev, in app.", "The app holds no map yet."])
+        #expect(app.rows == ["Sent by Hubloo", "The app holds no map yet."])
+        #expect(app.marks[.chatTitle] == after)
+        #expect(app.fieldFrame == field)
     }
 
     @Test func escapeInAChatOpenedFromATaskComesBackToIt() async throws {

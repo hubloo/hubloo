@@ -1,39 +1,37 @@
 import Foundation
 import Kit
 
-/// TaskOpening is what the app says at the top of a chat of a task, so that the user sees at once
-/// which task it is about, and in which folders. The app writes it: it goes neither to the service nor
+/// TaskOpening is what the app says at the top of a chat of a task its user writes first in, so that
+/// they see at once which task it is about, and in which folders. The app writes it: it goes neither to the service nor
 /// to the agent, and never says that the agent read anything.
 public struct TaskOpening: Hashable, Sendable {
     /// title is the title of the task.
     public let title: String
     /// folders are the names of the folders the task touches.
     public let folders: [String]
-    /// asks says it asks the user what they want to do: not where the agent speaks first.
-    public let asks: Bool
 
-    /// TaskOpening speaks of the task title, in folders, and asks what to do unless asks is false.
-    public init(title: String, folders: [String] = [], asks: Bool = true) {
+    /// TaskOpening speaks of the task title, in folders, and asks what to do.
+    public init(title: String, folders: [String] = []) {
         self.title = title
         self.folders = folders
-        self.asks = asks
     }
 
     /// TaskOpening speaks of the task taskID of board, as above; nil while the board does not hold it.
     @MainActor
-    public init?(of taskID: String, in board: TaskBoard, asks: Bool = true) {
+    public init?(of taskID: String, in board: TaskBoard) {
         guard let tree = board.spaceID(of: taskID).flatMap(board.tree), let task = tree.task(taskID) else {
             return nil
         }
-        self.init(title: task.title, folders: tree.folders(of: taskID).map(\.name), asks: asks)
+        self.init(title: task.title, folders: tree.folders(of: taskID).map(\.name))
     }
 
     /// TaskOpening opens the chat of session; nil for a session the user did not open to talk of a
-    /// task: one without a task, the small chat beside a page, those of an execution.
+    /// task: one without a task, the small chat beside a page, those of an execution, and the one whose
+    /// agent starts without a word of the user, which opens on the message of the service.
     @MainActor
     public init?(of session: Hubloo_V1_Session, in board: TaskBoard) {
-        guard session.taskRole == .chat else { return nil }
-        self.init(of: session.taskID, in: board, asks: session.taskStart == .unspecified)
+        guard session.taskRole == .chat, session.taskStart == .unspecified else { return nil }
+        self.init(of: session.taskID, in: board)
     }
 
     /// text is the message in the language of locale, the names it holds in bold as they are written:
@@ -63,7 +61,7 @@ public struct TaskOpening: Hashable, Sendable {
             bold.inlinePresentationIntent = .stronglyEmphasized
             text += bold
         }
-        return asks ? text + AttributedString("\n" + String(localized: question)) : text
+        return text + AttributedString("\n" + String(localized: question))
     }
 
     /// firstMark starts the private use area of Unicode, where no script has a character.

@@ -136,10 +136,7 @@ public struct TranscriptBuilder: Sendable {
     /// The index of the first message of the user among the items, and that of its row: the rows
     /// from it on stay as they are when older items come before it.
     func firstMessage(of items: [Hubloo_V1_Item], assembled: AssembledRows) -> (item: Int, row: Int)? {
-        guard
-            let item = items.firstIndex(where: {
-                $0.agentID == agentID && isTakenMessage($0) && !$0.userMessage.hidden
-            }),
+        guard let item = items.firstIndex(where: { $0.agentID == agentID && isTakenMessage($0) }),
             let row = assembled.rows.firstIndex(where: { $0.id == items[item].id })
         else { return nil }
         return (item, row)
@@ -176,8 +173,7 @@ public struct TranscriptBuilder: Sendable {
         items.lastIndex { $0.agentID == agentID && isTakenMessage($0) }
     }
 
-    /// Whether an item is a message given to the agent, out of its queue: one that is hidden too, which
-    /// starts a turn as any other.
+    /// Whether an item is a message given to the agent, out of its queue.
     private func isTakenMessage(_ item: Hubloo_V1_Item) -> Bool {
         item.content.isUserMessage && !QueuedMessage.isWaiting(item)
     }
@@ -185,8 +181,7 @@ public struct TranscriptBuilder: Sendable {
     /// Whether an item takes a row of its own, which closes the group of tools or agents before it.
     private func closesGroups(_ item: Hubloo_V1_Item) -> Bool {
         switch item.content {
-        case .userMessage(let message): !message.hidden
-        case .agentText, .plan, .notice, .card: true
+        case .userMessage, .agentText, .plan, .notice, .card: true
         case .toolCall(let call):
             isShown(call) && (ToolKinds.files.contains(call.name) || ToolKinds.messages.contains(call.name))
         case .turnEnded, nil: false
@@ -214,8 +209,6 @@ public struct TranscriptBuilder: Sendable {
 
     private func add(_ item: Hubloo_V1_Item, to assembly: inout Assembly) {
         switch item.content {
-        case .userMessage(let message) where message.hidden:
-            break
         case .userMessage(let message) where message.hasSender:
             assembly.append(
                 .received(ReceivedMessage(id: item.id, text: message.text, sender: message.sender, isQueued: false)))

@@ -18,8 +18,9 @@ import UniformTypeIdentifiers
 /// Asked for by a task, it is that chat already, in the folder of the task, on the machine that holds
 /// it: the name of the task as its title, what the app says at its top (TaskOpening) in place of the
 /// line and the welcome, and the composer at the bottom, so sending moves the message alone. One whose
-/// agent starts without a word of the user is sent as it shows, on the last stage of the movement:
-/// nothing moves until its session takes over. As the small chat beside the page of a task, it fills the
+/// agent starts without a word of the user is sent as it shows, on the last stage of the movement, its
+/// title alone at its top: nothing moves until its session takes over, which opens on the message of the
+/// service. As the small chat beside the page of a task, it fills the
 /// last column of the window, without the line of the machine and the folder.
 ///
 /// Files dropped on it, or anywhere on the window for the new session of ⌘N, go with the first
@@ -38,9 +39,9 @@ public struct NewSessionView: View {
     /// message leaves, so the message is there from the first frame and stays while a refusal
     /// plays the movement back.
     @State var shownMessage: String?
-    /// sentOpening is what the app says at the top of a chat of a task, kept as shownMessage is while
-    /// its session takes over, the navigation having forgotten the task.
-    @State var sentOpening: TaskOpening?
+    /// sentTop is what the top of a chat of a task shows, kept as shownMessage is while its session takes
+    /// over, the navigation having forgotten the task.
+    @State var sentTop: TaskChatTop.Content?
     /// textFocus says the field holds the focus: it takes it as the screen shows and as the new
     /// session is asked for again, so the first message is typed at once; a chat beside, if active.
     @State private var textFocus = TextFocus()
@@ -92,8 +93,8 @@ public struct NewSessionView: View {
         let sessions = store.sessions()
         let machines = machines
         let side = smallChat == nil ? Spacing.xl : Spacing.m
-        let opening = opening
-        let showsWelcome = stage.showsWelcome && opening == nil
+        let top = top
+        let showsWelcome = stage.showsWelcome && top == nil
         VStack(spacing: 0) {
             if showsWelcome {
                 Spacer(minLength: 0)
@@ -102,7 +103,7 @@ public struct NewSessionView: View {
                     .padding(.horizontal, side)
                     .transition(.move(edge: .top).combined(with: .opacity))
             } else {
-                conversation(under: opening)
+                conversation(under: top)
             }
             composer
                 .frame(maxWidth: showsWelcome ? Size.chat : Size.composer)
@@ -167,7 +168,7 @@ public struct NewSessionView: View {
             open(id)
         }
         .task(id: startsAlone ? appearedSessionID : nil) {
-            // Its conversation is read first: the chat then opens on its first line, which stands still.
+            // Its conversation is read first: the chat opens with the message of the service, once there.
             guard startsAlone, let id = appearedSessionID else { return }
             try? await store.loadItems(for: id, scope: .main)
             if !Task.isCancelled { open(id) }
@@ -213,14 +214,14 @@ public struct NewSessionView: View {
 
     /// conversation is the room the sent message rises into, laid as the chat lays its title and its
     /// first row: the whole width, less the sides of the chat. A chat of a task shows it from the
-    /// start, under opening.
-    private func conversation(under opening: TaskOpening?) -> some View {
+    /// start, under top.
+    private func conversation(under top: TaskChatTop.Content?) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let opening { TaskChatTop(opening: opening) } else { ChatTitleRoom() }
+            if let top { TaskChatTop(content: top) } else { ChatTitleRoom() }
             if stage.showsBubble, let shownMessage {
                 UserBubble(shownMessage, span: bubbleSpan)
                     .matchedGeometry(id: MessageID.sent, in: motion)
-                    .padding(.top, opening == nil ? Spacing.xl : Spacing.l)
+                    .padding(.top, top == nil ? Spacing.xl : Spacing.l)
             }
             Spacer(minLength: 0)
             if stage.showsActivity, settings.settings.appearance.showActivityLine, let sentAt = model.sentAt {

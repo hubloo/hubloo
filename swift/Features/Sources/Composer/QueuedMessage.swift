@@ -52,10 +52,9 @@ public struct QueuedMessage: Sendable, Equatable, Identifiable {
             && lhs.cardAction == rhs.cardAction && lhs.sender == rhs.sender
     }
 
-    /// The messages waiting in the queue among items, in the order they were sent, but for those no app
-    /// shows.
+    /// The messages waiting in the queue among items, in the order they were sent.
     public static func waiting(in items: some Sequence<Hubloo_V1_Item>) -> [QueuedMessage] {
-        items.filter { isWaiting($0) && !$0.userMessage.hidden }.map(QueuedMessage.init)
+        items.filter(isWaiting).map(QueuedMessage.init)
     }
 
     /// Whether an item is a message of the user waiting in the queue of the agent of the session.
