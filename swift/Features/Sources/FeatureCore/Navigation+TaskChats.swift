@@ -41,6 +41,13 @@ extension Navigation {
         if newSessionTask == chat { tasks.isShown = true }
     }
 
+    /// openTask shows the page of the task taskID, of the space spaceID.
+    public func openTask(_ taskID: String, in spaceID: String) {
+        tasks.isShown = true
+        tasks.openSpace(spaceID)
+        tasks.open(taskID)
+    }
+
     /// openFromTasks shows the session sessionID, a chat of a task, which Escape then leaves for the
     /// place the tasks showed (returnToTasks).
     public func openFromTasks(_ sessionID: String) {

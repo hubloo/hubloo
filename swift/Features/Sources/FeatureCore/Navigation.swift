@@ -70,6 +70,8 @@ public final class Navigation: SessionFocus {
     /// openFolder is the id of the folder whose sessions the Folders view shows, nil for the list of
     /// the folders.
     public var openFolder: String?
+    /// openExecutions are the tasks whose agents a view of the sidebar lists in place of its rows, by view.
+    public var openExecutions: [SidebarMode: String] = [:]
     /// visibleSessionIDs are the sessions the sidebar lists, in their order, for ⌘↑ and ⌘↓, and to
     /// take the place of the session open once it leaves.
     public var visibleSessionIDs: [String] = []

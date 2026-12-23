@@ -26,6 +26,12 @@ public enum SessionPresentation {
         }
     }
 
+    /// leading is the one status of a row that stands for several sessions, of which statuses are those: what
+    /// waits for the user first, then what failed, what runs and what is done.
+    public static func leading(_ statuses: some Collection<ActivityStatus>) -> ActivityStatus? {
+        [ActivityStatus.unread, .failed, .working, .done].first(where: statuses.contains)
+    }
+
     /// isReadOnly tells whether the app cannot write to the session sessionID: another process,
     /// such as the agent in a terminal, still writes its conversation. The chat shows the read-only
     /// mark in place of the composer meanwhile.

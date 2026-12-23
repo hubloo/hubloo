@@ -27,6 +27,27 @@ public struct TaskLookup: Sendable, Equatable {
     /// call tells whether what session says is for the user, and not for the other agents of its task.
     public func call(_ session: Hubloo_V1_Session) -> Bool { waiting.call(session) }
 
+    /// Execution is the task whose sub-tasks agents do, as one row of the lists shows it.
+    public struct Execution: Sendable, Equatable {
+        /// task is the task, with its execution.
+        public let task: Hubloo_V1_Task
+        /// subtasks are the ids of its sub-tasks, in their order.
+        public let subtasks: [String]
+        /// done is how many of them are done.
+        public let done: Int
+    }
+
+    /// execution is the execution session works for, as the agent of a sub-task, the one that drives it or
+    /// a reviewer; nil for any other session, a chat of the user included, and while the task is not known.
+    public func execution(of session: Hubloo_V1_Session) -> Execution? {
+        guard [.orchestrator, .worker, .reviewer].contains(session.taskRole),
+            let tree = trees.first(where: { $0.task(session.taskID) != nil }), let task = tree.task(session.taskID),
+            let root = session.taskRole == .worker ? tree.task(task.parentID) : task, root.hasExecution
+        else { return nil }
+        let subtasks = tree.subtasks(of: root.id)
+        return Execution(task: root, subtasks: subtasks.map(\.id), done: subtasks.count { $0.status == .done })
+    }
+
     /// place is the task of session after those above it, "Share a ride › Dev": the name of the task
     /// is left out when the chat already has it as its title, leaving what it belongs to, the space
     /// for a task at the top. Nil for a session without a task, or whose task is not known.
