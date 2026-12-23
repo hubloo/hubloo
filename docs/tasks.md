@@ -36,7 +36,8 @@ for the user of the app: nothing is shared, and no other machine holds them.
   that cannot be done before it: the service says which (`Task.can_wait_for_ids`), and the app offers
   those alone. A wait ends once the other task is done.
 - **Folders.** A sub-task that holds none has one folder at most; any other task has several, and the
-  app adds those of the tasks under it. A folder is kept as the app knew it, by its path on this Mac.
+  app adds those of the tasks under it. A folder is kept by its path on this Mac, as the app knew it when
+  the user chose it, or as the service read it when an agent named it.
 - **Order.** A new task comes first in its space, a new sub-task last in its parent: that is the order of
   the service. The one the user gives by dragging is theirs alone, in the settings of the app
   (`ManualOrder.tasks`), never in the service: the boards and the sidebar show it (`TaskOrder`), and a
@@ -149,6 +150,7 @@ exist. Those that read and write the tasks are in `internal/taskservice/tasktool
 | `update_task`         |   ✓    |    ✓    |       ✓        | its own  |            |
 | `write_brief`         |   ✓    |         |                | its own  |            |
 | `add_subtasks`        |   ✓    |    ✓    |                |          |            |
+| `add_folders`         |        |    ✓    |                |          |            |
 | `add_artefact`        |   ✓    |    ✓    |       ✓        |    ✓     |     ✓      |
 | `prove_criterion`     |   ✓    |         |       ✓        |    ✓     |            |
 | `record_pull_request` |   ✓    |         |       ✓        |          |            |
@@ -163,10 +165,25 @@ exist. Those that read and write the tasks are in `internal/taskservice/tasktool
   that names no folder takes the only one of the task; of a task with several, the agent has to name one.
 - `add_artefact` copies a file by its absolute path. A folder is named by its absolute path too; one
   in the worksite of the session becomes that of the user, which outlives it.
-- The user alone chooses the folders of a task, on its page, since its agents are given them. An agent
-  names only one that a task of its tree holds, the one its session works for, or a place inside one of
-  them, once the symbolic links are followed; any other is refused (`agents.place`). The folder of the
-  small chat does not count: it may be the home folder, which nobody chose.
+- The user chooses the folders of a task, on its page, since its agents are given them. With
+  `update_task` and `add_subtasks`, an agent names only one that a task of its tree holds, the one its
+  session works for, or a place inside one of them, once the symbolic links are followed; any other is
+  refused (`agents.place`). The folder of the small chat does not count: it may be the home folder,
+  which nobody chose.
+- The small chat alone, among the agents, adds a folder the user did not choose, with `add_folders`,
+  the one way in: the tasks hold it from then on, and every agent may name it. It removes none. The
+  folder is a git repository already on this Mac, or a place inside one, and never a linked worktree, as
+  the environments of Colony are: the clone is what counts. One that may not be added is left out, and
+  the answer says why; the others are added all the same. A sub-task without sub-tasks that would hold
+  several is refused them all. The agent finds the clones itself, in the shell, by their remote
+  (`internal/tasktext/texts/panel.md`): the service searches nothing, clones nothing and makes no folder.
+- `add_folders` is the one tool of Hubloo the permission mode of the session decides (`agenttools.Guarded`,
+  `ToolDefinition.follows_permission_mode`), as it does the tools of Claude Code: nothing to approve in
+  bypass, the check of the auto mode in auto, else one request that shows the whole list, which reaches
+  the app as any other under the name `mcp__hubloo__add_folders`. The user answers before the service
+  looks at the paths, hence an answer for each folder rather than a refusal of the call, and a path that
+  leads elsewhere through a symbolic link is left out: what is added is what the user was shown. Every
+  other tool runs without asking, whatever the mode.
 - A worker proves the criteria of its task, and of those above and under it. It never sets where its
   task stands, nor does an orchestrator while its execution is under way: the tools of the execution
   do. An orchestrator sets no task done, even after.
