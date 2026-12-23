@@ -21,6 +21,8 @@ struct ChatColumns<Chat: View, Draft: View>: View {
     /// isInspectorShown says the inspector shows beside the chats: the last chat leaves the button
     /// of the inspector room in its header otherwise.
     let isInspectorShown: Bool
+    /// arrival is the way the chats came in, nil for ones that show at once.
+    let arrival: PageSlide?
     /// fits says the screen holds that many chats side by side.
     let fits: (Int) -> Bool
     let chat: (String) -> Chat
@@ -47,6 +49,7 @@ struct ChatColumns<Chat: View, Draft: View>: View {
             .environment(\.titleBarTrailingInset, trailingInset(of: .session(id)))
             .environment(\.isActiveChat, isActive)
             .environment(\.isInGroup, isGrouped)
+            .environment(\.chatArrival, arrival)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .surface(.card)
             .activeOutline(isGrouped && isActive)
