@@ -54,3 +54,17 @@ import Testing
         #expect(SlidingPageTransition<Int>.offset(of: .didDisappear, slide: try #require(drawn.pager.slide)) == 1)
     }
 }
+
+@MainActor @Suite struct TrailTests {
+    @Test func aPageKeepsTheWayItCameIn() {
+        let trail = Trail<Int>()
+        func arrival(_ page: Int) -> PageSlide? {
+            trail.arrival(of: page) { old, new in new == 9 ? nil : new < old ? .backward : .forward }
+        }
+        #expect(arrival(1) == nil, "the first page shows at once")
+        #expect(arrival(2) == .forward)
+        #expect(arrival(2) == .forward, "drawn again")
+        #expect(arrival(1) == .backward)
+        #expect(arrival(9) == nil)
+    }
+}
