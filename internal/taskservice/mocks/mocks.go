@@ -124,6 +124,86 @@ func (_c *Agents_AddArtefact_Call) RunAndReturn(run func(ctx context.Context, by
 	return _c
 }
 
+// AddFolders provides a mock function for the type Agents
+func (_mock *Agents) AddFolders(ctx context.Context, by taskservice.Agent, taskID string, paths []string) (*taskservice.FoldersAdded, error) {
+	ret := _mock.Called(ctx, by, taskID, paths)
+
+	if len(ret) == 0 {
+		panic("no return value specified for AddFolders")
+	}
+
+	var r0 *taskservice.FoldersAdded
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, taskservice.Agent, string, []string) (*taskservice.FoldersAdded, error)); ok {
+		return returnFunc(ctx, by, taskID, paths)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, taskservice.Agent, string, []string) *taskservice.FoldersAdded); ok {
+		r0 = returnFunc(ctx, by, taskID, paths)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*taskservice.FoldersAdded)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, taskservice.Agent, string, []string) error); ok {
+		r1 = returnFunc(ctx, by, taskID, paths)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// Agents_AddFolders_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'AddFolders'
+type Agents_AddFolders_Call struct {
+	*mock.Call
+}
+
+// AddFolders is a helper method to define mock.On call
+//   - ctx context.Context
+//   - by taskservice.Agent
+//   - taskID string
+//   - paths []string
+func (_e *Agents_Expecter) AddFolders(ctx any, by any, taskID any, paths any) *Agents_AddFolders_Call {
+	return &Agents_AddFolders_Call{Call: _e.mock.On("AddFolders", ctx, by, taskID, paths)}
+}
+
+func (_c *Agents_AddFolders_Call) Run(run func(ctx context.Context, by taskservice.Agent, taskID string, paths []string)) *Agents_AddFolders_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 taskservice.Agent
+		if args[1] != nil {
+			arg1 = args[1].(taskservice.Agent)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 []string
+		if args[3] != nil {
+			arg3 = args[3].([]string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *Agents_AddFolders_Call) Return(foldersAdded *taskservice.FoldersAdded, err error) *Agents_AddFolders_Call {
+	_c.Call.Return(foldersAdded, err)
+	return _c
+}
+
+func (_c *Agents_AddFolders_Call) RunAndReturn(run func(ctx context.Context, by taskservice.Agent, taskID string, paths []string) (*taskservice.FoldersAdded, error)) *Agents_AddFolders_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // AddSubtasks provides a mock function for the type Agents
 func (_mock *Agents) AddSubtasks(ctx context.Context, by taskservice.Agent, parentID string, subtasks []taskservice.Subtask) ([]*hubloov1.Task, error) {
 	ret := _mock.Called(ctx, by, parentID, subtasks)
