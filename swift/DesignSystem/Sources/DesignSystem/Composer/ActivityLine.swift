@@ -6,6 +6,7 @@ public enum ActivityPhase: CaseIterable, Sendable, Hashable {
     case receiving
     case sending
     case tool
+    case compacting
     case waiting
 
     /// The label of the phase.
@@ -20,6 +21,7 @@ public enum ActivityPhase: CaseIterable, Sendable, Hashable {
         case .receiving: LocalizedStringResource("Receiving…", bundle: #bundle)
         case .sending: LocalizedStringResource("Sending…", bundle: #bundle)
         case .tool: LocalizedStringResource("Using a tool…", bundle: #bundle)
+        case .compacting: LocalizedStringResource("Compacting the conversation…", bundle: #bundle)
         case .waiting: LocalizedStringResource("Waiting…", bundle: #bundle)
         }
     }
@@ -77,6 +79,9 @@ public struct ActivityLine: View {
             Text(phase.titleResource)
                 .font(TextStyle.heading.font.weight(.medium))
                 .foregroundStyle(tint)
+                // A narrow chat cuts the detail, never the phase.
+                .lineLimit(1)
+                .layoutPriority(1)
             // Digits of one width: the time and the tokens change every second without moving
             // the rest of the line.
             Text(Self.timing(elapsed: elapsed, detail: detail, locale: locale))
@@ -103,6 +108,7 @@ private struct ActivityLinePreview: View {
             ActivityLine(phase: .receiving, elapsed: 103, detail: .received(684))
             ActivityLine(phase: .sending, elapsed: 3, detail: .sent(41_000))
             ActivityLine(phase: .tool, elapsed: 8, detail: .text("npm test"))
+            ActivityLine(phase: .compacting, elapsed: 65, detail: .text("stopping cancels it"))
             ActivityLine(phase: .waiting, elapsed: 45, detail: .text("no answer"), isStalled: true)
         }
     }
