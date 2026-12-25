@@ -807,6 +807,17 @@
         }
       }
     },
+    "Compacting the conversation…" : {
+      "comment" : "What the agent is doing.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compaction de la conversation…"
+          }
+        }
+      }
+    },
     "Complete" : {
       "localizations" : {
         "fr" : {
