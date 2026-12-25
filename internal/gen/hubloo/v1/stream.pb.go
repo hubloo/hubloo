@@ -821,9 +821,12 @@ type Activity struct {
 	// The tool that runs, for the tool phase.
 	Tool string `protobuf:"bytes,5,opt,name=tool,proto3" json:"tool,omitempty"`
 	// The call to the API the agent retries after it failed; unset when none.
-	Retry         *ApiRetry `protobuf:"bytes,6,opt,name=retry,proto3" json:"retry,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Retry *ApiRetry `protobuf:"bytes,6,opt,name=retry,proto3" json:"retry,omitempty"`
+	// When the agent began to compact its conversation, which may take minutes during which it says
+	// nothing and a stop loses the progress made; unset while it does not compact.
+	CompactingSince *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=compacting_since,json=compactingSince,proto3" json:"compacting_since,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *Activity) Reset() {
@@ -894,6 +897,13 @@ func (x *Activity) GetTool() string {
 func (x *Activity) GetRetry() *ApiRetry {
 	if x != nil {
 		return x.Retry
+	}
+	return nil
+}
+
+func (x *Activity) GetCompactingSince() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CompactingSince
 	}
 	return nil
 }
@@ -1211,14 +1221,15 @@ const file_hubloo_v1_stream_proto_rawDesc = "" +
 	"\tTextDelta\x12\x17\n" +
 	"\aitem_id\x18\x01 \x01(\tR\x06itemId\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x12\x16\n" +
-	"\x06offset\x18\x03 \x01(\x03R\x06offset\"\xf3\x01\n" +
+	"\x06offset\x18\x03 \x01(\x03R\x06offset\"\xba\x02\n" +
 	"\bActivity\x12.\n" +
 	"\x05phase\x18\x01 \x01(\x0e2\x18.hubloo.v1.ActivityPhaseR\x05phase\x120\n" +
 	"\x05since\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\x12!\n" +
 	"\finput_tokens\x18\x03 \x01(\x03R\vinputTokens\x12#\n" +
 	"\routput_tokens\x18\x04 \x01(\x03R\foutputTokens\x12\x12\n" +
 	"\x04tool\x18\x05 \x01(\tR\x04tool\x12)\n" +
-	"\x05retry\x18\x06 \x01(\v2\x13.hubloo.v1.ApiRetryR\x05retry\"\x95\x02\n" +
+	"\x05retry\x18\x06 \x01(\v2\x13.hubloo.v1.ApiRetryR\x05retry\x12E\n" +
+	"\x10compacting_since\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\x0fcompactingSince\"\x95\x02\n" +
 	"\bApiRetry\x12\x18\n" +
 	"\aattempt\x18\x01 \x01(\x05R\aattempt\x12\x1f\n" +
 	"\vmax_retries\x18\x02 \x01(\x05R\n" +
@@ -1310,15 +1321,16 @@ var file_hubloo_v1_stream_proto_depIdxs = []int32{
 	0,  // 17: hubloo.v1.Activity.phase:type_name -> hubloo.v1.ActivityPhase
 	15, // 18: hubloo.v1.Activity.since:type_name -> google.protobuf.Timestamp
 	10, // 19: hubloo.v1.Activity.retry:type_name -> hubloo.v1.ApiRetry
-	22, // 20: hubloo.v1.ApiRetry.kind:type_name -> hubloo.v1.ApiErrorKind
-	15, // 21: hubloo.v1.ApiRetry.retry_time:type_name -> google.protobuf.Timestamp
-	23, // 22: hubloo.v1.ApiRetry.no_response_after:type_name -> google.protobuf.Duration
-	13, // 23: hubloo.v1.Pong.fingerprint:type_name -> hubloo.v1.StateFingerprint
-	24, // [24:24] is the sub-list for method output_type
-	24, // [24:24] is the sub-list for method input_type
-	24, // [24:24] is the sub-list for extension type_name
-	24, // [24:24] is the sub-list for extension extendee
-	0,  // [0:24] is the sub-list for field type_name
+	15, // 20: hubloo.v1.Activity.compacting_since:type_name -> google.protobuf.Timestamp
+	22, // 21: hubloo.v1.ApiRetry.kind:type_name -> hubloo.v1.ApiErrorKind
+	15, // 22: hubloo.v1.ApiRetry.retry_time:type_name -> google.protobuf.Timestamp
+	23, // 23: hubloo.v1.ApiRetry.no_response_after:type_name -> google.protobuf.Duration
+	13, // 24: hubloo.v1.Pong.fingerprint:type_name -> hubloo.v1.StateFingerprint
+	25, // [25:25] is the sub-list for method output_type
+	25, // [25:25] is the sub-list for method input_type
+	25, // [25:25] is the sub-list for extension type_name
+	25, // [25:25] is the sub-list for extension extendee
+	0,  // [0:25] is the sub-list for field type_name
 }
 
 func init() { file_hubloo_v1_stream_proto_init() }
