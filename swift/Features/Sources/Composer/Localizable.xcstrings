@@ -573,6 +573,17 @@
         }
       }
     },
+    "stopping cancels it" : {
+      "comment" : "After the time the compaction of the conversation has taken: what stopping the agent now costs.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "un arrêt l’annule"
+          }
+        }
+      }
+    },
     "too many requests" : {
       "localizations" : {
         "fr" : {

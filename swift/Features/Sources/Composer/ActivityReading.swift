@@ -6,7 +6,8 @@ import Kit
 /// a detail, and whether it stalls.
 public struct ActivityReading: Sendable, Equatable {
     public let phase: DesignSystem.ActivityPhase
-    /// When the turn started.
+    /// When the turn started, or the compaction of the conversation while the agent makes one: the
+    /// line counts how long what it names has lasted.
     public let since: Date
     public let detail: ActivityDetail?
     /// Whether nothing moves any more: the line turns red.
@@ -37,15 +38,26 @@ public struct ActivityReading: Sendable, Equatable {
         case .idle, .unspecified, .UNRECOGNIZED:
             return nil
         }
-        since = activity.hasSince ? activity.since.date : .now
+        let turnStart = activity.hasSince ? activity.since.date : .now
         if activity.hasRetry, activity.retry.attempt > 0 {
             // A call that failed and waits to be tried again is a stall the agent knows of.
+            since = turnStart
             self.phase = .waiting
             self.detail = .text(Self.retryDetail(activity.retry))
             isStalled = true
             retry = activity.retry
             return
         }
+        if activity.hasCompactingSince {
+            // The agent says nothing until it is done: the line tells why, and what a stop costs.
+            since = activity.compactingSince.date
+            self.phase = .compacting
+            self.detail = .text(String(localized: "stopping cancels it", bundle: #bundle))
+            isStalled = false
+            retry = nil
+            return
+        }
+        since = turnStart
         self.phase = phase
         self.detail = detail
         isStalled = activity.phase == .stalled
