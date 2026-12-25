@@ -133,6 +133,9 @@ message Activity {
   string tool = 5;
   // The call to the API the agent retries after it failed; unset when none.
   ApiRetry retry = 6;
+  // When the agent began to compact its conversation, which may take minutes during which it says
+  // nothing and a stop loses the progress made; unset while it does not compact.
+  google.protobuf.Timestamp compacting_since = 7;
 }
 
 // ApiRetry is a call to the API that failed and that the agent tries again after a delay.
