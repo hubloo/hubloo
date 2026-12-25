@@ -73,8 +73,9 @@ type translator struct {
 	ended             bool
 	// stamps says the agent stamps the messages of the user it takes.
 	stamps bool
-	// compacting says the agent compacts its conversation, which may take minutes without a frame.
-	compacting bool
+	// compactingSince is when the agent began to compact its conversation, which may take minutes
+	// without a frame; zero while it does not.
+	compactingSince time.Time
 	// compaction is the notice of the compaction the agent last made, until the summary it wrote
 	// completes it.
 	compaction *hubloov1.Item
@@ -184,6 +185,8 @@ type activity struct {
 	since                     time.Time
 	inputTokens, outputTokens int64
 	retry                     apiRetry
+	// compactingSince is when the agent began to compact its conversation, zero while it does not.
+	compactingSince time.Time
 }
 
 // longestRetryWait bounds the waits the agent tells of a retry: one longer is a number it got
@@ -495,7 +498,7 @@ func (t *translator) tick(now time.Time) []executor.Update {
 	if t.working && t.current() != t.sent && now.Sub(t.lastFrame) < t.stallAfter {
 		return t.flush()
 	}
-	if !t.working || t.compacting || len(t.permissions) > 0 || now.Sub(t.lastFrame) < t.stallAfter {
+	if !t.working || !t.compactingSince.IsZero() || len(t.permissions) > 0 || now.Sub(t.lastFrame) < t.stallAfter {
 		return nil
 	}
 	if modelPhases[t.activity.phase] {
@@ -600,6 +603,7 @@ func (t *translator) exited(reason, why string) []executor.Update {
 	t.endBackground()
 	t.working = false
 	t.idle, t.quiet = "", false
+	t.compacting(false)
 	t.activity = activity{phase: hubloov1.ActivityPhase_ACTIVITY_PHASE_IDLE, since: t.activity.since}
 	var cause error
 	if reason == executor.ExitFailed && strings.Contains(why, conversationNotFound) {
@@ -715,7 +719,7 @@ func (t *translator) system(m *sdkMessage, raw []byte) {
 			}
 		}
 	case "status":
-		t.compacting = m.Status == "compacting"
+		t.compacting(m.Status == "compacting")
 		if m.Status != "" && t.working {
 			t.setPhase(hubloov1.ActivityPhase_ACTIVITY_PHASE_SENDING, "")
 		}
@@ -740,6 +744,16 @@ func (t *translator) system(m *sdkMessage, raw []byte) {
 			t.woken = true
 		}
 		t.taskMessage(m.Subtype, raw)
+	}
+}
+
+// compacting records whether the agent compacts its conversation, from the first time it says so.
+func (t *translator) compacting(is bool) {
+	switch {
+	case !is:
+		t.compactingSince = time.Time{}
+	case t.compactingSince.IsZero():
+		t.compactingSince = t.now()
 	}
 }
 
@@ -1517,6 +1531,7 @@ func (t *translator) endCalls() {
 
 func (t *translator) endTurn(failed bool) {
 	t.idle, t.quiet = "", false
+	t.compacting(false)
 	t.turnTook = nil
 	t.dropPermissions()
 	t.working = false
@@ -1673,6 +1688,10 @@ const activityTokenInterval = 150 * time.Millisecond
 func (t *translator) current() activity {
 	current := t.activity
 	current.outputTokens += t.messageOutput
+	// An agent may say it compacts before its turn begins: only a turn shows it.
+	if t.working {
+		current.compactingSince = t.compactingSince
+	}
 	return current
 }
 
@@ -1690,19 +1709,28 @@ func (t *translator) flush() []executor.Update {
 		t.sent, t.sentAt = current, t.now()
 		t.out = append(t.out, executor.Live{Event: &hubloov1.LiveEvent{
 			SessionId: t.sessionID,
-			Change: &hubloov1.LiveEvent_Activity{Activity: &hubloov1.Activity{
-				Phase:        current.phase,
-				Since:        timestamppb.New(current.since),
-				InputTokens:  current.inputTokens,
-				OutputTokens: current.outputTokens,
-				Tool:         current.tool,
-				Retry:        current.retry.proto(),
-			}},
+			Change:    &hubloov1.LiveEvent_Activity{Activity: current.proto()},
 		}})
 	}
 	out := t.out
 	t.out = nil
 	return out
+}
+
+// proto is the activity as the live event says it.
+func (a activity) proto() *hubloov1.Activity {
+	said := &hubloov1.Activity{
+		Phase:        a.phase,
+		Since:        timestamppb.New(a.since),
+		InputTokens:  a.inputTokens,
+		OutputTokens: a.outputTokens,
+		Tool:         a.tool,
+		Retry:        a.retry.proto(),
+	}
+	if !a.compactingSince.IsZero() {
+		said.CompactingSince = timestamppb.New(a.compactingSince)
+	}
+	return said
 }
 
 // proto is the retry as the activity says it, nil when none.
