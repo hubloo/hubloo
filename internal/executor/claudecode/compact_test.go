@@ -194,3 +194,62 @@ func TestAnImportCutBetweenABoundaryAndItsSummaryShowsOneMark(t *testing.T) {
 	assert.Equal(t, hubloov1.NoticeKind_NOTICE_KIND_COMPACTED, second[0].GetNotice().GetKind())
 	assert.Equal(t, "1. Primary Request: fix the login.\n2. Done: the redirect keeps next.", second[0].GetNotice().GetSummary())
 }
+
+// compactingSince returns when each activity says the compaction began, zero for one that says none.
+func compactingSince(updates []executor.Update) []time.Time {
+	var out []time.Time
+	for _, a := range activities(updates) {
+		since := time.Time{}
+		if a.GetCompactingSince() != nil {
+			since = a.GetCompactingSince().AsTime()
+		}
+		out = append(out, since)
+	}
+	return out
+}
+
+func TestACompactionShowsOnTheActivityFromItsStartToItsEnd(t *testing.T) {
+	tr, c := busy(t)
+	c.advance(5 * time.Minute)
+	began := c.now().UTC()
+
+	started := tr.event(agentEvent(`{"type":"system","subtype":"status","status":"compacting"}`))
+	c.advance(time.Minute)
+	repeated := tr.event(agentEvent(`{"type":"system","subtype":"status","status":"compacting"}`))
+	ended := tr.event(agentEvent(`{"type":"system","subtype":"status","status":null,"compact_result":"success"}`))
+
+	assert.Equal(t, []time.Time{began}, compactingSince(started), "counted from its start, not from the start of the turn")
+	assert.Equal(t, []hubloov1.ActivityPhase{sending}, phases(started), "an app that does not know compactions shows a phase it knows")
+	assert.Empty(t, activities(repeated), "said again, it began when it first did")
+	assert.Equal(t, []time.Time{{}}, compactingSince(ended))
+}
+
+func TestAnInterruptedCompactionLeavesTheActivity(t *testing.T) {
+	tr, c := busy(t)
+	tr.event(agentEvent(`{"type":"system","subtype":"status","status":"compacting"}`))
+
+	aborted := tr.event(agentEvent(`{"type":"system","subtype":"status","status":null,"compact_result":"failed","compact_error":"API Error: Request was aborted."}`))
+	tr.event(agentEvent(`{"type":"result","subtype":"success","is_error":false,"duration_ms":10,"usage":{"input_tokens":1,"output_tokens":1}}`))
+	c.advance(time.Minute)
+	next, ok := tr.userSent("c2", "c2", "So?")
+	require.True(t, ok)
+	again := c.now().UTC()
+	restarted := tr.event(agentEvent(`{"type":"system","subtype":"status","status":"compacting"}`))
+
+	assert.Equal(t, []time.Time{{}}, compactingSince(aborted))
+	assert.Equal(t, []time.Time{{}}, compactingSince(next))
+	assert.Equal(t, []time.Time{again}, compactingSince(restarted), "it starts over, and so does its time")
+}
+
+func TestATurnEndedDuringACompactionEndsIt(t *testing.T) {
+	tr, _ := busy(t)
+	tr.event(agentEvent(`{"type":"system","subtype":"status","status":"compacting"}`))
+
+	ended := tr.event(agentEvent(`{"type":"system","subtype":"session_state_changed","state":"idle"}`))
+	next, ok := tr.userSent("c2", "c2", "So?")
+	require.True(t, ok)
+
+	assert.Equal(t, []hubloov1.ActivityPhase{idle}, phases(ended))
+	assert.Equal(t, []time.Time{{}}, compactingSince(ended))
+	assert.Equal(t, []time.Time{{}}, compactingSince(next), "the next turn does not compact")
+}
