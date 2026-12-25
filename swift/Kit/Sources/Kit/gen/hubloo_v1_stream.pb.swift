@@ -346,29 +346,35 @@ public nonisolated struct Hubloo_V1_Event: Sendable {
 /// LiveEvent is a passing state, never journaled: the text the agent writes word by word, what it
 /// is doing right now. The durable events of the item follow, while it is in progress and once it is
 /// complete, and the live events of an item may arrive after one of them.
-public nonisolated struct Hubloo_V1_LiveEvent: Sendable {
+public nonisolated struct Hubloo_V1_LiveEvent: @unchecked Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  public var sessionID: String = String()
+  public var sessionID: String {
+    get {_storage._sessionID}
+    set {_uniqueStorage()._sessionID = newValue}
+  }
 
-  public var change: Hubloo_V1_LiveEvent.OneOf_Change? = nil
+  public var change: OneOf_Change? {
+    get {return _storage._change}
+    set {_uniqueStorage()._change = newValue}
+  }
 
   public var textDelta: Hubloo_V1_TextDelta {
     get {
-      if case .textDelta(let v)? = change {return v}
+      if case .textDelta(let v)? = _storage._change {return v}
       return Hubloo_V1_TextDelta()
     }
-    set {change = .textDelta(newValue)}
+    set {_uniqueStorage()._change = .textDelta(newValue)}
   }
 
   public var activity: Hubloo_V1_Activity {
     get {
-      if case .activity(let v)? = change {return v}
+      if case .activity(let v)? = _storage._change {return v}
       return Hubloo_V1_Activity()
     }
-    set {change = .activity(newValue)}
+    set {_uniqueStorage()._change = .activity(newValue)}
   }
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -380,6 +386,8 @@ public nonisolated struct Hubloo_V1_LiveEvent: Sendable {
   }
 
   public init() {}
+
+  fileprivate var _storage = _StorageClass.defaultInstance
 }
 
 /// TextDelta is text the agent just wrote, appended to the text of an item (of an AgentText or a
@@ -441,12 +449,24 @@ public nonisolated struct Hubloo_V1_Activity: Sendable {
   /// Clears the value of `retry`. Subsequent reads from it will return its default value.
   public mutating func clearRetry() {self._retry = nil}
 
+  /// When the agent began to compact its conversation, which may take minutes during which it says
+  /// nothing and a stop loses the progress made; unset while it does not compact.
+  public var compactingSince: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_compactingSince ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_compactingSince = newValue}
+  }
+  /// Returns true if `compactingSince` has been explicitly set.
+  public var hasCompactingSince: Bool {self._compactingSince != nil}
+  /// Clears the value of `compactingSince`. Subsequent reads from it will return its default value.
+  public mutating func clearCompactingSince() {self._compactingSince = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
   fileprivate var _since: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
   fileprivate var _retry: Hubloo_V1_ApiRetry? = nil
+  fileprivate var _compactingSince: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
 }
 
 /// ApiRetry is a call to the API that failed and that the agent tries again after a delay.
@@ -1019,69 +1039,107 @@ nonisolated extension Hubloo_V1_LiveEvent: SwiftProtobuf.Message, SwiftProtobuf.
   public static let protoMessageName: String = _protobuf_package + ".LiveEvent"
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{4}\u{9}text_delta\0\u{1}activity\0")
 
+  fileprivate class _StorageClass {
+    var _sessionID: String = String()
+    var _change: Hubloo_V1_LiveEvent.OneOf_Change?
+
+      // This property is used as the initial default value for new instances of the type.
+      // The type itself is protecting the reference to its storage via CoW semantics.
+      // This will force a copy to be made of this reference when the first mutation occurs;
+      // hence, it is safe to mark this as `nonisolated(unsafe)`.
+      static nonisolated(unsafe) let defaultInstance = _StorageClass()
+
+    private init() {}
+
+    init(copying source: _StorageClass) {
+      _sessionID = source._sessionID
+      _change = source._change
+    }
+  }
+
+  fileprivate mutating func _uniqueStorage() -> _StorageClass {
+    if !isKnownUniquelyReferenced(&_storage) {
+      _storage = _StorageClass(copying: _storage)
+    }
+    return _storage
+  }
+
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
-    while let fieldNumber = try decoder.nextFieldNumber() {
-      // The use of inline closures is to circumvent an issue where the compiler
-      // allocates stack space for every case branch when no optimizations are
-      // enabled. https://github.com/apple/swift-protobuf/issues/1034
-      switch fieldNumber {
-      case 1: try { try decoder.decodeSingularStringField(value: &self.sessionID) }()
-      case 10: try {
-        var v: Hubloo_V1_TextDelta?
-        var hadOneofValue = false
-        if let current = self.change {
-          hadOneofValue = true
-          if case .textDelta(let m) = current {v = m}
+    _ = _uniqueStorage()
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      while let fieldNumber = try decoder.nextFieldNumber() {
+        // The use of inline closures is to circumvent an issue where the compiler
+        // allocates stack space for every case branch when no optimizations are
+        // enabled. https://github.com/apple/swift-protobuf/issues/1034
+        switch fieldNumber {
+        case 1: try { try decoder.decodeSingularStringField(value: &_storage._sessionID) }()
+        case 10: try {
+          var v: Hubloo_V1_TextDelta?
+          var hadOneofValue = false
+          if let current = _storage._change {
+            hadOneofValue = true
+            if case .textDelta(let m) = current {v = m}
+          }
+          try decoder.decodeSingularMessageField(value: &v)
+          if let v = v {
+            if hadOneofValue {try decoder.handleConflictingOneOf()}
+            _storage._change = .textDelta(v)
+          }
+        }()
+        case 11: try {
+          var v: Hubloo_V1_Activity?
+          var hadOneofValue = false
+          if let current = _storage._change {
+            hadOneofValue = true
+            if case .activity(let m) = current {v = m}
+          }
+          try decoder.decodeSingularMessageField(value: &v)
+          if let v = v {
+            if hadOneofValue {try decoder.handleConflictingOneOf()}
+            _storage._change = .activity(v)
+          }
+        }()
+        default: break
         }
-        try decoder.decodeSingularMessageField(value: &v)
-        if let v = v {
-          if hadOneofValue {try decoder.handleConflictingOneOf()}
-          self.change = .textDelta(v)
-        }
-      }()
-      case 11: try {
-        var v: Hubloo_V1_Activity?
-        var hadOneofValue = false
-        if let current = self.change {
-          hadOneofValue = true
-          if case .activity(let m) = current {v = m}
-        }
-        try decoder.decodeSingularMessageField(value: &v)
-        if let v = v {
-          if hadOneofValue {try decoder.handleConflictingOneOf()}
-          self.change = .activity(v)
-        }
-      }()
-      default: break
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
-    // The use of inline closures is to circumvent an issue where the compiler
-    // allocates stack space for every if/case branch local when no optimizations
-    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
-    // https://github.com/apple/swift-protobuf/issues/1182
-    if !self.sessionID.isEmpty {
-      try visitor.visitSingularStringField(value: self.sessionID, fieldNumber: 1)
-    }
-    switch self.change {
-    case .textDelta?: try {
-      guard case .textDelta(let v)? = self.change else { preconditionFailure() }
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 10)
-    }()
-    case .activity?: try {
-      guard case .activity(let v)? = self.change else { preconditionFailure() }
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 11)
-    }()
-    case nil: break
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every if/case branch local when no optimizations
+      // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+      // https://github.com/apple/swift-protobuf/issues/1182
+      if !_storage._sessionID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._sessionID, fieldNumber: 1)
+      }
+      switch _storage._change {
+      case .textDelta?: try {
+        guard case .textDelta(let v)? = _storage._change else { preconditionFailure() }
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 10)
+      }()
+      case .activity?: try {
+        guard case .activity(let v)? = _storage._change else { preconditionFailure() }
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 11)
+      }()
+      case nil: break
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Hubloo_V1_LiveEvent, rhs: Hubloo_V1_LiveEvent) -> Bool {
-    if lhs.sessionID != rhs.sessionID {return false}
-    if lhs.change != rhs.change {return false}
+    if lhs._storage !== rhs._storage {
+      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
+        let _storage = _args.0
+        let rhs_storage = _args.1
+        if _storage._sessionID != rhs_storage._sessionID {return false}
+        if _storage._change != rhs_storage._change {return false}
+        return true
+      }
+      if !storagesAreEqual {return false}
+    }
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -1129,7 +1187,7 @@ nonisolated extension Hubloo_V1_TextDelta: SwiftProtobuf.Message, SwiftProtobuf.
 
 nonisolated extension Hubloo_V1_Activity: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Activity"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}phase\0\u{1}since\0\u{3}input_tokens\0\u{3}output_tokens\0\u{1}tool\0\u{1}retry\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}phase\0\u{1}since\0\u{3}input_tokens\0\u{3}output_tokens\0\u{1}tool\0\u{1}retry\0\u{3}compacting_since\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -1143,6 +1201,7 @@ nonisolated extension Hubloo_V1_Activity: SwiftProtobuf.Message, SwiftProtobuf._
       case 4: try { try decoder.decodeSingularInt64Field(value: &self.outputTokens) }()
       case 5: try { try decoder.decodeSingularStringField(value: &self.tool) }()
       case 6: try { try decoder.decodeSingularMessageField(value: &self._retry) }()
+      case 7: try { try decoder.decodeSingularMessageField(value: &self._compactingSince) }()
       default: break
       }
     }
@@ -1171,6 +1230,9 @@ nonisolated extension Hubloo_V1_Activity: SwiftProtobuf.Message, SwiftProtobuf._
     try { if let v = self._retry {
       try visitor.visitSingularMessageField(value: v, fieldNumber: 6)
     } }()
+    try { if let v = self._compactingSince {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 7)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -1181,6 +1243,7 @@ nonisolated extension Hubloo_V1_Activity: SwiftProtobuf.Message, SwiftProtobuf._
     if lhs.outputTokens != rhs.outputTokens {return false}
     if lhs.tool != rhs.tool {return false}
     if lhs._retry != rhs._retry {return false}
+    if lhs._compactingSince != rhs._compactingSince {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
