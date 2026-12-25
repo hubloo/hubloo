@@ -2,6 +2,7 @@ import DesignSystem
 import FeatureCore
 import FeatureTesting
 import Foundation
+import SwiftProtobuf
 import Testing
 
 @testable import Composer
@@ -283,6 +284,43 @@ import Testing
         #expect(ActivityReading(activity)?.detail == .text("Bash"))
         #expect(ActivityReading(activity)?.isStalled == false)
         activity.phase = .unspecified
+        #expect(ActivityReading(activity) == nil)
+    }
+
+    @Test func aCompactionReadsWithItsOwnTimeAndWhatAStopCosts() throws {
+        let turnStart = Date(timeIntervalSince1970: 1_000)
+        let compactionStart = Date(timeIntervalSince1970: 1_300)
+        var activity = Hubloo_V1_Activity()
+        activity.phase = .sending
+        activity.inputTokens = 41
+        activity.since = Google_Protobuf_Timestamp(date: turnStart)
+        activity.compactingSince = Google_Protobuf_Timestamp(date: compactionStart)
+        let reading = try #require(ActivityReading(activity))
+        #expect(reading.phase == .compacting)
+        #expect(reading.since == compactionStart)
+        #expect(reading.tick == compactionStart)
+        #expect(reading.detail == .text("stopping cancels it"))
+        #expect(!reading.isStalled, "it says nothing for minutes, and moves all the same")
+
+        activity.clearCompactingSince()
+        #expect(ActivityReading(activity)?.phase == .sending)
+        #expect(ActivityReading(activity)?.since == turnStart)
+    }
+
+    @Test func aRetryOfTheAPIDuringACompactionReadsAsTheRetry() {
+        var activity = Hubloo_V1_Activity()
+        activity.phase = .sending
+        activity.compactingSince = Google_Protobuf_Timestamp(date: .now)
+        activity.retry.attempt = 2
+        activity.retry.maxRetries = 10
+        #expect(ActivityReading(activity)?.phase == .waiting)
+        #expect(ActivityReading(activity)?.isStalled == true)
+    }
+
+    @Test func anIdleAgentShowsNoCompaction() {
+        var activity = Hubloo_V1_Activity()
+        activity.phase = .idle
+        activity.compactingSince = Google_Protobuf_Timestamp(date: .now)
         #expect(ActivityReading(activity) == nil)
     }
 
